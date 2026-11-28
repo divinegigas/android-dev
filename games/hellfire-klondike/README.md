@@ -128,6 +128,14 @@ the newest run is outlined and tagged NEW.
   murky plate, marked DEAD END. The DEAD END panel says "#N IN THE HALL OF INFAMY ... WITH AN F" if it made it.
   If you **UNDO** out of the dead end, the run is taken back off the board (you're still playing).
 - Ties: the older run stays ahead.
+- **Claiming your spot:** when a run makes the board, the way out is **ENTER YOUR NAME ▸** (on the win card once the
+  score has counted; on a qualifying DEAD END it replaces RETRY / NEW DEAL / MENU, and UNDO still takes it back).
+  The **CLAIM YOUR SPOT** screen shows your grade and score and three arcade letter slots (A–Z, 0–9) with ▲ / ▼, or
+  swipe a letter up and down (keyboard: type, arrows, Enter). It starts from your last initials (`SAVE.lastName`).
+  **CARVE IT IN** opens the Hall of Infamy for **the drop**: the board shows as it was, a gap opens where you land,
+  your row falls in from the top (big and tilted) and slams into place with a flash, shake, sparks and a boom;
+  #1 also gets a **NEW HIGH SCORE!** banner slam. Then **NEW DEAL / (RETRY DEAL after a dead end) / MENU**.
+  Each row shows the initials, with the difficulty beside them.
 
 ### The win
 White flash, screen shake, shockwave rings, a slammed **VICTORY** banner with a random shout, a distorted

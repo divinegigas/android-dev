@@ -712,6 +712,7 @@ function draw() {
   drawEmbers(c);
   if (S.screen === 'title') drawTitle(c);
   else if (S.screen === 'board') drawBoard(c);
+  else if (S.screen === 'name') drawNameEntry(c);
   else if (S.screen === 'records') drawRecords(c);
   else if (S.screen === 'dealing') drawDealing(c);
   else drawGame(c);
@@ -1030,10 +1031,20 @@ function drawFail(c) {
     }
     if (pt >= 1) {
       const half = W / 2 - 36 * u;
+      if (f.board.place >= 0) {
+        if (f.counted) {
+          button(c, 'failUndo', [30 * u, top + 250 * u, W - 60 * u, 46 * u], 'UNDO  (TAKE IT BACK)', 16 * u, { enabled: g.canUndo }, failUndo);
+          button(c, 'claim', [30 * u, top + 302 * u, W - 60 * u, 50 * u], 'ENTER YOUR NAME  ▸', 20 * u, { hot: true }, () => {
+            const info = { id: f.board.id, place: f.board.place, score: f.final, grade: 'F', next: { retry: true } };
+            failExit(() => { S.game = null; openNameEntry(info); });
+          });
+        }
+      } else {
       button(c, 'failUndo', [30 * u, top + 250 * u, half, 46 * u], 'UNDO', 16 * u, { enabled: g.canUndo }, failUndo);
       button(c, 'failRetry', [W / 2 + 6 * u, top + 250 * u, half, 46 * u], 'RETRY DEAL', 16 * u, {}, retryDeal);
       button(c, 'failNew', [30 * u, top + 302 * u, half, 50 * u], 'NEW DEAL', 20 * u, { hot: true }, () => failExit(startDealing));
       button(c, 'failMenu', [W / 2 + 6 * u, top + 302 * u, half, 50 * u], 'MENU', 16 * u, {}, () => failExit(() => { S.game = null; S.screen = 'title'; }));
+      }
     }
   }
 }
@@ -1290,6 +1301,11 @@ function onUp(x, y) {
   T.down = false; T.x = x; T.y = y;
   const pid = S.pressed;
   S.pressed = null;
+  if (S.screen === 'name' && Math.abs(y - T.downY) > 30 * L.u && Math.abs(y - T.downY) > Math.abs(x - T.downX)) {
+    const oy = Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * L.u) / 2) + L.safeTop;
+    for (let i = 0; i < 3; i++) { const r = nameSlotRect(i, v => oy + v * L.u); if (T.downX >= r[0] - 8 * L.u && T.downX <= r[0] + r[2] + 8 * L.u) { nameStep(i, y < T.downY ? 1 : -1); break; } }
+    return;
+  }
   if (S.screen === 'records' && Math.abs(x - T.downX) > 40 * L.u && Math.abs(x - T.downX) > Math.abs(y - T.downY)) {
     recStep(x < T.downX ? 1 : -1); // swipe through the sleeves
     return;
@@ -1379,6 +1395,15 @@ cv.addEventListener('pointermove', e => { onMove(...pt(e)); e.preventDefault(); 
 cv.addEventListener('pointerup', e => { onUp(...pt(e)); e.preventDefault(); });
 cv.addEventListener('pointercancel', () => { S.touch.down = false; S.drag = null; S.pressed = null; });
 window.addEventListener('keydown', e => {
+  if (S.screen === 'name' && S.nameEntry) {
+    if (/^[a-z0-9]$/i.test(e.key)) nameType(e.key);
+    else if (e.key === 'Backspace' || e.key === 'ArrowLeft') S.nameEntry.slot = Math.max(0, S.nameEntry.slot - 1);
+    else if (e.key === 'ArrowRight') S.nameEntry.slot = Math.min(2, S.nameEntry.slot + 1);
+    else if (e.key === 'ArrowUp') nameStep(S.nameEntry.slot, 1);
+    else if (e.key === 'ArrowDown') nameStep(S.nameEntry.slot, -1);
+    else if (e.key === 'Enter') confirmName();
+    return;
+  }
   if (S.screen === 'records' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) recStep(e.key === 'ArrowRight' ? 1 : -1);
   if (e.key === 'Escape') { if (S.screen === 'records') closeRecords(); else if (S.screen === 'playing') toTitle(); else if (S.screen === 'dealing') S.screen = 'title'; }
   if ((e.key === 'z' || e.key === 'u') && S.screen === 'playing') undo();
@@ -1608,7 +1633,79 @@ function drawGrade(c, grade, x, y, size) {
 }
 
 function openBoard(highlightId = null) { S.boardHi = highlightId; S.boardFrom = S.now; S.screen = 'board'; sfx('flip'); }
-function closeBoard() { S.screen = 'title'; sfx('flip'); }
+function closeBoard() { S.screen = 'title'; S.boardDrop = null; S.boardNext = null; sfx('flip'); }
+
+// ---- name entry: three arcade-style letters, then off to the Hall of Infamy for the drop
+function openNameEntry(info) {
+  const last = (SAVE.lastName || 'AAA').padEnd(3, 'A');
+  S.nameEntry = { ...info, chars: [...last].map(ch => Math.max(0, NAME_CHARS.indexOf(ch))), slot: 0, start: S.now, bump: [0, 0, 0] };
+  S.screen = 'name';
+  sfx('rank', 0.8);
+}
+function nameStep(slot, dir) {
+  const n = S.nameEntry, k = NAME_CHARS.length;
+  n.slot = slot;
+  n.chars[slot] = (n.chars[slot] + dir + k) % k;
+  n.bump[slot] = dir;
+  sfx('flip', 0.7); buzz(5);
+}
+function nameType(ch) {
+  const n = S.nameEntry, i = NAME_CHARS.indexOf(ch.toUpperCase());
+  if (i < 0) return;
+  n.chars[n.slot] = i; n.bump[n.slot] = 1; sfx('flip', 0.7);
+  n.slot = Math.min(2, n.slot + 1);
+}
+function confirmName() {
+  const n = S.nameEntry;
+  setScoreName(n.id, n.chars.map(i => NAME_CHARS[i]).join(''));
+  S.nameEntry = null;
+  S.boardDrop = { id: n.id, place: n.place, start: S.now + 0.35, fired: false };
+  S.boardNext = n.next || {};
+  sfx('unlock', 0.6);
+  openBoard(n.id);
+}
+const nameSlotRect = (i, Y) => { const u = L.u; return [L.W / 2 + (i - 1) * 88 * u - 36 * u, Y(282), 72 * u, 100 * u]; };
+
+function drawNameEntry(c) {
+  const u = L.u, W = L.W, n = S.nameEntry, t = S.now - n.start;
+  const oy = Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * u) / 2) + L.safeTop;
+  const Y = v => oy + v * u;
+  const k = 1 - Math.pow(1 - clamp(t / 0.35, 0, 1), 3);
+  c.save(); c.globalAlpha = k;
+  fancyText(c, 'CLAIM YOUR SPOT', W / 2, Y(84) - (1 - k) * 40 * u, 32 * u, PAL.crimson);
+  c.textAlign = 'center'; c.font = `600 ${12 * u}px ${F_UI}`; c.fillStyle = n.grade === 'F' ? '#a8b070' : 'rgba(232,184,80,0.85)';
+  if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+  c.fillText(`#${n.place + 1} IN THE HALL OF INFAMY` + (n.grade === 'F' ? ' (WITH AN F)' : ''), W / 2, Y(112));
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  drawGrade(c, n.grade, W / 2, Y(188), 64 * u);
+  c.font = `${32 * u}px ${F_DISPLAY}`; c.lineJoin = 'round'; c.lineWidth = 5 * u; c.strokeStyle = '#000';
+  c.strokeText(fmtNum(n.score), W / 2, Y(236));
+  c.fillStyle = n.score < 0 ? '#ff4a5a' : goldGrad(c, Y(208), Y(236)); c.fillText(fmtNum(n.score), W / 2, Y(236));
+  c.restore();
+  // the three letters
+  for (let i = 0; i < 3; i++) {
+    const r = nameSlotRect(i, Y), sel = n.slot === i;
+    n.bump[i] *= 0.85;
+    button(c, 'nUp' + i, [r[0] + 8 * u, r[1] - 44 * u, r[2] - 16 * u, 36 * u], '▲', 16 * u, {}, () => nameStep(i, 1));
+    button(c, 'nDn' + i, [r[0] + 8 * u, r[1] + r[3] + 8 * u, r[2] - 16 * u, 36 * u], '▼', 16 * u, {}, () => nameStep(i, -1));
+    rrect(c, r[0], r[1], r[2], r[3], 10 * u);
+    c.fillStyle = lin(c, 0, r[1], 0, r[1] + r[3], ['#2a0a10', '#0a0306']); c.fill();
+    c.save();
+    if (sel) { c.shadowBlur = (14 + 8 * Math.sin(S.now * 6)) * u; c.shadowColor = PAL.crimson; }
+    c.strokeStyle = sel ? PAL.goldLight : 'rgba(232,184,80,0.4)'; c.lineWidth = (sel ? 2.5 : 1.5) * u; c.stroke();
+    c.restore();
+    S.buttons.push({ id: 'nSlot' + i, r, fn: () => { n.slot = i; sfx('flip', 0.4); } });
+    c.save(); c.translate(r[0] + r[2] / 2, r[1] + r[3] * 0.72 - n.bump[i] * 14 * u);
+    c.textAlign = 'center'; c.font = `${64 * u}px ${F_DISPLAY}`;
+    c.lineJoin = 'round'; c.lineWidth = 6 * u; c.strokeStyle = '#000'; c.strokeText(NAME_CHARS[n.chars[i]], 0, 0);
+    c.fillStyle = goldGrad(c, -50 * u, 0); c.fillText(NAME_CHARS[n.chars[i]], 0, 0);
+    c.restore();
+    if (sel) { c.fillStyle = PAL.crimson; c.fillRect(r[0] + 14 * u, r[1] + r[3] - 12 * u, r[2] - 28 * u, 4 * u); }
+  }
+  button(c, 'nDone', [W / 2 - 110 * u, Y(500), 220 * u, 58 * u], 'CARVE IT IN', 24 * u, { hot: true }, confirmName);
+  c.textAlign = 'center'; c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.5)';
+  c.fillText('TAP ▲ ▼ OR SWIPE A LETTER UP AND DOWN', W / 2, Y(584));
+}
 
 function drawBoard(c) {
   const u = L.u, W = L.W;
@@ -1620,12 +1717,35 @@ function drawBoard(c) {
   if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
   c.fillText('TOP 10  •  WINS AND DEAD ENDS', W / 2, Y(62));
   if ('letterSpacing' in c) c.letterSpacing = '0px';
-  const board = SAVE.board || [];
+  const board = SAVE.board || [], drop = S.boardDrop;
+  // the drop: the board first shows as it was, a gap opens, then the new row falls in and slams down
+  const dt = drop ? S.now - drop.start : 99;
+  const gap = drop ? 1 - Math.pow(1 - clamp((dt - 0.25) / 0.25, 0, 1), 3) : 1;
+  const fall = drop ? clamp((dt - 0.6) / 0.35, 0, 1) : 1;
+  if (drop && fall >= 1 && !drop.fired) {
+    drop.fired = true;
+    const ry = Y(76 + drop.place * 58);
+    FX.shake = 16; FX.flash = 0.35; FX.flashColor = '#fff1b0';
+    burst(W / 2, ry + 26 * u, 70, [PAL.gold, PAL.goldLight, PAL.crimson, '#ffffff'], 420, 2.2, 400, 1.1);
+    sfx('boom', 0.8); sfx('rank', 0.9); buzz([60, 40, 120]);
+  }
+  c.save();
+  if (FX.shake > 0.05) c.translate((Math.random() - 0.5) * FX.shake * 2 * u, (Math.random() - 0.5) * FX.shake * 2 * u);
   for (let i = 0; i < BOARD_SIZE; i++) {
-    const e = board[i], ry = Y(76 + i * 58), t = S.now - S.boardFrom - i * 0.05;
+    const e = board[i], t = S.now - S.boardFrom - i * 0.05;
     if (t < 0) continue;
+    let ry = Y(76 + i * 58), scale = 1, rot = 0, alpha = 1;
     const slide = 1 - Math.pow(1 - clamp(t / 0.3, 0, 1), 3);
-    c.save(); c.globalAlpha = slide; c.translate((1 - slide) * W * 0.4, 0);
+    if (drop && e) {
+      if (i === drop.place) {
+        if (fall <= 0) continue;
+        const fe = fall * fall;                         // accelerate down like it's dropped
+        ry = Y(-90) + (ry - Y(-90)) * fe; scale = 1.35 - 0.35 * fe; rot = (1 - fe) * -0.08;
+        if (fall >= 1) scale = 1 + 0.06 * Math.exp(-(dt - 0.95) * 8) * Math.sin((dt - 0.95) * 30);
+      } else if (i > drop.place) ry -= (1 - gap) * 58 * u; // rows below start one slot up, then move down
+    }
+    c.save(); c.globalAlpha = slide * alpha; c.translate((1 - slide) * W * 0.4, 0);
+    if (scale !== 1 || rot) { c.translate(W / 2, ry + 26 * u); c.rotate(rot); c.scale(scale, scale); c.translate(-W / 2, -(ry + 26 * u)); }
     const r = [16 * u, ry, W - 32 * u, 52 * u], hi = e && e.id === S.boardHi;
     slantPath(c, r);
     c.fillStyle = !e ? 'rgba(16,8,10,0.45)' : e.grade === 'F' ? lin(c, r[0], 0, r[0] + r[2], 0, ['rgba(40,44,14,0.85)', 'rgba(16,10,8,0.8)'])
@@ -1634,7 +1754,6 @@ function drawBoard(c) {
     c.lineWidth = (hi ? 2.5 : 1.2) * u;
     c.strokeStyle = hi ? rgba(PAL.goldLight, 0.6 + 0.4 * Math.sin(S.now * 8)) : e && i < 3 ? rgba(PLACE_COLORS[i], 0.7) : 'rgba(232,184,80,0.25)';
     c.stroke();
-    // place
     c.textAlign = 'center'; c.font = `${(i < 3 ? 24 : 18) * u}px ${F_DISPLAY}`;
     c.fillStyle = i < 3 ? PLACE_COLORS[i] : 'rgba(255,255,255,0.55)';
     c.fillText(String(i + 1), 40 * u, ry + 35 * u);
@@ -1646,10 +1765,15 @@ function drawBoard(c) {
     drawGrade(c, e.grade, 84 * u, ry + 38 * u, 32 * u);
     const d = DIFFS.find(x => x.id === e.diff);
     c.textAlign = 'left';
-    c.font = `900 ${13 * u}px ${F_SERIF}`; c.fillStyle = e.grade === 'F' ? '#a8b070' : PAL.gold;
-    c.fillText(d ? d.title : e.diff, 112 * u, ry + 23 * u);
+    c.font = `900 ${17 * u}px ${F_SERIF}`; c.fillStyle = e.grade === 'F' ? '#c8d090' : '#fff';
+    if ('letterSpacing' in c) c.letterSpacing = (2 * u) + 'px';
+    c.fillText(e.name || '???', 112 * u, ry + 24 * u);
+    const nw = c.measureText(e.name || '???').width;
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    c.font = `700 ${10 * u}px ${F_SERIF}`; c.fillStyle = e.grade === 'F' ? '#a8b070' : PAL.gold;
+    c.fillText(d ? d.title : e.diff, 112 * u + nw + 8 * u, ry + 23 * u);
     c.font = `500 ${10.5 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.55)';
-    c.fillText(`${fmtTime(e.secs)}  •  ${fmtDate(e.date)}${e.grade === 'F' ? '  •  DEAD END' : ''}`, 112 * u, ry + 40 * u);
+    c.fillText(`${fmtTime(e.secs)}  •  ${fmtDate(e.date)}${e.grade === 'F' ? '  •  DEAD END' : ''}`, 112 * u, ry + 41 * u);
     c.textAlign = 'right'; c.font = `${21 * u}px ${F_DISPLAY}`;
     c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = '#000'; c.strokeText(fmtNum(e.score), W - 30 * u, ry + 34 * u);
     c.fillStyle = e.score < 0 ? '#ff4a5a' : i === 0 ? goldGrad(c, ry + 16 * u, ry + 34 * u) : '#fff';
@@ -1657,8 +1781,33 @@ function drawBoard(c) {
     if (hi) { c.font = `700 ${8.5 * u}px ${F_UI}`; c.fillStyle = PAL.goldLight; c.fillText('NEW', W - 44 * u, ry + 46 * u); }
     c.restore();
   }
-  c.textAlign = 'center'; c.font = `500 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.4)';
-  c.fillText(board.length ? 'SCORES ARE KEPT ON THIS DEVICE' : 'NO RUNS YET • GO DEAL SOME CARDS', W / 2, Y(672));
+  c.restore();
+  drawParticles(c);
+  // #1: an extra slam
+  if (drop && drop.place === 0 && dt > 1.1) {
+    const st = clamp((dt - 1.1) / 0.22, 0, 1), sc = 2.8 - 1.8 * st, fade = clamp(3.6 - dt, 0, 1);
+    if (fade > 0) {
+      c.save(); c.translate(W / 2, Y(118)); c.rotate(-5 * Math.PI / 180); c.scale(sc, sc); c.globalAlpha = st * fade;
+      c.fillStyle = 'rgba(176,0,30,0.92)';
+      c.beginPath(); c.moveTo(-W * 0.45, -28 * u); c.lineTo(W * 0.45, -34 * u); c.lineTo(W * 0.45, 10 * u); c.lineTo(-W * 0.45, 14 * u); c.closePath(); c.fill();
+      c.textAlign = 'center'; c.font = `${30 * u}px ${F_DISPLAY}`;
+      c.lineJoin = 'round'; c.lineWidth = 6 * u; c.strokeStyle = '#000'; c.strokeText('NEW HIGH SCORE!', 0, 0);
+      c.fillStyle = goldGrad(c, -26 * u, 0); c.fillText('NEW HIGH SCORE!', 0, 0);
+      c.restore();
+    }
+  }
+  const next = S.boardNext;
+  if (next && (!drop || dt > 1.3)) {
+    const by = Y(668), list = [['bNew', 'NEW DEAL', true, startDealing]];
+    if (next.retry && S.lastDeal) list.push(['bRetry', 'RETRY DEAL', false, () => { sfx('rank', 0.8); beginGame(S.lastDeal); }]);
+    list.push(['bMenu', 'MENU', false, closeBoard]);
+    const bw = (W - 32 * u - (list.length - 1) * 8 * u) / list.length;
+    list.forEach(([id, label, hot, fn], i) => button(c, id, [16 * u + i * (bw + 8 * u), by, bw, 50 * u], label, (hot ? 19 : 15) * u, { hot },
+      () => { S.boardDrop = null; S.boardNext = null; fn(); }));
+  } else if (!next) {
+    c.textAlign = 'center'; c.font = `500 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.4)';
+    c.fillText(board.length ? 'SCORES ARE KEPT ON THIS DEVICE' : 'NO RUNS YET • GO DEAL SOME CARDS', W / 2, Y(672));
+  }
 }
 
 // ================================================================== record vault (music picker)
@@ -2302,7 +2451,12 @@ class WinShow {
       c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)';
       c.fillText(`${this.moves} MOVES   \u2022   BEST ${fmtTime(st.best)}   \u2022   STREAK ${st.streak}`, W / 2, top + 298 * u);
     }
-    if (pt >= 1 && this.revealDone) {
+    if (pt >= 1 && this.revealDone && this.counted && this.board.place >= 0) {
+      button(c, 'claim', [30 * u, top + 312 * u, W - 60 * u, 56 * u], 'ENTER YOUR NAME  ▸', 22 * u, { hot: true }, () => {
+        const info = { id: this.board.id, place: this.board.place, score: this.final, grade: STYLE_LETTERS[this.gradeIdx], next: {} };
+        endWinShow(); openNameEntry(info);
+      });
+    } else if (pt >= 1 && this.revealDone && this.board.place < 0) {
       button(c, 'again', [30 * u, top + 312 * u, W / 2 - 36 * u, 56 * u], 'DEAL AGAIN', 21 * u, { hot: true }, () => { endWinShow(); startDealing(); });
       button(c, 'wmenu', [W / 2 + 6 * u, top + 312 * u, W / 2 - 36 * u, 56 * u], 'MENU', 18 * u, {}, toTitle);
     }
@@ -2332,5 +2486,5 @@ window.HELLFIRE = {
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
   drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
-  startDealing, beginGame, startWin, checkFail, openBoard, closeBoard, useHint, retryDeal, failUndo, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
+  startDealing, beginGame, startWin, checkFail, openBoard, closeBoard, openNameEntry, nameStep, confirmName, useHint, retryDeal, failUndo, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
 };

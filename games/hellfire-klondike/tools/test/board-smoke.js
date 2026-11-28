@@ -46,6 +46,27 @@ const path = require('path');
   await pg.waitForTimeout(3400); await shot('b3_dead_end_on_board');
   const undone = await pg.evaluate(() => { const id = HELLFIRE.S.fail.board.id; HELLFIRE.failUndo(); return { stillOn: SAVE.board.some(e => e.id === id), size: SAVE.board.length }; });
   console.log('after undo', JSON.stringify(undone));
+
+  // a win that makes the board: ENTER YOUR NAME -> initials -> the drop into the Hall of Infamy
+  await pg.evaluate(() => {
+    const { S } = HELLFIRE, g = S.game;
+    g.stock = []; g.waste = []; g.tab = [[], [], [], [], [], [], []];
+    for (let s = 0; s < 4; s++) { g.found[s] = []; for (let r = 1; r <= 13; r++) g.found[s].push(s * 13 + r - 1); }
+    g.score = 61000; S.elapsed = 150;
+    HELLFIRE.startWin();
+    S.win.unlock = null; S.win.revealDone = true; // skip the unlock reveal here
+  });
+  await pg.waitForFunction(() => HELLFIRE.S.buttons.some(b => b.id === 'claim'), null, { timeout: 15000 });
+  await pg.waitForTimeout(200); await shot('b4_results_claim');
+  await tapId('claim'); await pg.waitForTimeout(500); await shot('b5_name_entry');
+  await pg.evaluate(() => { HELLFIRE.nameStep(0, 2); HELLFIRE.nameStep(1, 2); HELLFIRE.nameStep(1, 2); HELLFIRE.nameStep(2, 4); });
+  await pg.waitForTimeout(300); await shot('b6_name_chosen');
+  const named = await pg.evaluate(() => { const n = HELLFIRE.S.nameEntry; const name = n.chars.map(i => NAME_CHARS[i]).join(''); const id = n.id; HELLFIRE.confirmName(); return { name, saved: SAVE.board.find(e => e.id === id).name, place: SAVE.board.findIndex(e => e.id === id) }; });
+  console.log('named', JSON.stringify(named));
+  await pg.waitForTimeout(700); await shot('b7_drop_gap');
+  await pg.waitForTimeout(380); await shot('b8_drop_falling');
+  await pg.waitForTimeout(500); await shot('b9_drop_landed');
+  await pg.waitForTimeout(900); await shot('b10_board_after');
   console.log('errors', JSON.stringify(errs));
   await b.close();
 })();

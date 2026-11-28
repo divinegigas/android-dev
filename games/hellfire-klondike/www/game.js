@@ -653,10 +653,19 @@ function recordWin(diff, secs) {
 const BOARD_SIZE = 10;
 /** Adds a run; returns its place (0 = top) or -1 if it didn't make the board. */
 function recordScore(entry) {
-  const e = { id: Date.now() + Math.random(), date: Date.now(), ...entry };
+  const e = { id: Date.now() + Math.random(), date: Date.now(), name: '???', ...entry };
   SAVE.board = (SAVE.board || []).concat(e).sort((a, b) => b.score - a.score || a.date - b.date).slice(0, BOARD_SIZE);
   saveNow();
   return { place: SAVE.board.findIndex(x => x.id === e.id), id: e.id };
+}
+/** Puts your 3-letter initials on a run (and remembers them for next time). */
+const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+function setScoreName(id, name) {
+  name = String(name).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3).padEnd(3, 'A');
+  const e = (SAVE.board || []).find(x => x.id === id);
+  if (e) e.name = name;
+  SAVE.lastName = name; saveNow();
+  return name;
 }
 /** Takes a run back off the board (a dead end you undid). */
 function removeScore(id) {
@@ -688,5 +697,5 @@ function grantNextUnlock(rand = Math.random) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { recordScore, removeScore, BOARD_SIZE, stackedOrder, DEAL_ACCESS, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
+  module.exports = { setScoreName, NAME_CHARS, recordScore, removeScore, BOARD_SIZE, stackedOrder, DEAL_ACCESS, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
 }

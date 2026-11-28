@@ -2,7 +2,7 @@
 // Every deal the solver calls "solved" is replayed move by move through the real
 // rules engine, so "winnable deal" is proven, not hoped.
 const assert = require('assert');
-const { recordScore, removeScore, BOARD_SIZE, stackedOrder, DEAL_ACCESS, StyleMeter, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
+const { setScoreName, recordScore, removeScore, BOARD_SIZE, stackedOrder, DEAL_ACCESS, StyleMeter, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
 
 let passed = 0;
 function test(name, fn) { const t = Date.now(); fn(); passed++; console.log('ok', name, (Date.now() - t) + 'ms'); }
@@ -241,6 +241,10 @@ test('scoreboard: top 10, highest first, F runs included, undo takes a run back 
   assert(f.place > 0 && SAVE.board.some(e => e.id === f.id));
   removeScore(f.id);
   assert(!SAVE.board.some(e => e.id === f.id));
+  // initials: 3 characters, A-Z / 0-9, remembered for next time
+  assert.equal(SAVE.board[0].name, '???');
+  assert.equal(setScoreName(SAVE.board[0].id, 'x!7'), 'X7A');
+  assert.equal(SAVE.board[0].name, 'X7A'); assert.equal(SAVE.lastName, 'X7A');
 });
 
 console.log(passed + ' tests passed');
