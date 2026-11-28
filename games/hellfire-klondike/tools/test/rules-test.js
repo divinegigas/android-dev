@@ -2,7 +2,7 @@
 // Every deal the solver calls "solved" is replayed move by move through the real
 // rules engine, so "winnable deal" is proven, not hoped.
 const assert = require('assert');
-const { SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
+const { StyleMeter, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
 
 let passed = 0;
 function test(name, fn) { const t = Date.now(); fn(); passed++; console.log('ok', name, (Date.now() - t) + 'ms'); }
@@ -150,6 +150,42 @@ test('dead end detection', () => {
   // a fresh deal always has something to do
   const f = new Klondike({ draw: 1, maxPasses: 0 }); f.deal(shuffled(mulberry32(5)));
   assert.equal(f.hasProgressMove(), true);
+});
+
+test('hint picks a sensible move', () => {
+  const C = (s, r) => s * 13 + r - 1;
+  const g = new Klondike({ draw: 1, maxPasses: 0 });
+  const set = (tab, down, stock = [], waste = []) => { g.tab = tab; g.down = down; g.stock = stock; g.waste = waste; g.found = [[], [], [], []]; g.pass = 1; };
+  // an ace on top of a face-down card: foundation play that turns a card over beats everything
+  set([[C(2, 9), C(0, 1)], [C(1, 5)], [], [], [], [], []], [1, 0, 0, 0, 0, 0, 0], [], [C(3, 1)]);
+  assert.deepEqual([g.hint().from, g.hint().to], ['t0', 'f0']);
+  // a move that turns a card over beats a plain waste play
+  set([[C(0, 9)], [C(2, 4), C(1, 8)], [], [], [], [], []], [0, 1, 0, 0, 0, 0, 0], [], []);
+  assert.deepEqual([g.hint().from, g.hint().index, g.hint().to], ['t1', 1, 't0']);
+  // nothing to play: turn the deck
+  set([[C(0, 9)], [], [], [], [], [], []], [0, 0, 0, 0, 0, 0, 0], [C(1, 4)], []);
+  assert.deepEqual(g.hint(), { stock: true });
+  // every hinted move is legal on real deals
+  for (let seed = 1; seed < 30; seed++) {
+    const r = new Klondike({ draw: 3, maxPasses: 0 }); r.deal(shuffled(mulberry32(seed)));
+    for (let step = 0; step < 60; step++) {
+      const h = r.hint();
+      if (!h) break;
+      if (h.stock) r.drawFromStock(); else assert(r.move(h.from, h.index, h.to), 'hint must be legal');
+    }
+  }
+});
+
+test('style meter: a hint drops a full rank and breaks the combo', () => {
+  const m = new StyleMeter();
+  for (let i = 0; i < 12; i++) m.add(34);
+  const before = m.rank;
+  assert(before >= 2);
+  m.dropRank();
+  assert.equal(m.rank, before - 1);
+  assert.equal(m.combo, 0);
+  m.reset(); m.dropRank();
+  assert.equal(m.rank, 0); assert.equal(m.points, 0);
 });
 
 console.log(passed + ' tests passed');

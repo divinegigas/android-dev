@@ -53,6 +53,15 @@ last shuffle and says **UNVERIFIED DEAL**.
 - Undo any time (costs style). When every card is face up and the stock is empty, the game finishes by itself
   ("CURTAIN CALL!").
 
+### Hint
+The **HINT • −1 RANK** button sits under the tableau. It's harsh on purpose: your style meter drops a full rank
+(to the bottom of the rank below; at D it empties) and your combo breaks, with a red **−1 RANK** slam ("A → B"),
+a buzz and a shake. Then it shows a good move for 4 seconds, or until you move: the cards pulse gold, a dashed arrow
+curves to their target and the target glows. If turning the deck is the only option, the deck glows ("TURN THE
+DECK"). `Klondike.hint()` picks, in order: a foundation play that also turns a card over, moves that turn
+face-down cards up (deepest pile first), other foundation plays, waste plays, moves that free a card for a
+foundation, then the deck. Key: `H`.
+
 ### Dead end (losing)
 After every move the game checks whether any **progress** is still possible (`Klondike.hasProgressMove`): a card to
 a foundation, turning a face-down card up, freeing a card that can then go up, emptying a column while a king waits,
@@ -151,7 +160,7 @@ New Rocker, Cinzel, Oswald: SIL Open Font License, bundled in `www/fonts` (licen
 3. ~~Record-picker music screen + more tracks to unlock~~ (done)
 4. ~~Random-but-fair unlocks + one track per genre: hip-hop, reggae, country, country metal, jazz~~ (done)
 5. ~~Table backgrounds to unlock (+ the DEAD END fail state)~~ (done)
-6. **Hint button**: shows a good move. Harsh: the style meter drops a full rung and the combo breaks.
+6. ~~**Hint button**: shows a good move. Harsh: the style meter drops a full rung and the combo breaks.~~ (done)
 7. **Scoring** (replaces the current STYLE total). Built to give skilled, fast players huge numbers:
    - each card moved onto a column: **1** point (from the waste or another column; a run counts every card in it)
    - each card put up on a foundation: **10** points

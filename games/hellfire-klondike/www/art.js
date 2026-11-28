@@ -72,7 +72,7 @@ function resize() {
   L.hudTop = L.safeTop + 6 * u;
   L.topY = L.hudTop + 52 * u;
   L.tabY = L.topY + L.ch + 20 * u;
-  L.bottom = L.H - L.safeBottom - 10 * u;
+  L.bottom = L.H - L.safeBottom - 58 * u; // leaves room for the HINT button
   ART = makeArt(L.cw, L.ch);
   BG = makeBackground();
   if (S.win) S.win.resize();
@@ -454,7 +454,7 @@ function beginGame(deal) {
   recordPlayed(S.diff);
   S.elapsed = 0; S.timer = false;
   S.style.reset();
-  S.auto = false; S.fail = null; S.win = null; emberBoost = 1;
+  S.auto = false; S.fail = null; S.win = null; S.hint = null; S.hints = 0; emberBoost = 1;
   S.lastDeal = deal;
   S.screen = 'playing';
   S.dealStart = S.now + 0.15;
@@ -477,6 +477,7 @@ function beginGame(deal) {
 const busy = () => S.now < S.dealEnd || S.auto || !!S.win || !!S.fail;
 
 function afterMove(from, to, r) {
+  S.hint = null;
   const g = S.game, u = L.u;
   if (!S.timer) S.timer = true;
   // Style only for real progress: foundations, turned-up cards, and plays from the waste.
@@ -542,6 +543,7 @@ function retryDeal() {
 function tapStock() {
   const g = S.game;
   const r = g.drawFromStock();
+  S.hint = null;
   if (r === 'drew') { sfx('flip', 0.8); S.timer = true; }
   else if (r === 'recycled') { sfx('rank', 0.5); const sp = stockPos(); burst(sp.x + L.cw / 2, sp.y + L.ch / 2, 14, [PAL.crimson, PAL.gold], 160, 1.4, 0); }
   else { sfx('bad', 0.6); return; }
@@ -553,6 +555,7 @@ function undo() {
   const g = S.game;
   if (!g || busy()) return;
   if (g.undo()) {
+    S.hint = null;
     S.style.penalty(CFG.styleUndo);
     sfx('flip', 0.6);
     popup('LAME', L.W * 0.3, L.hudTop + 80 * L.u, '#8a8a96', 22 * L.u, 0.7);
@@ -678,6 +681,7 @@ function update(dt) {
   for (const [card, t] of S.wiggle) if (S.now - t > 0.4) S.wiggle.delete(card);
   if (S.win) S.win.update(dt);
   if (S.fail) updateFail(dt);
+  if (S.hint && S.now - S.hint.start > 4) S.hint = null;
 }
 
 // ================================================================== drawing
@@ -716,6 +720,7 @@ function drawGame(c) {
   });
   for (const card of flying) { const p = S.pos.get(card); drawCard(c, card, p.x, p.y, true); }
   if (drag) for (const card of drag.cards) { const p = S.pos.get(card); if (p) drawCard(c, card, p.x, p.y, true); }
+  if (S.hint) drawHint(c);
   if (S.win) S.win.drawBehind(c);
   drawParticles(c);
   c.restore();
@@ -785,7 +790,66 @@ function drawCard(c, card, x, y, lifted) {
   } else c.drawImage(img, x, y);
 }
 
+// ---- HINT: costs a full style rank and the combo, then shows a good move
+function useHint() {
+  const g = S.game;
+  if (!g || busy()) return;
+  const h = g.hint();
+  if (!h) { sfx('bad', 0.5); return; }
+  S.hint = { h, start: S.now };
+  S.hints = (S.hints || 0) + 1;
+  const before = S.style.rank;
+  S.style.dropRank();
+  sfx('bad', 0.45); sfx('flip', 0.6); buzz([30, 40, 30]);
+  FX.shake = Math.max(FX.shake, 6);
+  popup(before > 0 ? '\u22121 RANK' : 'HINT', L.W / 2, L.H * 0.5, '#ff3a3a', 44 * L.u, 1.3,
+    before > 0 ? STYLE_LETTERS[before] + ' \u2192 ' + STYLE_LETTERS[S.style.rank] : 'COMBO BROKEN', 'hint');
+}
+
+// pulsing gold outline on the cards to move, a dashed arrow, and a glow on where they go
+function drawHint(c) {
+  const g = S.game, h = S.hint.h, u = L.u, t = S.now - S.hint.start;
+  const pulse = 0.55 + 0.45 * Math.sin(t * 9), fade = Math.min(1, (4 - t) * 2);
+  const glowRect = (x, y, w, hh) => {
+    rrect(c, x - 3 * u, y - 3 * u, w + 6 * u, hh + 6 * u, ART.r + 3 * u);
+    c.strokeStyle = rgba(PAL.goldLight, pulse * fade); c.lineWidth = 3 * u; c.stroke();
+  };
+  c.save();
+  c.shadowBlur = 16 * u; c.shadowColor = PAL.gold;
+  if (h.stock) {
+    const p = stockPos(); glowRect(p.x, p.y, L.cw, L.ch);
+    c.restore();
+    c.textAlign = 'center'; c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = rgba(PAL.goldLight, fade);
+    c.fillText('TURN THE DECK', stockPos().x + L.cw / 2, L.topY - 6 * u);
+    return;
+  }
+  const pile = g.pile(h.from), a = targetFor(h.from, h.index), last = targetFor(h.from, pile.length - 1);
+  glowRect(a.x, a.y, L.cw, last.y - a.y + L.ch);
+  const dst = g.pile(h.to);
+  const b = h.to[0] === 'f' ? foundationPos(+h.to[1]) : dst.length ? targetFor(h.to, dst.length - 1) : { x: L.colX[+h.to[1]], y: L.tabY };
+  const by = h.to[0] === 't' && dst.length ? b.y + L.upStep[+h.to[1]] : b.y;
+  glowRect(b.x, by, L.cw, L.ch);
+  // dashed arrow from the cards to their target
+  const x0 = a.x + L.cw / 2, y0 = a.y + L.ch * 0.35, x1 = b.x + L.cw / 2, y1 = by + L.ch * 0.4;
+  const mx = (x0 + x1) / 2, my = Math.min(y0, y1) - 40 * u;
+  c.setLineDash([8 * u, 6 * u]); c.lineDashOffset = -t * 40 * u;
+  c.strokeStyle = rgba(PAL.goldLight, fade); c.lineWidth = 3 * u; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(mx, my, x1, y1); c.stroke();
+  c.setLineDash([]); c.lineCap = 'butt';
+  const ang = Math.atan2(y1 - my, x1 - mx);
+  c.fillStyle = rgba(PAL.goldLight, fade);
+  c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 - Math.cos(ang - 0.45) * 14 * u, y1 - Math.sin(ang - 0.45) * 14 * u);
+  c.lineTo(x1 - Math.cos(ang + 0.45) * 14 * u, y1 - Math.sin(ang + 0.45) * 14 * u); c.closePath(); c.fill();
+  c.restore();
+}
+
 function drawHud(c, g) {
+  // HINT button along the bottom, with its price on it
+  if (!S.win && !S.fail) {
+    const u = L.u, bw = 150 * u, bh = 38 * u;
+    button(c, 'hint', [L.W / 2 - bw / 2, L.H - L.safeBottom - bh - 8 * u, bw, bh], 'HINT  \u2022  \u22121 RANK', 13 * u,
+      { enabled: !busy() && !S.hint }, useHint);
+  }
   const u = L.u, y = L.hudTop;
   button(c, 'menu', [8 * u, y + 4 * u, 60 * u, 34 * u], 'MENU', 14 * u, {}, toTitle);
   button(c, 'undo', [72 * u, y + 4 * u, 60 * u, 34 * u], 'UNDO', 14 * u, { enabled: g.canUndo && !busy() }, undo);
@@ -1243,6 +1307,7 @@ window.addEventListener('keydown', e => {
   if (S.screen === 'records' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) recStep(e.key === 'ArrowRight' ? 1 : -1);
   if (e.key === 'Escape') { if (S.screen === 'records') closeRecords(); else if (S.screen === 'playing') toTitle(); else if (S.screen === 'dealing') S.screen = 'title'; }
   if ((e.key === 'z' || e.key === 'u') && S.screen === 'playing') undo();
+  if (e.key === 'h' && S.screen === 'playing') useHint();
   if (e.key === ' ' && S.screen === 'playing' && !busy()) tapStock();
 });
 
@@ -2072,5 +2137,5 @@ window.HELLFIRE = {
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
   drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
-  startDealing, beginGame, startWin, checkFail, retryDeal, failUndo, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
+  startDealing, beginGame, startWin, checkFail, useHint, retryDeal, failUndo, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
 };

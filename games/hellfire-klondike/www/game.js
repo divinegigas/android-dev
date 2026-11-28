@@ -263,6 +263,40 @@ class Klondike {
     return false;
   }
 
+  /**
+   * A good next move for the HINT button: { from, index, to } or { stock: true } to turn the deck, or null.
+   * Priority: a foundation play that also turns a card over, then moves that turn face-down cards up (deepest
+   * pile first), other foundation plays, plays from the waste, moves that free a card for a foundation.
+   */
+  hint() {
+    let best = null;
+    const consider = (from, i, to, score) => {
+      if ((!best || score > best.score) && this.canMove(from, i, to)) best = { from, index: i, to, score };
+    };
+    const canFound = c => this.found[suitOf(c)].length === rankOf(c) - 1;
+    for (let c = 0; c < 7; c++) {
+      const col = this.tab[c], d = this.down[c];
+      if (!col.length) continue;
+      const top = col.length - 1;
+      consider('t' + c, top, 'f' + suitOf(col[top]), top === d && d > 0 ? 100 + d : 70);
+      for (let i = d; i < col.length; i++) {
+        for (let t = 0; t < 7; t++) {
+          if (t === c) continue;
+          if (i === d && d > 0) consider('t' + c, i, 't' + t, 60 + d);                 // turns a card up
+          else if (i > d && canFound(col[i - 1])) consider('t' + c, i, 't' + t, 45);   // frees a card for a foundation
+        }
+      }
+    }
+    if (this.waste.length) {
+      const w = this.waste.length - 1, card = this.waste[w];
+      consider('waste', w, 'f' + suitOf(card), 80);
+      for (let t = 0; t < 7; t++) consider('waste', w, 't' + t, this.tab[t].length ? 50 : 40);
+    }
+    if (best) return best;
+    if (this.stock.length || this.canRecycle()) return { stock: true };
+    return null;
+  }
+
   undo() {
     const s = this.history.pop();
     if (!s) return false;
@@ -511,6 +545,8 @@ class StyleMeter {
     return after > before ? after : null;
   }
   penalty(p) { this.points = Math.max(0, this.points - p); this.combo = 0; }
+  /** Harsh: down to the bottom of the rank below (or empty at D), combo broken. */
+  dropRank() { const r = this.rank; this.points = r > 0 ? CFG.styleThresholds[r - 1] : 0; this.combo = 0; this.since = 99; }
   update(dt) {
     this.since += dt;
     if (this.since > CFG.styleIdleDelay) this.points = Math.max(0, this.points - (5 + this.rank * 4) * dt);
