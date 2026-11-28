@@ -20,9 +20,10 @@ const CFG = {
   unlockPool: [
     'back:1', 'back:2', 'back:3', 'back:4',
     'track:neon', 'track:gallop', 'track:ash', 'track:smoke', 'track:tide', 'track:crossroads', 'track:hellbilly', 'track:velvet',
+    'table:marble', 'table:embers', 'table:stained', 'table:neon',
   ],
-  unlockTypes: ['track', 'back'],
-  startUnlocked: ['back:0', 'track:blood'],
+  unlockTypes: ['track', 'back', 'table'],
+  startUnlocked: ['back:0', 'track:blood', 'table:altar'],
   solverNodeLimit: 60000,  // states the solver may try per shuffle before giving up on it
   dealTimeBudget: 12000,   // ms to find a winnable deal before falling back to an unverified one
 };
@@ -529,6 +530,8 @@ const SAVE = (() => {
   for (const k of CFG.startUnlocked) if (!d.unlocks.includes(k)) d.unlocks.push(k);
   if (!d.unlocks.includes('back:' + d.back)) d.back = 0; // equipped something that's locked: fall back to the default
   if (!d.unlocks.includes('track:' + d.track)) d.track = 'blood';
+  d.table = d.table || 'altar';
+  if (!d.unlocks.includes('table:' + d.table)) d.table = 'altar';
   return d;
 })();
 function saveNow() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* private mode */ } }

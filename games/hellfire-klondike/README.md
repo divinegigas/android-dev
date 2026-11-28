@@ -23,6 +23,8 @@ Open `www/index.html` in a browser. Click/tap and drag the cards. Keys: `Space` 
 - `tools/test/render-music.js <folder> [seconds] [songId]`: renders songs offline to `.wav` and prints peak / RMS
   loudness. Keep peak under 1.0 and RMS near 0.17 so music sits under the sound effects.
 - `tools/test/rules-test.js`: rules + solver tests (run with Node).
+- `tools/test/fail-smoke.js <folder>` and `tools/test/tables-smoke.js <folder>`: the DEAD END screen (UNDO / RETRY),
+  and every table in a real game plus the table reveal, with screenshots.
 - `tools/test/flow-smoke.js <folder>`: plays title → deal → moves → drag → auto-finish → win → menu in headless
   Chromium and saves screenshots.
 - `tools/make-icon.js`: draws the launcher icons into `android/app/src/main/res`.
@@ -105,16 +107,32 @@ new one slides on, needle drops with a crackle) and plays it as a preview. **SPI
 **BACK** without picking returns to your track. Locked records show as padlocked "???" sleeves.
 
 ### Unlocks
-You start with the **Crimson Coat** deck and **Blood & Chrome**. **Every win unlocks something new, "random but
-fair"**: wins take turns between types (`CFG.unlockTypes`: a track, then a deck, then a track...) and pick a
+You start with the **Crimson Coat** deck, **Blood & Chrome** and the **Hellfire Altar** table. **Every win unlocks
+something new, "random but fair"**: wins take turns between types (`CFG.unlockTypes`: a track, then a deck, then
+a table, then a track...) and pick a
 **random** locked item of that type from `CFG.unlockPool`. When a type runs out, the others keep going. The title
-shows what kind of thing the next win brings ("NEXT WIN UNLOCKS: ♪ A NEW TRACK" / "♠ A NEW DECK"), but not which.
+shows what kind of thing the next win brings ("NEXT WIN UNLOCKS: ♪ A NEW TRACK" / "♠ A NEW DECK" /
+"◆ A NEW TABLE"), but not which.
 The unlock is saved the moment you win, then revealed after the results slide in: the screen darkens, light rays
 spin, the new deck flies up spinning (padlock side / deck side) and lands with a burst, a flash and a bell chord,
 under a slammed **NEW CARD BACK!** banner. **EQUIP** switches to it, **KEEP CURRENT** doesn't; either way the
 results buttons appear after. A new track gets the same reveal with its record sleeve, the record slides out
 spinning and the track starts playing (**PLAY IT** keeps it, **KEEP CURRENT** goes back to your track).
-Saved in `SAVE.unlocks` (keys like `back:2`, `track:tide`) and `SAVE.lastUnlockType`.
+A new table flies in framed like a gilded painting (**EQUIP** / **KEEP CURRENT**).
+Saved in `SAVE.unlocks` (keys like `back:2`, `track:tide`, `table:neon`) and `SAVE.lastUnlockType`.
+
+### Tables (backgrounds)
+The whole game sits on your table, title screen included. Each is painted once in code (`TABLES` in `art.js`) and
+sets the colour of the drifting particles. Pick on the title: the deck picker has **DECK | TABLE** tabs, and
+choosing a table changes the room straight away.
+
+| Table | Look | Particles | Unlock |
+|---|---|---|---|
+| **Hellfire Altar** | dark crimson with a faint pentagram sigil | orange embers | default |
+| **Black Marble** | polished black stone, smoky and fine gold veins, gold edge line | gold dust | win |
+| **Ember Pit** | charcoal with glowing cracks and hot spots | red-orange embers | win |
+| **Cathedral Glass** | dark stained-glass panes with lead lines and a rose window | pale dust motes | win |
+| **Neon Inferno** | synthwave sun and grid, glowing cyan and pink tubes round the edge | pink / cyan sparks | win |
 
 ### Card backs
 Crimson Coat, Obsidian Edge (sword), Hellfire, Gilded Sin, Neon Demon. Pick from the decks you own on the title
@@ -132,7 +150,7 @@ New Rocker, Cinzel, Oswald: SIL Open Font License, bundled in `www/fonts` (licen
 2. ~~Unlocks: one deck to start, every win unlocks the next with a reveal~~ (done)
 3. ~~Record-picker music screen + more tracks to unlock~~ (done)
 4. ~~Random-but-fair unlocks + one track per genre: hip-hop, reggae, country, country metal, jazz~~ (done)
-5. Table backgrounds to unlock
+5. ~~Table backgrounds to unlock (+ the DEAD END fail state)~~ (done)
 6. **Hint button**: shows a good move. Harsh: the style meter drops a full rung and the combo breaks.
 7. **Scoring** (replaces the current STYLE total). Built to give skilled, fast players huge numbers:
    - each card moved onto a column: **1** point (from the waste or another column; a run counts every card in it)

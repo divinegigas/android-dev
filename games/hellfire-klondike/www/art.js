@@ -350,26 +350,11 @@ function backNeon(c, w, h) {
   backBorder(c, w, h, '#ff4fe0');
 }
 
+// the background is the equipped table (see TABLES), painted once at full size
 function makeBackground() {
   const { W, H, u } = L;
-  const b = canvas(W, H), c = b.getContext('2d');
-  const g = c.createRadialGradient(W / 2, H * 0.3, 0, W / 2, H * 0.3, H * 0.85);
-  g.addColorStop(0, '#3e0812'); g.addColorStop(0.5, '#1a0408'); g.addColorStop(1, PAL.night);
-  c.fillStyle = g; c.fillRect(0, 0, W, H);
-  // faint sigil
-  c.strokeStyle = 'rgba(255,48,64,0.08)'; c.lineWidth = 2.5 * u;
-  const cx = W / 2, cy = H * 0.58, r = W * 0.42;
-  c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
-  c.beginPath(); c.arc(cx, cy, r * 0.9, 0, Math.PI * 2); c.stroke();
-  c.beginPath();
-  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 4 * Math.PI / 5; const x = cx + r * 0.9 * Math.cos(a), y = cy + r * 0.9 * Math.sin(a); k ? c.lineTo(x, y) : c.moveTo(x, y); }
-  c.closePath(); c.stroke();
-  c.strokeStyle = 'rgba(255,255,255,0.04)'; c.lineWidth = 18 * u;
-  c.beginPath(); c.moveTo(-W * 0.2, H * 0.35); c.lineTo(W * 1.2, H * 0.12); c.stroke();
-  c.beginPath(); c.moveTo(-W * 0.2, H * 0.95); c.lineTo(W * 1.2, H * 0.62); c.stroke();
-  const v = c.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
-  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.6, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.75)');
-  c.fillStyle = v; c.fillRect(0, 0, W, H);
+  const b = canvas(W, H);
+  drawTable(b.getContext('2d'), SAVE.table, W, H, u);
   return b;
 }
 
@@ -441,13 +426,13 @@ function updateEmbers(dt) {
   }
 }
 function drawEmbers(c) {
-  const { W, H, u } = L;
+  const { W, H, u } = L, tfx = TABLES[SAVE.table] || TABLES.altar;
   c.save(); c.globalCompositeOperation = 'lighter';
   for (const e of EMBERS) {
     const fl = 0.5 + 0.5 * Math.sin(e.ph * 1.7);
     const x = (e.x + 0.015 * Math.sin(e.ph)) * W, y = e.y * H;
-    c.fillStyle = rgba('#ff6a1a', 0.1 + 0.15 * fl); c.beginPath(); c.arc(x, y, e.sz * u * 3.2, 0, Math.PI * 2); c.fill();
-    c.fillStyle = rgba('#ffc870', 0.5 + 0.5 * fl); c.beginPath(); c.arc(x, y, e.sz * u, 0, Math.PI * 2); c.fill();
+    c.fillStyle = rgba(tfx.glow, 0.1 + 0.15 * fl); c.beginPath(); c.arc(x, y, e.sz * u * 3.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = rgba(tfx.core, 0.5 + 0.5 * fl); c.beginPath(); c.arc(x, y, e.sz * u, 0, Math.PI * 2); c.fill();
   }
   c.restore();
 }
@@ -982,9 +967,23 @@ function drawTitle(c) {
     c.fillText(d.verified ? '✦'.repeat(i + 1) : '?', r[0] + r[2] - 22 * u, top + 30 * u);
   });
 
-  // card back picker
-  label(c, 'CARD BACK', Y(456));
+  // the look: DECK | TABLE tabs share one picker
+  const tab = S.pickTab || 'deck';
+  for (const [k, name, x] of [['deck', 'DECK', 22], ['table', 'TABLE', 92]]) {
+    const r = [x * u, Y(442), 64 * u, 22 * u], on = tab === k;
+    slantPath(c, r); c.fillStyle = on ? '#8a0016' : 'rgba(16,8,10,0.7)'; c.fill();
+    c.strokeStyle = on ? PAL.gold : 'rgba(232,184,80,0.35)'; c.lineWidth = 1.2 * u; c.stroke();
+    c.textAlign = 'center'; c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = on ? '#fff' : 'rgba(232,184,80,0.7)';
+    if ('letterSpacing' in c) c.letterSpacing = (2 * u) + 'px';
+    c.fillText(name, r[0] + r[2] / 2, r[1] + 15 * u);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    S.buttons.push({ id: 'tab' + k, r, fn: () => { if (S.pickTab !== k) { S.pickTab = k; sfx('flip'); } } });
+  }
+  c.strokeStyle = 'rgba(232,184,80,0.3)'; c.lineWidth = u;
+  c.beginPath(); c.moveTo(164 * u, Y(453)); c.lineTo(W - 22 * u, Y(453)); c.stroke();
   const pw = 66 * u, ph = pw * 1.42, px = W / 2 - pw / 2, py = Y(466);
+  if (tab === 'table') drawTablePicker(c, px, py, pw, ph);
+  else {
   // only decks you own can be picked; the side slots show your other decks, or padlocks
   const owned = ownedBacks(), oi = Math.max(0, owned.indexOf(S.back)), on = owned.length;
   const sw = pw * 0.7, sh = ph * 0.7, lx = px - sw - 22 * u, rx = px + pw + 22 * u, sy = py + (ph - sh) / 2;
@@ -1010,6 +1009,7 @@ function drawTitle(c) {
   const lockedBacks = lockedCount('back');
   c.font = `500 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.5)';
   c.fillText(lockedBacks ? `${on} / ${BACK_NAMES.length} DECKS  •  WIN GAMES TO UNLOCK MORE` : 'ALL DECKS UNLOCKED', W / 2, py + ph + 31 * u);
+  }
 
   // start / resume
   const g = S.game, canResume = g && !g.isWon && !S.win;
@@ -1027,7 +1027,8 @@ function drawTitle(c) {
   const nt = nextUnlockType();
   c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = nt ? rgba(PAL.goldLight, 0.6 + 0.3 * Math.sin(S.now * 3)) : 'rgba(255,255,255,0.4)';
   if ('letterSpacing' in c) c.letterSpacing = (2 * u) + 'px';
-  c.fillText(nt === 'track' ? 'NEXT WIN UNLOCKS:  \u266A A NEW TRACK' : nt === 'back' ? 'NEXT WIN UNLOCKS:  \u2660 A NEW DECK' : 'EVERYTHING UNLOCKED', W / 2, by + 104 * u);
+  c.fillText(nt === 'track' ? 'NEXT WIN UNLOCKS:  \u266A A NEW TRACK' : nt === 'back' ? 'NEXT WIN UNLOCKS:  \u2660 A NEW DECK'
+    : nt === 'table' ? 'NEXT WIN UNLOCKS:  \u25C6 A NEW TABLE' : 'EVERYTHING UNLOCKED', W / 2, by + 104 * u);
   if ('letterSpacing' in c) c.letterSpacing = '0px';
   drawPopups(c);
 }
@@ -1244,6 +1245,202 @@ window.addEventListener('keydown', e => {
   if ((e.key === 'z' || e.key === 'u') && S.screen === 'playing') undo();
   if (e.key === ' ' && S.screen === 'playing' && !busy()) tapStock();
 });
+
+// ================================================================== tables (backgrounds)
+// Each table paints the whole background once (cached) and sets the colour of the drifting particles.
+const TABLES = {
+  altar: { name: 'HELLFIRE ALTAR', glow: '#ff6a1a', core: '#ffc870' },
+  marble: { name: 'BLACK MARBLE', glow: '#e8b850', core: '#fff1b0' },
+  embers: { name: 'EMBER PIT', glow: '#ff3a0a', core: '#ffb040' },
+  stained: { name: 'CATHEDRAL GLASS', glow: '#9ab0ff', core: '#ffffff' },
+  neon: { name: 'NEON INFERNO', glow: '#ff2bd6', core: '#9af6ff' },
+};
+const TABLE_IDS = Object.keys(TABLES);
+const ownedTables = () => TABLE_IDS.filter(id => isUnlocked('table:' + id));
+
+function vignette(c, W, H, strength = 0.75) {
+  const v = c.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.6, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${strength})`);
+  c.fillStyle = v; c.fillRect(0, 0, W, H);
+}
+
+TABLES.altar.draw = (c, W, H, u) => {
+  const g = c.createRadialGradient(W / 2, H * 0.3, 0, W / 2, H * 0.3, H * 0.85);
+  g.addColorStop(0, '#3e0812'); g.addColorStop(0.5, '#1a0408'); g.addColorStop(1, PAL.night);
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(255,48,64,0.08)'; c.lineWidth = 2.5 * u;
+  const cx = W / 2, cy = H * 0.58, r = W * 0.42;
+  c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.arc(cx, cy, r * 0.9, 0, Math.PI * 2); c.stroke();
+  c.beginPath();
+  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 4 * Math.PI / 5; const x = cx + r * 0.9 * Math.cos(a), y = cy + r * 0.9 * Math.sin(a); k ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.closePath(); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.04)'; c.lineWidth = 18 * u;
+  c.beginPath(); c.moveTo(-W * 0.2, H * 0.35); c.lineTo(W * 1.2, H * 0.12); c.stroke();
+  c.beginPath(); c.moveTo(-W * 0.2, H * 0.95); c.lineTo(W * 1.2, H * 0.62); c.stroke();
+  vignette(c, W, H);
+};
+
+// polished black stone with gold and white veins
+TABLES.marble.draw = (c, W, H, u) => {
+  const R = mulberry32(7);
+  const g = c.createRadialGradient(W * 0.4, H * 0.35, 0, W / 2, H / 2, H * 0.8);
+  g.addColorStop(0, '#17151c'); g.addColorStop(1, '#030204');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // long, gently wandering veins running diagonally: faint smoky ones, then a few fine gold ones
+  for (let k = 0; k < 18; k++) {
+    const gold = k >= 12;
+    c.strokeStyle = gold ? `rgba(232,184,80,${0.35 + R() * 0.35})` : `rgba(200,200,220,${0.03 + R() * 0.05})`;
+    c.lineWidth = (gold ? 0.6 + R() * 1.0 : 4 + R() * 10) * u;
+    let x = -W * 0.1 + R() * W * 0.6, y = R() * H;
+    c.beginPath(); c.moveTo(x, y);
+    for (let s = 0; s < 5; s++) {
+      const nx = x + W * (0.15 + R() * 0.15), ny = y - H * (0.02 + R() * 0.08);
+      c.quadraticCurveTo(x + (nx - x) / 2 + (R() - 0.5) * W * 0.12, y + (ny - y) / 2 + (R() - 0.5) * H * 0.06, nx, ny);
+      x = nx; y = ny;
+    }
+    c.stroke();
+  }
+  // a polished sheen across the slab
+  const sh = c.createLinearGradient(0, 0, W, H);
+  sh.addColorStop(0.3, 'rgba(255,255,255,0)'); sh.addColorStop(0.45, 'rgba(255,255,255,0.05)'); sh.addColorStop(0.6, 'rgba(255,255,255,0)');
+  c.fillStyle = sh; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(232,184,80,0.45)'; c.lineWidth = 2 * u;
+  c.strokeRect(6 * u, 6 * u, W - 12 * u, H - 12 * u);
+  vignette(c, W, H, 0.7);
+};
+
+// charcoal with glowing cracks and hot spots
+TABLES.embers.draw = (c, W, H, u) => {
+  const R = mulberry32(11);
+  c.fillStyle = lin(c, 0, 0, 0, H, ['#120807', '#1c0a06', '#0a0404']); c.fillRect(0, 0, W, H);
+  for (let k = 0; k < 9; k++) {
+    const x = R() * W, y = R() * H, r = (60 + R() * 120) * u;
+    const hg = c.createRadialGradient(x, y, 0, x, y, r);
+    hg.addColorStop(0, 'rgba(255,90,20,0.22)'); hg.addColorStop(1, 'rgba(255,40,0,0)');
+    c.fillStyle = hg; c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (let k = 0; k < 22; k++) {
+    let x = R() * W, y = R() * H, a = R() * Math.PI * 2;
+    const pts = [[x, y]];
+    for (let s = 0; s < 8; s++) { a += (R() - 0.5) * 1.4; const l = (10 + R() * 40) * u; x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); }
+    for (const [w, col] of [[7, 'rgba(255,60,0,0.18)'], [3, 'rgba(255,120,20,0.55)'], [1.2, 'rgba(255,220,140,0.85)']]) {
+      c.strokeStyle = col; c.lineWidth = w * u * (0.5 + R() * 0.6);
+      c.beginPath(); pts.forEach(([px, py], i) => i ? c.lineTo(px, py) : c.moveTo(px, py)); c.stroke();
+    }
+  }
+  c.lineCap = 'butt';
+  c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(0, 0, W, H);
+  vignette(c, W, H, 0.8);
+};
+
+// dark stained glass with lead lines and a rose window
+TABLES.stained.draw = (c, W, H, u) => {
+  const R = mulberry32(3);
+  const jewels = ['#7a0a1e', '#14286a', '#3e0f5a', '#0d4a2e', '#7a4a0a', '#5a0a3a'];
+  c.fillStyle = '#05040a'; c.fillRect(0, 0, W, H);
+  const cols = 7, rows = 14, cw = W / cols, rh = H / rows;
+  const P = [];
+  for (let j = 0; j <= rows; j++) { P.push([]); for (let i = 0; i <= cols; i++) P[j].push([i * cw + (i % cols ? (R() - 0.5) * cw * 0.5 : 0), j * rh + (j % rows ? (R() - 0.5) * rh * 0.5 : 0)]); }
+  c.lineJoin = 'round';
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const q = [P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]];
+    c.beginPath(); q.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
+    const col = jewels[Math.floor(R() * jewels.length)];
+    const gg = c.createLinearGradient(q[0][0], q[0][1], q[2][0], q[2][1]);
+    gg.addColorStop(0, col); gg.addColorStop(1, '#05040a');
+    c.fillStyle = gg; c.fill();
+    c.strokeStyle = '#050405'; c.lineWidth = 5 * u; c.stroke();
+  }
+  // rose window
+  const cx = W / 2, cy = H * 0.58, r = W * 0.38;
+  c.fillStyle = 'rgba(5,4,10,0.85)'; c.beginPath(); c.arc(cx, cy, r * 1.06, 0, Math.PI * 2); c.fill();
+  for (let k = 0; k < 12; k++) {
+    const a0 = k * Math.PI / 6, a1 = a0 + Math.PI / 6;
+    c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, r, a0, a1); c.closePath();
+    c.fillStyle = k % 2 ? 'rgba(122,10,30,0.55)' : 'rgba(20,40,106,0.55)'; c.fill();
+    c.strokeStyle = '#050405'; c.lineWidth = 4 * u; c.stroke();
+  }
+  for (const rr of [0.35, 0.7, 1]) { c.beginPath(); c.arc(cx, cy, r * rr, 0, Math.PI * 2); c.strokeStyle = 'rgba(232,184,80,0.5)'; c.lineWidth = 3 * u; c.stroke(); }
+  c.fillStyle = 'rgba(232,184,80,0.6)'; c.beginPath(); c.arc(cx, cy, r * 0.12, 0, Math.PI * 2); c.fill();
+  // light falling through the glass, then darkened so the cards stay readable
+  const beam = c.createLinearGradient(0, 0, W * 0.6, H);
+  beam.addColorStop(0, 'rgba(255,240,200,0.12)'); beam.addColorStop(1, 'rgba(255,240,200,0)');
+  c.fillStyle = beam; c.fillRect(0, 0, W, H);
+  c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(0, 0, W, H);
+  vignette(c, W, H, 0.8);
+};
+
+// synthwave grid, neon tubes around the edge
+TABLES.neon.draw = (c, W, H, u) => {
+  const R = mulberry32(5);
+  c.fillStyle = lin(c, 0, 0, 0, H, ['#0a0016', '#1a0030', '#05000c']); c.fillRect(0, 0, W, H);
+  for (let k = 0; k < 70; k++) { c.fillStyle = `rgba(255,255,255,${0.2 + R() * 0.5})`; c.fillRect(R() * W, R() * H * 0.5, u * (0.5 + R()), u * (0.5 + R())); }
+  const hy = H * 0.55;
+  const sun = c.createLinearGradient(0, hy - W * 0.3, 0, hy);
+  sun.addColorStop(0, 'rgba(255,225,74,0.35)'); sun.addColorStop(1, 'rgba(255,43,214,0.35)');
+  c.fillStyle = sun; c.beginPath(); c.arc(W / 2, hy, W * 0.3, Math.PI, 0); c.fill();
+  c.strokeStyle = 'rgba(255,43,214,0.45)'; c.lineWidth = 1.5 * u;
+  let y = hy, gy = 6 * u;
+  while (y < H) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); y += gy; gy *= 1.18; }
+  for (let k = -12; k <= 12; k++) { c.beginPath(); c.moveTo(W / 2 + k * W * 0.04, hy); c.lineTo(W / 2 + k * W * 0.35, H); c.stroke(); }
+  c.save();
+  for (const [col, inset] of [['#00e5ff', 8], ['#ff2bd6', 15]]) {
+    c.shadowBlur = 14 * u; c.shadowColor = col; c.strokeStyle = col; c.lineWidth = 2.5 * u;
+    rrect(c, inset * u, inset * u, W - inset * 2 * u, H - inset * 2 * u, 18 * u); c.stroke();
+  }
+  c.restore();
+  c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(0, 0, W, H);
+  vignette(c, W, H, 0.6);
+};
+
+function drawTable(c, id, W, H, u) { (TABLES[id] || TABLES.altar).draw(c, W, H, u); }
+// small portrait previews for the picker and the unlock reveal
+function tableThumb(id, w) {
+  const h = Math.round(w * 1.42);
+  return cached('table:' + id + ':' + w, () => {
+    const cv2 = canvas(w, h), c = cv2.getContext('2d');
+    drawTable(c, id, w, h, w / 120);
+    c.strokeStyle = 'rgba(232,184,80,0.8)'; c.lineWidth = Math.max(1, w * 0.02); c.strokeRect(0.5, 0.5, w - 1, h - 1);
+    return cv2;
+  });
+}
+function setTable(id) {
+  if (SAVE.table === id) return;
+  SAVE.table = id; saveNow();
+  BG = makeBackground();
+}
+
+// same layout as the deck picker, with table previews; picking one changes the room straight away
+function drawTablePicker(c, px, py, pw, ph) {
+  const u = L.u, W = L.W;
+  const owned = ownedTables(), oi = Math.max(0, owned.indexOf(SAVE.table)), on = owned.length;
+  const tw = Math.round(pw);
+  const sw = pw * 0.7, sh = ph * 0.7, lx = px - sw - 22 * u, rx = px + pw + 22 * u, sy = py + (ph - sh) / 2;
+  if (on > 1) {
+    c.save(); c.globalAlpha = 0.45;
+    c.drawImage(tableThumb(owned[(oi + on - 1) % on], tw), lx, sy, sw, sh);
+    c.drawImage(tableThumb(owned[(oi + 1) % on], tw), rx, sy, sw, sh);
+    c.restore();
+  } else { drawLocked(c, lx, sy, sw, sh, 0.7); drawLocked(c, rx, sy, sw, sh, 0.7); }
+  c.save(); c.shadowBlur = 18 * u; c.shadowColor = rgba((TABLES[SAVE.table] || TABLES.altar).glow, 0.7);
+  c.drawImage(tableThumb(SAVE.table, tw), px, py, pw, ph);
+  c.restore();
+  const pick = id => { setTable(id); sfx('flip'); };
+  if (on > 1) {
+    button(c, 'tableL', [14 * u, py + ph / 2 - 22 * u, 44 * u, 44 * u], '◀', 16 * u, {}, () => pick(owned[(oi + on - 1) % on]));
+    button(c, 'tableR', [W - 58 * u, py + ph / 2 - 22 * u, 44 * u, 44 * u], '▶', 16 * u, {}, () => pick(owned[(oi + 1) % on]));
+    S.buttons.push({ id: 'tableTap', r: [px, py, pw, ph], fn: () => pick(owned[(oi + 1) % on]) });
+  }
+  c.textAlign = 'center'; c.font = `600 ${13 * u}px ${F_UI}`; c.fillStyle = PAL.gold;
+  if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+  c.fillText((TABLES[SAVE.table] || TABLES.altar).name, W / 2, py + ph + 17 * u);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  const left = lockedCount('table');
+  c.font = `500 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.5)';
+  c.fillText(left ? `${on} / ${TABLE_IDS.length} TABLES  •  WIN GAMES TO UNLOCK MORE` : 'ALL TABLES UNLOCKED', W / 2, py + ph + 31 * u);
+}
 
 // ================================================================== record vault (music picker)
 // Record sleeves and discs are drawn once per size and cached.
@@ -1745,6 +1942,21 @@ class WinShow {
       banner = 'NEW CARD BACK!'; name = BACK_NAMES[id]; left = lockedCount('back');
       sub = left ? `${left} MORE DECKS TO UNLOCK` : 'EVERY DECK UNLOCKED!';
       yes = 'EQUIP'; onYes = () => { S.back = id; SAVE.back = id; saveNow(); };
+    } else if (type === 'table') {
+      // the table flies in like a framed painting, spinning, then lands with a wobble
+      const img = tableThumb(id, Math.round(150 * u)), w = img.width; h = img.height;
+      const sx = Math.cos(ease * Math.PI * 4), scale = (0.35 + 0.65 * ease) * wobble;
+      c.save(); c.translate(cx, cy + (1 - ease) * H * 0.5); c.scale(Math.max(0.03, Math.abs(sx)) * scale, scale);
+      if (sx >= 0) {
+        c.shadowBlur = 30 * u; c.shadowColor = rgba(TABLES[id].glow, 0.9);
+        c.fillStyle = lin(c, 0, -h / 2, 0, h / 2, [PAL.goldLight, PAL.gold, PAL.goldDark]);
+        c.fillRect(-w / 2 - 8 * u, -h / 2 - 8 * u, w + 16 * u, h + 16 * u);
+        c.shadowBlur = 0; c.drawImage(img, -w / 2, -h / 2);
+      } else drawLocked(c, -w / 2, -h / 2, w, h);
+      c.restore();
+      banner = 'NEW TABLE!'; name = TABLES[id].name; left = lockedCount('table');
+      sub = left ? `${left} MORE TABLES TO UNLOCK` : 'EVERY TABLE UNLOCKED!';
+      yes = 'EQUIP'; onYes = () => setTable(id);
     } else {
       // the sleeve flies up, then the record slides out of it, spinning
       const song = SONGS.find(s => s.id === id), size = Math.round(170 * u); h = size;

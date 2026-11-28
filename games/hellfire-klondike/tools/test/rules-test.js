@@ -102,9 +102,10 @@ test('unlocks are random but fair: types take turns until one runs out', () => {
   while ((k = grantNextUnlock())) got.push(k);
   assert.deepEqual([...got].sort(), [...CFG.unlockPool].sort(), 'everything unlocks exactly once');
   const types = got.map(k => k.split(':')[0]);
-  // alternate while both types still have items (4 decks -> the first 8 wins alternate)
-  assert.deepEqual(types.slice(0, 8), ['track', 'back', 'track', 'back', 'track', 'back', 'track', 'back']);
-  assert(types.slice(8).every(t => t === 'track'), 'only tracks are left after the decks run out');
+  // take turns while every type still has items (4 decks, 4 tables -> the first 12 wins rotate)
+  const turn = ['track', 'back', 'table'];
+  assert.deepEqual(types.slice(0, 12), [...turn, ...turn, ...turn, ...turn]);
+  assert(types.slice(12).every(t => t === 'track'), 'only tracks are left after the decks and tables run out');
   assert.equal(nextUnlockType(), null);
   assert.equal(grantNextUnlock(), null, 'nothing left to unlock');
 });
