@@ -473,6 +473,8 @@ const SAVE = (() => {
   let d = {};
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { d = {}; }
   d.diff = d.diff | 0; d.back = d.back | 0; if (d.sound === undefined) d.sound = true; if (d.vibe === undefined) d.vibe = true;
+  if (d.music === undefined) d.music = true;
+  d.track = d.track || 'blood';
   d.stats = d.stats || {};
   return d;
 })();

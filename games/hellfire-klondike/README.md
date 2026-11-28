@@ -17,7 +17,11 @@ Open `www/index.html` in a browser. Click/tap and drag the cards. Keys: `Space` 
   The **`CFG`** block at the top holds the numbers to tweak.
 - `www/art.js`: everything you see: card faces and the 5 card backs, title screen, dealing screen, table, HUD,
   drag and drop, effects, the victory show, the main loop. Test hook: `window.HELLFIRE`.
-- `www/audio.js`: every sound, synthesized (card flips, combo plucks, rank-up whoosh, fireworks, the victory riff).
+- `www/audio.js`: every sound effect, synthesized (card flips, combo plucks, rank-up whoosh, fireworks, the victory riff).
+- `www/music.js`: background music. Songs are written as 16-step patterns (`SONGS`) for drums, distorted guitar,
+  bass, synth lead and arpeggio, and played by a live Web Audio synth (`SongPlayer`).
+- `tools/test/render-music.js <folder> [seconds] [songId]`: renders songs offline to `.wav` and prints peak / RMS
+  loudness. Keep peak under 1.0 and RMS near 0.17 so music sits under the sound effects.
 - `tools/test/rules-test.js`: rules + solver tests (run with Node).
 - `tools/test/flow-smoke.js <folder>`: plays title → deal → moves → drag → auto-finish → win → menu in headless
   Chromium and saves screenshots.
@@ -61,6 +65,15 @@ power-chord riff with drums and crash, a vibration pattern, fireworks, all 52 ca
 leaving trails, then the results card: grade, time, moves, style score, best time ("NEW BEST TIME!") and streak.
 
 **Grade** = peak style rank, +2 under 2:30 or +1 under 5:00, −1 over 12:00, +1 on Legend/Inferno (max SSS).
+
+### Music
+Original tracks, synthesized live. Music and sound effects have separate switches on the title screen
+(**MUSIC ON/OFF**, **SFX ON/OFF**); the title shows what's playing. Music starts on the first tap (browsers
+only allow sound after a tap), pauses when the app goes to the background, and drops low under the victory riff.
+
+| Track | Style | Unlock |
+|---|---|---|
+| **Blood & Chrome** | E minor, 150 BPM: arpeggio intro, chugging guitar riff, big chorus with a synth lead, half-time bridge (38 s loop) | default |
 
 ### Card backs
 Crimson Coat, Obsidian Edge (sword), Hellfire, Gilded Sin, Neon Demon. Pick on the title screen.

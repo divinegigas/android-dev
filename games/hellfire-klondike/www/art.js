@@ -795,9 +795,19 @@ function drawTitle(c) {
   const oy = Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * u) / 2) + L.safeTop;
   const Y = v => oy + v * u;
 
-  button(c, 'sound', [W - 96 * u, Y(8), 86 * u, 28 * u], SAVE.sound ? 'SOUND ON' : 'SOUND OFF', 11 * u, {}, () => {
+  button(c, 'music', [W - 180 * u, Y(8), 84 * u, 28 * u], SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', 11 * u, {}, () => {
+    SAVE.music = !SAVE.music; saveNow(); musicApplyVolume();
+  });
+  button(c, 'sound', [W - 92 * u, Y(8), 82 * u, 28 * u], SAVE.sound ? 'SFX ON' : 'SFX OFF', 11 * u, {}, () => {
     SAVE.sound = !SAVE.sound; saveNow(); if (SAVE.sound) sfx('rank');
   });
+  // now playing
+  const song = SONGS.find(s => s.id === SAVE.track) || SONGS[0];
+  c.textAlign = 'left'; c.font = `500 ${10 * u}px ${F_UI}`;
+  c.fillStyle = SAVE.music ? 'rgba(232,184,80,0.75)' : 'rgba(255,255,255,0.3)';
+  const eq = SAVE.music && AUDIO.ready ? [0, 1, 2].map(k => 3 + 5 * Math.abs(Math.sin(S.now * (5 + k * 2.3) + k))) : [2, 2, 2];
+  eq.forEach((hgt, k) => c.fillRect(12 * u + k * 4 * u, Y(27) - hgt * u, 3 * u, hgt * u));
+  c.fillText((AUDIO.ready ? '' : 'TAP FOR SOUND  \u2022  ') + song.title, 28 * u, Y(27));
 
   // title
   const flicker = 0.85 + 0.15 * Math.sin(S.now * 7) * Math.sin(S.now * 13);
@@ -1089,6 +1099,7 @@ function startWin() {
   S.win = new WinShow(secs, S.game.moves, isBest);
   emberBoost = 5;
   sfx('win', 1);
+  musicDuck(5);
   buzz([60, 50, 60, 50, 60, 120, 260, 90, 120, 60, 420]);
 }
 

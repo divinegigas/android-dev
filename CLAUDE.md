@@ -24,7 +24,8 @@ games/<game-id>/              one folder per game, fully self-contained:
   www/                          the game itself (this is what the phone app loads)
     index.html, game.css        page shell; bundled fonts in www/fonts (SIL OFL only)
     game.js                     rules + TUNING block (CFG) + saves. No drawing.
-    audio.js                    sounds, synthesized in code (no audio files)
+    audio.js                    sound effects, synthesized in code (no audio files)
+    music.js                    (optional) background music as patterns + a live synth
     art.js                      everything you see, input, main loop, window.<GAME> test hook
   artifact.html                 the same game wrapped for the claude.ai playtest link (Google Fonts)
   capacitor.config.json         app id + name (appId never changes once published, or saves are lost)

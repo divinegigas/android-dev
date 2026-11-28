@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 (async () => {
   const out = process.argv[2] || '.';
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const pg = await b.newPage({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2 });
   const errs = [];
   pg.on('pageerror', e => errs.push(e.message));
@@ -23,6 +23,8 @@ const path = require('path');
     return { diff: S.diff.id, back: S.back };
   });
   console.log('picked', JSON.stringify(info));
+  await pg.waitForTimeout(1500);
+  console.log('music', JSON.stringify(await pg.evaluate(() => ({ ctx: AUDIO.ctx && AUDIO.ctx.state, song: MUSIC.songId, scheduledUpTo: MUSIC.player && +MUSIC.player.next.toFixed(2), now: AUDIO.ctx && +AUDIO.ctx.currentTime.toFixed(2) }))));
   await pg.waitForTimeout(300); await shot('2_title_picked');
   await pg.evaluate(() => { const b = HELLFIRE.S.buttons.find(b => b.id === 'start'); HELLFIRE.tap(b.r[0] + 5, b.r[1] + 5); });
   await pg.waitForTimeout(300); await shot('3_dealing');

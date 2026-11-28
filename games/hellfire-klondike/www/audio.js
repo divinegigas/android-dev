@@ -17,7 +17,9 @@ function audioUnlock() {
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -10; comp.knee.value = 8; comp.ratio.value = 6;
   AUDIO.master.connect(comp); comp.connect(ctx.destination);
+  AUDIO.comp = comp;
   buildSounds();
+  if (typeof musicStart === 'function') musicStart(SAVE.track);
 }
 
 function sfx(name, gain = 1) {
