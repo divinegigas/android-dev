@@ -4,7 +4,7 @@ Klondike solitaire with a gothic rock style: crimson and gold, drifting embers, 
 win that goes off like a rock show. Everything (cards, card backs, icons, sounds, the victory riff) is drawn or
 synthesized in code.
 
-- **Web playtest link:** _(set when the artifact is published)_
+- **Web playtest link:** https://claude.ai/artifact/SiWMpPwTS7kwLQxeuibr6T (publish `artifact.html` with `files` mapping `game.js`, `audio.js`, `art.js` from `www/`; read it first in a new session, then publish with its `url`)
 - **Phone app:** GitHub → Releases → **Hellfire Klondike (latest build)** → `hellfire-klondike.apk`
 - App id `com.divinegigas.hellfire`, save key `hellfire.v1`.
 

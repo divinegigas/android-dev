@@ -2,7 +2,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=New+Rocker&family=Oswald:wght@500;600&display=block">
 <style>
-:root { color-scheme: dark; background: #0a0507; --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+/* the viewer pads :root for the phone's safe areas, so the game itself needs no extra inset */
+:root { color-scheme: dark; background: #0a0507; box-sizing: border-box; --sat: 0px; --sab: 0px; }
 html, body { margin: 0; height: 100%; background: #0a0507; color: #fff1b0;
   overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }

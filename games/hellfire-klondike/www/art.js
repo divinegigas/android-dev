@@ -57,7 +57,8 @@ function cssInset(name) {
 
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
-  const w = window.innerWidth, h = window.innerHeight;
+  // size to the page body (the web playtest viewer pads the page for the phone's safe areas)
+  const w = document.body.clientWidth || window.innerWidth, h = document.body.clientHeight || window.innerHeight;
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   L.dpr = dpr; L.W = cv.width; L.H = cv.height;
