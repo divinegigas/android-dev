@@ -30,6 +30,7 @@ const CFG = {
   startUnlocked: ['back:0', 'track:blood', 'table:altar'],
   solverNodeLimit: 60000,  // states the solver may try per shuffle before giving up on it
   dealTimeBudget: 12000,   // ms to find a winnable deal before falling back to an unverified one
+  dealPickBudget: 3000,    // ms to spend looking for a harder deal once one winnable deal is in hand
 };
 
 const SUIT_GLYPH = ['♠', '♥', '♦', '♣'];
@@ -40,11 +41,13 @@ const isRed = c => { const s = suitOf(c); return s === 1 || s === 2; };
 
 // ---------------------------------------------------------------- difficulties
 // maxPasses 0 = unlimited trips through the stock.
+// stack: how much the deal is tilted (1 = low cards always on top, 0 = fair, negative = against you).
+// pickHardest: find this many winnable deals and hand out the one the solver found hardest.
 const DIFFS = [
-  { id: 'rookie',  title: 'ROOKIE',     blurb: 'Draw 1 • Unlimited passes • Winnable deal', draw: 1, maxPasses: 0, verified: true, bonus: 1000 },
-  { id: 'hunter',  title: 'HUNTER',     blurb: 'Draw 1 • 3 passes • Winnable deal',         draw: 1, maxPasses: 3, verified: true, bonus: 2500 },
-  { id: 'legend',  title: 'LEGEND',     blurb: 'Draw 3 • Unlimited passes • Winnable deal', draw: 3, maxPasses: 0, verified: true, bonus: 5000 },
-  { id: 'inferno', title: 'INFERNO',    blurb: 'Draw 3 • 3 passes • Winnable deal',         draw: 3, maxPasses: 3, verified: true, bonus: 10000 },
+  { id: 'rookie',  title: 'ROOKIE',     blurb: 'Draw 1 • Unlimited passes • Winnable deal', draw: 1, maxPasses: 0, verified: true, bonus: 1000, stack: 0.6, pickHardest: 1 },
+  { id: 'hunter',  title: 'HUNTER',     blurb: 'Draw 1 • 3 passes • Winnable deal',         draw: 1, maxPasses: 3, verified: true, bonus: 2500, stack: 0.3, pickHardest: 1 },
+  { id: 'legend',  title: 'LEGEND',     blurb: 'Draw 3 • Unlimited passes • Winnable deal', draw: 3, maxPasses: 0, verified: true, bonus: 5000, stack: 0, pickHardest: 2 },
+  { id: 'inferno', title: 'INFERNO',    blurb: 'Draw 3 • 3 passes • Winnable deal',         draw: 3, maxPasses: 3, verified: true, bonus: 10000, stack: -0.12, pickHardest: 3 },
   { id: 'chaos',   title: 'TRUE CHAOS', blurb: 'Draw 1 • Pure random shuffle, no promises',      draw: 1, maxPasses: 0, verified: false, bonus: 7500 },
 ];
 
@@ -511,6 +514,27 @@ class Solver {
   }
 }
 
+// ---------------------------------------------------------------- stacked deals
+// How easy each spot in the deal is to reach: the 7 face-up column tops are best, then the stock in the order you
+// draw it, then face-down cards (the more cards on top of them, the worse).
+const DEAL_ACCESS = (() => {
+  const acc = new Array(52);
+  let k = 0;
+  for (let row = 0; row < 7; row++) for (let col = row; col < 7; col++) acc[k++] = row === col ? 0 : 30 + (col - row) * 6;
+  for (let i = 0; k < 52; i++, k++) acc[k] = 4 + i; // order[28] is the first card you draw
+  return acc;
+})();
+const DEAL_SPOTS = [...Array(52).keys()].sort((a, b) => DEAL_ACCESS[a] - DEAL_ACCESS[b]);
+
+/** A shuffle tilted by `bias`: positive puts low cards in easy spots and kings deep; negative does the opposite. */
+function stackedOrder(rand, bias) {
+  const cards = [...Array(52).keys()].map(c => ({ c, key: rand() * (1 - Math.abs(bias)) + bias * (rankOf(c) - 1) / 12 }));
+  cards.sort((a, b) => a.key - b.key);
+  const order = new Array(52);
+  DEAL_SPOTS.forEach((spot, i) => { order[spot] = cards[i].c; });
+  return order;
+}
+
 // ---------------------------------------------------------------- dealer
 // Finds a deal for a difficulty, a slice at a time: call step(ms) every frame until it returns a deal.
 class Dealer {
@@ -522,18 +546,32 @@ class Dealer {
     this.solver = new Solver(diff.draw, diff.maxPasses, CFG.solverNodeLimit);
     this.order = null;
     this.deal = null;
+    this.found = []; // winnable deals so far: { order, nodes }
     if (!diff.verified) this.deal = { order: shuffled(cryptoRandom), verified: false, attempts: 1 };
+  }
+
+  hardest() {
+    const best = this.found.reduce((a, b) => (b.nodes > a.nodes ? b : a));
+    return (this.deal = { order: best.order, verified: true, attempts: this.attempts, nodes: best.nodes });
   }
 
   step(ms) {
     if (this.deal) return this.deal;
-    const end = Date.now() + ms;
+    const end = Date.now() + ms, want = this.diff.pickHardest || 1, stack = this.diff.stack || 0;
     while (Date.now() < end) {
-      if (!this.order) { this.order = shuffled(this.rand); this.attempts++; this.solver.start(this.order); }
+      if (!this.order) {
+        this.order = stack ? stackedOrder(this.rand, stack) : shuffled(this.rand);
+        this.attempts++; this.solver.start(this.order);
+      }
       const r = this.solver.run(2000);
-      if (r === 'solved') return (this.deal = { order: this.order, verified: true, attempts: this.attempts });
-      if (r) this.order = null; // unsolvable or gave up: next shuffle
-      if (Date.now() - this.started > CFG.dealTimeBudget) {
+      if (r === 'solved') {
+        this.found.push({ order: this.order, nodes: this.solver.nodes });
+        this.order = null;
+        if (this.found.length >= want) return this.hardest();
+      } else if (r) this.order = null; // unsolvable or gave up: next shuffle
+      const spent = Date.now() - this.started;
+      if (this.found.length && spent > CFG.dealPickBudget) return this.hardest(); // don't keep the player waiting
+      if (spent > CFG.dealTimeBudget) {
         return (this.deal = { order: this.order || shuffled(this.rand), verified: false, attempts: this.attempts });
       }
     }
@@ -633,5 +671,5 @@ function grantNextUnlock(rand = Math.random) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
+  module.exports = { stackedOrder, DEAL_ACCESS, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
 }

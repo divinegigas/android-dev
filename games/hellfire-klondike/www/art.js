@@ -71,7 +71,7 @@ function resize() {
   L.ch = Math.floor(L.cw * 1.42);
   for (let i = 0; i < 7; i++) L.colX[i] = L.gap + i * (L.cw + L.gap);
   L.hudTop = L.safeTop + 6 * u;
-  L.topY = L.hudTop + 52 * u;
+  L.topY = L.hudTop + 62 * u;
   L.tabY = L.topY + L.ch + 20 * u;
   L.bottom = L.H - L.safeBottom - 58 * u; // leaves room for the HINT button
   ART = makeArt(L.cw, L.ch);
@@ -457,6 +457,7 @@ function beginGame(deal) {
   S.style.reset();
   S.auto = false; S.fail = null; S.win = null; S.hint = null; S.hints = 0; emberBoost = 1;
   S.lastDeal = deal;
+  S.scoreShown = 0; S.scoreSeen = 0; S.scorePulse = 0;
   S.screen = 'playing';
   S.dealStart = S.now + 0.15;
   S.dealSeq.fill(-1);
@@ -530,7 +531,8 @@ function afterMove(from, to, r) {
 function checkFail() {
   const g = S.game;
   if (g && !g.isWon && !S.auto && !S.fail && !g.hasProgressMove()) {
-    S.fail = { start: S.now, sounded: false };
+    const secs = Math.floor(S.elapsed), pen = secs * CFG.scoreTimePenalty;
+    S.fail = { start: S.now, sounded: false, cardPts: g.score, secs, timePen: pen, final: g.score - pen, counted: false };
     S.timer = false;
   }
 }
@@ -691,6 +693,12 @@ function update(dt) {
   if (S.win) S.win.update(dt);
   if (S.fail) updateFail(dt);
   if (S.hint && S.now - S.hint.start > 4) S.hint = null;
+  // the score counter rolls up towards the real score and pulses when points land
+  if (g.score > S.scoreSeen) S.scorePulse = 1;
+  S.scoreSeen = g.score;
+  if (S.scoreShown < g.score) S.scoreShown = Math.min(g.score, S.scoreShown + Math.max(1, (g.score - S.scoreShown) * Math.min(1, dt * 7)));
+  else S.scoreShown = g.score; // undo: snap down
+  S.scorePulse = Math.max(0, S.scorePulse - dt * 2.5);
 }
 
 // ================================================================== drawing
@@ -852,6 +860,36 @@ function drawHint(c) {
   c.restore();
 }
 
+// gold SCORE plate at the top centre: the number rolls up, pulses and glows in your rank colour when
+// points land, with the multiplier badge on its corner
+function drawScorePlate(c, g, y) {
+  const u = L.u, cx = L.W / 2, rank = S.style.rank, p = S.scorePulse || 0;
+  const r = [cx - 62 * u, y, 124 * u, 40 * u];
+  slantPath(c, r);
+  c.fillStyle = lin(c, 0, y, 0, y + 40 * u, ['#2a0a10', '#0a0306']); c.fill();
+  c.save();
+  c.shadowBlur = (6 + 14 * p) * u; c.shadowColor = p > 0.05 ? STYLE_COLORS[rank] : PAL.gold;
+  c.strokeStyle = p > 0.05 ? rgba(STYLE_COLORS[rank], 0.6 + 0.4 * p) : PAL.gold; c.lineWidth = (1.6 + 1.4 * p) * u; c.stroke();
+  c.restore();
+  c.textAlign = 'center'; c.font = `600 ${8 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.8)';
+  if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+  c.fillText('SCORE', cx + 2 * u, y + 11 * u);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  const txt = fmtNum(Math.floor(S.scoreShown || 0)), sc = 1 + 0.22 * p;
+  c.save(); c.translate(cx, y + 33 * u); c.scale(sc, sc);
+  c.font = `${21 * u}px ${F_DISPLAY}`;
+  c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = '#000'; c.strokeText(txt, 0, 0);
+  if (p > 0.05) { c.shadowBlur = 14 * u * p; c.shadowColor = STYLE_COLORS[rank]; }
+  c.fillStyle = goldGrad(c, -18 * u, 0); c.fillText(txt, 0, 0);
+  c.restore();
+  // multiplier badge
+  const m = '\u00D7' + S.style.mult, b = [cx + 42 * u, y + 28 * u, 40 * u, 16 * u];
+  slantPath(c, b); c.fillStyle = STYLE_COLORS[rank]; c.fill();
+  c.strokeStyle = '#000'; c.lineWidth = 1.2 * u; c.stroke();
+  c.font = `700 ${11 * u}px ${F_UI}`; c.fillStyle = '#120006';
+  c.fillText(m, b[0] + b[2] / 2, b[1] + 12.5 * u);
+}
+
 function drawHud(c, g) {
   // HINT button along the bottom, with its price on it
   if (!S.win && !S.fail) {
@@ -859,33 +897,35 @@ function drawHud(c, g) {
     button(c, 'hint', [L.W / 2 - bw / 2, L.H - L.safeBottom - bh - 8 * u, bw, bh], 'HINT  \u2022  \u22121 RANK', 13 * u,
       { enabled: !busy() && !S.hint }, useHint);
   }
-  const u = L.u, y = L.hudTop;
-  button(c, 'menu', [8 * u, y + 4 * u, 60 * u, 34 * u], 'MENU', 14 * u, {}, toTitle);
-  button(c, 'undo', [72 * u, y + 4 * u, 60 * u, 34 * u], 'UNDO', 14 * u, { enabled: g.canUndo && !busy() }, undo);
-  c.textAlign = 'center';
-  c.font = `600 ${20 * u}px ${F_UI}`; c.fillStyle = '#fff';
-  c.fillText(fmtTime(S.elapsed), 166 * u, y + 22 * u);
-  c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.75)';
-  c.fillText(g.moves + (g.moves === 1 ? ' MOVE' : ' MOVES'), 166 * u, y + 37 * u);
+  const u = L.u, y = L.hudTop, W = L.W;
+  button(c, 'menu', [8 * u, y + 2 * u, 52 * u, 30 * u], 'MENU', 12 * u, {}, toTitle);
+  button(c, 'undo', [62 * u, y + 2 * u, 52 * u, 30 * u], 'UNDO', 12 * u, { enabled: g.canUndo && !busy() }, undo);
+  // time and moves on a slim line underneath
+  c.textAlign = 'left'; c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.8)';
+  c.fillText(fmtTime(S.elapsed), 12 * u, y + 50 * u);
+  const tw = c.measureText(fmtTime(S.elapsed)).width;
+  c.fillStyle = 'rgba(232,184,80,0.7)';
+  c.fillText('  \u2022  ' + g.moves + (g.moves === 1 ? ' MOVE' : ' MOVES'), 12 * u + tw, y + 50 * u);
+  drawScorePlate(c, g, y);
 
-  const rank = S.style.rank, rx = L.W - 8 * u;
+  // style rank letter, bar and name on the right
+  const rank = S.style.rank, rx = W - 8 * u;
   const pulse = 1 + 0.06 * Math.sin(S.now * (4 + rank * 2)) * (rank / 6 + 0.2);
   c.textAlign = 'right';
-  c.font = `${(30 + rank * 2) * u * pulse}px ${F_DISPLAY}`;
+  c.font = `${(28 + rank * 2) * u * pulse}px ${F_DISPLAY}`;
   c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = '#200006';
-  c.strokeText(STYLE_LETTERS[rank], rx, y + 33 * u);
+  c.strokeText(STYLE_LETTERS[rank], rx, y + 32 * u);
   c.shadowBlur = 10 * u; c.shadowColor = STYLE_COLORS[rank];
-  c.fillStyle = STYLE_COLORS[rank]; c.fillText(STYLE_LETTERS[rank], rx, y + 33 * u);
+  c.fillStyle = STYLE_COLORS[rank]; c.fillText(STYLE_LETTERS[rank], rx, y + 32 * u);
   c.shadowBlur = 0;
-  // fixed block so the bar never slides into the timer as the letter grows
-  const barR = L.W - 96 * u, barL = barR - 60 * u;
-  c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(barL, y + 26 * u, barR - barL, 6 * u);
+  const barR = rx, barL = barR - 92 * u;
+  c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(barL, y + 38 * u, barR - barL, 5 * u);
   c.fillStyle = lin(c, barL, 0, barR, 0, ['#b0001e', STYLE_COLORS[rank]]);
-  c.fillRect(barL, y + 26 * u, (barR - barL) * S.style.progress, 6 * u);
-  c.font = `600 ${10 * u}px ${F_UI}`; c.fillStyle = '#fff';
-  c.fillText(STYLE_NAMES[rank], barR, y + 21 * u);
-  c.fillStyle = 'rgba(232,184,80,0.75)';
-  c.fillText('SCORE ' + fmtNum(g.score) + '  \u00D7' + S.style.mult, barR, y + 44 * u);
+  c.fillRect(barL, y + 38 * u, (barR - barL) * S.style.progress, 5 * u);
+  c.font = `600 ${9.5 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.85)';
+  if ('letterSpacing' in c) c.letterSpacing = (1.5 * u) + 'px';
+  c.fillText(STYLE_NAMES[rank], barR, y + 53 * u);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
 }
 
 // "DEAD END": the table goes dark and red, ash falls, the banner slams and cracks the glass,
@@ -944,7 +984,7 @@ function drawFail(c) {
   // how far you got + choices
   if (ft > 1.3) {
     const pt = clamp((ft - 1.3) / 0.4, 0, 1), ease = 1 - Math.pow(1 - pt, 3);
-    const ph = 290 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
+    const ph = 352 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
     rrect(c, 14 * u, top, W - 28 * u, ph, 12 * u);
     c.fillStyle = lin(c, 0, top, 0, top + ph, ['rgba(30,0,6,0.95)', 'rgba(8,2,4,0.98)']); c.fill();
     c.strokeStyle = PAL.crimson; c.lineWidth = 2 * u; c.stroke();
@@ -957,19 +997,36 @@ function drawFail(c) {
     const bx = 40 * u, bw = W - 80 * u, bh = 14 * u, byy = top + 46 * u;
     rrect(c, bx, byy, bw, bh, bh / 2); c.fillStyle = 'rgba(0,0,0,0.5)'; c.fill();
     rrect(c, bx, byy, Math.max(bh, bw * up / 52 * ease), bh, bh / 2); c.fillStyle = lin(c, bx, 0, bx + bw, 0, ['#6a0010', PAL.crimson, PAL.gold]); c.fill();
-    c.font = `${26 * u}px ${F_DISPLAY}`; c.fillStyle = '#fff';
-    c.fillText(`${up} / 52 CARDS UP`, W / 2, top + 98 * u);
-    [['TIME', fmtTime(S.elapsed)], ['MOVES', '' + g.moves], ['SCORE', fmtNum(g.score)]].forEach(([kk, v], i) => {
-      const x = W * (0.22 + i * 0.28);
-      c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillText(kk, x, top + 128 * u);
-      c.font = `600 ${20 * u}px ${F_UI}`; c.fillStyle = '#fff'; c.fillText(v, x, top + 152 * u);
+    c.font = `${20 * u}px ${F_DISPLAY}`; c.fillStyle = '#fff';
+    c.fillText(`${up} / 52 CARDS UP  \u2022  ${g.moves} ${g.moves === 1 ? 'MOVE' : 'MOVES'}`, W / 2, top + 90 * u);
+    // the score you walk away with: no clear bonus, the clock still counts
+    const f = S.fail, lt = clamp((ft - 1.6) / 0.3, 0, 1);
+    c.globalAlpha = lt;
+    [['CARD POINTS', '+' + fmtNum(f.cardPts), '#fff'], ['NO CLEAR BONUS', '+0', 'rgba(255,255,255,0.4)'],
+      [`TIME ${fmtTime(f.secs)} \u00D7 ${CFG.scoreTimePenalty}`, '\u2212' + fmtNum(f.timePen), '#ff6a6a']].forEach(([k, v, col], i) => {
+      const yy = top + (116 + i * 20) * u;
+      c.textAlign = 'left'; c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.65)'; c.fillText(k, 40 * u, yy);
+      c.textAlign = 'right'; c.font = `600 ${15 * u}px ${F_UI}`; c.fillStyle = col; c.fillText(v, W - 40 * u, yy);
     });
+    c.globalAlpha = 1;
+    c.strokeStyle = 'rgba(200,16,46,0.5)'; c.lineWidth = u;
+    c.beginPath(); c.moveTo(40 * u, top + 164 * u); c.lineTo(W - 40 * u, top + 164 * u); c.stroke();
+    const ct = clamp((ft - 1.9) / 1.0, 0, 1), shown = f.final * (1 - Math.pow(1 - ct, 3));
+    if (ct >= 1 && !f.counted) { f.counted = true; sfx('place', 0.8); }
+    c.textAlign = 'center'; c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.8)';
+    if ('letterSpacing' in c) c.letterSpacing = (4 * u) + 'px';
+    c.fillText('FINAL SCORE', W / 2, top + 182 * u);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    c.font = `${36 * u}px ${F_DISPLAY}`; c.lineJoin = 'round'; c.lineWidth = 6 * u; c.strokeStyle = '#000';
+    c.strokeText(fmtNum(shown), W / 2, top + 220 * u);
+    c.fillStyle = f.final < 0 ? lin(c, 0, top + 188 * u, 0, top + 220 * u, ['#ffd0d0', '#ff3040']) : goldGrad(c, top + 188 * u, top + 220 * u);
+    c.fillText(fmtNum(shown), W / 2, top + 220 * u);
     if (pt >= 1) {
       const half = W / 2 - 36 * u;
-      button(c, 'failUndo', [30 * u, top + 170 * u, half, 46 * u], 'UNDO', 16 * u, { enabled: g.canUndo }, failUndo);
-      button(c, 'failRetry', [W / 2 + 6 * u, top + 170 * u, half, 46 * u], 'RETRY DEAL', 16 * u, {}, retryDeal);
-      button(c, 'failNew', [30 * u, top + 226 * u, half, 50 * u], 'NEW DEAL', 20 * u, { hot: true }, () => failExit(startDealing));
-      button(c, 'failMenu', [W / 2 + 6 * u, top + 226 * u, half, 50 * u], 'MENU', 16 * u, {}, () => failExit(() => { S.game = null; S.screen = 'title'; }));
+      button(c, 'failUndo', [30 * u, top + 236 * u, half, 46 * u], 'UNDO', 16 * u, { enabled: g.canUndo }, failUndo);
+      button(c, 'failRetry', [W / 2 + 6 * u, top + 236 * u, half, 46 * u], 'RETRY DEAL', 16 * u, {}, retryDeal);
+      button(c, 'failNew', [30 * u, top + 290 * u, half, 50 * u], 'NEW DEAL', 20 * u, { hot: true }, () => failExit(startDealing));
+      button(c, 'failMenu', [W / 2 + 6 * u, top + 290 * u, half, 50 * u], 'MENU', 16 * u, {}, () => failExit(() => { S.game = null; S.screen = 'title'; }));
     }
   }
 }

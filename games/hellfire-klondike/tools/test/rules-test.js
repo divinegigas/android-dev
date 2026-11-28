@@ -2,7 +2,7 @@
 // Every deal the solver calls "solved" is replayed move by move through the real
 // rules engine, so "winnable deal" is proven, not hoped.
 const assert = require('assert');
-const { StyleMeter, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
+const { stackedOrder, DEAL_ACCESS, StyleMeter, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
 
 let passed = 0;
 function test(name, fn) { const t = Date.now(); fn(); passed++; console.log('ok', name, (Date.now() - t) + 'ms'); }
@@ -212,6 +212,19 @@ test('auto-complete can only climb one style rank', () => {
   for (let i = 0; i < 40; i++) m.add(34);
   assert.equal(m.rank, 1);
   assert.equal(m.mult, 2);
+});
+
+test('Rookie deals are stacked for you, Inferno against you', () => {
+  const easyAces = bias => {
+    const rand = mulberry32(21); let n = 0;
+    for (let i = 0; i < 200; i++) stackedOrder(rand, bias).forEach((c, k) => { if (rankOf(c) === 1 && DEAL_ACCESS[k] <= 11) n++; });
+    return n / 200;
+  };
+  const rookie = easyAces(DIFFS[0].stack), fair = easyAces(0.0001), inferno = easyAces(DIFFS[3].stack);
+  assert(rookie > fair + 1.5, `rookie ${rookie} vs fair ${fair}`);
+  assert(inferno < fair, `inferno ${inferno} vs fair ${fair}`);
+  // a stacked deal is still a full deck
+  assert.equal(new Set(stackedOrder(mulberry32(1), 0.6)).size, 52);
 });
 
 console.log(passed + ' tests passed');

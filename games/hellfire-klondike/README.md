@@ -47,6 +47,21 @@ the real rules to make sure "winnable" is true.
 If the solver can't find a winnable deal within `CFG.dealTimeBudget` (12 s, very unlikely), the game deals the
 last shuffle and says **UNVERIFIED DEAL**.
 
+**How hard each mode deals** (`stack` and `pickHardest` in `DIFFS`): Rookie and Hunter deals are **stacked in your
+favour** by tilting the shuffle so low cards land in easy spots (face-up column tops and the first stock cards) and
+kings land deep (`stackedOrder`, strength 0.6 and 0.3). Legend and Inferno are the real challenges: the dealer finds
+several winnable deals (2 and 3) and hands out the one the solver had to work hardest on, and Inferno's shuffle leans
+slightly against you (−0.12). It stops looking after `CFG.dealPickBudget` (3 s) once it has one winnable deal.
+`node tools/test/difficulty-check.js 40` measures it (aces dealt somewhere easy, and the win rate of a simple player
+that just follows the HINT button):
+
+| Mode | Easy aces | Hint-bot wins (before → now) |
+|---|---|---|
+| Rookie | 3.7 / 4 | 25% → 80% |
+| Hunter | 2.2 / 4 | 20% → 63% |
+| Legend | 1.2 / 4 | 3% → 3% (deals need ~2.5× more solver effort) |
+| Inferno | 0.9 / 4 | 3% → 0% |
+
 ### Controls
 - Tap a card to send it to the best spot (foundation first, then a column). Drag cards to choose yourself.
 - Tap the stock to turn cards; tap the empty stock to recycle (if passes are left).
@@ -69,7 +84,8 @@ or any card the stock can still deal you that has somewhere to go (it walks the 
 order with the passes you have left). Moving a run back and forth between columns doesn't count. With no progress
 left you get **DEAD END**: the music drops, a sliding distorted chord and a heavy hit, a long buzz, screen shake,
 the table goes dark red, ash falls, and the banner slams in and cracks the glass. A panel shows your cards up
-(x / 52, with a bar), time, moves and style, and offers **UNDO** (step back and try another line, no loss),
+(x / 52, with a bar) and moves, then **the score you walk away with**: card points, no clear bonus, minus time × 5,
+counting down to a **FINAL SCORE** (red when negative). It offers **UNDO** (step back and try another line, no loss),
 **RETRY DEAL** (the same cards again), **NEW DEAL** or **MENU**. Leaving any way but UNDO counts as a loss and
 breaks your win streak.
 
@@ -92,7 +108,10 @@ Points are earned per card and multiplied by your style rank **right after the m
 - winning adds the **difficulty bonus**: Rookie 1,000 · Hunter 2,500 · Legend 5,000 · Inferno 10,000 · True Chaos 7,500
 - then **time in seconds × 5** comes off. The final score **can be negative**.
 Numbers live in `CFG` (`scoreColumn`, `scoreFoundation`, `scoreTimePenalty`) and `DIFFS[].bonus`.
-The HUD shows the running score and multiplier ("SCORE 13,080 ×16"); bigger plays pop "+640 ×64" on the card.
+The **score counter** sits top centre: a gold SCORE plate whose number rolls up to the real score, pulses and glows
+in your rank colour when points land, with a ×multiplier badge in your rank colour on its corner. Time and moves
+sit on a slim line under MENU / UNDO; the style bar and rank name sit under the rank letter on the right. Bigger
+plays pop "+640 ×64" on the card.
 The results card shows the breakdown line by line (card points, bonus, time), then the **FINAL SCORE** counts up
 and pops; the unlock reveal waits until it has landed.
 
