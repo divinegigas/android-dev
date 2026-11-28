@@ -104,16 +104,27 @@ const path = require('path');
   await pg.waitForTimeout(450); await shot('10_win_slam');
   await pg.waitForTimeout(1600); await shot('11_win_cascade');
   await pg.waitForTimeout(1300); await shot('12_win_results');
-  await pg.waitForTimeout(1100); await shot('13_unlock_spin');
+  await pg.waitForTimeout(1300); await shot('13_unlock_spin');
   await pg.waitForTimeout(1200); await shot('14_unlock_reveal');
   const res = await pg.evaluate(() => ({ grade: HELLFIRE.S.win.gradeIdx, unlocked: HELLFIRE.S.win.unlock, unlocks: SAVE.unlocks.join(','),
     resultButtonsHidden: !HELLFIRE.S.buttons.find(b => b.id === 'again'), stats: JSON.parse(localStorage.getItem('hellfire.v1')).stats }));
   console.log('win', JSON.stringify(res));
   await pg.evaluate(() => { const b = HELLFIRE.S.buttons.find(b => b.id === 'equip'); HELLFIRE.tap(b.r[0] + 5, b.r[1] + 5); });
   await pg.waitForTimeout(300); await shot('15_after_equip');
-  console.log('equipped', await pg.evaluate(() => JSON.stringify({ back: SAVE.back, again: !!HELLFIRE.S.buttons.find(b => b.id === 'again') })));
+  console.log('equipped', await pg.evaluate(() => JSON.stringify({ track: SAVE.track, playing: MUSIC.songId, back: SAVE.back, again: !!HELLFIRE.S.buttons.find(b => b.id === 'again') })));
   await pg.evaluate(() => { const b = HELLFIRE.S.buttons.find(b => b.id === 'wmenu'); HELLFIRE.tap(b.r[0] + 5, b.r[1] + 5); });
   await pg.waitForTimeout(400); await shot('16_back_to_title');
+
+  // record vault: open from the title tag, browse to a locked record, then swap records
+  const tapId = id => pg.evaluate(id => { const b = HELLFIRE.S.buttons.find(b => b.id === id); HELLFIRE.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); }, id);
+  await tapId('records'); await pg.waitForTimeout(500); await shot('17_records');
+  await pg.evaluate(() => HELLFIRE.recStep(1)); await pg.waitForTimeout(500); await shot('18_records_locked');
+  await pg.evaluate(() => { HELLFIRE.recStep(-1); HELLFIRE.recStep(-1); }); await pg.waitForTimeout(450); await shot('19_records_swapping');
+  await pg.waitForTimeout(1200); await shot('20_records_swapped');
+  console.log('vault', await pg.evaluate(() => JSON.stringify({ centred: SONGS[REC.i].id, disc: REC.disc, playing: MUSIC.songId, saved: SAVE.track })));
+  await tapId('spin'); await pg.waitForTimeout(300); await shot('21_records_spin_it');
+  console.log('picked', await pg.evaluate(() => JSON.stringify({ saved: SAVE.track, playing: MUSIC.songId })));
+  await tapId('recBack'); await pg.waitForTimeout(300);
   console.log('errors', JSON.stringify(errs));
   await b.close();
 })();

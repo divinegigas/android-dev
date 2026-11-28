@@ -10,6 +10,7 @@
 //   b               bass tokens (same format); if missing, bass doubles the guitar
 //   l               lead synth tokens, notes above root + 24
 //   a               arpeggio synth tokens, notes above root + 24
+//   p               pad (slow organ-like power chord) tokens, notes above root + 12
 
 const SONGS = [];
 
@@ -35,6 +36,7 @@ const SONGS = [];
   ];
   SONGS.push({
     id: 'blood', title: 'BLOOD & CHROME', bpm: 150, root: 40, gain: 1,
+    style: 'Heavy rock \u2022 E minor \u2022 150 BPM', color: '#c8102e', color2: '#c9ced8',
     sections: [
       // intro
       [
@@ -73,6 +75,109 @@ const SONGS = [];
   });
 })();
 
+// Moves every note in a token string by n semitones ('0m 3:2 .' -> '5m 8:2 .').
+const tr = (str, n) => str.split(/\s+/).map(t => t === '.' ? t : t.replace(/^-?\d+/, v => String(+v + n))).join(' ');
+const rep = (str, times) => Array(times).fill(str).join(' ');
+
+(() => {
+  // ---------------------------------------------------------------- NEON REQUIEM
+  // A minor, 128 BPM. Industrial electro: four-on-the-floor kick, pulsing octave bass,
+  // a glassy arpeggio, guitar stabs and a synth lead over Am - F - C - G.
+  const prog = [0, -4, 3, -2];
+  const BASS = '0 0 12 0 0 0 12 0 0 0 12 0 0 0 12 0';
+  const ARP = '0 3 7 12 7 3 7 12 0 3 7 12 15 12 7 3';
+  const ARP_MAJ = '0 4 7 12 7 4 7 12 0 4 7 12 16 12 7 4';
+  const STAB = '0:2 . . . . . 0:2 . . . . . 0:2 . . .';
+  const D_FLOOR = { k: 'x...x...x...x...', h: '..o...o...o...o.' };
+  const D_FULL = { k: 'x...x...x...x...', s: '....x.......x...', h: 'x.o.x.o.x.o.x.o.' };
+  const arpFor = n => tr(n === 0 ? ARP : ARP_MAJ, n);
+  const LEAD = [
+    '12:4 . . . 10:2 . 12:2 . 15:6 . . . . . 14:2 .',
+    '12:4 . . . 10:4 . . . 8:8 . . . . . . .',
+    '7:4 . . . 8:2 . 10:2 . 12:6 . . . . . 10:2 .',
+    '10:8 . . . . . . . 7:8 . . . . . . .',
+  ];
+  SONGS.push({
+    id: 'neon', title: 'NEON REQUIEM', bpm: 128, root: 45, gain: 1.2,
+    style: 'Industrial electro • A minor • 128 BPM', color: '#ff2bd6', color2: '#00e5ff',
+    sections: [
+      [{ a: arpFor(0), h: '..o...o...o...o.' }, { a: arpFor(-4), h: '..o...o...o...o.', s: '............xxxx' }],
+      prog.map((n, i) => ({ ...D_FLOOR, c: i === 0 ? 'x...............' : undefined, b: tr(BASS, n), a: arpFor(n) })),
+      prog.map((n, i) => ({ ...D_FULL, c: i % 2 === 0 ? 'x...............' : undefined, b: tr(BASS, n), g: tr(STAB, n), l: LEAD[i] })),
+      prog.map((n, i) => ({ ...D_FULL, b: tr(BASS, n), g: tr(STAB, n), a: arpFor(n), l: LEAD[i] })),
+      [
+        { a: arpFor(0), p: '12:16 . . . . . . . . . . . . . . .', h: 'x...x...x...x...' },
+        { a: arpFor(-4), p: '8:16 . . . . . . . . . . . . . . .', h: 'x...x...x...x...', s: '........x.x.xxxx' },
+      ],
+    ],
+    loopFrom: 1,
+  });
+
+  // ---------------------------------------------------------------- SINNER'S GALLOP
+  // D minor, 176 BPM. Galloping metal: double-kick gallop, chugging gallop riff
+  // over Dm - Bb - C - A, then a racing lead over open chords.
+  const GAL = '0m . 0m 0m 0m . 0m 0m 0m . 0m 0m 0m . 0m 0m';
+  const GAL_END = '0m . 0m 0m 0m . 0m 0m 3:2 . 5:2 . 7:2 . 8:2 .';
+  const gp = [0, -4, -2, -5];
+  const D_GAL = { k: 'x.xxx.xxx.xxx.xx', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' };
+  const D_DRIVE = { k: 'x.x.x.x.x.x.x.x.', s: '....x.......x...', h: 'o.x.o.x.o.x.o.x.' };
+  const ch8 = n => rep(`${n}:2 .`, 8);
+  const GLEAD = [
+    '12:2 . 10:2 . 12:2 . 13:2 . 15:4 . . . 13:2 . 12:2 .',
+    '10:4 . . . 8:2 . 10:2 . 12:8 . . . . . . .',
+    '12:2 . 13:2 . 15:2 . 17:2 . 19:4 . . . 17:2 . 15:2 .',
+    '11:4 . . . 9:4 . . . 7:8 . . . . . . .',
+  ];
+  SONGS.push({
+    id: 'gallop', title: "SINNER'S GALLOP", bpm: 176, root: 38, gain: 0.95,
+    style: 'Galloping metal • D minor • 176 BPM', color: '#ffb020', color2: '#ff3a1a',
+    sections: [
+      [{ ...D_GAL, c: 'x...............', g: GAL }, { ...D_GAL, s: '....x.......xxxx', g: GAL_END }],
+      gp.map((n, i) => ({ ...D_GAL, c: i === 0 ? 'x...............' : undefined, g: i === 3 ? tr(GAL_END, n) : tr(GAL, n) })),
+      gp.map((n, i) => ({ ...D_DRIVE, c: 'x...............', g: ch8(n), l: GLEAD[i] })),
+      gp.map((n, i) => ({ ...D_GAL, g: tr(GAL, n), l: i % 2 ? GLEAD[i] : undefined })),
+      gp.map((n, i) => ({ ...D_DRIVE, c: i % 2 === 0 ? 'x...............' : undefined, s: i === 3 ? '....x.......xxxx' : '....x.......x...', g: ch8(n), l: GLEAD[i] })),
+    ],
+    loopFrom: 1,
+  });
+
+  // ---------------------------------------------------------------- CATHEDRAL OF ASH
+  // C# minor, 92 BPM. Gothic doom: bell arpeggio and organ-like pad, then slow crushing
+  // chords sliding down by half steps, with a mournful lead.
+  const D_DOOM = { k: 'x.....x...x.....', s: '........x.......', h: 'x...x...x...x...' };
+  const BELL = '12 . 19 . 24 . 19 . 12 . 19 . 24 . 27 .';
+  const pad = n => `${n}:16 . . . . . . . . . . . . . . .`;
+  const SLIDE = '0:8 . . . . . . . -1:4 . . . -2:4 . . .';
+  const RISE = '-4:8 . . . . . . . -2:8 . . . . . . .';
+  const ALEAD = [
+    '7:8 . . . . . . . 8:4 . . . 7:4 . . .',
+    '5:8 . . . . . . . 3:8 . . . . . . .',
+    '7:4 . . . 8:4 . . . 10:4 . . . 12:4 . . .',
+    '11:8 . . . . . . . 7:8 . . . . . . .',
+  ];
+  SONGS.push({
+    id: 'ash', title: 'CATHEDRAL OF ASH', bpm: 92, root: 37, gain: 1,
+    style: 'Gothic doom • C# minor • 92 BPM', color: '#c9ced8', color2: '#ff6a1a',
+    sections: [
+      [{ a: BELL, p: pad(12) }, { a: tr(BELL, -4), p: pad(8) }],
+      [
+        { ...D_DOOM, c: 'x...............', g: SLIDE, p: pad(12) },
+        { ...D_DOOM, g: RISE, p: pad(8) },
+        { ...D_DOOM, c: 'x...............', g: SLIDE, p: pad(12) },
+        { ...D_DOOM, s: '........x...xxxx', g: RISE, p: pad(10) },
+      ],
+      [
+        { ...D_DOOM, c: 'x...............', g: SLIDE, l: ALEAD[0], p: pad(12) },
+        { ...D_DOOM, g: RISE, l: ALEAD[1], p: pad(8) },
+        { ...D_DOOM, c: 'x...............', g: SLIDE, l: ALEAD[2], p: pad(12) },
+        { ...D_DOOM, s: '........x.x.xxxx', g: RISE, l: ALEAD[3], p: pad(10) },
+      ],
+      [{ a: BELL, p: pad(12), h: 'x...x...x...x...' }, { a: tr(BELL, -4), p: pad(8), h: 'x...x...x...x...', s: '............xxxx' }],
+    ],
+    loopFrom: 1,
+  });
+})();
+
 // ---------------------------------------------------------------- pattern parsing
 function parseTokens(str) {
   if (!str) return null;
@@ -92,7 +197,7 @@ function parseSong(song) {
     if (i === song.loopFrom) song.loopBar = song.bars.length;
     for (const bar of sec) {
       for (const d of ['k', 's', 'h', 'c']) if (bar[d] && bar[d].length !== 16) throw new Error('drum line needs 16 steps: ' + bar[d]);
-      song.bars.push({ k: bar.k, s: bar.s, h: bar.h, c: bar.c, g: parseTokens(bar.g), b: parseTokens(bar.b), l: parseTokens(bar.l), a: parseTokens(bar.a) });
+      song.bars.push({ k: bar.k, s: bar.s, h: bar.h, c: bar.c, g: parseTokens(bar.g), b: parseTokens(bar.b), l: parseTokens(bar.l), a: parseTokens(bar.a), p: parseTokens(bar.p) });
     }
   });
   return song;
@@ -160,6 +265,16 @@ class SongPlayer {
     if (l) this.lead(t, root + 24 + l.n, sd * l.len);
     const a = bar.a && bar.a[i];
     if (a) this.arp(t, root + 24 + a.n, sd * 0.9);
+    const p = bar.p && bar.p[i];
+    if (p) this.pad(t, root + 12 + p.n, sd * p.len);
+  }
+
+  // slow-swelling organ-like power chord (root, fifth, octave)
+  pad(t, note, dur) {
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500;
+    const g = this.env(t, 0.06, Math.min(0.5, dur * 0.4), Math.max(0.05, dur * 0.5), 0.7);
+    f.connect(g); g.connect(this.syn);
+    for (const [k, det] of [[0, -8], [0, 8], [7, 0], [12, 0]]) this.osc('sawtooth', mtof(note + k), t, dur + 0.8, f, det);
   }
 
   env(t, peak, attack, hold, release) {

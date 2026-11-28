@@ -73,15 +73,27 @@ only allow sound after a tap), pauses when the app goes to the background, and d
 
 | Track | Style | Unlock |
 |---|---|---|
-| **Blood & Chrome** | E minor, 150 BPM: arpeggio intro, chugging guitar riff, big chorus with a synth lead, half-time bridge (38 s loop) | default |
+| **Blood & Chrome** | Heavy rock, E minor, 150 BPM: arpeggio intro, chugging guitar riff, big chorus with a synth lead, half-time bridge (38 s loop) | default |
+| **Neon Requiem** | Industrial electro, A minor, 128 BPM: four-on-the-floor, pulsing octave bass, glassy arpeggio, guitar stabs, synth lead (30 s) | 1st win |
+| **Sinner's Gallop** | Galloping metal, D minor, 176 BPM: double-kick gallop riff, racing lead over open chords (25 s) | 3rd win |
+| **Cathedral of Ash** | Gothic doom, C# minor, 92 BPM: bell arpeggio, organ-like pad, crushing chords sliding down in half steps, mournful lead (31 s) | 5th win |
+
+**Record Vault** (tap the record tag at the top left of the title): a turntable with the current record spinning
+and a tonearm, and a row of record sleeves underneath (each with its own cover art). Swipe, tap the side sleeves or
+use the arrows to browse; landing on a record you own swaps it onto the platter (arm lifts, old record slides off,
+new one slides on, needle drops with a crackle) and plays it as a preview. **SPIN IT** keeps it as your track;
+**BACK** without picking returns to your track. Locked records show as padlocked "???" sleeves.
 
 ### Unlocks
 You start with the **Crimson Coat** deck. **Every win unlocks the next item** in `CFG.unlockOrder`
-(right now: Obsidian Edge → Hellfire → Gilded Sin → Neon Demon; music tracks and tables will join the list).
+(right now: Neon Requiem → Obsidian Edge → Sinner's Gallop → Hellfire → Cathedral of Ash → Gilded Sin →
+Neon Demon; tables will join the list).
 The unlock is saved the moment you win, then revealed after the results slide in: the screen darkens, light rays
 spin, the new deck flies up spinning (padlock side / deck side) and lands with a burst, a flash and a bell chord,
 under a slammed **NEW CARD BACK!** banner. **EQUIP** switches to it, **KEEP CURRENT** doesn't; either way the
-results buttons appear after. Saved in `SAVE.unlocks` (keys like `back:2`).
+results buttons appear after. A new track gets the same reveal with its record sleeve, the record slides out
+spinning and the track starts playing (**PLAY IT** keeps it, **KEEP CURRENT** goes back to your track).
+Saved in `SAVE.unlocks` (keys like `back:2`, `track:neon`).
 
 ### Card backs
 Crimson Coat, Obsidian Edge (sword), Hellfire, Gilded Sin, Neon Demon. Pick from the decks you own on the title
@@ -97,7 +109,7 @@ New Rocker, Cinzel, Oswald: SIL Open Font License, bundled in `www/fonts` (licen
 
 1. ~~Background music + MUSIC / SFX switches~~ (done)
 2. ~~Unlocks: one deck to start, every win unlocks the next with a reveal~~ (done)
-3. Record-picker music screen + more tracks to unlock
+3. ~~Record-picker music screen + more tracks to unlock~~ (done)
 4. Table backgrounds to unlock
 5. **Hint button**: shows a good move. Harsh: the style meter drops a full rung and the combo breaks.
 6. **Scoring** (replaces the current STYLE total). Built to give skilled, fast players huge numbers:

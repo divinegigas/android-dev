@@ -116,6 +116,15 @@ function buildSounds() {
       d[i] = v;
     }
   });
+  // needle drop: a soft thump and vinyl crackle
+  B.needle = make(0.6, (d, r) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      const thump = Math.sin(2 * Math.PI * 70 * t) * 0.5 * Math.exp(-t * 30);
+      const crackle = Math.random() < 0.02 ? (Math.random() * 2 - 1) * 0.5 : 0;
+      d[i] = thump + crackle * Math.exp(-t * 3) + (Math.random() * 2 - 1) * 0.03 * Math.exp(-t * 4);
+    }
+  });
   B.win = riff(make);
   AUDIO.ready = true;
 }

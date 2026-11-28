@@ -15,9 +15,9 @@ const CFG = {
   styleMiss: 8,          // points lost on an illegal drop
   styleComboWindow: 3,   // seconds between good moves to keep a combo
   styleIdleDelay: 1.5,   // seconds before the meter starts draining
-  // What each win unlocks, in order ('back:N' = card back N). Tracks and tables join this list later.
-  unlockOrder: ['back:1', 'back:2', 'back:3', 'back:4'],
-  startUnlocked: ['back:0'],
+  // What each win unlocks, in order ('back:N' = card back N, 'track:id' = music track). Tables join later.
+  unlockOrder: ['track:neon', 'back:1', 'track:gallop', 'back:2', 'track:ash', 'back:3', 'back:4'],
+  startUnlocked: ['back:0', 'track:blood'],
   solverNodeLimit: 60000,  // states the solver may try per shuffle before giving up on it
   dealTimeBudget: 12000,   // ms to find a winnable deal before falling back to an unverified one
 };
@@ -482,6 +482,7 @@ const SAVE = (() => {
   d.unlocks = Array.isArray(d.unlocks) ? d.unlocks : [];
   for (const k of CFG.startUnlocked) if (!d.unlocks.includes(k)) d.unlocks.push(k);
   if (!d.unlocks.includes('back:' + d.back)) d.back = 0; // equipped something that's locked: fall back to the default
+  if (!d.unlocks.includes('track:' + d.track)) d.track = 'blood';
   return d;
 })();
 function saveNow() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* private mode */ } }

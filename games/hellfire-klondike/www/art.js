@@ -626,6 +626,7 @@ function update(dt) {
     const d = S.dealer.step(8);
     if (d && S.now - S.dealingSince > 0.9) { S.dealer = null; beginGame(d); }
   }
+  if (S.screen === 'records') updateRecords(dt);
   if (S.screen !== 'playing' || !S.game) return;
   const g = S.game;
   if (S.timer && !S.win) S.elapsed += dt;
@@ -678,6 +679,7 @@ function draw() {
   if (BG) c.drawImage(BG, 0, 0); else { c.fillStyle = PAL.night; c.fillRect(0, 0, L.W, L.H); }
   drawEmbers(c);
   if (S.screen === 'title') drawTitle(c);
+  else if (S.screen === 'records') drawRecords(c);
   else if (S.screen === 'dealing') drawDealing(c);
   else drawGame(c);
   if (FX.flash > 0) { c.fillStyle = rgba(FX.flashColor, Math.min(1, FX.flash)); c.fillRect(0, 0, L.W, L.H); }
@@ -825,13 +827,22 @@ function drawTitle(c) {
   button(c, 'sound', [W - 92 * u, Y(8), 82 * u, 28 * u], SAVE.sound ? 'SFX ON' : 'SFX OFF', 11 * u, {}, () => {
     SAVE.sound = !SAVE.sound; saveNow(); if (SAVE.sound) sfx('rank');
   });
-  // now playing
+  // now playing: a little record button that opens the Record Vault
   const song = SONGS.find(s => s.id === SAVE.track) || SONGS[0];
-  c.textAlign = 'left'; c.font = `500 ${10 * u}px ${F_UI}`;
-  c.fillStyle = SAVE.music ? 'rgba(232,184,80,0.75)' : 'rgba(255,255,255,0.3)';
+  const rb = [8 * u, Y(8), 168 * u, 28 * u];
+  slantPath(c, rb);
+  c.fillStyle = S.pressed === 'records' ? '#4a0010' : 'rgba(16,8,10,0.8)'; c.fill();
+  c.strokeStyle = 'rgba(232,184,80,0.6)'; c.lineWidth = 1.2 * u; c.stroke();
+  S.buttons.push({ id: 'records', r: rb, fn: openRecords });
+  const dsk = discArt(song.id, Math.round(22 * u));
+  c.save(); c.translate(rb[0] + 24 * u, rb[1] + 14 * u); c.rotate(SAVE.music && AUDIO.ready ? S.now * 3.5 : 0);
+  c.drawImage(dsk, -dsk.width / 2, -dsk.height / 2); c.restore();
+  c.textAlign = 'left'; c.font = `600 ${10.5 * u}px ${F_UI}`;
+  c.fillStyle = SAVE.music ? PAL.gold : 'rgba(255,255,255,0.35)';
+  c.fillText(AUDIO.ready ? song.title : 'TAP FOR SOUND', rb[0] + 40 * u, rb[1] + 18 * u);
   const eq = SAVE.music && AUDIO.ready ? [0, 1, 2].map(k => 3 + 5 * Math.abs(Math.sin(S.now * (5 + k * 2.3) + k))) : [2, 2, 2];
-  eq.forEach((hgt, k) => c.fillRect(12 * u + k * 4 * u, Y(27) - hgt * u, 3 * u, hgt * u));
-  c.fillText((AUDIO.ready ? '' : 'TAP FOR SOUND  \u2022  ') + song.title, 28 * u, Y(27));
+  c.fillStyle = 'rgba(232,184,80,0.75)';
+  eq.forEach((hgt, k) => c.fillRect(rb[0] + rb[2] - 26 * u + k * 4 * u, rb[1] + 21 * u - hgt * u, 3 * u, hgt * u));
 
   // title
   const flicker = 0.85 + 0.15 * Math.sin(S.now * 7) * Math.sin(S.now * 13);
@@ -1033,6 +1044,10 @@ function onUp(x, y) {
   T.down = false; T.x = x; T.y = y;
   const pid = S.pressed;
   S.pressed = null;
+  if (S.screen === 'records' && Math.abs(x - T.downX) > 40 * L.u && Math.abs(x - T.downX) > Math.abs(y - T.downY)) {
+    recStep(x < T.downX ? 1 : -1); // swipe through the sleeves
+    return;
+  }
   if (pid) {
     const b = S.buttons.find(b => b.id === pid && inRect(b.r, x, y));
     if (b) b.fn();
@@ -1118,10 +1133,263 @@ cv.addEventListener('pointermove', e => { onMove(...pt(e)); e.preventDefault(); 
 cv.addEventListener('pointerup', e => { onUp(...pt(e)); e.preventDefault(); });
 cv.addEventListener('pointercancel', () => { S.touch.down = false; S.drag = null; S.pressed = null; });
 window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (S.screen === 'playing') toTitle(); else if (S.screen === 'dealing') S.screen = 'title'; }
+  if (S.screen === 'records' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) recStep(e.key === 'ArrowRight' ? 1 : -1);
+  if (e.key === 'Escape') { if (S.screen === 'records') closeRecords(); else if (S.screen === 'playing') toTitle(); else if (S.screen === 'dealing') S.screen = 'title'; }
   if ((e.key === 'z' || e.key === 'u') && S.screen === 'playing') undo();
   if (e.key === ' ' && S.screen === 'playing' && !busy()) tapStock();
 });
+
+// ================================================================== record vault (music picker)
+// Record sleeves and discs are drawn once per size and cached.
+const REC_ART = new Map();
+function cached(key, make) { if (!REC_ART.has(key)) REC_ART.set(key, make()); return REC_ART.get(key); }
+
+const SLEEVE_MOTIF = {
+  // crimson, a chrome blade and blood drips
+  blood(c, s) {
+    c.fillStyle = lin(c, 0, 0, s, s, ['#8a0016', '#22000a']); c.fillRect(0, 0, s, s);
+    c.fillStyle = PAL.crimson;
+    for (const [x, len] of [[0.12, 0.22], [0.3, 0.34], [0.55, 0.16], [0.78, 0.28], [0.9, 0.12]]) {
+      c.beginPath(); c.moveTo(x * s - s * 0.03, 0); c.lineTo(x * s - s * 0.02, len * s);
+      c.arc(x * s, len * s, s * 0.022, Math.PI, 0, true); c.lineTo(x * s + s * 0.03, 0); c.closePath(); c.fill();
+    }
+    c.save(); c.translate(s * 0.5, s * 0.48); c.rotate(-0.6);
+    c.fillStyle = lin(c, -s * 0.05, 0, s * 0.05, 0, ['#ffffff', '#8a90a0']);
+    c.beginPath(); c.moveTo(-s * 0.045, -s * 0.4); c.lineTo(s * 0.045, -s * 0.4); c.lineTo(s * 0.03, s * 0.3); c.lineTo(0, s * 0.4); c.lineTo(-s * 0.03, s * 0.3); c.closePath(); c.fill();
+    c.fillStyle = '#c9ced8'; c.fillRect(-s * 0.16, -s * 0.42, s * 0.32, s * 0.035);
+    c.restore();
+  },
+  // synthwave sun over a neon grid
+  neon(c, s) {
+    c.fillStyle = lin(c, 0, 0, 0, s, ['#1a0030', '#05000c']); c.fillRect(0, 0, s, s);
+    const g = c.createLinearGradient(0, s * 0.18, 0, s * 0.56);
+    g.addColorStop(0, '#ffe14a'); g.addColorStop(1, '#ff2bd6');
+    c.fillStyle = g; c.beginPath(); c.arc(s / 2, s * 0.46, s * 0.26, Math.PI, 0); c.fill();
+    c.fillStyle = '#12001f';
+    for (let k = 0; k < 5; k++) c.fillRect(0, s * (0.33 + k * 0.026), s, s * (0.004 + k * 0.003));
+    c.strokeStyle = 'rgba(0,229,255,0.7)'; c.lineWidth = s * 0.006;
+    let y = s * 0.47, gy = s * 0.02;
+    while (y < s) { c.beginPath(); c.moveTo(0, y); c.lineTo(s, y); c.stroke(); y += gy; gy *= 1.3; }
+    for (let k = -8; k <= 8; k++) { c.beginPath(); c.moveTo(s / 2 + k * s * 0.03, s * 0.47); c.lineTo(s / 2 + k * s * 0.2, s); c.stroke(); }
+  },
+  // lightning and fire streaks
+  gallop(c, s) {
+    const g = c.createRadialGradient(s * 0.5, s * 0.55, 0, s * 0.5, s * 0.55, s * 0.75);
+    g.addColorStop(0, '#ff9a20'); g.addColorStop(0.45, '#8a1800'); g.addColorStop(1, '#120200');
+    c.fillStyle = g; c.fillRect(0, 0, s, s);
+    c.strokeStyle = 'rgba(255,220,120,0.35)'; c.lineWidth = s * 0.012;
+    for (let k = 0; k < 9; k++) { const y = s * (0.15 + k * 0.08); c.beginPath(); c.moveTo(s * (0.05 + (k % 3) * 0.1), y); c.lineTo(s * (0.55 + (k % 4) * 0.1), y); c.stroke(); }
+    c.fillStyle = '#fff1b0';
+    for (const [x, sc] of [[0.35, 1], [0.66, 0.75]]) {
+      c.save(); c.translate(s * x, s * 0.12); c.scale(sc, sc);
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(s * 0.12, 0); c.lineTo(s * 0.05, s * 0.22); c.lineTo(s * 0.14, s * 0.22);
+      c.lineTo(-s * 0.04, s * 0.58); c.lineTo(s * 0.01, s * 0.3); c.lineTo(-s * 0.08, s * 0.3); c.closePath(); c.fill();
+      c.restore();
+    }
+  },
+  // a gothic cathedral against a burning sky
+  ash(c, s) {
+    c.fillStyle = lin(c, 0, 0, 0, s, [[0, '#2a2a30'], [0.55, '#5a2010'], [1, '#ff6a1a']]); c.fillRect(0, 0, s, s);
+    c.fillStyle = '#0a0809';
+    const base = s * 0.92;
+    c.fillRect(s * 0.18, s * 0.5, s * 0.64, base - s * 0.5);
+    const spire = (x, w, top) => { c.beginPath(); c.moveTo(x - w / 2, base); c.lineTo(x - w / 2, top + w); c.lineTo(x, top); c.lineTo(x + w / 2, top + w); c.lineTo(x + w / 2, base); c.closePath(); c.fill(); };
+    spire(s * 0.5, s * 0.16, s * 0.12); spire(s * 0.26, s * 0.12, s * 0.32); spire(s * 0.74, s * 0.12, s * 0.32);
+    c.fillStyle = '#ff8a2a';
+    c.beginPath(); c.arc(s * 0.5, s * 0.5, s * 0.045, 0, Math.PI * 2); c.fill();
+    for (const x of [0.36, 0.5, 0.64]) { c.beginPath(); c.moveTo(x * s - s * 0.025, s * 0.85); c.lineTo(x * s - s * 0.025, s * 0.7); c.arc(x * s, s * 0.7, s * 0.025, Math.PI, 0); c.lineTo(x * s + s * 0.025, s * 0.85); c.closePath(); c.fill(); }
+    c.fillStyle = 'rgba(255,200,120,0.8)';
+    for (let k = 0; k < 14; k++) { c.beginPath(); c.arc(s * ((k * 0.37) % 1), s * (0.05 + ((k * 0.53) % 0.45)), s * 0.006, 0, Math.PI * 2); c.fill(); }
+  },
+};
+
+function sleeveArt(id, size) {
+  return cached('sleeve:' + id + ':' + size, () => {
+    const song = SONGS.find(s => s.id === id), cvs = canvas(size, size), c = cvs.getContext('2d');
+    SLEEVE_MOTIF[id](c, size);
+    // worn edges + title band
+    c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(0, size * 0.78, size, size * 0.22);
+    c.textAlign = 'center'; c.font = `${size * 0.1}px ${F_DISPLAY}`;
+    c.lineJoin = 'round'; c.lineWidth = size * 0.02; c.strokeStyle = '#000';
+    c.strokeText(song.title, size / 2, size * 0.9, size * 0.92);
+    c.fillStyle = goldGrad(c, size * 0.8, size * 0.92); c.fillText(song.title, size / 2, size * 0.9, size * 0.92);
+    c.font = `600 ${size * 0.045}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.7)';
+    c.fillText('HELLFIRE RECORDS', size / 2, size * 0.97);
+    c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = Math.max(1, size * 0.01); c.strokeRect(0.5, 0.5, size - 1, size - 1);
+    return cvs;
+  });
+}
+
+function discArt(id, size) {
+  return cached('disc:' + id + ':' + size, () => {
+    const song = SONGS.find(s => s.id === id), cvs = canvas(size, size), c = cvs.getContext('2d'), r = size / 2;
+    c.translate(r, r);
+    c.fillStyle = '#0c0b0d'; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
+    for (let k = 0.4; k < 0.98; k += 0.035) { c.strokeStyle = k % 0.07 < 0.035 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.5)'; c.lineWidth = Math.max(0.5, r * 0.012); c.beginPath(); c.arc(0, 0, r * k, 0, Math.PI * 2); c.stroke(); }
+    const lg = c.createRadialGradient(0, 0, 0, 0, 0, r * 0.36);
+    lg.addColorStop(0, song.color2); lg.addColorStop(1, song.color);
+    c.fillStyle = lg; c.beginPath(); c.arc(0, 0, r * 0.36, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.75)'; c.textAlign = 'center';
+    c.font = `${r * 0.11}px ${F_DISPLAY}`; c.fillText(song.title, 0, -r * 0.1, r * 0.6);
+    c.font = `600 ${r * 0.07}px ${F_UI}`; c.fillText('33⅓', 0, r * 0.2);
+    c.fillStyle = '#0c0b0d'; c.beginPath(); c.arc(0, 0, r * 0.035, 0, Math.PI * 2); c.fill();
+    return cvs;
+  });
+}
+
+function drawLockedSleeve(c, x, y, s) {
+  c.fillStyle = lin(c, 0, y, 0, y + s, ['#1c1014', '#080406']); c.fillRect(x, y, s, s);
+  c.strokeStyle = 'rgba(232,184,80,0.3)'; c.lineWidth = Math.max(1, s * 0.012); c.strokeRect(x, y, s, s);
+  drawLocked(c, x + s * 0.3, y + s * 0.12, s * 0.4, s * 0.56, 0.9);
+  c.textAlign = 'center'; c.font = `${s * 0.11}px ${F_DISPLAY}`; c.fillStyle = 'rgba(232,184,80,0.5)';
+  c.fillText('???', x + s / 2, y + s * 0.86);
+}
+
+// rec.i: centred sleeve; rec.pos: animated scroll position; rec.disc: record on the platter;
+// rec.swap: a record change in progress (arm lifts, old record off, new one on, needle drops)
+const REC = { i: 0, pos: 0, disc: 'blood', angle: 0, arm: 1, swap: null };
+const recSong = () => SONGS[REC.i];
+const recUnlocked = id => isUnlocked('track:' + id);
+
+function openRecords() {
+  REC.i = Math.max(0, SONGS.findIndex(s => s.id === SAVE.track));
+  REC.pos = REC.i; REC.disc = SAVE.track; REC.swap = null; REC.arm = 1;
+  S.screen = 'records';
+  sfx('flip');
+}
+
+function closeRecords() {
+  if (MUSIC.songId !== SAVE.track) musicStart(SAVE.track); // leaving without picking: back to your track
+  S.screen = 'title';
+  sfx('flip');
+}
+
+function recStep(dir) {
+  const n = SONGS.length, i = clamp(REC.i + dir, 0, n - 1);
+  if (i === REC.i) return;
+  REC.i = i;
+  sfx('flip', 0.7);
+  const id = SONGS[i].id;
+  if (recUnlocked(id) && id !== REC.disc) REC.swap = { from: REC.disc, to: id, t: 0, dropped: false };
+}
+
+function updateRecords(dt) {
+  REC.pos += (REC.i - REC.pos) * (1 - Math.exp(-dt * 12));
+  const sw = REC.swap;
+  if (sw) {
+    sw.t += dt;
+    if (sw.t > 0.6 && REC.disc !== sw.to) REC.disc = sw.to;
+    if (sw.t > 1.25 && !sw.dropped) { sw.dropped = true; sfx('needle', 0.8); musicStart(sw.to); }
+    if (sw.t > 1.4) REC.swap = null;
+  }
+  const armDown = !REC.swap || REC.swap.t > 1.1;
+  REC.arm += ((armDown ? 1 : 0) - REC.arm) * (1 - Math.exp(-dt * 10));
+  if (REC.arm > 0.9 && SAVE.music && AUDIO.ready) REC.angle += dt * 3.5;
+}
+
+function drawRecords(c) {
+  const u = L.u, W = L.W;
+  const oy = Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * u) / 2) + L.safeTop;
+  const Y = v => oy + v * u;
+  button(c, 'recBack', [8 * u, Y(10), 76 * u, 30 * u], '◀ BACK', 12 * u, {}, closeRecords);
+  fancyText(c, 'RECORD VAULT', W / 2 + 30 * u, Y(36), 26 * u, PAL.crimson);
+
+  // ---- turntable
+  const px = 20 * u, py = Y(56), pw = W - 40 * u, ph = 262 * u;
+  rrect(c, px, py, pw, ph, 14 * u);
+  c.fillStyle = lin(c, 0, py, 0, py + ph, ['#2a1a16', '#120a09']); c.fill();
+  c.strokeStyle = 'rgba(232,184,80,0.55)'; c.lineWidth = 2 * u; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.04)'; c.lineWidth = 1;
+  for (let k = 0; k < 14; k++) { c.beginPath(); c.moveTo(px, py + ph * (k + 0.5) / 14); c.lineTo(px + pw, py + ph * (k + 0.5) / 14 + 6 * u); c.stroke(); }
+  const cx = px + 132 * u, cy = py + ph / 2, pr = 116 * u;
+  c.fillStyle = '#1b1b1f'; c.beginPath(); c.arc(cx, cy, pr, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(201,206,216,0.5)'; c.lineWidth = 2 * u; c.stroke();
+  for (let k = 0; k < 48; k++) { const a = k * Math.PI / 24 + REC.angle; c.fillStyle = 'rgba(201,206,216,0.35)'; c.fillRect(cx + Math.cos(a) * (pr - 4 * u) - u, cy + Math.sin(a) * (pr - 4 * u) - u, 2 * u, 2 * u); }
+  // the record (sliding off / on during a swap)
+  const sw = REC.swap, dsz = Math.round(pr * 2 * 0.92);
+  let dx = 0, dy = 0, ds = 1;
+  if (sw && sw.t < 0.6) dx = clamp((sw.t - 0.25) / 0.35, 0, 1) ** 2 * W;
+  else if (sw && sw.t < 1.0) { const k = 1 - (1 - clamp((sw.t - 0.6) / 0.4, 0, 1)) ** 3; dy = (1 - k) * 300 * u; ds = 0.6 + 0.4 * k; }
+  const disc = discArt(REC.disc, dsz);
+  c.save(); c.translate(cx + dx, cy + dy); c.scale(ds, ds); c.rotate(REC.angle);
+  c.drawImage(disc, -dsz / 2, -dsz / 2); c.restore();
+  // sheen that stays still while the record turns
+  c.save(); c.translate(cx + dx, cy + dy); c.globalCompositeOperation = 'lighter';
+  c.fillStyle = 'rgba(255,255,255,0.06)'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, dsz / 2 * ds, -2.4, -1.9); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, dsz / 2 * ds, 0.75, 1.2); c.closePath(); c.fill(); c.restore();
+  c.fillStyle = '#c9ced8'; c.beginPath(); c.arc(cx, cy, 4 * u, 0, Math.PI * 2); c.fill();
+  // tonearm
+  const ax = px + pw - 34 * u, ay = py + 34 * u;
+  const restA = Math.PI * 0.5, playA = Math.PI * 0.5 + 0.62, a = restA + (playA - restA) * REC.arm;
+  const len = 190 * u, hx = ax + Math.cos(a) * len, hy = ay + Math.sin(a) * len;
+  c.fillStyle = '#2a2a30'; c.beginPath(); c.arc(ax, ay, 18 * u, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = PAL.gold; c.lineWidth = 2 * u; c.stroke();
+  c.lineCap = 'round'; c.strokeStyle = '#d8dce6'; c.lineWidth = 5 * u;
+  c.beginPath(); c.moveTo(ax, ay); c.lineTo(hx, hy); c.stroke(); c.lineCap = 'butt';
+  c.save(); c.translate(hx, hy); c.rotate(a + 0.4);
+  c.fillStyle = '#9aa0ac'; c.fillRect(-6 * u, -9 * u, 22 * u, 18 * u);
+  c.fillStyle = PAL.crimson; c.fillRect(10 * u, -4 * u, 6 * u, 8 * u);
+  c.restore();
+  c.fillStyle = '#9aa0ac'; c.beginPath(); c.arc(ax, ay, 7 * u, 0, Math.PI * 2); c.fill();
+  // power light + speed
+  const on = SAVE.music && AUDIO.ready && REC.arm > 0.9;
+  c.fillStyle = on ? '#ff3a3a' : '#401010'; c.beginPath(); c.arc(px + pw - 26 * u, py + ph - 22 * u, 5 * u, 0, Math.PI * 2); c.fill();
+  c.textAlign = 'right'; c.font = `600 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.7)';
+  c.fillText(on ? '33⅓ RPM' : SAVE.music ? 'STANDBY' : 'MUSIC OFF', px + pw - 38 * u, py + ph - 18 * u);
+
+  // ---- info about the centred record
+  const song = recSong(), owned = recUnlocked(song.id);
+  c.textAlign = 'center';
+  c.font = `${26 * u}px ${F_DISPLAY}`; c.fillStyle = owned ? '#fff' : 'rgba(255,255,255,0.35)';
+  c.fillText(owned ? song.title : 'LOCKED RECORD', W / 2, Y(356));
+  c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = owned ? 'rgba(232,184,80,0.85)' : 'rgba(255,255,255,0.45)';
+  c.fillText(owned ? song.style : 'WIN GAMES TO UNLOCK MORE MUSIC', W / 2, Y(376));
+
+  // ---- the sleeve row (swipe, tap the side sleeves or use the arrows)
+  const rowY = Y(470);
+  const order = SONGS.map((s, i) => i).sort((a, b) => Math.abs(b - REC.pos) - Math.abs(a - REC.pos));
+  for (const i of order) {
+    const off = i - REC.pos, ad = Math.abs(off);
+    if (ad > 2.6) continue;
+    const size = (136 - Math.min(1, ad) * 40 - Math.max(0, ad - 1) * 14) * u;
+    const x = W / 2 + Math.sign(off) * (Math.min(1, ad) * 112 + Math.max(0, ad - 1) * 54) * u - size / 2;
+    const y = rowY - size / 2;
+    c.save(); c.globalAlpha = clamp(1.25 - ad * 0.45, 0.25, 1);
+    if (recUnlocked(SONGS[i].id)) {
+      if (ad < 0.5) { c.shadowBlur = 24 * u; c.shadowColor = rgba(SONGS[i].color, 0.8); }
+      c.drawImage(sleeveArt(SONGS[i].id, Math.round(136 * u)), x, y, size, size);
+    } else drawLockedSleeve(c, x, y, size);
+    c.restore();
+    if (SONGS[i].id === SAVE.track && recUnlocked(SONGS[i].id)) {
+      c.fillStyle = PAL.crimson; c.fillRect(x, y - 4 * u, size, 4 * u);
+    }
+    if (ad > 0.5 && ad < 1.5) S.buttons.push({ id: 'sleeve' + i, r: [x, y, size, size], fn: () => recStep(Math.sign(off)) });
+  }
+  if (REC.i > 0) button(c, 'recL', [6 * u, rowY - 22 * u, 36 * u, 44 * u], '◀', 14 * u, {}, () => recStep(-1));
+  if (REC.i < SONGS.length - 1) button(c, 'recR', [W - 42 * u, rowY - 22 * u, 36 * u, 44 * u], '▶', 14 * u, {}, () => recStep(1));
+
+  // ---- pick it
+  const by = Y(566);
+  if (owned && song.id !== SAVE.track) {
+    button(c, 'spin', [56 * u, by, W - 112 * u, 54 * u], 'SPIN IT', 26 * u, { hot: true }, () => {
+      SAVE.track = song.id; saveNow(); sfx('rank'); buzz(20);
+      if (MUSIC.songId !== song.id) musicStart(song.id);
+      popup('NOW SPINNING', W / 2, Y(540), PAL.goldLight, 26 * u, 1.1, null, 'rec');
+      burst(W / 2, rowY, 40, [PAL.gold, PAL.goldLight, song.color], 300, 2, 200, 1);
+    });
+  } else {
+    c.textAlign = 'center'; c.font = `600 ${14 * u}px ${F_UI}`;
+    if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+    c.fillStyle = owned ? PAL.gold : 'rgba(255,255,255,0.35)';
+    c.fillText(owned ? '♪ NOW SPINNING ♪' : 'LOCKED', W / 2, by + 32 * u);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+  }
+  const have = SONGS.filter(s => recUnlocked(s.id)).length;
+  c.textAlign = 'center'; c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.5)';
+  c.fillText(`${have} / ${SONGS.length} RECORDS` + (have < SONGS.length ? '  •  EVERY WIN UNLOCKS SOMETHING NEW' : '  •  COLLECTION COMPLETE'), W / 2, by + 84 * u);
+  drawParticles(c);
+  drawPopups(c);
+}
 
 // ================================================================== winning
 function startWin() {
@@ -1211,6 +1479,8 @@ class WinShow {
         sfx('unlock', 1); sfx('boom', 0.6); buzz([40, 40, 120]);
         FX.flash = 0.45; FX.flashColor = '#fff1b0'; FX.shake = 10;
         burst(L.W / 2, L.H * 0.44, 90, [PAL.gold, PAL.goldLight, PAL.crimson, '#ffffff'], 560, 2.6, 300, 1.4);
+        // a new track plays straight away (the needle drops as the record slides out)
+        if (this.unlock.startsWith('track:')) { sfx('needle', 0.8); musicStart(this.unlock.split(':')[1]); }
       }
     }
     this.fireT -= dt;
@@ -1269,7 +1539,7 @@ class WinShow {
   // "NEW CARD BACK!": dim the screen, spin rays, flip the new deck in, slam the banner, offer EQUIP
   drawReveal(c, rt) {
     const u = L.u, W = L.W, H = L.H, cx = W / 2, cy = H * 0.44;
-    const id = +this.unlock.split(':')[1];
+    const [type, rawId] = this.unlock.split(':'), id = type === 'back' ? +rawId : rawId;
     c.fillStyle = `rgba(4,0,2,${Math.min(0.88, rt * 3)})`; c.fillRect(0, 0, W, H);
     // light rays
     const rs = Math.min(1, rt / 0.6);
@@ -1283,16 +1553,36 @@ class WinShow {
     halo.addColorStop(0, `rgba(255,160,60,${0.45 * rs})`); halo.addColorStop(1, 'rgba(255,60,0,0)');
     c.fillStyle = halo; c.beginPath(); c.arc(0, 0, 160 * u, 0, Math.PI * 2); c.fill();
     c.restore();
-    // the card flies up spinning (padlock side / deck side), then lands face up with a little wobble
-    const img = bigBack(id), w = img.width, h = img.height;
     const p = Math.min(1, rt / 1.2), ease = 1 - Math.pow(1 - p, 3);
-    const sx = Math.cos(ease * Math.PI * 6);
-    const scale = (0.35 + 0.65 * ease) * (p >= 1 ? 1 + 0.08 * Math.exp(-(rt - 1.2) * 8) * Math.sin((rt - 1.2) * 30) : 1);
-    const y = cy + (1 - ease) * H * 0.5;
-    c.save(); c.translate(cx, y); c.scale(Math.max(0.03, Math.abs(sx)) * scale, scale);
-    if (sx >= 0) { c.shadowBlur = 30 * u; c.shadowColor = 'rgba(255,80,40,0.9)'; c.drawImage(img, -w / 2, -h / 2); }
-    else drawLocked(c, -w / 2, -h / 2, w, h);
-    c.restore();
+    const wobble = p >= 1 ? 1 + 0.08 * Math.exp(-(rt - 1.2) * 8) * Math.sin((rt - 1.2) * 30) : 1;
+    let h, banner, name, sub, left, yes, onYes;
+    if (type === 'back') {
+      // the card flies up spinning (padlock side / deck side), then lands face up with a little wobble
+      const img = bigBack(id), w = img.width; h = img.height;
+      const sx = Math.cos(ease * Math.PI * 6), scale = (0.35 + 0.65 * ease) * wobble;
+      c.save(); c.translate(cx, cy + (1 - ease) * H * 0.5); c.scale(Math.max(0.03, Math.abs(sx)) * scale, scale);
+      if (sx >= 0) { c.shadowBlur = 30 * u; c.shadowColor = 'rgba(255,80,40,0.9)'; c.drawImage(img, -w / 2, -h / 2); }
+      else drawLocked(c, -w / 2, -h / 2, w, h);
+      c.restore();
+      banner = 'NEW CARD BACK!'; name = BACK_NAMES[id]; left = lockedCount('back');
+      sub = left ? `${left} MORE DECKS TO UNLOCK` : 'EVERY DECK UNLOCKED!';
+      yes = 'EQUIP'; onYes = () => { S.back = id; SAVE.back = id; saveNow(); };
+    } else {
+      // the sleeve flies up, then the record slides out of it, spinning
+      const song = SONGS.find(s => s.id === id), size = Math.round(170 * u); h = size;
+      const sl = sleeveArt(id, size), disc = discArt(id, Math.round(size * 0.96));
+      const out = clamp((rt - 1.0) / 0.6, 0, 1), oe = 1 - Math.pow(1 - out, 3);
+      const y = cy + (1 - ease) * H * 0.5, sc = (0.35 + 0.65 * ease) * wobble;
+      c.save(); c.translate(cx - oe * size * 0.28, y); c.scale(sc, sc);
+      c.save(); c.translate(oe * size * 0.56, 0); c.rotate(rt * 3.5);
+      c.drawImage(disc, -disc.width / 2, -disc.height / 2); c.restore();
+      c.shadowBlur = 30 * u; c.shadowColor = rgba(song.color, 0.9);
+      c.drawImage(sl, -size / 2, -size / 2);
+      c.restore();
+      banner = 'NEW TRACK!'; name = song.title; left = lockedCount('track');
+      sub = song.style + (left ? `  •  ${left} MORE` : '');
+      yes = 'PLAY IT'; onYes = () => { SAVE.track = id; saveNow(); };
+    }
     drawParticles(c);
     if (rt > 1.2) {
       const bt = Math.min(1, (rt - 1.2) / 0.25), bs = 2.6 - 1.6 * bt;
@@ -1300,23 +1590,25 @@ class WinShow {
       c.fillStyle = 'rgba(176,0,30,0.92)';
       c.beginPath(); c.moveTo(-W * 0.48, -30 * u); c.lineTo(W * 0.48, -36 * u); c.lineTo(W * 0.48, 12 * u); c.lineTo(-W * 0.48, 16 * u); c.closePath(); c.fill();
       c.textAlign = 'center'; c.font = `${34 * u}px ${F_DISPLAY}`;
-      c.lineJoin = 'round'; c.lineWidth = 6 * u; c.strokeStyle = '#000'; c.strokeText('NEW CARD BACK!', 0, 0);
-      c.fillStyle = goldGrad(c, -30 * u, 0); c.fillText('NEW CARD BACK!', 0, 0);
+      c.lineJoin = 'round'; c.lineWidth = 6 * u; c.strokeStyle = '#000'; c.strokeText(banner, 0, 0);
+      c.fillStyle = goldGrad(c, -30 * u, 0); c.fillText(banner, 0, 0);
       c.restore();
       c.textAlign = 'center'; c.font = `700 ${22 * u}px ${F_SERIF}`; c.fillStyle = '#fff';
       if ('letterSpacing' in c) c.letterSpacing = (4 * u) + 'px';
-      c.globalAlpha = bt; c.fillText(BACK_NAMES[id], cx, cy + h / 2 + 36 * u); c.globalAlpha = 1;
+      c.globalAlpha = bt; c.fillText(name, cx, cy + h / 2 + 36 * u); c.globalAlpha = 1;
       if ('letterSpacing' in c) c.letterSpacing = '0px';
-      const left = lockedCount('back');
       c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)';
-      c.fillText(left ? `${left} MORE TO UNLOCK` : 'EVERY DECK UNLOCKED!', cx, cy + h / 2 + 56 * u);
+      c.fillText(sub, cx, cy + h / 2 + 56 * u);
     }
     if (rt > 1.7) {
       const by = cy + h / 2 + 76 * u;
-      button(c, 'equip', [30 * u, by, W / 2 - 36 * u, 54 * u], 'EQUIP', 22 * u, { hot: true }, () => {
-        S.back = id; SAVE.back = id; saveNow(); sfx('rank'); this.revealDone = true;
+      button(c, 'equip', [30 * u, by, W / 2 - 36 * u, 54 * u], yes, 22 * u, { hot: true }, () => {
+        onYes(); sfx('rank'); this.revealDone = true;
       });
-      button(c, 'keep', [W / 2 + 6 * u, by, W / 2 - 36 * u, 54 * u], 'KEEP CURRENT', 15 * u, {}, () => { this.revealDone = true; sfx('flip'); });
+      button(c, 'keep', [W / 2 + 6 * u, by, W / 2 - 36 * u, 54 * u], 'KEEP CURRENT', 15 * u, {}, () => {
+        this.revealDone = true; sfx('flip');
+        if (type === 'track') musicStart(SAVE.track);
+      });
     }
   }
 
@@ -1380,7 +1672,7 @@ function frame(ts) {
 window.addEventListener('resize', resize);
 resize();
 // redraw card art once the bundled fonts arrive (canvas text can't use a font before it loads)
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ART = makeArt(L.cw, L.ch); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ART = makeArt(L.cw, L.ch); REC_ART.clear(); BIG.w = 0; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) last = 0; });
 requestAnimationFrame(frame);
 
@@ -1390,5 +1682,5 @@ window.HELLFIRE = {
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
   drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
-  startDealing, beginGame, startWin, undo, tapStock, toTitle, targetFor,
+  startDealing, beginGame, startWin, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
 };
