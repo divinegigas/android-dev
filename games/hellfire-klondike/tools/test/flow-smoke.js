@@ -19,8 +19,10 @@ const path = require('path');
   const info = await pg.evaluate(() => {
     const { L, S } = HELLFIRE;
     const tapId = id => { const b = S.buttons.find(b => b.id === id); HELLFIRE.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); HELLFIRE.step(1 / 60, 2); };
-    tapId('diff3'); tapId('backR'); tapId('backR');
-    return { diff: S.diff.id, back: S.back };
+    // fresh save: only the first deck is owned, so there are no deck arrows yet
+    const arrows = !!S.buttons.find(b => b.id === 'backR');
+    tapId('diff3');
+    return { diff: S.diff.id, back: S.back, unlocks: SAVE.unlocks.join(','), deckArrows: arrows };
   });
   console.log('picked', JSON.stringify(info));
   await pg.waitForTimeout(1500);
@@ -101,11 +103,17 @@ const path = require('path');
   await pg.waitForTimeout(120); await shot('9_win_flash');
   await pg.waitForTimeout(450); await shot('10_win_slam');
   await pg.waitForTimeout(1600); await shot('11_win_cascade');
-  await pg.waitForTimeout(2200); await shot('12_win_results');
-  const res = await pg.evaluate(() => ({ grade: HELLFIRE.S.win.gradeIdx, stats: JSON.parse(localStorage.getItem('hellfire.v1')).stats }));
+  await pg.waitForTimeout(1300); await shot('12_win_results');
+  await pg.waitForTimeout(1100); await shot('13_unlock_spin');
+  await pg.waitForTimeout(1200); await shot('14_unlock_reveal');
+  const res = await pg.evaluate(() => ({ grade: HELLFIRE.S.win.gradeIdx, unlocked: HELLFIRE.S.win.unlock, unlocks: SAVE.unlocks.join(','),
+    resultButtonsHidden: !HELLFIRE.S.buttons.find(b => b.id === 'again'), stats: JSON.parse(localStorage.getItem('hellfire.v1')).stats }));
   console.log('win', JSON.stringify(res));
+  await pg.evaluate(() => { const b = HELLFIRE.S.buttons.find(b => b.id === 'equip'); HELLFIRE.tap(b.r[0] + 5, b.r[1] + 5); });
+  await pg.waitForTimeout(300); await shot('15_after_equip');
+  console.log('equipped', await pg.evaluate(() => JSON.stringify({ back: SAVE.back, again: !!HELLFIRE.S.buttons.find(b => b.id === 'again') })));
   await pg.evaluate(() => { const b = HELLFIRE.S.buttons.find(b => b.id === 'wmenu'); HELLFIRE.tap(b.r[0] + 5, b.r[1] + 5); });
-  await pg.waitForTimeout(400); await shot('13_back_to_title');
+  await pg.waitForTimeout(400); await shot('16_back_to_title');
   console.log('errors', JSON.stringify(errs));
   await b.close();
 })();

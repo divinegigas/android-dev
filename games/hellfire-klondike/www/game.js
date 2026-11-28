@@ -15,6 +15,9 @@ const CFG = {
   styleMiss: 8,          // points lost on an illegal drop
   styleComboWindow: 3,   // seconds between good moves to keep a combo
   styleIdleDelay: 1.5,   // seconds before the meter starts draining
+  // What each win unlocks, in order ('back:N' = card back N). Tracks and tables join this list later.
+  unlockOrder: ['back:1', 'back:2', 'back:3', 'back:4'],
+  startUnlocked: ['back:0'],
   solverNodeLimit: 60000,  // states the solver may try per shuffle before giving up on it
   dealTimeBudget: 12000,   // ms to find a winnable deal before falling back to an unverified one
 };
@@ -476,6 +479,9 @@ const SAVE = (() => {
   if (d.music === undefined) d.music = true;
   d.track = d.track || 'blood';
   d.stats = d.stats || {};
+  d.unlocks = Array.isArray(d.unlocks) ? d.unlocks : [];
+  for (const k of CFG.startUnlocked) if (!d.unlocks.includes(k)) d.unlocks.push(k);
+  if (!d.unlocks.includes('back:' + d.back)) d.back = 0; // equipped something that's locked: fall back to the default
   return d;
 })();
 function saveNow() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* private mode */ } }
@@ -491,6 +497,18 @@ function recordWin(diff, secs) {
   return best;
 }
 
+// ---------------------------------------------------------------- unlocks
+const isUnlocked = key => SAVE.unlocks.includes(key);
+const nextUnlock = () => CFG.unlockOrder.find(k => !isUnlocked(k)) || null;
+const lockedCount = type => CFG.unlockOrder.filter(k => k.startsWith(type + ':') && !isUnlocked(k)).length;
+/** Unlocks the next item in line and returns its key ('back:2'), or null when everything is unlocked. */
+function grantNextUnlock() {
+  const k = nextUnlock();
+  if (!k) return null;
+  SAVE.unlocks.push(k); saveNow();
+  return k;
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
+  module.exports = { SAVE, isUnlocked, nextUnlock, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
 }

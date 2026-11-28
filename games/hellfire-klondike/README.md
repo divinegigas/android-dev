@@ -75,8 +75,17 @@ only allow sound after a tap), pauses when the app goes to the background, and d
 |---|---|---|
 | **Blood & Chrome** | E minor, 150 BPM: arpeggio intro, chugging guitar riff, big chorus with a synth lead, half-time bridge (38 s loop) | default |
 
+### Unlocks
+You start with the **Crimson Coat** deck. **Every win unlocks the next item** in `CFG.unlockOrder`
+(right now: Obsidian Edge → Hellfire → Gilded Sin → Neon Demon; music tracks and tables will join the list).
+The unlock is saved the moment you win, then revealed after the results slide in: the screen darkens, light rays
+spin, the new deck flies up spinning (padlock side / deck side) and lands with a burst, a flash and a bell chord,
+under a slammed **NEW CARD BACK!** banner. **EQUIP** switches to it, **KEEP CURRENT** doesn't; either way the
+results buttons appear after. Saved in `SAVE.unlocks` (keys like `back:2`).
+
 ### Card backs
-Crimson Coat, Obsidian Edge (sword), Hellfire, Gilded Sin, Neon Demon. Pick on the title screen.
+Crimson Coat, Obsidian Edge (sword), Hellfire, Gilded Sin, Neon Demon. Pick from the decks you own on the title
+screen; locked ones show as padlocks, with "N / 5 DECKS" underneath.
 
 ### Stats
 Per difficulty: wins / played, best time, win streak (a game abandoned after a move breaks the streak).

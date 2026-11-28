@@ -2,7 +2,7 @@
 // Every deal the solver calls "solved" is replayed move by move through the real
 // rules engine, so "winnable deal" is proven, not hoped.
 const assert = require('assert');
-const { DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
+const { SAVE, isUnlocked, nextUnlock, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
 
 let passed = 0;
 function test(name, fn) { const t = Date.now(); fn(); passed++; console.log('ok', name, (Date.now() - t) + 'ms'); }
@@ -90,6 +90,19 @@ test('dealer gives winnable deals and chaos is unverified', () => {
     assert.equal(deal.verified, d.verified, d.id);
     console.log(`   ${d.id}: ${deal.attempts} shuffle(s), ${Date.now() - t}ms`);
   }
+});
+
+test('wins unlock the decks one at a time, in order', () => {
+  assert.deepEqual(SAVE.unlocks, CFG.startUnlocked);
+  assert(isUnlocked('back:0') && !isUnlocked('back:1'));
+  assert.equal(lockedCount('back'), 4);
+  const got = [];
+  let k;
+  while ((k = grantNextUnlock())) got.push(k);
+  assert.deepEqual(got, CFG.unlockOrder);
+  assert.equal(nextUnlock(), null);
+  assert.equal(grantNextUnlock(), null, 'nothing left to unlock');
+  assert.equal(lockedCount('back'), 0);
 });
 
 console.log(passed + ' tests passed');

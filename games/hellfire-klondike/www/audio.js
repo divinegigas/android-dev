@@ -101,6 +101,21 @@ function buildSounds() {
     });
   }
 
+  // unlock: a low hit, then a shimmering bell arpeggio climbing up
+  B.unlock = make(1.6, (d, r) => {
+    const notes = [0, 4, 7, 12, 16, 19, 24];
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      let v = Math.sin(2 * Math.PI * (55 + 60 * Math.exp(-t * 20)) * t) * 0.7 * Math.exp(-t * 6);
+      notes.forEach((n, k) => {
+        const st = k * 0.07;
+        if (t < st) return;
+        const tt = t - st, f = 523.25 * Math.pow(2, n / 12);
+        v += (Math.sin(2 * Math.PI * f * tt) + 0.4 * Math.sin(2 * Math.PI * f * 2.76 * tt) * Math.exp(-tt * 6)) * 0.12 * Math.exp(-tt * 2.2);
+      });
+      d[i] = v;
+    }
+  });
   B.win = riff(make);
   AUDIO.ready = true;
 }

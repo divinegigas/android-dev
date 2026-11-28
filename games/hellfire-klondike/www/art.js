@@ -136,6 +136,30 @@ function face(card) {
 function back(i) {
   return ART.backs[i] || (ART.backs[i] = renderBack(i, ART.w, ART.h, ART.r));
 }
+// big versions for the unlock reveal (drawn at full size so they stay sharp)
+const BIG = { w: 0, backs: [] };
+function bigBack(i) {
+  const w = Math.round(150 * L.u), h = Math.round(w * 1.42);
+  if (BIG.w !== w) { BIG.w = w; BIG.backs = []; }
+  return BIG.backs[i] || (BIG.backs[i] = renderBack(i, w, h, w * 0.09));
+}
+
+// a locked card: dark plate with a padlock
+function drawLocked(c, x, y, w, h, alpha = 1) {
+  c.save(); c.globalAlpha = alpha;
+  rrect(c, x, y, w, h, w * 0.09);
+  c.fillStyle = lin(c, 0, y, 0, y + h, ['#1c1014', '#080406']); c.fill();
+  c.strokeStyle = 'rgba(232,184,80,0.35)'; c.lineWidth = Math.max(1, w * 0.02); c.stroke();
+  const cx = x + w / 2, cy = y + h * 0.52, s = w * 0.26;
+  c.strokeStyle = 'rgba(232,184,80,0.55)'; c.lineWidth = s * 0.22;
+  c.beginPath(); c.arc(cx, cy - s * 0.35, s * 0.45, Math.PI, 0); c.stroke();
+  c.fillStyle = 'rgba(232,184,80,0.55)';
+  rrect(c, cx - s * 0.7, cy - s * 0.35, s * 1.4, s * 1.05, s * 0.15); c.fill();
+  c.fillStyle = '#120a0c'; c.beginPath(); c.arc(cx, cy + s * 0.12, s * 0.16, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+
+const ownedBacks = () => BACK_NAMES.map((_, i) => i).filter(i => isUnlocked('back:' + i));
 
 function renderFace(card, w, h, r) {
   const cvs = canvas(w, h), c = cvs.getContext('2d');
@@ -850,23 +874,31 @@ function drawTitle(c) {
   // card back picker
   label(c, 'CARD BACK', Y(456));
   const pw = 66 * u, ph = pw * 1.42, px = W / 2 - pw / 2, py = Y(466);
-  const n = BACK_NAMES.length;
-  c.save(); c.globalAlpha = 0.35;
-  const sw = pw * 0.7, sh = ph * 0.7;
-  c.drawImage(back((S.back + n - 1) % n), px - sw - 22 * u, py + (ph - sh) / 2, sw, sh);
-  c.drawImage(back((S.back + 1) % n), px + pw + 22 * u, py + (ph - sh) / 2, sw, sh);
-  c.restore();
+  // only decks you own can be picked; the side slots show your other decks, or padlocks
+  const owned = ownedBacks(), oi = Math.max(0, owned.indexOf(S.back)), on = owned.length;
+  const sw = pw * 0.7, sh = ph * 0.7, lx = px - sw - 22 * u, rx = px + pw + 22 * u, sy = py + (ph - sh) / 2;
+  if (on > 1) {
+    c.save(); c.globalAlpha = 0.35;
+    c.drawImage(back(owned[(oi + on - 1) % on]), lx, sy, sw, sh);
+    c.drawImage(back(owned[(oi + 1) % on]), rx, sy, sw, sh);
+    c.restore();
+  } else { drawLocked(c, lx, sy, sw, sh, 0.7); drawLocked(c, rx, sy, sw, sh, 0.7); }
   c.save(); c.shadowBlur = 18 * u; c.shadowColor = 'rgba(255,32,48,0.65)';
   c.drawImage(back(S.back), px, py, pw, ph);
   c.restore();
-  const setBack = b => { S.back = b; SAVE.back = b; saveNow(); sfx('flip'); };
-  button(c, 'backL', [14 * u, py + ph / 2 - 22 * u, 44 * u, 44 * u], '◀', 16 * u, {}, () => setBack((S.back + n - 1) % n));
-  button(c, 'backR', [W - 58 * u, py + ph / 2 - 22 * u, 44 * u, 44 * u], '▶', 16 * u, {}, () => setBack((S.back + 1) % n));
-  S.buttons.push({ id: 'backTap', r: [px, py, pw, ph], fn: () => setBack((S.back + 1) % n) });
+  const setBack = b => { if (b === S.back) return; S.back = b; SAVE.back = b; saveNow(); sfx('flip'); };
+  if (on > 1) {
+    button(c, 'backL', [14 * u, py + ph / 2 - 22 * u, 44 * u, 44 * u], '◀', 16 * u, {}, () => setBack(owned[(oi + on - 1) % on]));
+    button(c, 'backR', [W - 58 * u, py + ph / 2 - 22 * u, 44 * u, 44 * u], '▶', 16 * u, {}, () => setBack(owned[(oi + 1) % on]));
+    S.buttons.push({ id: 'backTap', r: [px, py, pw, ph], fn: () => setBack(owned[(oi + 1) % on]) });
+  }
   c.textAlign = 'center'; c.font = `600 ${13 * u}px ${F_UI}`; c.fillStyle = PAL.gold;
   if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
-  c.fillText(BACK_NAMES[S.back], W / 2, py + ph + 19 * u);
+  c.fillText(BACK_NAMES[S.back], W / 2, py + ph + 17 * u);
   if ('letterSpacing' in c) c.letterSpacing = '0px';
+  const lockedBacks = lockedCount('back');
+  c.font = `500 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.5)';
+  c.fillText(lockedBacks ? `${on} / ${BACK_NAMES.length} DECKS  •  WIN A GAME TO UNLOCK THE NEXT` : 'ALL DECKS UNLOCKED', W / 2, py + ph + 31 * u);
 
   // start / resume
   const g = S.game, canResume = g && !g.isWon && !S.win;
@@ -1125,6 +1157,11 @@ class WinShow {
     this.gradeIdx = grade(secs, S.style.peak);
     this.headline = pick(['SINFULLY STYLISH!', 'UNSTOPPABLE!', 'PURE HELLFIRE!', 'ABSOLUTE LEGEND!', 'DEVILISHLY SMOOTH!']);
     this.styleTotal = S.style.total;
+    // every win unlocks the next item; it's saved right away, then revealed after the results slide in
+    this.unlock = grantNextUnlock();
+    this.revealAt = 4.2;
+    this.revealDone = !this.unlock;
+    this.revealFx = 0; // which reveal effects have fired
     this.resize();
     FX.flash = 1.1; FX.flashColor = '#fff4e0'; FX.shake = 22;
     for (let k = 0; k < 4; k++) {
@@ -1165,6 +1202,16 @@ class WinShow {
         tc.drawImage(face(b.card), b.x / 2, b.y / 2, L.cw / 2, L.ch / 2);
       }
       if (b.x < -L.cw * 1.2 || b.x > L.W + L.cw * 0.2) this.bouncers.splice(i, 1);
+    }
+    if (this.unlock && !this.revealDone) {
+      const rt = this.t - this.revealAt;
+      if (rt > 0 && this.revealFx === 0) { this.revealFx = 1; sfx('rank', 0.9); }
+      if (rt > 1.2 && this.revealFx === 1) {
+        this.revealFx = 2;
+        sfx('unlock', 1); sfx('boom', 0.6); buzz([40, 40, 120]);
+        FX.flash = 0.45; FX.flashColor = '#fff1b0'; FX.shake = 10;
+        burst(L.W / 2, L.H * 0.44, 90, [PAL.gold, PAL.goldLight, PAL.crimson, '#ffffff'], 560, 2.6, 300, 1.4);
+      }
     }
     this.fireT -= dt;
     if (this.fireT <= 0) {
@@ -1216,6 +1263,61 @@ class WinShow {
       c.restore();
     }
     if (t > 3) this.drawResults(c, t);
+    if (this.unlock && !this.revealDone && t > this.revealAt) this.drawReveal(c, t - this.revealAt);
+  }
+
+  // "NEW CARD BACK!": dim the screen, spin rays, flip the new deck in, slam the banner, offer EQUIP
+  drawReveal(c, rt) {
+    const u = L.u, W = L.W, H = L.H, cx = W / 2, cy = H * 0.44;
+    const id = +this.unlock.split(':')[1];
+    c.fillStyle = `rgba(4,0,2,${Math.min(0.88, rt * 3)})`; c.fillRect(0, 0, W, H);
+    // light rays
+    const rs = Math.min(1, rt / 0.6);
+    c.save(); c.translate(cx, cy); c.rotate(rt * 0.35); c.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 16; k++) {
+      c.rotate(Math.PI / 8);
+      c.fillStyle = k % 2 ? 'rgba(232,184,80,0.10)' : 'rgba(200,16,46,0.14)';
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(-40 * u * rs, -H * rs); c.lineTo(40 * u * rs, -H * rs); c.closePath(); c.fill();
+    }
+    const halo = c.createRadialGradient(0, 0, 0, 0, 0, 160 * u);
+    halo.addColorStop(0, `rgba(255,160,60,${0.45 * rs})`); halo.addColorStop(1, 'rgba(255,60,0,0)');
+    c.fillStyle = halo; c.beginPath(); c.arc(0, 0, 160 * u, 0, Math.PI * 2); c.fill();
+    c.restore();
+    // the card flies up spinning (padlock side / deck side), then lands face up with a little wobble
+    const img = bigBack(id), w = img.width, h = img.height;
+    const p = Math.min(1, rt / 1.2), ease = 1 - Math.pow(1 - p, 3);
+    const sx = Math.cos(ease * Math.PI * 6);
+    const scale = (0.35 + 0.65 * ease) * (p >= 1 ? 1 + 0.08 * Math.exp(-(rt - 1.2) * 8) * Math.sin((rt - 1.2) * 30) : 1);
+    const y = cy + (1 - ease) * H * 0.5;
+    c.save(); c.translate(cx, y); c.scale(Math.max(0.03, Math.abs(sx)) * scale, scale);
+    if (sx >= 0) { c.shadowBlur = 30 * u; c.shadowColor = 'rgba(255,80,40,0.9)'; c.drawImage(img, -w / 2, -h / 2); }
+    else drawLocked(c, -w / 2, -h / 2, w, h);
+    c.restore();
+    drawParticles(c);
+    if (rt > 1.2) {
+      const bt = Math.min(1, (rt - 1.2) / 0.25), bs = 2.6 - 1.6 * bt;
+      c.save(); c.translate(cx, cy - h / 2 - 40 * u); c.rotate(-4 * Math.PI / 180); c.scale(bs, bs); c.globalAlpha = bt;
+      c.fillStyle = 'rgba(176,0,30,0.92)';
+      c.beginPath(); c.moveTo(-W * 0.48, -30 * u); c.lineTo(W * 0.48, -36 * u); c.lineTo(W * 0.48, 12 * u); c.lineTo(-W * 0.48, 16 * u); c.closePath(); c.fill();
+      c.textAlign = 'center'; c.font = `${34 * u}px ${F_DISPLAY}`;
+      c.lineJoin = 'round'; c.lineWidth = 6 * u; c.strokeStyle = '#000'; c.strokeText('NEW CARD BACK!', 0, 0);
+      c.fillStyle = goldGrad(c, -30 * u, 0); c.fillText('NEW CARD BACK!', 0, 0);
+      c.restore();
+      c.textAlign = 'center'; c.font = `700 ${22 * u}px ${F_SERIF}`; c.fillStyle = '#fff';
+      if ('letterSpacing' in c) c.letterSpacing = (4 * u) + 'px';
+      c.globalAlpha = bt; c.fillText(BACK_NAMES[id], cx, cy + h / 2 + 36 * u); c.globalAlpha = 1;
+      if ('letterSpacing' in c) c.letterSpacing = '0px';
+      const left = lockedCount('back');
+      c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)';
+      c.fillText(left ? `${left} MORE TO UNLOCK` : 'EVERY DECK UNLOCKED!', cx, cy + h / 2 + 56 * u);
+    }
+    if (rt > 1.7) {
+      const by = cy + h / 2 + 76 * u;
+      button(c, 'equip', [30 * u, by, W / 2 - 36 * u, 54 * u], 'EQUIP', 22 * u, { hot: true }, () => {
+        S.back = id; SAVE.back = id; saveNow(); sfx('rank'); this.revealDone = true;
+      });
+      button(c, 'keep', [W / 2 + 6 * u, by, W / 2 - 36 * u, 54 * u], 'KEEP CURRENT', 15 * u, {}, () => { this.revealDone = true; sfx('flip'); });
+    }
   }
 
   drawResults(c, t) {
@@ -1258,7 +1360,7 @@ class WinShow {
       c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)';
       c.fillText(`BEST ${fmtTime(st.best)}   •   STREAK ${st.streak}`, W / 2, top + 250 * u);
     }
-    if (pt >= 1) {
+    if (pt >= 1 && this.revealDone) {
       button(c, 'again', [30 * u, top + 272 * u, W / 2 - 36 * u, 56 * u], 'DEAL AGAIN', 21 * u, { hot: true }, () => { endWinShow(); startDealing(); });
       button(c, 'wmenu', [W / 2 + 6 * u, top + 272 * u, W / 2 - 36 * u, 56 * u], 'MENU', 18 * u, {}, toTitle);
     }
