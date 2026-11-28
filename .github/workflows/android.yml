@@ -1,10 +1,12 @@
-# Builds an Android app (APK) for every game in games/ whenever something changes,
-# and puts each one on the repository's Releases page as "<Game> (latest build)".
+# Builds an Android app (APK) for every game in games/ and puts each one on the
+# repository's Releases page as "<Game> (latest build)".
+# Runs when started by hand (Actions -> Android games -> Run workflow) once a web
+# playtest is approved, and on pushes to main. Working-branch pushes don't build.
 name: Android games
 
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
     paths: ['games/**', '.github/workflows/android.yml']
   workflow_dispatch:
 

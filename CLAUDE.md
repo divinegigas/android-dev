@@ -39,6 +39,13 @@ A game folder is a "game" to the build when it has a `capacitor.config.json`.
 
 ## 3. How we work (every change)
 
+**Build in small steps.** Never build a whole game in one go. Agree the next step with the owner, build just
+that, make it playable in the web playtest link, and stop so they can try it. A step is something they can see
+and play (for example: "cards on the table and dragging", then "the win celebration", then "card backs").
+Ask before starting the next step. The phone app (APK) is only built when the owner says they're happy (§4).
+
+For each step:
+
 1. Make the change in `www/*.js`: small, targeted edits. Gameplay numbers live in the `CFG` block at the top of
    `game.js`, with comments.
 2. Check syntax: `node --check www/game.js` (and every other file you touched).
@@ -48,13 +55,18 @@ A game folder is a "game" to the build when it has a `capacitor.config.json`.
    **Look at the screenshots** before calling anything done: overlaps, cut-off text and stacked popups only
    show up there. Use a phone viewport (393 x 852, deviceScaleFactor 2).
 5. Update the game's `README.md` when a rule or number changes.
-6. Commit with a plain-English message (what changed for the player), then push. GitHub builds the APK.
-7. Republish the web playtest link (see §5).
-8. Tell the owner: what changed, where to try it, what to test, and any worries, in plain words.
+6. Commit with a plain-English message (what changed for the player), then push.
+7. Republish the web playtest link (see §5). This is how the owner plays every step.
+8. Tell the owner: what changed, the link to try it, what to test, any worries, and what the next step
+   could be, in plain words. Then wait for their feedback.
 
 ## 4. Phone app (APK)
 
-- Every push that touches `games/` runs `.github/workflows/android.yml`. It runs each game's rules tests, then
+- APKs are built **only when the owner is happy with the web version and asks for one** ("build the APK").
+  Start the build by running the workflow by hand (GitHub Actions → "Android games" → Run workflow, or the
+  GitHub tools' workflow-run trigger on the current branch). Pushes to `main` also build. Pushes to working
+  branches don't, so playtest steps don't spam Releases.
+- The workflow `.github/workflows/android.yml` runs each game's rules tests, then
   `npm ci`, `npx cap sync android`, `./gradlew assembleDebug`, and posts `<game-id>.apk` to the release tagged
   `<game-id>-latest` ("<Game Name> (latest build #N)").
 - Install on the phone: GitHub → Releases → the game's latest build → tap the `.apk` → allow installs from the
