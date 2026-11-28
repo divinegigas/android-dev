@@ -99,11 +99,15 @@ New Rocker, Cinzel, Oswald: SIL Open Font License, bundled in `www/fonts` (licen
 2. ~~Unlocks: one deck to start, every win unlocks the next with a reveal~~ (done)
 3. Record-picker music screen + more tracks to unlock
 4. Table backgrounds to unlock
-5. **Hint button**: shows a good move, costs a big style penalty.
-6. **Scoring** (replaces the current STYLE total):
-   - each card moved onto a column: **1** point
+5. **Hint button**: shows a good move. Harsh: the style meter drops a full rung and the combo breaks.
+6. **Scoring** (replaces the current STYLE total). Built to give skilled, fast players huge numbers:
+   - each card moved onto a column: **1** point (from the waste or another column; a run counts every card in it)
    - each card put up on a foundation: **10** points
-   - every rung up the style meter **doubles** the points (D ×1, C ×2, B ×4, A ×8, S ×16, SS ×32, SSS ×64)
+   - every rung up the style meter **doubles** the points: D ×1, C ×2, B ×4, A ×8, S ×16, SS ×32, SSS ×64.
+     Playing fast keeps the meter high; illegal drops cost style, so sloppy fast play doesn't pay.
    - auto-complete can raise the style meter by **one rung at most**
-   - at the end, **time in seconds × 5** is taken off the score
-7. **Scoreboard** of the best scores.
+   - winning adds a set **difficulty bonus** (proposed: Rookie 1,000 · Hunter 2,500 · Legend 5,000 ·
+     Inferno 10,000 · True Chaos 7,500, to tune after playtests)
+   - at the end, **time in seconds × 5** is taken off. The final score **can go negative**.
+7. **Scoreboard**: one top 10 across all difficulties (difficulty is part of the score through its bonus), kept on
+   the phone: score, grade, difficulty, time, date.
