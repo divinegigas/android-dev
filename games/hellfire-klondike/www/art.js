@@ -1,0 +1,1280 @@
+'use strict';
+// Hellfire Klondike: everything you see, plus input and the main loop.
+// Layout works in device pixels; `u` is one design unit (the design is 360 x 740 units).
+
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+
+const PAL = {
+  crimson: '#c8102e', blood: '#6a0010', gold: '#e8b850', goldLight: '#fff1b0', goldDark: '#8c5a10',
+  ivory: '#fbf5e6', ivoryDark: '#e6d9bc', ink: '#16121a', redInk: '#c0102a', night: '#0a0507',
+};
+const F_DISPLAY = '"New Rocker", "Cinzel", serif';
+const F_SERIF = '"Cinzel", serif';
+const F_UI = '"Oswald", "Roboto Condensed", sans-serif';
+const BACK_NAMES = ['CRIMSON COAT', 'OBSIDIAN EDGE', 'HELLFIRE', 'GILDED SIN', 'NEON DEMON'];
+
+const rgba = (hex, a) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${Math.max(0, Math.min(1, a))})`;
+};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const fmtTime = s => { s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+// ================================================================== state
+const S = {
+  screen: 'title',          // title | dealing | playing
+  diff: DIFFS[clamp(SAVE.diff, 0, DIFFS.length - 1)],
+  back: clamp(SAVE.back, 0, BACK_NAMES.length - 1),
+  game: null, gameDiff: null, verified: true,
+  elapsed: 0, timer: false,
+  style: new StyleMeter(),
+  auto: false, autoT: 0, stuck: false,
+  win: null,
+  dealer: null, dealingSince: 0,
+  now: 0,
+  pos: new Map(),             // card -> {x, y} drawn position
+  faceUp: new Array(52).fill(false),
+  flipStart: new Array(52).fill(-10), flipToUp: new Array(52).fill(false),
+  dealStart: -10, dealEnd: 0, dealSeq: new Array(52).fill(-1), dealTicks: 0,
+  wiggle: new Map(),
+  drag: null,                 // { from, index, cards, dx, dy, moved }
+  touch: { x: 0, y: 0, downX: 0, downY: 0, down: false, stock: false },
+  buttons: [], pressed: null,
+};
+
+// ================================================================== layout
+const L = { W: 1, H: 1, u: 1, dpr: 1, safeTop: 0, safeBottom: 0, cw: 1, ch: 1, gap: 1, colX: [], hudTop: 0, topY: 0, tabY: 0, bottom: 0,
+  downStep: new Array(7).fill(0), upStep: new Array(7).fill(0) };
+let ART = null, BG = null;
+
+function cssInset(name) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name);
+  return parseFloat(v) || 0;
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const w = window.innerWidth, h = window.innerHeight;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  L.dpr = dpr; L.W = cv.width; L.H = cv.height;
+  L.safeTop = cssInset('--sat') * dpr; L.safeBottom = cssInset('--sab') * dpr;
+  L.u = Math.min(L.W / 360, (L.H - L.safeTop - L.safeBottom) / 740);
+  const u = L.u;
+  L.gap = L.W * 0.014;
+  L.cw = Math.floor((L.W - L.gap * 8) / 7);
+  L.ch = Math.floor(L.cw * 1.42);
+  for (let i = 0; i < 7; i++) L.colX[i] = L.gap + i * (L.cw + L.gap);
+  L.hudTop = L.safeTop + 6 * u;
+  L.topY = L.hudTop + 52 * u;
+  L.tabY = L.topY + L.ch + 20 * u;
+  L.bottom = L.H - L.safeBottom - 10 * u;
+  ART = makeArt(L.cw, L.ch);
+  BG = makeBackground();
+  if (S.win) S.win.resize();
+  snapCards();
+}
+
+// ================================================================== card art
+const SUIT_PATH = (() => {
+  const heart = 'M0.5 0.95 C0.1 0.65 -0.05 0.35 0.2 0.15 C0.35 0.03 0.5 0.12 0.5 0.28 C0.5 0.12 0.65 0.03 0.8 0.15 C1.05 0.35 0.9 0.65 0.5 0.95 Z';
+  const stem = 'M0.5 0.55 Q0.48 0.85 0.28 1 L0.72 1 Q0.52 0.85 0.5 0.55 Z';
+  const spade = 'M0.5 0.02 C0.1 0.3 -0.05 0.5 0.15 0.68 C0.3 0.8 0.48 0.72 0.5 0.6 C0.52 0.72 0.7 0.8 0.85 0.68 C1.05 0.5 0.9 0.3 0.5 0.02 Z ' + stem;
+  const diamond = 'M0.5 0 Q0.62 0.32 0.88 0.5 Q0.62 0.68 0.5 1 Q0.38 0.68 0.12 0.5 Q0.38 0.32 0.5 0 Z';
+  const circ = (cx, cy, r) => `M${cx + r} ${cy} A${r} ${r} 0 1 0 ${cx - r} ${cy} A${r} ${r} 0 1 0 ${cx + r} ${cy} Z `;
+  const club = circ(0.5, 0.26, 0.2) + circ(0.27, 0.56, 0.2) + circ(0.73, 0.56, 0.2) + circ(0.5, 0.5, 0.12) + stem;
+  return [new Path2D(spade), new Path2D(heart), new Path2D(diamond), new Path2D(club)];
+})();
+
+function drawSuit(c, suit, cx, cy, size, fill, strokeW) {
+  c.save();
+  c.translate(cx - size / 2, cy - size / 2);
+  c.scale(size, size);
+  if (fill) { c.fillStyle = fill; c.fill(SUIT_PATH[suit]); }
+  if (strokeW) { c.lineWidth = strokeW / size; c.stroke(SUIT_PATH[suit]); }
+  c.restore();
+}
+
+function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+  return c;
+}
+
+function rrect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+
+function lin(c, x0, y0, x1, y1, stops) {
+  const g = c.createLinearGradient(x0, y0, x1, y1);
+  stops.forEach((s, i) => Array.isArray(s) ? g.addColorStop(s[0], s[1]) : g.addColorStop(i / (stops.length - 1), s));
+  return g;
+}
+const goldGrad = (c, top, bottom) => lin(c, 0, top, 0, bottom, [[0, PAL.goldLight], [0.55, PAL.gold], [1, PAL.goldDark]]);
+const fireGrad = (c, top, bottom) => lin(c, 0, top, 0, bottom, [[0, '#fff0c0'], [0.5, '#ff6a1a'], [1, '#b0001e']]);
+
+function makeArt(w, h) {
+  const art = { w, h, r: w * 0.09, faces: [], backs: [], glow: null };
+  // soft red glow drawn under lifted cards (pre-rendered: shadowBlur every frame is slow on phones)
+  const pad = Math.round(w * 0.35);
+  const g = canvas(w + pad * 2, h + pad * 2), gc = g.getContext('2d');
+  gc.shadowColor = 'rgba(255,32,48,0.75)'; gc.shadowBlur = pad * 0.7; gc.shadowOffsetY = pad * 0.12;
+  gc.fillStyle = '#000'; rrect(gc, pad + 2, pad + 2, w - 4, h - 4, art.r); gc.fill();
+  art.glow = g; art.glowPad = pad;
+  return art;
+}
+
+function face(card) {
+  return ART.faces[card] || (ART.faces[card] = renderFace(card, ART.w, ART.h, ART.r));
+}
+function back(i) {
+  return ART.backs[i] || (ART.backs[i] = renderBack(i, ART.w, ART.h, ART.r));
+}
+
+function renderFace(card, w, h, r) {
+  const cvs = canvas(w, h), c = cvs.getContext('2d');
+  const suit = suitOf(card), rank = rankOf(card), red = isRed(card);
+  rrect(c, 0.5, 0.5, w - 1, h - 1, r);
+  c.fillStyle = lin(c, 0, 0, w * 0.3, h, [PAL.ivory, PAL.ivoryDark]); c.fill();
+  c.strokeStyle = 'rgba(48,24,16,0.6)'; c.lineWidth = 1.2; c.stroke();
+  const ins = w * 0.05;
+  rrect(c, ins, ins, w - ins * 2, h - ins * 2, r * 0.6);
+  c.strokeStyle = PAL.goldDark; c.lineWidth = w * 0.022; c.stroke();
+
+  const ink = red ? PAL.redInk : PAL.ink;
+  const label = RANK_LABEL[rank];
+  // top-left index: big rank + suit on one strip so it reads when fanned
+  c.fillStyle = ink;
+  c.font = `900 ${h * 0.24}px ${F_SERIF}`;
+  c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+  c.save();
+  if (label.length > 1) { c.translate(w * 0.07, h * 0.225); c.scale(0.74, 1); c.fillText(label, 0, 0); }
+  else c.fillText(label, w * 0.09, h * 0.225);
+  c.restore();
+  drawSuit(c, suit, w * 0.77, h * 0.15, h * 0.17, ink);
+  // small mirrored index bottom-right
+  c.save(); c.translate(w, h); c.rotate(Math.PI);
+  c.font = `900 ${h * 0.13}px ${F_SERIF}`; c.fillText(label, w * 0.1, h * 0.16);
+  c.restore();
+
+  const cx = w / 2, cy = h * 0.62;
+  if (rank >= 11) drawCourt(c, card, w, h);
+  else if (rank === 1) {
+    c.strokeStyle = PAL.goldDark; c.lineWidth = w * 0.03;
+    c.beginPath(); c.arc(cx, cy, w * 0.34, 0, Math.PI * 2); c.stroke();
+    c.lineWidth = w * 0.012;
+    c.beginPath(); c.arc(cx, cy, w * 0.39, 0, Math.PI * 2); c.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      c.beginPath(); c.moveTo(cx + w * 0.39 * Math.cos(a), cy + w * 0.39 * Math.sin(a));
+      c.lineTo(cx + w * 0.44 * Math.cos(a), cy + w * 0.44 * Math.sin(a)); c.stroke();
+    }
+    drawSuit(c, suit, cx, cy, w * 0.52, ink);
+  } else {
+    drawSuit(c, suit, cx, cy, h * 0.44, ink);
+    drawSuit(c, suit, cx - h * 0.03, cy - h * 0.04, h * 0.2, 'rgba(255,255,255,0.19)');
+  }
+  return cvs;
+}
+
+function drawCourt(c, card, w, h) {
+  const red = isRed(card);
+  const x = w * 0.14, y = h * 0.31, pw = w * 0.72, ph = h * 0.59;
+  rrect(c, x, y, pw, ph, w * 0.05);
+  c.fillStyle = red ? lin(c, 0, y, 0, y + ph, ['#9e0a20', '#3a0008']) : lin(c, 0, y, 0, y + ph, ['#34303c', '#0b090d']);
+  c.fill();
+  c.save(); c.clip();
+  c.strokeStyle = 'rgba(255,255,255,0.09)'; c.lineWidth = w * 0.03;
+  for (let sx = x - ph; sx < x + pw; sx += w * 0.12) { c.beginPath(); c.moveTo(sx, y + ph); c.lineTo(sx + ph, y); c.stroke(); }
+  c.restore();
+  rrect(c, x, y, pw, ph, w * 0.05);
+  c.strokeStyle = PAL.gold; c.lineWidth = w * 0.025; c.stroke();
+  c.font = `900 ${h * 0.4}px ${F_SERIF}`; c.textAlign = 'center';
+  c.fillStyle = goldGrad(c, h * 0.42, h * 0.78);
+  c.fillText(RANK_LABEL[rankOf(card)], w / 2, h * 0.75);
+  // crown / horns flourish
+  const top = y + h * 0.035;
+  c.fillStyle = PAL.gold;
+  c.beginPath();
+  c.moveTo(w * 0.32, top + h * 0.05); c.lineTo(w * 0.36, top); c.lineTo(w * 0.43, top + h * 0.03);
+  c.lineTo(w * 0.5, top - h * 0.012); c.lineTo(w * 0.57, top + h * 0.03); c.lineTo(w * 0.64, top); c.lineTo(w * 0.68, top + h * 0.05);
+  c.closePath(); c.fill();
+  drawSuit(c, suitOf(card), w / 2, y + ph - h * 0.07, h * 0.09, red ? '#ffd0d0' : '#e0e0ea');
+}
+
+function renderBack(i, w, h, r) {
+  const cvs = canvas(w, h), c = cvs.getContext('2d');
+  c.save();
+  rrect(c, 0.5, 0.5, w - 1, h - 1, r); c.clip();
+  [backCrimson, backObsidian, backHellfire, backGilded, backNeon][i](c, w, h);
+  c.restore();
+  rrect(c, 0.5, 0.5, w - 1, h - 1, r);
+  c.strokeStyle = 'rgba(0,0,0,0.8)'; c.lineWidth = 1.5; c.stroke();
+  return cvs;
+}
+
+function backBorder(c, w, h, color) {
+  c.strokeStyle = color;
+  c.lineWidth = w * 0.025; rrect(c, w * 0.06, w * 0.06, w - w * 0.12, h - w * 0.12, w * 0.05); c.stroke();
+  c.lineWidth = w * 0.01; rrect(c, w * 0.1, w * 0.1, w - w * 0.2, h - w * 0.2, w * 0.03); c.stroke();
+}
+
+function backCrimson(c, w, h) {
+  c.fillStyle = lin(c, 0, 0, w, h, ['#8a0016', '#2a0006']); c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(232,184,80,0.25)'; c.lineWidth = w * 0.012;
+  for (let x = -h; x < w + h; x += w / 5) {
+    c.beginPath(); c.moveTo(x, 0); c.lineTo(x + h, h); c.moveTo(x, h); c.lineTo(x + h, 0); c.stroke();
+  }
+  backBorder(c, w, h, PAL.gold);
+  const cx = w / 2, cy = h / 2;
+  c.fillStyle = '#1a0004'; c.beginPath(); c.arc(cx, cy, w * 0.26, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = PAL.gold; c.lineWidth = w * 0.025; c.stroke();
+  c.strokeStyle = PAL.gold;
+  drawSuit(c, 1, cx, cy + w * 0.01, w * 0.3, PAL.crimson, w * 0.012);
+}
+
+function backObsidian(c, w, h) {
+  c.fillStyle = lin(c, 0, 0, 0, h, ['#26262e', '#07070a']); c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(192,200,216,0.13)'; c.lineWidth = w * 0.06;
+  for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(-w * 0.2 + k * w * 0.18, h * 0.95); c.lineTo(w * 0.9 + k * w * 0.18, h * 0.05); c.stroke(); }
+  backBorder(c, w, h, '#b8bec8');
+  const cx = w / 2;
+  c.beginPath();
+  c.moveTo(cx - w * 0.06, h * 0.36); c.lineTo(cx + w * 0.06, h * 0.36); c.lineTo(cx + w * 0.045, h * 0.78);
+  c.lineTo(cx, h * 0.87); c.lineTo(cx - w * 0.045, h * 0.78); c.closePath();
+  c.fillStyle = lin(c, cx - w * 0.06, 0, cx + w * 0.06, 0, ['#f4f6fa', '#6a7080']); c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = w * 0.008;
+  c.beginPath(); c.moveTo(cx, h * 0.37); c.lineTo(cx, h * 0.82); c.stroke();
+  c.beginPath();
+  c.moveTo(cx - w * 0.3, h * 0.27); c.quadraticCurveTo(cx - w * 0.2, h * 0.37, cx, h * 0.355);
+  c.quadraticCurveTo(cx + w * 0.2, h * 0.37, cx + w * 0.3, h * 0.27); c.quadraticCurveTo(cx + w * 0.18, h * 0.33, cx, h * 0.32);
+  c.quadraticCurveTo(cx - w * 0.18, h * 0.33, cx - w * 0.3, h * 0.27); c.closePath();
+  c.fillStyle = '#c9ced8'; c.fill();
+  c.fillStyle = '#2b1a12'; c.fillRect(cx - w * 0.03, h * 0.18, w * 0.06, h * 0.15);
+  c.fillStyle = '#c9ced8'; c.beginPath(); c.arc(cx, h * 0.165, w * 0.045, 0, Math.PI * 2); c.fill();
+  c.fillStyle = PAL.crimson; c.beginPath(); c.arc(cx, h * 0.34, w * 0.03, 0, Math.PI * 2); c.fill();
+}
+
+function backHellfire(c, w, h) {
+  c.fillStyle = lin(c, 0, 0, 0, h, [[0, '#140000'], [0.45, '#5a0800'], [0.8, '#c02000'], [1, '#ff7a00']]); c.fillRect(0, 0, w, h);
+  const heights = [0.55, 0.35, 0.7, 0.42, 0.62, 0.3, 0.5];
+  for (let layer = 0; layer < 2; layer++) {
+    c.beginPath(); c.moveTo(0, h);
+    const n = heights.length;
+    for (let k = 0; k < n; k++) {
+      const x0 = w * k / n, x1 = w * (k + 0.5) / n, x2 = w * (k + 1) / n;
+      const peak = h * (1 - heights[(k + layer * 3) % n] * (layer === 0 ? 1 : 0.6));
+      c.quadraticCurveTo(x0, h * 0.9, x1, peak); c.quadraticCurveTo(x2, h * 0.85, x2, h * 0.95);
+    }
+    c.lineTo(w, h); c.closePath();
+    c.fillStyle = layer === 0 ? lin(c, 0, h * 0.3, 0, h, ['rgba(255,90,0,0.75)', '#ffb000']) : lin(c, 0, h * 0.3, 0, h, ['rgba(255,208,64,0.88)', '#fff4c0']);
+    c.fill();
+  }
+  c.fillStyle = '#ffc060';
+  const pts = [0.2, 0.2, 0.7, 0.15, 0.5, 0.32, 0.85, 0.4, 0.15, 0.45, 0.35, 0.1];
+  for (let k = 0; k < pts.length; k += 2) { c.beginPath(); c.arc(w * pts[k], h * pts[k + 1], w * 0.018, 0, Math.PI * 2); c.fill(); }
+  backBorder(c, w, h, '#ffb040');
+}
+
+function backGilded(c, w, h) {
+  const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, h * 0.7);
+  g.addColorStop(0, '#231a0c'); g.addColorStop(1, '#050403');
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2;
+  for (let k = 1; k <= 5; k++) {
+    const dx = w * 0.08 * k, dy = h * 0.08 * k;
+    c.strokeStyle = rgba(PAL.gold, (255 - k * 30) / 255); c.lineWidth = k % 2 === 0 ? w * 0.012 : w * 0.006;
+    c.beginPath(); c.moveTo(cx, cy - dy); c.lineTo(cx + dx, cy); c.lineTo(cx, cy + dy); c.lineTo(cx - dx, cy); c.closePath(); c.stroke();
+  }
+  c.strokeStyle = PAL.gold; c.lineWidth = w * 0.02;
+  const rr = w * 0.2;
+  c.beginPath();
+  for (let k = 0; k < 5; k++) {
+    const a = -Math.PI / 2 + k * 4 * Math.PI / 5;
+    const x = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a);
+    k ? c.lineTo(x, y) : c.moveTo(x, y);
+  }
+  c.closePath(); c.stroke();
+  c.beginPath(); c.arc(cx, cy, rr * 1.08, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = PAL.gold;
+  for (const [x, y] of [[0.18, 0.14], [0.82, 0.14], [0.18, 0.86], [0.82, 0.86]]) { c.beginPath(); c.arc(w * x, h * y, w * 0.035, 0, Math.PI * 2); c.fill(); }
+  backBorder(c, w, h, PAL.gold);
+}
+
+function backNeon(c, w, h) {
+  c.fillStyle = lin(c, 0, 0, 0, h, ['#2a0040', '#07000e']); c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(0,229,255,0.2)'; c.lineWidth = w * 0.008;
+  let y = h * 0.55, gy = h * 0.03;
+  while (y < h) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); y += gy; gy *= 1.25; }
+  for (let k = -6; k <= 6; k++) { c.beginPath(); c.moveTo(w / 2 + k * w * 0.06, h * 0.55); c.lineTo(w / 2 + k * w * 0.3, h); c.stroke(); }
+  const cx = w / 2, cy = h * 0.45;
+  const horns = new Path2D();
+  horns.moveTo(cx - w * 0.12, cy + h * 0.02); horns.quadraticCurveTo(cx - w * 0.36, cy - h * 0.02, cx - w * 0.3, cy - h * 0.2);
+  horns.moveTo(cx + w * 0.12, cy + h * 0.02); horns.quadraticCurveTo(cx + w * 0.36, cy - h * 0.02, cx + w * 0.3, cy - h * 0.2);
+  c.lineCap = 'round';
+  c.shadowBlur = w * 0.08; c.shadowColor = '#ff2bd6';
+  c.strokeStyle = '#ff7af0'; c.lineWidth = w * 0.025; c.stroke(horns);
+  c.shadowColor = '#00e5ff'; c.strokeStyle = '#9af6ff';
+  c.beginPath(); c.arc(cx, cy + h * 0.06, w * 0.14, 0, Math.PI * 2); c.stroke();
+  c.shadowBlur = 0;
+  backBorder(c, w, h, '#ff4fe0');
+}
+
+function makeBackground() {
+  const { W, H, u } = L;
+  const b = canvas(W, H), c = b.getContext('2d');
+  const g = c.createRadialGradient(W / 2, H * 0.3, 0, W / 2, H * 0.3, H * 0.85);
+  g.addColorStop(0, '#3e0812'); g.addColorStop(0.5, '#1a0408'); g.addColorStop(1, PAL.night);
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // faint sigil
+  c.strokeStyle = 'rgba(255,48,64,0.08)'; c.lineWidth = 2.5 * u;
+  const cx = W / 2, cy = H * 0.58, r = W * 0.42;
+  c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.arc(cx, cy, r * 0.9, 0, Math.PI * 2); c.stroke();
+  c.beginPath();
+  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 4 * Math.PI / 5; const x = cx + r * 0.9 * Math.cos(a), y = cy + r * 0.9 * Math.sin(a); k ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.closePath(); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.04)'; c.lineWidth = 18 * u;
+  c.beginPath(); c.moveTo(-W * 0.2, H * 0.35); c.lineTo(W * 1.2, H * 0.12); c.stroke();
+  c.beginPath(); c.moveTo(-W * 0.2, H * 0.95); c.lineTo(W * 1.2, H * 0.62); c.stroke();
+  const v = c.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.6, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.75)');
+  c.fillStyle = v; c.fillRect(0, 0, W, H);
+  return b;
+}
+
+// ================================================================== effects
+const FX = { parts: [], pops: [], shake: 0, flash: 0, flashColor: '#fff4e0' };
+
+function burst(x, y, n, colors, speed, size, gravity = 900, life = 0.9) {
+  const u = L.u;
+  for (let i = 0; i < n; i++) {
+    if (FX.parts.length > 900) FX.parts.shift();
+    const a = Math.random() * Math.PI * 2, v = speed * u * (0.25 + Math.random());
+    const l = life * (0.5 + Math.random() * 0.7);
+    FX.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: l, max: l, color: pick(colors), size: size * u * (0.5 + Math.random()), g: gravity * u });
+  }
+}
+// A popup with a tag replaces any earlier popup with the same tag (so fast combos don't stack).
+function popup(text, x, y, color, size, life = 1.1, sub = null, tag = null) {
+  if (tag) FX.pops = FX.pops.filter(p => p.tag !== tag);
+  FX.pops.push({ text, x, y, color, size, life, max: life, sub, tag });
+}
+
+function updateFx(dt) {
+  for (let i = FX.parts.length - 1; i >= 0; i--) {
+    const p = FX.parts[i];
+    p.life -= dt;
+    if (p.life <= 0) { FX.parts.splice(i, 1); continue; }
+    const d = 1 / (1 + 1.8 * dt);
+    p.vx *= d; p.vy = p.vy * d + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+  }
+  for (let i = FX.pops.length - 1; i >= 0; i--) {
+    const p = FX.pops[i];
+    p.life -= dt; p.y -= 40 * L.u * dt;
+    if (p.life <= 0) FX.pops.splice(i, 1);
+  }
+  FX.shake = Math.max(0, FX.shake - dt * FX.shake * 6 - dt);
+  FX.flash = Math.max(0, FX.flash - dt * 2.2);
+}
+
+function drawParticles(c) {
+  c.save(); c.globalCompositeOperation = 'lighter';
+  for (const p of FX.parts) {
+    const a = clamp(p.life / p.max, 0, 1);
+    c.fillStyle = rgba(p.color, a * 0.3); c.beginPath(); c.arc(p.x, p.y, p.size * 2.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = rgba(p.color, a); c.beginPath(); c.arc(p.x, p.y, p.size, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+
+function drawPopups(c) {
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  for (const p of FX.pops) {
+    const t = 1 - p.life / p.max;
+    const punch = t < 0.15 ? 1.6 - t / 0.15 * 0.6 : 1;
+    const a = t > 0.7 ? (1 - t) / 0.3 : 1;
+    c.font = `${p.size * punch}px ${F_DISPLAY}`;
+    c.lineJoin = 'round';
+    c.lineWidth = p.size * 0.14; c.strokeStyle = rgba('#200006', a); c.strokeText(p.text, p.x, p.y);
+    c.fillStyle = rgba(p.color, a); c.fillText(p.text, p.x, p.y);
+    if (p.sub) { c.font = `600 ${p.size * 0.32}px ${F_UI}`; c.fillStyle = rgba('#ffffff', a); c.fillText(p.sub, p.x, p.y + p.size * 0.5); }
+  }
+}
+
+const EMBERS = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), sp: 0.02 + Math.random() * 0.06, ph: Math.random() * 6.28, sz: 0.6 + Math.random() * 1.6 }));
+let emberBoost = 1;
+function updateEmbers(dt) {
+  for (const e of EMBERS) {
+    e.y -= e.sp * dt * emberBoost; e.ph += dt * 2;
+    if (e.y < -0.02) { e.y = 1.02; e.x = Math.random(); }
+  }
+}
+function drawEmbers(c) {
+  const { W, H, u } = L;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  for (const e of EMBERS) {
+    const fl = 0.5 + 0.5 * Math.sin(e.ph * 1.7);
+    const x = (e.x + 0.015 * Math.sin(e.ph)) * W, y = e.y * H;
+    c.fillStyle = rgba('#ff6a1a', 0.1 + 0.15 * fl); c.beginPath(); c.arc(x, y, e.sz * u * 3.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = rgba('#ffc870', 0.5 + 0.5 * fl); c.beginPath(); c.arc(x, y, e.sz * u, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+
+// ================================================================== game flow
+function startDealing() {
+  const g = S.game;
+  if (g && !S.win && !g.isWon && g.moves > 0) recordLoss(S.gameDiff);
+  S.screen = 'dealing';
+  S.dealingSince = S.now;
+  S.dealer = new Dealer(S.diff);
+  sfx('rank', 0.8);
+}
+
+function beginGame(deal) {
+  const g = new Klondike(S.diff);
+  g.deal(deal.order);
+  S.game = g; S.gameDiff = S.diff; S.verified = deal.verified;
+  recordPlayed(S.diff);
+  S.elapsed = 0; S.timer = false;
+  S.style.reset();
+  S.auto = false; S.stuck = false; S.win = null; emberBoost = 1;
+  S.screen = 'playing';
+  S.dealStart = S.now + 0.15;
+  S.dealSeq.fill(-1);
+  let k = 0;
+  for (let row = 0; row < 7; row++) for (let col = row; col < 7; col++) S.dealSeq[g.tab[col][row]] = k++;
+  S.dealEnd = S.dealStart + k * 0.045 + 0.35;
+  S.dealTicks = 0;
+  for (let col = 0; col < 7; col++) {
+    const top = g.tab[col][g.tab[col].length - 1];
+    S.flipStart[top] = S.dealStart + S.dealSeq[top] * 0.045 + 0.2; S.flipToUp[top] = true;
+  }
+  S.pos.clear();
+  const sp = stockPos();
+  for (const card of g.allCards()) S.pos.set(card, { x: sp.x, y: sp.y });
+  syncFaceUp(false);
+  if (S.diff.verified && !deal.verified) popup('UNVERIFIED DEAL', L.W / 2, L.H * 0.5, '#ffb040', 22 * L.u, 2.2, 'the solver ran out of time');
+}
+
+const busy = () => S.now < S.dealEnd || S.auto || !!S.win;
+
+function afterMove(from, to, r) {
+  const g = S.game, u = L.u;
+  if (!S.timer) S.timer = true;
+  // Style only for real progress: foundations, turned-up cards, and plays from the waste.
+  // Shuffling a run between columns earns nothing (it would be free points forever).
+  let base = 0;
+  if (r.toFoundation) base = CFG.styleFoundation;
+  else if (from === 'waste') base = CFG.styleMove;
+  if (r.revealed) base += CFG.styleReveal;
+  let rankUp = null;
+  if (base > 0) rankUp = S.style.add(base);
+  else if (from[0] === 'f') S.style.penalty(30);
+  const combo = S.style.combo;
+  if (r.toFoundation) {
+    const f = foundationPos(+to[1]);
+    burst(f.x + L.cw / 2, f.y + L.ch / 2, 26, [PAL.gold, PAL.goldLight, '#ff7a1a'], 260, 1.8);
+    sfx('found' + Math.min(Math.max(combo - 1, 0), 15), 0.9);
+  } else sfx('place', 0.8);
+  if (r.revealed) {
+    const col = +from[1], idx = g.tab[col].length - 1;
+    if (idx >= 0) { const p = tableauPos(col, idx); burst(p.x + L.cw / 2, p.y + L.ch / 2, 16, [PAL.crimson, '#ff4a4a', '#ffffff'], 200, 1.5); }
+    sfx('flip', 0.7);
+  }
+  if (base > 0 && combo >= 3 && combo % 3 === 0) {
+    popup('x' + combo + ' COMBO', L.W / 2, L.tabY + L.ch * 0.4, '#ffd84a', 24 * u, 0.9, null, 'combo');
+  }
+  if (rankUp !== null) {
+    popup(STYLE_LETTERS[rankUp], L.W / 2, L.H * 0.42, STYLE_COLORS[rankUp], 76 * u, 1.2, STYLE_NAMES[rankUp], 'rank');
+    FX.shake = Math.max(FX.shake, 4 + rankUp * 2);
+    sfx('rank', 0.9); buzz(30);
+  } else buzz(8);
+
+  if (g.isWon) { startWin(); return; }
+  if (!S.auto && g.canAutoComplete()) {
+    S.auto = true; S.autoT = 0.35;
+    popup('CURTAIN CALL!', L.W / 2, L.H * 0.45, '#ff5a3a', 40 * u, 1.4);
+    sfx('rank', 1);
+  }
+  S.stuck = !g.hasAnyMove();
+}
+
+function tapStock() {
+  const g = S.game;
+  const r = g.drawFromStock();
+  if (r === 'drew') { sfx('flip', 0.8); S.timer = true; }
+  else if (r === 'recycled') { sfx('rank', 0.5); const sp = stockPos(); burst(sp.x + L.cw / 2, sp.y + L.ch / 2, 14, [PAL.crimson, PAL.gold], 160, 1.4, 0); }
+  else { sfx('bad', 0.6); return; }
+  buzz(6);
+  S.stuck = !g.hasAnyMove();
+}
+
+function undo() {
+  const g = S.game;
+  if (!g || busy()) return;
+  if (g.undo()) {
+    S.style.penalty(CFG.styleUndo);
+    sfx('flip', 0.6);
+    popup('LAME', L.W * 0.3, L.hudTop + 80 * L.u, '#8a8a96', 22 * L.u, 0.7);
+    S.stuck = false;
+  } else sfx('bad', 0.5);
+}
+
+function toTitle() {
+  if (S.win) endWinShow();
+  S.auto = false;
+  S.screen = 'title';
+}
+
+// ================================================================== positions
+const stockPos = () => ({ x: L.colX[0], y: L.topY });
+const foundationPos = i => ({ x: L.colX[3 + i], y: L.topY });
+
+function computeSteps() {
+  const g = S.game;
+  if (!g) return;
+  for (let c = 0; c < 7; c++) {
+    const down = g.down[c], up = Math.max(0, g.tab[c].length - down - 1);
+    let ds = L.ch * 0.13, us = L.ch * 0.28;
+    const need = down * ds + up * us, avail = L.bottom - L.tabY - L.ch;
+    if (need > avail && need > 0) { const k = avail / need; ds *= k; us *= k; }
+    L.downStep[c] = ds; L.upStep[c] = us;
+  }
+}
+
+function tableauPos(col, idx) {
+  const down = S.game.down[col];
+  const y = idx < down ? L.tabY + idx * L.downStep[col] : L.tabY + down * L.downStep[col] + (idx - down) * L.upStep[col];
+  return { x: L.colX[col], y };
+}
+
+function targetFor(ref, idx) {
+  const g = S.game, u = L.u;
+  if (ref === 'stock') { const d = Math.min(Math.floor(idx / 8), 2); return { x: L.colX[0] - d * u, y: L.topY - d * u }; }
+  if (ref === 'waste') {
+    const n = g.waste.length, fan = Math.min(n, g.rules.draw === 3 ? 3 : 2);
+    return { x: L.colX[1] + Math.max(0, idx - (n - fan)) * L.cw * 0.3, y: L.topY };
+  }
+  if (ref[0] === 'f') return foundationPos(+ref[1]);
+  return tableauPos(+ref[1], idx);
+}
+
+function forEachCard(g, fn) {
+  g.stock.forEach((c, i) => fn('stock', i, c));
+  g.waste.forEach((c, i) => fn('waste', i, c));
+  for (let s = 0; s < 4; s++) g.found[s].forEach((c, i) => fn('f' + s, i, c));
+  for (let t = 0; t < 7; t++) g.tab[t].forEach((c, i) => fn('t' + t, i, c));
+}
+
+function snapCards() {
+  if (!S.game) return;
+  computeSteps();
+  forEachCard(S.game, (ref, i, card) => S.pos.set(card, targetFor(ref, i)));
+}
+
+function syncFaceUp(animate) {
+  const g = S.game;
+  if (!g) return;
+  forEachCard(g, (ref, i, card) => {
+    const up = g.isFaceUp(ref, i);
+    if (up !== S.faceUp[card]) {
+      if (animate) { S.flipStart[card] = S.now; S.flipToUp[card] = up; }
+      S.faceUp[card] = up;
+    }
+  });
+}
+
+// ================================================================== update
+function update(dt) {
+  S.now += dt;
+  updateFx(dt);
+  updateEmbers(dt);
+  S.style.update(S.screen === 'playing' && !S.win ? dt : 0);
+  if (S.screen === 'dealing' && S.dealer) {
+    const d = S.dealer.step(8);
+    if (d && S.now - S.dealingSince > 0.9) { S.dealer = null; beginGame(d); }
+  }
+  if (S.screen !== 'playing' || !S.game) return;
+  const g = S.game;
+  if (S.timer && !S.win) S.elapsed += dt;
+
+  if (S.auto) {
+    S.autoT -= dt;
+    if (S.autoT <= 0) {
+      S.autoT = 0.075;
+      const m = g.nextFoundationMove();
+      if (!m) S.auto = false;
+      else {
+        const to = 'f' + suitOf(g.pile(m[0])[m[1]]);
+        const r = g.move(m[0], m[1], to);
+        if (r) { S.auto = !g.isWon; afterMove(m[0], to, r); } else S.auto = false;
+      }
+    }
+  }
+
+  if (S.now >= S.dealStart && S.now < S.dealEnd) {
+    const k = Math.floor((S.now - S.dealStart) / 0.045);
+    while (S.dealTicks <= k && S.dealTicks < 28) { if (S.dealTicks % 2 === 0) sfx('deal', 0.6); S.dealTicks++; }
+  }
+
+  syncFaceUp(S.now >= S.dealEnd);
+  computeSteps();
+  const k = 1 - Math.exp(-dt * 18);
+  const sp = stockPos();
+  const drag = S.drag && S.drag.moved ? S.drag : null;
+  forEachCard(g, (ref, idx, card) => {
+    let tx, ty;
+    const di = drag ? drag.cards.indexOf(card) : -1;
+    if (di >= 0) { tx = S.touch.x - drag.dx; ty = S.touch.y - drag.dy + di * L.ch * 0.28; }
+    else if (S.dealSeq[card] >= 0 && S.now < S.dealStart + S.dealSeq[card] * 0.045) { tx = sp.x; ty = sp.y; }
+    else { const t = targetFor(ref, idx); tx = t.x; ty = t.y; }
+    const w = S.wiggle.get(card);
+    if (w !== undefined) tx += Math.sin((S.now - w) * 40) * 6 * L.u * Math.max(0, 1 - (S.now - w) / 0.35);
+    let p = S.pos.get(card);
+    if (!p) { p = { x: tx, y: ty }; S.pos.set(card, p); }
+    if (di >= 0) { p.x = tx; p.y = ty; } else { p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; }
+  });
+  for (const [card, t] of S.wiggle) if (S.now - t > 0.4) S.wiggle.delete(card);
+  if (S.win) S.win.update(dt);
+}
+
+// ================================================================== drawing
+function draw() {
+  const c = ctx;
+  S.buttons = [];
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  if (BG) c.drawImage(BG, 0, 0); else { c.fillStyle = PAL.night; c.fillRect(0, 0, L.W, L.H); }
+  drawEmbers(c);
+  if (S.screen === 'title') drawTitle(c);
+  else if (S.screen === 'dealing') drawDealing(c);
+  else drawGame(c);
+  if (FX.flash > 0) { c.fillStyle = rgba(FX.flashColor, Math.min(1, FX.flash)); c.fillRect(0, 0, L.W, L.H); }
+}
+
+function drawGame(c) {
+  const g = S.game, u = L.u;
+  if (!g) return;
+  c.save();
+  if (FX.shake > 0.05) c.translate((Math.random() - 0.5) * FX.shake * 2 * u, (Math.random() - 0.5) * FX.shake * 2 * u);
+  drawSlots(c, g);
+  const drag = S.drag && S.drag.moved ? S.drag : null;
+  const flying = [];
+  const hidden = S.win ? S.win.hidden : null;
+  forEachCard(g, (ref, idx, card) => {
+    if (drag && drag.cards.includes(card)) return;
+    if (hidden && hidden.has(card)) return;
+    if (ref === 'stock' && idx < g.stock.length - 3) return;
+    if (ref[0] === 'f' && !S.win && idx < g.found[+ref[1]].length - 2) return;
+    const p = S.pos.get(card);
+    if (!p) return;
+    const t = targetFor(ref, idx);
+    if (Math.abs(p.x - t.x) + Math.abs(p.y - t.y) > L.ch * 0.3) { flying.push(card); return; }
+    drawCard(c, card, p.x, p.y, false);
+  });
+  for (const card of flying) { const p = S.pos.get(card); drawCard(c, card, p.x, p.y, true); }
+  if (drag) for (const card of drag.cards) { const p = S.pos.get(card); if (p) drawCard(c, card, p.x, p.y, true); }
+  if (S.win) S.win.drawBehind(c);
+  drawParticles(c);
+  c.restore();
+  drawHud(c, g);
+  drawPopups(c);
+  if (S.stuck && !S.win) drawStuck(c);
+  if (S.win) S.win.drawOverlay(c);
+}
+
+function drawSlots(c, g) {
+  const { cw, ch, u } = L, r = ART.r;
+  const slot = (x, y, color) => {
+    rrect(c, x, y, cw, ch, r);
+    c.fillStyle = 'rgba(0,0,0,0.25)'; c.fill();
+    c.strokeStyle = color; c.lineWidth = 1.5 * u; c.stroke();
+  };
+  slot(L.colX[0], L.topY, 'rgba(232,184,80,0.38)');
+  if (!g.stock.length) {
+    const cx = L.colX[0] + cw / 2, cy = L.topY + ch / 2, rr = cw * 0.25;
+    c.lineWidth = 3 * u;
+    if (g.canRecycle()) {
+      c.strokeStyle = PAL.gold;
+      c.beginPath(); c.arc(cx, cy, rr, -Math.PI / 3, Math.PI * 4 / 3 + Math.PI / 3); c.stroke();
+      const ax = cx + rr * Math.cos(-Math.PI / 3), ay = cy + rr * Math.sin(-Math.PI / 3);
+      c.fillStyle = PAL.gold;
+      c.beginPath(); c.moveTo(ax + 6 * u, ay - 2 * u); c.lineTo(ax - 2 * u, ay - 7 * u); c.lineTo(ax - 3 * u, ay + 4 * u); c.closePath(); c.fill();
+    } else {
+      c.strokeStyle = 'rgba(200,16,46,0.5)';
+      c.beginPath(); c.moveTo(cx - cw * 0.2, cy - cw * 0.2); c.lineTo(cx + cw * 0.2, cy + cw * 0.2);
+      c.moveTo(cx + cw * 0.2, cy - cw * 0.2); c.lineTo(cx - cw * 0.2, cy + cw * 0.2); c.stroke();
+    }
+  }
+  c.textAlign = 'center'; c.font = `500 ${10 * u}px ${F_UI}`;
+  c.fillStyle = 'rgba(232,184,80,0.7)';
+  c.fillText(g.rules.maxPasses === 0 ? '∞ PASSES' : `PASS ${g.pass}/${g.rules.maxPasses}`, L.colX[0] + cw / 2, L.topY + ch + 13 * u);
+  c.fillStyle = 'rgba(255,255,255,0.55)';
+  c.fillText('DRAW ' + g.rules.draw, L.colX[1] + cw / 2, L.topY + ch + 13 * u);
+  for (let i = 0; i < 4; i++) {
+    const p = foundationPos(i);
+    slot(p.x, p.y, 'rgba(232,184,80,0.38)');
+    drawSuit(c, i, p.x + cw / 2, p.y + ch / 2, cw * 0.55, 'rgba(232,184,80,0.19)');
+  }
+  for (let col = 0; col < 7; col++) {
+    if (g.tab[col].length) continue;
+    slot(L.colX[col], L.tabY, 'rgba(200,16,46,0.25)');
+    c.font = `900 ${cw * 0.5}px ${F_SERIF}`; c.fillStyle = 'rgba(232,184,80,0.19)';
+    c.fillText('K', L.colX[col] + cw / 2, L.tabY + ch * 0.62);
+  }
+}
+
+function drawCard(c, card, x, y, lifted) {
+  const fs = S.flipStart[card];
+  let showUp = S.faceUp[card], sx = 1;
+  const ft = (S.now - fs) / 0.22;
+  if (S.now < fs) showUp = !S.flipToUp[card];
+  else if (ft >= 0 && ft <= 1) {
+    sx = Math.max(0.04, Math.abs(Math.cos(ft * Math.PI)));
+    showUp = ft < 0.5 ? !S.flipToUp[card] : S.flipToUp[card];
+  }
+  if (lifted) c.drawImage(ART.glow, x - ART.glowPad, y - ART.glowPad);
+  const img = showUp ? face(card) : back(S.back);
+  if (sx < 0.999) {
+    c.save();
+    c.translate(x + L.cw / 2, y + L.ch / 2); c.scale(sx, 1.08 - 0.08 * sx);
+    c.drawImage(img, -L.cw / 2, -L.ch / 2);
+    c.restore();
+  } else c.drawImage(img, x, y);
+}
+
+function drawHud(c, g) {
+  const u = L.u, y = L.hudTop;
+  button(c, 'menu', [8 * u, y + 4 * u, 60 * u, 34 * u], 'MENU', 14 * u, {}, toTitle);
+  button(c, 'undo', [72 * u, y + 4 * u, 60 * u, 34 * u], 'UNDO', 14 * u, { enabled: g.canUndo && !busy() }, undo);
+  c.textAlign = 'center';
+  c.font = `600 ${20 * u}px ${F_UI}`; c.fillStyle = '#fff';
+  c.fillText(fmtTime(S.elapsed), 166 * u, y + 22 * u);
+  c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.75)';
+  c.fillText(g.moves + ' MOVES', 166 * u, y + 37 * u);
+
+  const rank = S.style.rank, rx = L.W - 8 * u;
+  const pulse = 1 + 0.06 * Math.sin(S.now * (4 + rank * 2)) * (rank / 6 + 0.2);
+  c.textAlign = 'right';
+  c.font = `${(30 + rank * 2) * u * pulse}px ${F_DISPLAY}`;
+  c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = '#200006';
+  c.strokeText(STYLE_LETTERS[rank], rx, y + 33 * u);
+  c.shadowBlur = 10 * u; c.shadowColor = STYLE_COLORS[rank];
+  c.fillStyle = STYLE_COLORS[rank]; c.fillText(STYLE_LETTERS[rank], rx, y + 33 * u);
+  c.shadowBlur = 0;
+  // fixed block so the bar never slides into the timer as the letter grows
+  const barR = L.W - 96 * u, barL = barR - 60 * u;
+  c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(barL, y + 26 * u, barR - barL, 6 * u);
+  c.fillStyle = lin(c, barL, 0, barR, 0, ['#b0001e', STYLE_COLORS[rank]]);
+  c.fillRect(barL, y + 26 * u, (barR - barL) * S.style.progress, 6 * u);
+  c.font = `600 ${10 * u}px ${F_UI}`; c.fillStyle = '#fff';
+  c.fillText(STYLE_NAMES[rank], barR, y + 21 * u);
+  c.fillStyle = 'rgba(232,184,80,0.75)';
+  c.fillText('STYLE ' + S.style.total, barR, y + 44 * u);
+}
+
+function drawStuck(c) {
+  const u = L.u, W = L.W, top = L.H * 0.4;
+  rrect(c, 20 * u, top, W - 40 * u, 130 * u, 8 * u);
+  c.fillStyle = 'rgba(16,0,6,0.9)'; c.fill();
+  c.strokeStyle = PAL.crimson; c.lineWidth = 2 * u; c.stroke();
+  fancyText(c, 'NO MOVES LEFT', W / 2, top + 42 * u, 30 * u, PAL.crimson);
+  button(c, 'stuckUndo', [40 * u, top + 66 * u, W / 2 - 48 * u, 44 * u], 'UNDO', 16 * u, {}, undo);
+  button(c, 'stuckNew', [W / 2 + 8 * u, top + 66 * u, W / 2 - 48 * u, 44 * u], 'NEW DEAL', 18 * u, { hot: true }, () => { S.stuck = false; startDealing(); });
+}
+
+function drawTitle(c) {
+  const u = L.u, W = L.W;
+  const oy = Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * u) / 2) + L.safeTop;
+  const Y = v => oy + v * u;
+
+  button(c, 'sound', [W - 96 * u, Y(8), 86 * u, 28 * u], SAVE.sound ? 'SOUND ON' : 'SOUND OFF', 11 * u, {}, () => {
+    SAVE.sound = !SAVE.sound; saveNow(); if (SAVE.sound) sfx('rank');
+  });
+
+  // title
+  const flicker = 0.85 + 0.15 * Math.sin(S.now * 7) * Math.sin(S.now * 13);
+  c.textAlign = 'center';
+  c.font = `${64 * u}px ${F_DISPLAY}`;
+  c.lineJoin = 'round'; c.lineWidth = 7 * u; c.strokeStyle = '#2a0006';
+  c.strokeText('HELLFIRE', W / 2, Y(98));
+  c.shadowBlur = 22 * u * flicker; c.shadowColor = '#ff2a10';
+  c.fillStyle = fireGrad(c, Y(48), Y(100));
+  c.fillText('HELLFIRE', W / 2, Y(98));
+  c.shadowBlur = 0;
+  c.font = `700 ${17 * u}px ${F_SERIF}`;
+  if ('letterSpacing' in c) c.letterSpacing = (10 * u) + 'px';
+  c.fillStyle = goldGrad(c, Y(110), Y(126));
+  c.fillText('KLONDIKE', W / 2 + 5 * u, Y(125));
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  c.fillStyle = PAL.crimson;
+  c.beginPath(); c.moveTo(W * 0.18, Y(135)); c.lineTo(W * 0.84, Y(132)); c.lineTo(W * 0.82, Y(136)); c.closePath(); c.fill();
+
+  label(c, 'DIFFICULTY', Y(160));
+  DIFFS.forEach((d, i) => {
+    const top = Y(168 + i * 54);
+    const r = [18 * u, top, W - 36 * u, 48 * u];
+    const sel = d === S.diff;
+    plate(c, r, sel, S.pressed === 'diff' + i);
+    S.buttons.push({ id: 'diff' + i, r, fn: () => { S.diff = d; SAVE.diff = i; saveNow(); sfx('place'); } });
+    c.textAlign = 'left';
+    c.font = `900 ${19 * u}px ${F_SERIF}`;
+    c.fillStyle = sel ? '#fff' : PAL.gold;
+    if (sel) { c.shadowBlur = 10 * u; c.shadowColor = PAL.crimson; }
+    c.fillText(d.title, r[0] + 26 * u, top + 23 * u);
+    c.shadowBlur = 0;
+    c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = sel ? '#ffd0d0' : 'rgba(255,255,255,0.6)';
+    c.fillText(d.blurb, r[0] + 26 * u, top + 39 * u);
+    c.textAlign = 'right'; c.font = `900 ${15 * u}px ${F_SERIF}`;
+    c.fillStyle = sel ? PAL.gold : 'rgba(232,184,80,0.5)';
+    c.fillText(d.verified ? '✦'.repeat(i + 1) : '?', r[0] + r[2] - 22 * u, top + 30 * u);
+  });
+
+  // card back picker
+  label(c, 'CARD BACK', Y(456));
+  const pw = 66 * u, ph = pw * 1.42, px = W / 2 - pw / 2, py = Y(466);
+  const n = BACK_NAMES.length;
+  c.save(); c.globalAlpha = 0.35;
+  const sw = pw * 0.7, sh = ph * 0.7;
+  c.drawImage(back((S.back + n - 1) % n), px - sw - 22 * u, py + (ph - sh) / 2, sw, sh);
+  c.drawImage(back((S.back + 1) % n), px + pw + 22 * u, py + (ph - sh) / 2, sw, sh);
+  c.restore();
+  c.save(); c.shadowBlur = 18 * u; c.shadowColor = 'rgba(255,32,48,0.65)';
+  c.drawImage(back(S.back), px, py, pw, ph);
+  c.restore();
+  const setBack = b => { S.back = b; SAVE.back = b; saveNow(); sfx('flip'); };
+  button(c, 'backL', [14 * u, py + ph / 2 - 22 * u, 44 * u, 44 * u], '◀', 16 * u, {}, () => setBack((S.back + n - 1) % n));
+  button(c, 'backR', [W - 58 * u, py + ph / 2 - 22 * u, 44 * u, 44 * u], '▶', 16 * u, {}, () => setBack((S.back + 1) % n));
+  S.buttons.push({ id: 'backTap', r: [px, py, pw, ph], fn: () => setBack((S.back + 1) % n) });
+  c.textAlign = 'center'; c.font = `600 ${13 * u}px ${F_UI}`; c.fillStyle = PAL.gold;
+  if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+  c.fillText(BACK_NAMES[S.back], W / 2, py + ph + 19 * u);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+
+  // start / resume
+  const g = S.game, canResume = g && !g.isWon && !S.win;
+  const by = Y(604);
+  if (canResume) {
+    button(c, 'resume', [18 * u, by, W / 2 - 24 * u, 58 * u], 'RESUME', 20 * u, {}, () => { S.screen = 'playing'; });
+    button(c, 'start', [W / 2 + 6 * u, by, W / 2 - 24 * u, 58 * u], 'NEW DEAL', 22 * u, { hot: true }, startDealing);
+  } else {
+    button(c, 'start', [36 * u, by, W - 72 * u, 58 * u], 'DEAL ME IN', 28 * u, { hot: true }, startDealing);
+  }
+  const st = stat(S.diff);
+  c.textAlign = 'center'; c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.7)';
+  c.fillText(`WINS ${st.won} / ${st.played}   •   BEST ${st.best ? fmtTime(st.best) : '--:--'}   •   STREAK ${st.streak}`, W / 2, by + 84 * u);
+  drawPopups(c);
+}
+
+function drawDealing(c) {
+  const u = L.u, cx = L.W / 2, cy = L.H * 0.45, t = S.now - S.dealingSince, r = 80 * u;
+  c.lineWidth = 3 * u;
+  for (let k = 0; k < 3; k++) {
+    c.strokeStyle = rgba(k === 1 ? PAL.gold : PAL.crimson, 0.4 + 0.3 * Math.sin(t * 4 + k));
+    const rr = r * (1 - k * 0.22), rot = t * (1 + k * 0.7) * (k % 2 ? -1 : 1);
+    c.beginPath(); c.arc(cx, cy, rr, rot, rot + Math.PI * 1.4); c.stroke();
+  }
+  c.save(); c.translate(cx, cy); c.rotate(t * 1.6);
+  c.strokeStyle = PAL.gold; c.beginPath();
+  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 4 * Math.PI / 5; const x = r * 0.55 * Math.cos(a), y = r * 0.55 * Math.sin(a); k ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.closePath(); c.stroke(); c.restore();
+  for (let k = 0; k < 5; k++) {
+    c.save(); c.translate(cx, cy + r * 2.6);
+    c.rotate(((k - 2) * 12 + Math.sin(t * 6 + k) * 6) * Math.PI / 180);
+    c.drawImage(back(S.back), -L.cw / 2, -r * 1.2);
+    c.restore();
+  }
+  fancyText(c, S.diff.verified ? 'SUMMONING A WINNABLE DEAL' : 'SHUFFLING PURE CHAOS', cx, cy - r - 32 * u, 22 * u, PAL.crimson);
+  c.textAlign = 'center'; c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)';
+  c.fillText(S.diff.title + '  •  ' + S.diff.blurb, cx, cy - r - 10 * u);
+}
+
+// ================================================================== UI helpers
+function label(c, s, y) {
+  const u = L.u;
+  c.textAlign = 'left'; c.font = `600 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.7)';
+  if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+  c.fillText(s, 22 * u, y);
+  const w = c.measureText(s).width;
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  c.strokeStyle = 'rgba(232,184,80,0.3)'; c.lineWidth = u;
+  c.beginPath(); c.moveTo(22 * u + w + 10 * u, y - 4 * u); c.lineTo(L.W - 22 * u, y - 4 * u); c.stroke();
+}
+
+function slantPath(c, [x, y, w, h]) {
+  const s = h * 0.32;
+  c.beginPath(); c.moveTo(x + s, y); c.lineTo(x + w, y); c.lineTo(x + w - s, y + h); c.lineTo(x, y + h); c.closePath();
+}
+
+function plate(c, r, sel, pressed) {
+  const u = L.u, [x, y, w, h] = r;
+  slantPath(c, r);
+  c.fillStyle = pressed ? '#4a0010' : sel ? lin(c, x, 0, x + w, 0, ['#8a0016', '#2a0006']) : lin(c, x, 0, x + w, 0, ['rgba(32,20,24,0.88)', 'rgba(16,10,12,0.7)']);
+  c.fill();
+  c.lineWidth = (sel ? 2.2 : 1.2) * u; c.strokeStyle = sel ? PAL.gold : 'rgba(200,16,46,0.5)'; c.stroke();
+  if (sel) {
+    const s = h * 0.32;
+    c.fillStyle = PAL.gold;
+    c.beginPath(); c.moveTo(x + s + 2 * u, y + 2 * u); c.lineTo(x + s + 10 * u, y + 2 * u); c.lineTo(x + 10 * u, y + h - 2 * u); c.lineTo(x + 2 * u, y + h - 2 * u); c.closePath(); c.fill();
+  }
+}
+
+function button(c, id, r, text, size, { enabled = true, hot = false } = {}, fn) {
+  const u = L.u, [x, y, w, h] = r;
+  const pressed = S.pressed === id && enabled;
+  if (hot) {
+    const pulse = 0.5 + 0.5 * Math.sin(S.now * 5);
+    c.save(); c.shadowBlur = (12 + 10 * pulse) * u; c.shadowColor = '#ff2a10';
+    slantPath(c, r); c.fillStyle = '#000'; c.fill(); c.restore();
+  }
+  slantPath(c, r);
+  c.fillStyle = hot ? lin(c, 0, y, 0, y + h, [pressed ? '#600010' : '#d01030', '#500008']) : lin(c, 0, y, 0, y + h, [pressed ? '#500010' : '#2a1a1e', '#0e080a']);
+  c.fill();
+  c.lineWidth = 1.6 * u; c.strokeStyle = !enabled ? 'rgba(232,184,80,0.25)' : hot ? PAL.goldLight : 'rgba(232,184,80,0.75)';
+  c.stroke();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = hot ? `${size}px ${F_DISPLAY}` : `600 ${size}px ${F_UI}`;
+  c.fillStyle = !enabled ? 'rgba(255,255,255,0.3)' : hot ? '#fff' : PAL.gold;
+  if (hot) { c.shadowBlur = 4 * u; c.shadowColor = '#000'; c.shadowOffsetY = 2 * u; }
+  c.fillText(text, x + w / 2, y + h / 2 + size * 0.04);
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+  c.textBaseline = 'alphabetic';
+  if (enabled) S.buttons.push({ id, r, fn });
+}
+
+function fancyText(c, s, x, y, size, glowColor) {
+  c.textAlign = 'center'; c.font = `${size}px ${F_DISPLAY}`;
+  c.lineJoin = 'round'; c.lineWidth = size * 0.14; c.strokeStyle = '#1a0004';
+  c.strokeText(s, x, y);
+  c.shadowBlur = size * 0.5; c.shadowColor = glowColor;
+  c.fillStyle = goldGrad(c, y - size, y);
+  c.fillText(s, x, y);
+  c.shadowBlur = 0;
+}
+
+// ================================================================== input
+const inRect = (r, x, y) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
+const pt = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * L.dpr, (e.clientY - b.top) * L.dpr]; };
+
+function onDown(x, y) {
+  audioUnlock();
+  const T = S.touch;
+  T.x = T.downX = x; T.y = T.downY = y; T.down = true; T.stock = false;
+  S.drag = null;
+  const b = [...S.buttons].reverse().find(b => inRect(b.r, x, y));
+  S.pressed = b ? b.id : null;
+  if (!S.pressed && S.screen === 'playing' && !busy()) pickUp(x, y);
+}
+
+function onMove(x, y) {
+  const T = S.touch;
+  if (!T.down) return;
+  T.x = x; T.y = y;
+  const dist = Math.hypot(x - T.downX, y - T.downY);
+  if (S.pressed && dist > 24 * L.u) {
+    const b = S.buttons.find(b => b.id === S.pressed);
+    if (b && !inRect(b.r, x, y)) S.pressed = null;
+  }
+  if (S.drag && !S.drag.moved && dist > 7 * L.u) { S.drag.moved = true; sfx('deal', 0.5); }
+}
+
+function onUp(x, y) {
+  const T = S.touch;
+  if (!T.down) return;
+  T.down = false; T.x = x; T.y = y;
+  const pid = S.pressed;
+  S.pressed = null;
+  if (pid) {
+    const b = S.buttons.find(b => b.id === pid && inRect(b.r, x, y));
+    if (b) b.fn();
+    return;
+  }
+  const drag = S.drag;
+  S.drag = null;
+  if (S.screen !== 'playing' || busy()) return;
+  if (T.stock && Math.hypot(x - T.downX, y - T.downY) < 20 * L.u) { tapStock(); return; }
+  if (!drag) return;
+  if (drag.moved) drop(drag); else tapMove(drag);
+}
+
+function pickUp(x, y) {
+  const g = S.game, { cw, ch } = L;
+  const hit = p => x >= p.x && x <= p.x + cw && y >= p.y && y <= p.y + ch;
+  if (hit(stockPos())) { S.touch.stock = true; return; }
+  if (g.waste.length) {
+    const i = g.waste.length - 1, p = targetFor('waste', i);
+    if (hit(p)) return grab('waste', i, p, x, y);
+  }
+  for (let s = 0; s < 4; s++) {
+    if (!g.found[s].length) continue;
+    const p = foundationPos(s);
+    if (hit(p)) return grab('f' + s, g.found[s].length - 1, p, x, y);
+  }
+  for (let c = 0; c < 7; c++) {
+    if (x < L.colX[c] || x > L.colX[c] + cw) continue;
+    for (let i = g.tab[c].length - 1; i >= 0; i--) {
+      const p = tableauPos(c, i);
+      if (y >= p.y && y <= p.y + ch) { if (i >= g.down[c]) grab('t' + c, i, p, x, y); return; }
+    }
+  }
+}
+
+function grab(from, index, p, x, y) {
+  const pile = S.game.pile(from);
+  S.drag = { from, index, cards: pile.slice(index), dx: x - p.x, dy: y - p.y, moved: false };
+}
+
+function tapMove(drag) {
+  const g = S.game;
+  const to = g.bestTarget(drag.from, drag.index);
+  const r = to && g.move(drag.from, drag.index, to);
+  if (!r) return nope(drag);
+  afterMove(drag.from, to, r);
+}
+
+function drop(drag) {
+  const g = S.game, { cw, ch, gap } = L;
+  const dx = S.touch.x - drag.dx, dy = S.touch.y - drag.dy;
+  let best = null, bestArea = 0;
+  const consider = (ref, zx, zy, zw, zh) => {
+    if (!g.canMove(drag.from, drag.index, ref)) return;
+    const l = Math.max(dx, zx), r = Math.min(dx + cw, zx + zw), t = Math.max(dy, zy), b = Math.min(dy + ch, zy + zh);
+    if (r <= l || b <= t) return;
+    const area = (r - l) * (b - t);
+    if (area > bestArea) { bestArea = area; best = ref; }
+  };
+  for (let s = 0; s < 4; s++) { const p = foundationPos(s); consider('f' + s, p.x - gap, p.y - gap, cw + gap * 2, ch + gap * 2); }
+  for (let c = 0; c < 7; c++) {
+    const n = g.tab[c].length;
+    const bottom = n ? tableauPos(c, n - 1).y + ch : L.tabY + ch;
+    consider('t' + c, L.colX[c] - gap, L.tabY - gap * 2, cw + gap * 2, bottom + ch * 0.5 - L.tabY + gap * 2);
+  }
+  if (!best) {
+    if (Math.hypot(S.touch.x - S.touch.downX, S.touch.y - S.touch.downY) > ch * 0.5) nope(drag); else tapMove(drag);
+    return;
+  }
+  const r = g.move(drag.from, drag.index, best);
+  if (!r) return nope(drag);
+  afterMove(drag.from, best, r);
+}
+
+function nope(drag) {
+  for (const card of drag.cards) S.wiggle.set(card, S.now);
+  sfx('bad', 0.6);
+  S.style.penalty(CFG.styleMiss);
+}
+
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture && cv.setPointerCapture(e.pointerId); onDown(...pt(e)); e.preventDefault(); });
+cv.addEventListener('pointermove', e => { onMove(...pt(e)); e.preventDefault(); });
+cv.addEventListener('pointerup', e => { onUp(...pt(e)); e.preventDefault(); });
+cv.addEventListener('pointercancel', () => { S.touch.down = false; S.drag = null; S.pressed = null; });
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (S.screen === 'playing') toTitle(); else if (S.screen === 'dealing') S.screen = 'title'; }
+  if ((e.key === 'z' || e.key === 'u') && S.screen === 'playing') undo();
+  if (e.key === ' ' && S.screen === 'playing' && !busy()) tapStock();
+});
+
+// ================================================================== winning
+function startWin() {
+  S.timer = false; S.auto = false;
+  const secs = Math.floor(S.elapsed);
+  const isBest = recordWin(S.gameDiff, secs);
+  S.win = new WinShow(secs, S.game.moves, isBest);
+  emberBoost = 5;
+  sfx('win', 1);
+  buzz([60, 50, 60, 50, 60, 120, 260, 90, 120, 60, 420]);
+}
+
+function endWinShow() { S.win = null; emberBoost = 1; S.game = null; }
+
+function grade(secs, peak) {
+  let s = peak;
+  if (secs < 150) s += 2; else if (secs < 300) s += 1; else if (secs > 720) s -= 1;
+  if (S.gameDiff.id === 'legend' || S.gameDiff.id === 'inferno') s += 1;
+  return clamp(s, 0, 6);
+}
+
+// The victory show: flash, shockwave, slammed banner, bouncing card cascade with
+// trails, fireworks, then the results card.
+class WinShow {
+  constructor(secs, moves, isBest) {
+    this.start = S.now; this.secs = secs; this.moves = moves; this.isBest = isBest;
+    this.hidden = new Set();
+    this.queue = [];
+    for (let r = 13; r >= 1; r--) for (let s = 0; s < 4; s++) this.queue.push(s * 13 + r - 1);
+    this.bouncers = [];
+    this.launchT = 0.7; this.fireT = 0.25;
+    this.gradeIdx = grade(secs, S.style.peak);
+    this.headline = pick(['SINFULLY STYLISH!', 'UNSTOPPABLE!', 'PURE HELLFIRE!', 'ABSOLUTE LEGEND!', 'DEVILISHLY SMOOTH!']);
+    this.styleTotal = S.style.total;
+    this.resize();
+    FX.flash = 1.1; FX.flashColor = '#fff4e0'; FX.shake = 22;
+    for (let k = 0; k < 4; k++) {
+      const p = foundationPos(k);
+      burst(p.x + L.cw / 2, p.y + L.ch / 2, 50, [PAL.gold, PAL.goldLight, PAL.crimson, '#ffffff'], 520, 2.4, 600, 1.3);
+    }
+  }
+
+  // trails live in a half-resolution buffer so the per-frame fade stays cheap
+  resize() { this.trail = canvas(L.W / 2, L.H / 2); this.tc = this.trail.getContext('2d'); }
+  get t() { return S.now - this.start; }
+
+  update(dt) {
+    const u = L.u;
+    this.launchT -= dt;
+    if (this.launchT <= 0 && this.queue.length) {
+      this.launchT = 0.085;
+      const card = this.queue.shift();
+      this.hidden.add(card);
+      const p = foundationPos(suitOf(card));
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      this.bouncers.push({ card, x: p.x, y: p.y, vx: dir * rand(110, 370) * u, vy: -Math.random() * 520 * u });
+      if (Math.random() < 0.33) sfx('found' + Math.floor(Math.random() * 16), 0.3);
+    }
+    const floor = L.H - L.safeBottom - L.ch, grav = 1500 * u, tc = this.tc;
+    tc.globalCompositeOperation = 'destination-out';
+    tc.fillStyle = 'rgba(0,0,0,0.06)'; tc.fillRect(0, 0, this.trail.width, this.trail.height);
+    tc.globalCompositeOperation = 'source-over';
+    for (let i = this.bouncers.length - 1; i >= 0; i--) {
+      const b = this.bouncers[i];
+      for (let s = 0; s < 3; s++) {
+        const h = dt / 3;
+        b.vy += grav * h; b.x += b.vx * h; b.y += b.vy * h;
+        if (b.y > floor) {
+          b.y = floor; b.vy = -Math.abs(b.vy) * 0.78;
+          if (Math.abs(b.vy) < 120 * u) b.vy = -rand(380, 640) * u;
+        }
+        tc.drawImage(face(b.card), b.x / 2, b.y / 2, L.cw / 2, L.ch / 2);
+      }
+      if (b.x < -L.cw * 1.2 || b.x > L.W + L.cw * 0.2) this.bouncers.splice(i, 1);
+    }
+    this.fireT -= dt;
+    if (this.fireT <= 0) {
+      this.fireT = this.t < 6 ? 0.32 : 0.8;
+      const pals = [[PAL.gold, PAL.goldLight, '#ffffff'], [PAL.crimson, '#ff4a4a', '#ffc0c0'], ['#ff2bd6', '#00e5ff', '#ffffff'], ['#ff6a1a', '#ffd84a', PAL.crimson]];
+      const x = L.W * rand(0.12, 0.88), y = L.H * rand(0.1, 0.48);
+      burst(x, y, 70, pick(pals), 340, 2.0, 260, 1.6);
+      burst(x, y, 18, ['#ffffff'], 120, 1.2, 100, 0.6);
+      sfx('boom', rand(0.45, 0.75));
+      if (this.t < 6 && Math.random() < 0.33) FX.shake = Math.max(FX.shake, 5);
+    }
+  }
+
+  drawBehind(c) {
+    c.drawImage(this.trail, 0, 0, L.W, L.H);
+    for (const b of this.bouncers) c.drawImage(face(b.card), b.x, b.y);
+  }
+
+  drawOverlay(c) {
+    const u = L.u, W = L.W, H = L.H, t = this.t;
+    if (t < 1.2) {
+      for (let k = 0; k < 3; k++) {
+        const tt = t - k * 0.12;
+        if (tt <= 0) continue;
+        c.lineWidth = Math.max(1, 14 - tt * 10) * u;
+        c.strokeStyle = rgba(k === 1 ? PAL.gold : PAL.crimson, 1 - tt / 1.2);
+        c.beginPath(); c.arc(W / 2, H * 0.4, tt * Math.max(W, H) * 1.1, 0, Math.PI * 2); c.stroke();
+      }
+    }
+    // slammed headline
+    const slamT = Math.min(1, t / 0.35);
+    const scale = slamT < 1 ? 3.5 - 2.5 * slamT : 1 + 0.12 * Math.exp(-(t - 0.35) * 6) * Math.sin((t - 0.35) * 30);
+    const alpha = t < 3.2 ? 1 : clamp(1 - (t - 3.2) / 0.5, 0, 1);
+    if (alpha > 0) {
+      c.save();
+      c.globalAlpha = alpha;
+      c.translate(W / 2, H * 0.4); c.rotate(-6 * Math.PI / 180); c.scale(scale, scale);
+      c.fillStyle = 'rgba(176,0,30,0.9)';
+      c.beginPath(); c.moveTo(-W * 0.7, -44 * u); c.lineTo(W * 0.7, -56 * u); c.lineTo(W * 0.7, 22 * u); c.lineTo(-W * 0.7, 32 * u); c.closePath(); c.fill();
+      c.textAlign = 'center'; c.font = `${54 * u}px ${F_DISPLAY}`;
+      c.lineJoin = 'round'; c.lineWidth = 7 * u; c.strokeStyle = '#000';
+      c.strokeText('VICTORY', 0, 0);
+      c.shadowBlur = 16 * u; c.shadowColor = '#ff2a10';
+      c.fillStyle = goldGrad(c, -48 * u, 0);
+      c.fillText('VICTORY', 0, 0);
+      c.shadowBlur = 0;
+      c.font = `700 ${20 * u}px ${F_SERIF}`; c.fillStyle = '#fff';
+      c.fillText(this.headline, 0, 26 * u);
+      c.restore();
+    }
+    if (t > 3) this.drawResults(c, t);
+  }
+
+  drawResults(c, t) {
+    const u = L.u, W = L.W;
+    const pt = Math.min(1, (t - 3) / 0.45), ease = 1 - Math.pow(1 - pt, 3);
+    const ph = 360 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
+    rrect(c, 14 * u, top, W - 28 * u, ph, 12 * u);
+    c.fillStyle = lin(c, 0, top, 0, top + ph, ['rgba(32,0,8,0.94)', 'rgba(8,2,4,0.97)']); c.fill();
+    c.strokeStyle = PAL.gold; c.lineWidth = 2 * u; c.stroke();
+    c.textAlign = 'center';
+    c.font = `600 ${13 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.75)';
+    if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+    c.fillText(S.gameDiff.title + ' CLEARED', W / 2, top + 28 * u);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    const gl = STYLE_LETTERS[this.gradeIdx], gp = 1 + 0.05 * Math.sin(S.now * 6);
+    c.font = `${110 * u * gp}px ${F_DISPLAY}`;
+    c.lineJoin = 'round'; c.lineWidth = 9 * u; c.strokeStyle = '#1a0004';
+    c.strokeText(gl, W / 2, top + 136 * u);
+    c.shadowBlur = 28 * u; c.shadowColor = STYLE_COLORS[this.gradeIdx];
+    c.fillStyle = fireGrad(c, top + 50 * u, top + 136 * u);
+    c.fillText(gl, W / 2, top + 136 * u);
+    c.shadowBlur = 0;
+    c.font = `600 ${14 * u}px ${F_UI}`; c.fillStyle = STYLE_COLORS[this.gradeIdx];
+    if ('letterSpacing' in c) c.letterSpacing = (4 * u) + 'px';
+    c.fillText(STYLE_NAMES[this.gradeIdx], W / 2, top + 162 * u);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    [['TIME', fmtTime(this.secs)], ['MOVES', '' + this.moves], ['STYLE', '' + this.styleTotal]].forEach(([k, v], i) => {
+      const x = W * (0.22 + i * 0.28);
+      c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillText(k, x, top + 194 * u);
+      c.font = `600 ${22 * u}px ${F_UI}`; c.fillStyle = '#fff'; c.fillText(v, x, top + 219 * u);
+    });
+    const st = stat(S.gameDiff);
+    if (this.isBest) {
+      c.font = `${22 * u}px ${F_DISPLAY}`;
+      c.fillStyle = rgba(PAL.goldLight, 0.6 + 0.4 * Math.sin(S.now * 10));
+      c.shadowBlur = 12 * u; c.shadowColor = PAL.crimson;
+      c.fillText('NEW BEST TIME!', W / 2, top + 252 * u);
+      c.shadowBlur = 0;
+    } else {
+      c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)';
+      c.fillText(`BEST ${fmtTime(st.best)}   •   STREAK ${st.streak}`, W / 2, top + 250 * u);
+    }
+    if (pt >= 1) {
+      button(c, 'again', [30 * u, top + 272 * u, W / 2 - 36 * u, 56 * u], 'DEAL AGAIN', 21 * u, { hot: true }, () => { endWinShow(); startDealing(); });
+      button(c, 'wmenu', [W / 2 + 6 * u, top + 272 * u, W / 2 - 36 * u, 56 * u], 'MENU', 18 * u, {}, toTitle);
+    }
+  }
+}
+
+// ================================================================== main loop
+let last = 0;
+function frame(ts) {
+  const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
+  last = ts;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener('resize', resize);
+resize();
+// redraw card art once the bundled fonts arrive (canvas text can't use a font before it loads)
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ART = makeArt(L.cw, L.ch); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) last = 0; });
+requestAnimationFrame(frame);
+
+// Test hook for headless runs: step the game without real time passing.
+window.HELLFIRE = {
+  S, L, FX,
+  step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
+  tap(x, y) { onDown(x, y); onUp(x, y); },
+  drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
+  startDealing, beginGame, startWin, undo, tapStock, toTitle, targetFor,
+};

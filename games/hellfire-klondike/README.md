@@ -1,0 +1,72 @@
+# Hellfire Klondike
+
+Klondike solitaire with a gothic rock style: crimson and gold, drifting embers, a combo-driven style rank, and a
+win that goes off like a rock show. Everything (cards, card backs, icons, sounds, the victory riff) is drawn or
+synthesized in code.
+
+- **Web playtest link:** _(set when the artifact is published)_
+- **Phone app:** GitHub → Releases → **Hellfire Klondike (latest build)** → `hellfire-klondike.apk`
+- App id `com.divinegigas.hellfire`, save key `hellfire.v1`.
+
+## Try it on a computer
+Open `www/index.html` in a browser. Click/tap and drag the cards. Keys: `Space` turns the stock, `Z` undoes,
+`Esc` goes back to the menu.
+
+## Files
+- `www/game.js`: the rules (`Klondike`), the deal solver (`Solver`), the dealer, the style meter, saves.
+  The **`CFG`** block at the top holds the numbers to tweak.
+- `www/art.js`: everything you see: card faces and the 5 card backs, title screen, dealing screen, table, HUD,
+  drag and drop, effects, the victory show, the main loop. Test hook: `window.HELLFIRE`.
+- `www/audio.js`: every sound, synthesized (card flips, combo plucks, rank-up whoosh, fireworks, the victory riff).
+- `tools/test/rules-test.js`: rules + solver tests (run with Node).
+- `tools/test/flow-smoke.js <folder>`: plays title → deal → moves → drag → auto-finish → win → menu in headless
+  Chromium and saves screenshots.
+- `tools/make-icon.js`: draws the launcher icons into `android/app/src/main/res`.
+
+## How it plays
+
+### Difficulties
+Every deal in the first four is **proven winnable** before you see it: random shuffles go to a solver, and only
+one it can win is dealt (the "SUMMONING A WINNABLE DEAL" screen). The tests replay every solver solution through
+the real rules to make sure "winnable" is true.
+
+| Mode | Draw | Passes through the stock | Deal |
+|---|---|---|---|
+| Rookie | 1 | unlimited | winnable |
+| Hunter | 1 | 3 | winnable |
+| Legend | 3 | unlimited | winnable |
+| Inferno | 3 | 3 | winnable |
+| True Chaos | 1 | unlimited | pure random shuffle (`crypto`), may be unwinnable |
+
+If the solver can't find a winnable deal within `CFG.dealTimeBudget` (12 s, very unlikely), the game deals the
+last shuffle and says **UNVERIFIED DEAL**.
+
+### Controls
+- Tap a card to send it to the best spot (foundation first, then a column). Drag cards to choose yourself.
+- Tap the stock to turn cards; tap the empty stock to recycle (if passes are left).
+- Undo any time (costs style). When every card is face up and the stock is empty, the game finishes by itself
+  ("CURTAIN CALL!"). If you're stuck, a **NO MOVES LEFT** panel offers Undo or a new deal.
+
+### Style meter (D → C → B → A → S → SS → SSS)
+- Points for real progress only: a card to a foundation **34**, a play from the waste **12**, turning a face-down
+  card up **+24**. Moving runs between columns earns nothing (no farming).
+- Combo: good moves within 3 s of each other multiply points (+15% per step, up to +150%), with rising notes.
+- The meter drains after 1.5 s of idling, faster at high ranks. Undo −60, an illegal drop −8, taking a card off a
+  foundation −30.
+- Rank thresholds: 60 / 140 / 240 / 360 / 500 / 660 points.
+
+### The win
+White flash, screen shake, shockwave rings, a slammed **VICTORY** banner with a random shout, a distorted
+power-chord riff with drums and crash, a vibration pattern, fireworks, all 52 cards bouncing off the foundations
+leaving trails, then the results card: grade, time, moves, style score, best time ("NEW BEST TIME!") and streak.
+
+**Grade** = peak style rank, +2 under 2:30 or +1 under 5:00, −1 over 12:00, +1 on Legend/Inferno (max SSS).
+
+### Card backs
+Crimson Coat, Obsidian Edge (sword), Hellfire, Gilded Sin, Neon Demon. Pick on the title screen.
+
+### Stats
+Per difficulty: wins / played, best time, win streak (a game abandoned after a move breaks the streak).
+
+## Fonts
+New Rocker, Cinzel, Oswald: SIL Open Font License, bundled in `www/fonts` (licences included).

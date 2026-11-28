@@ -1,0 +1,494 @@
+'use strict';
+// Hellfire Klondike: the rules. No drawing here (that's art.js) and no sound (audio.js).
+//
+// Cards are small ints: id = suit * 13 + rank - 1.
+// suit 0 = spades, 1 = hearts, 2 = diamonds, 3 = clubs; rank 1 = ace .. 13 = king.
+
+// ---------------------------------------------------------------- TUNING
+const CFG = {
+  // Style meter: points needed for D, C, B, A, S, SS, SSS (and the cap).
+  styleThresholds: [0, 60, 140, 240, 360, 500, 660, 840],
+  styleFoundation: 34,   // points for a card to a foundation
+  styleMove: 12,         // points for a tableau / waste move
+  styleReveal: 24,       // bonus for turning a face-down card up
+  styleUndo: 60,         // points lost on undo
+  styleMiss: 8,          // points lost on an illegal drop
+  styleComboWindow: 3,   // seconds between good moves to keep a combo
+  styleIdleDelay: 1.5,   // seconds before the meter starts draining
+  solverNodeLimit: 60000,  // states the solver may try per shuffle before giving up on it
+  dealTimeBudget: 12000,   // ms to find a winnable deal before falling back to an unverified one
+};
+
+const SUIT_GLYPH = ['♠', '♥', '♦', '♣'];
+const RANK_LABEL = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const suitOf = c => (c / 13) | 0;
+const rankOf = c => (c % 13) + 1;
+const isRed = c => { const s = suitOf(c); return s === 1 || s === 2; };
+
+// ---------------------------------------------------------------- difficulties
+// maxPasses 0 = unlimited trips through the stock.
+const DIFFS = [
+  { id: 'rookie',  title: 'ROOKIE',     blurb: 'Draw 1 • Unlimited passes • Winnable deal', draw: 1, maxPasses: 0, verified: true },
+  { id: 'hunter',  title: 'HUNTER',     blurb: 'Draw 1 • 3 passes • Winnable deal',         draw: 1, maxPasses: 3, verified: true },
+  { id: 'legend',  title: 'LEGEND',     blurb: 'Draw 3 • Unlimited passes • Winnable deal', draw: 3, maxPasses: 0, verified: true },
+  { id: 'inferno', title: 'INFERNO',    blurb: 'Draw 3 • 3 passes • Winnable deal',         draw: 3, maxPasses: 3, verified: true },
+  { id: 'chaos',   title: 'TRUE CHAOS', blurb: 'Draw 1 • Pure random shuffle, no promises',      draw: 1, maxPasses: 0, verified: false },
+];
+
+// ---------------------------------------------------------------- random
+// Seeded PRNG for solver-checked deals; crypto for True Chaos.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function cryptoRandom() {
+  const b = new Uint32Array(1);
+  (globalThis.crypto || require('crypto').webcrypto).getRandomValues(b);
+  return b[0] / 4294967296;
+}
+function shuffled(rand) {
+  const d = [];
+  for (let i = 0; i < 52; i++) d.push(i);
+  for (let i = 51; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const t = d[i]; d[i] = d[j]; d[j] = t;
+  }
+  return d;
+}
+
+// ---------------------------------------------------------------- the game
+// Pile refs are strings: 'stock', 'waste', 'f0'..'f3', 't0'..'t6'.
+// Foundation index == suit, so each foundation builds one suit A..K.
+class Klondike {
+  constructor(rules) {
+    this.rules = rules; // { draw, maxPasses }
+    this.stock = []; this.waste = [];
+    this.found = [[], [], [], []];
+    this.tab = [[], [], [], [], [], [], []];
+    this.down = [0, 0, 0, 0, 0, 0, 0]; // face-down cards at the bottom of each column
+    this.pass = 1; this.moves = 0;
+    this.history = [];
+  }
+
+  deal(order) {
+    this.stock = []; this.waste = []; this.found = [[], [], [], []];
+    this.tab = [[], [], [], [], [], [], []];
+    this.history = []; this.pass = 1; this.moves = 0;
+    let k = 0;
+    for (let row = 0; row < 7; row++) for (let col = row; col < 7; col++) this.tab[col].push(order[k++]);
+    for (let c = 0; c < 7; c++) this.down[c] = c;
+    for (let i = 51; i >= k; i--) this.stock.push(order[i]); // first remaining card ends on top
+  }
+
+  pile(ref) {
+    if (ref === 'stock') return this.stock;
+    if (ref === 'waste') return this.waste;
+    return ref[0] === 'f' ? this.found[+ref[1]] : this.tab[+ref[1]];
+  }
+  isFaceUp(ref, i) {
+    if (ref === 'stock') return false;
+    if (ref[0] === 't') return i >= this.down[+ref[1]];
+    return true;
+  }
+  get isWon() { return this.found.every(f => f.length === 13); }
+  get canUndo() { return this.history.length > 0; }
+
+  canRecycle() {
+    return this.stock.length === 0 && this.waste.length > 0 &&
+      (this.rules.maxPasses === 0 || this.pass < this.rules.maxPasses);
+  }
+
+  /** 'drew' | 'recycled' | 'nothing' */
+  drawFromStock() {
+    if (this.stock.length) {
+      this.save();
+      const n = Math.min(this.rules.draw, this.stock.length);
+      for (let i = 0; i < n; i++) this.waste.push(this.stock.pop());
+      this.moves++;
+      return 'drew';
+    }
+    if (this.canRecycle()) {
+      this.save();
+      for (let i = this.waste.length - 1; i >= 0; i--) this.stock.push(this.waste[i]);
+      this.waste = [];
+      this.pass++; this.moves++;
+      return 'recycled';
+    }
+    return 'nothing';
+  }
+
+  canPickUp(from, i) {
+    const p = this.pile(from);
+    if (i < 0 || i >= p.length || from === 'stock') return false;
+    if (from[0] === 't') return i >= this.down[+from[1]]; // a face-up run is always a valid sequence
+    return i === p.length - 1;
+  }
+
+  canMove(from, i, to) {
+    if (from === to || !this.canPickUp(from, i)) return false;
+    const src = this.pile(from), card = src[i], count = src.length - i;
+    if (to[0] === 'f') {
+      const s = +to[1];
+      return count === 1 && suitOf(card) === s && rankOf(card) === this.found[s].length + 1;
+    }
+    if (to[0] === 't') {
+      const dst = this.tab[+to[1]];
+      if (!dst.length) return rankOf(card) === 13;
+      const top = dst[dst.length - 1];
+      return isRed(top) !== isRed(card) && rankOf(top) === rankOf(card) + 1;
+    }
+    return false;
+  }
+
+  /** Returns { toFoundation, revealed, cards } or null. */
+  move(from, i, to) {
+    if (!this.canMove(from, i, to)) return null;
+    this.save();
+    const src = this.pile(from), dst = this.pile(to);
+    const moving = src.splice(i);
+    dst.push(...moving);
+    let revealed = false;
+    if (from[0] === 't') {
+      const c = +from[1];
+      if (this.down[c] > 0 && this.down[c] >= src.length) { this.down[c] = src.length - 1; revealed = true; }
+      if (!src.length) this.down[c] = 0;
+    }
+    this.moves++;
+    return { toFoundation: to[0] === 'f', revealed, cards: moving.length };
+  }
+
+  /** Best destination for tap-to-move: foundation, then a non-empty column, then an empty one. */
+  bestTarget(from, i) {
+    if (!this.canPickUp(from, i)) return null;
+    const card = this.pile(from)[i];
+    if (from[0] !== 'f') {
+      const f = 'f' + suitOf(card);
+      if (this.canMove(from, i, f)) return f;
+    }
+    let empty = null;
+    for (let c = 0; c < 7; c++) {
+      const t = 't' + c;
+      if (!this.canMove(from, i, t)) continue;
+      if (!this.tab[c].length) {
+        if (from[0] === 't' && i === 0) continue; // don't hop a king between empty columns
+        if (!empty) empty = t;
+      } else return t;
+    }
+    return empty;
+  }
+
+  canAutoComplete() {
+    return !this.isWon && !this.stock.length && !this.waste.length && this.down.every(d => d === 0);
+  }
+
+  /** Lowest card that can go up to its foundation: [ref, index] or null. */
+  nextFoundationMove() {
+    let best = null, bestRank = 99;
+    const sources = ['t0', 't1', 't2', 't3', 't4', 't5', 't6', 'waste'];
+    for (const s of sources) {
+      const p = this.pile(s);
+      if (!p.length) continue;
+      const c = p[p.length - 1];
+      if (rankOf(c) < bestRank && this.canMove(s, p.length - 1, 'f' + suitOf(c))) { best = [s, p.length - 1]; bestRank = rankOf(c); }
+    }
+    return best;
+  }
+
+  /** Any move that is real progress left? (Stock turns count.) */
+  hasAnyMove() {
+    if (this.stock.length || this.canRecycle()) return true;
+    if (this.waste.length && this.bestTarget('waste', this.waste.length - 1)) return true;
+    for (let c = 0; c < 7; c++) {
+      for (let i = this.down[c]; i < this.tab[c].length; i++) {
+        const t = this.bestTarget('t' + c, i);
+        if (t && (t[0] === 'f' || i > 0)) return true; // shuffling a whole column around isn't progress
+      }
+    }
+    return false;
+  }
+
+  undo() {
+    const s = this.history.pop();
+    if (!s) return false;
+    Object.assign(this, JSON.parse(s));
+    return true;
+  }
+
+  save() {
+    this.history.push(JSON.stringify({
+      stock: this.stock, waste: this.waste, found: this.found, tab: this.tab,
+      down: this.down, pass: this.pass, moves: this.moves,
+    }));
+    if (this.history.length > 500) this.history.shift();
+  }
+
+  allCards() { return [...this.stock, ...this.waste, ...this.found.flat(), ...this.tab.flat()]; }
+}
+
+// ---------------------------------------------------------------- solver
+// Depth-first search on compact states, used to prove a deal can be won under the
+// chosen rules before the player sees it. It runs in slices (run(nodes)) so the
+// dealing animation keeps playing while it thinks.
+//
+// Steps: [kind, a, b, c]; kind 0 tab(a)->found, 1 waste->found, 2 tab(a)[b..]->tab(c),
+// 3 waste->tab(a), 4 draw, 5 recycle.
+class Solver {
+  constructor(draw, maxPasses, nodeLimit) {
+    this.draw = draw; this.maxPasses = maxPasses; this.nodeLimit = nodeLimit;
+  }
+
+  start(order) {
+    const tab = [[], [], [], [], [], [], []];
+    let k = 0;
+    for (let row = 0; row < 7; row++) for (let col = row; col < 7; col++) tab[col].push(order[k++]);
+    const stock = [];
+    for (let i = 51; i >= k; i--) stock.push(order[i]);
+    this.nodes = 0; this.seen = new Set(); this.stack = []; this.result = null; this.solution = null;
+    this.visit({ tab, down: [0, 1, 2, 3, 4, 5, 6], stock, waste: [], found: [0, 0, 0, 0], pass: 1 }, null);
+  }
+
+  /** Works through up to n states. Returns 'solved' | 'unsolvable' | 'gaveup', or null if not done yet. */
+  run(n) {
+    while (!this.result && n-- > 0) {
+      const top = this.stack[this.stack.length - 1];
+      if (!top) { this.result = 'unsolvable'; break; }
+      if (top.i >= top.succ.length) { this.stack.pop(); continue; }
+      const [next, step] = top.succ[top.i++];
+      this.visit(next, step);
+    }
+    return this.result;
+  }
+
+  solve(order) { this.start(order); while (!this.run(1e9)); return this.result; }
+
+  visit(s0, step) {
+    if (++this.nodes > this.nodeLimit) { this.result = 'gaveup'; return; }
+    const forced = [];
+    const s = this.applySafe(s0, forced);
+    if (this.won(s)) {
+      const sol = [];
+      for (const f of this.stack) { if (f.step) sol.push(f.step); sol.push(...f.forced); }
+      if (step) sol.push(step);
+      sol.push(...forced);
+      this.solution = sol; this.result = 'solved';
+      return;
+    }
+    const key = this.key(s);
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
+    this.stack.push({ succ: this.successors(s), i: 0, step, forced });
+  }
+
+  won(s) {
+    if (s.found.every(f => f === 13)) return true;
+    // all face up, nothing in stock/waste: always finishable
+    return !s.stock.length && !s.waste.length && s.down.every(d => d === 0);
+  }
+
+  canFound(s, c) { return s.found[suitOf(c)] === rankOf(c) - 1; }
+  fits(c, onto) { return isRed(c) !== isRed(onto) && rankOf(onto) === rankOf(c) + 1; }
+
+  isSafe(s, c) {
+    const r = rankOf(c);
+    if (s.found[suitOf(c)] !== r - 1) return false;
+    if (r <= 2) return true;
+    const opp = isRed(c) ? [0, 3] : [1, 2];
+    return s.found[opp[0]] >= r - 1 && s.found[opp[1]] >= r - 1;
+  }
+
+  applySafe(start, forced) {
+    let s = start, changed = true;
+    while (changed) {
+      changed = false;
+      for (let c = 0; c < 7; c++) {
+        const col = s.tab[c];
+        if (col.length && this.isSafe(s, col[col.length - 1])) { s = this.tabToFound(s, c); forced.push([0, c]); changed = true; }
+      }
+      if (s.waste.length && this.isSafe(s, s.waste[s.waste.length - 1])) { s = this.wasteToFound(s); forced.push([1]); changed = true; }
+    }
+    return s;
+  }
+
+  successors(s) {
+    const out = [];
+    // 1. foundation moves
+    for (let c = 0; c < 7; c++) {
+      const col = s.tab[c];
+      if (col.length && this.canFound(s, col[col.length - 1])) out.push([this.tabToFound(s, c), [0, c]]);
+    }
+    if (s.waste.length && this.canFound(s, s.waste[s.waste.length - 1])) out.push([this.wasteToFound(s), [1]]);
+    // 2. tableau to tableau
+    for (let c = 0; c < 7; c++) {
+      const col = s.tab[c];
+      if (!col.length) continue;
+      const first = s.down[c];
+      for (let t = 0; t < 7; t++) {
+        if (t === c) continue;
+        const dst = s.tab[t];
+        const head = col[first];
+        if (!dst.length) {
+          if (rankOf(head) === 13 && first > 0) out.push([this.tabToTab(s, c, first, t), [2, c, first, t]]);
+        } else if (this.fits(head, dst[dst.length - 1])) {
+          out.push([this.tabToTab(s, c, first, t), [2, c, first, t]]);
+        }
+        // part of a run, only to free a card that can then go to its foundation
+        if (dst.length) {
+          for (let i = first + 1; i < col.length; i++) {
+            if (this.fits(col[i], dst[dst.length - 1]) && this.canFound(s, col[i - 1])) out.push([this.tabToTab(s, c, i, t), [2, c, i, t]]);
+          }
+        }
+      }
+    }
+    // 3. waste to tableau
+    if (s.waste.length) {
+      const w = s.waste[s.waste.length - 1];
+      let emptyDone = false;
+      for (let t = 0; t < 7; t++) {
+        const dst = s.tab[t];
+        if (!dst.length) { if (rankOf(w) === 13 && !emptyDone) { out.push([this.wasteToTab(s, t), [3, t]]); emptyDone = true; } }
+        else if (this.fits(w, dst[dst.length - 1])) out.push([this.wasteToTab(s, t), [3, t]]);
+      }
+    }
+    // 4. turn the stock
+    if (s.stock.length) out.push([this.drawSt(s), [4]]);
+    else if (s.waste.length && (this.maxPasses === 0 || s.pass < this.maxPasses)) out.push([this.recycle(s), [5]]);
+    return out;
+  }
+
+  fixDown(down, c, len) { if (down[c] > 0 && down[c] >= len) down[c] = len - 1; }
+
+  tabToFound(s, c) {
+    const card = s.tab[c][s.tab[c].length - 1];
+    const tab = s.tab.slice(); tab[c] = tab[c].slice(0, -1);
+    const down = s.down.slice(); this.fixDown(down, c, tab[c].length);
+    const found = s.found.slice(); found[suitOf(card)]++;
+    return { tab, down, stock: s.stock, waste: s.waste, found, pass: s.pass };
+  }
+  wasteToFound(s) {
+    const card = s.waste[s.waste.length - 1];
+    const found = s.found.slice(); found[suitOf(card)]++;
+    return { tab: s.tab, down: s.down, stock: s.stock, waste: s.waste.slice(0, -1), found, pass: s.pass };
+  }
+  tabToTab(s, c, i, t) {
+    const tab = s.tab.slice();
+    tab[c] = s.tab[c].slice(0, i);
+    tab[t] = s.tab[t].concat(s.tab[c].slice(i));
+    const down = s.down.slice(); this.fixDown(down, c, tab[c].length);
+    return { tab, down, stock: s.stock, waste: s.waste, found: s.found, pass: s.pass };
+  }
+  wasteToTab(s, t) {
+    const tab = s.tab.slice(); tab[t] = s.tab[t].concat([s.waste[s.waste.length - 1]]);
+    return { tab, down: s.down, stock: s.stock, waste: s.waste.slice(0, -1), found: s.found, pass: s.pass };
+  }
+  drawSt(s) {
+    const n = Math.min(this.draw, s.stock.length);
+    const stock = s.stock.slice(0, s.stock.length - n), waste = s.waste.slice();
+    for (let j = 0; j < n; j++) waste.push(s.stock[s.stock.length - 1 - j]);
+    return { tab: s.tab, down: s.down, stock, waste, found: s.found, pass: s.pass };
+  }
+  recycle(s) {
+    return { tab: s.tab, down: s.down, stock: s.waste.slice().reverse(), waste: [], found: s.found, pass: s.pass + 1 };
+  }
+
+  key(s) {
+    const cols = s.tab.map((col, c) => String.fromCharCode(97 + s.down[c]) + String.fromCharCode(...col.map(x => 48 + x)));
+    cols.sort(); // column order doesn't matter
+    return String.fromCharCode(...s.found.map(f => 65 + f)) + cols.join('|') + '|' +
+      String.fromCharCode(...s.stock.map(x => 48 + x)) + '/' + String.fromCharCode(...s.waste.map(x => 48 + x)) +
+      (this.maxPasses ? '#' + s.pass : '');
+  }
+}
+
+// ---------------------------------------------------------------- dealer
+// Finds a deal for a difficulty, a slice at a time: call step(ms) every frame until it returns a deal.
+class Dealer {
+  constructor(diff) {
+    this.diff = diff;
+    this.attempts = 0;
+    this.started = Date.now();
+    this.rand = mulberry32(Math.floor(cryptoRandom() * 4294967296));
+    this.solver = new Solver(diff.draw, diff.maxPasses, CFG.solverNodeLimit);
+    this.order = null;
+    this.deal = null;
+    if (!diff.verified) this.deal = { order: shuffled(cryptoRandom), verified: false, attempts: 1 };
+  }
+
+  step(ms) {
+    if (this.deal) return this.deal;
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (!this.order) { this.order = shuffled(this.rand); this.attempts++; this.solver.start(this.order); }
+      const r = this.solver.run(2000);
+      if (r === 'solved') return (this.deal = { order: this.order, verified: true, attempts: this.attempts });
+      if (r) this.order = null; // unsolvable or gave up: next shuffle
+      if (Date.now() - this.started > CFG.dealTimeBudget) {
+        return (this.deal = { order: this.order || shuffled(this.rand), verified: false, attempts: this.attempts });
+      }
+    }
+    return null;
+  }
+
+  /** Blocking version (tests). */
+  finish() { let d; while (!(d = this.step(1000))); return d; }
+}
+
+// ---------------------------------------------------------------- style meter
+const STYLE_LETTERS = ['D', 'C', 'B', 'A', 'S', 'SS', 'SSS'];
+const STYLE_NAMES = ['DREARY', 'CLASSY', 'BRASH', 'AWESOME', 'STYLISH', 'SHOWSTOPPER', 'SINFUL STYLE'];
+const STYLE_COLORS = ['#8a8a96', '#6fb3ff', '#6bff9a', '#ffd84a', '#ff8a1a', '#ff3a3a', '#ff2bd6'];
+
+class StyleMeter {
+  constructor() { this.reset(); }
+  reset() { this.points = 0; this.total = 0; this.peak = 0; this.combo = 0; this.since = 99; }
+  get rank() { const T = CFG.styleThresholds; let r = 0; while (r < 6 && this.points >= T[r + 1]) r++; return r; }
+  get progress() { const T = CFG.styleThresholds, r = this.rank; return Math.min(1, Math.max(0, (this.points - T[r]) / (T[r + 1] - T[r]))); }
+  /** Returns the new rank if this ranked you up, else null. */
+  add(base) {
+    const before = this.rank;
+    this.combo = this.since < CFG.styleComboWindow ? this.combo + 1 : 1;
+    this.since = 0;
+    const gained = base * (1 + 0.15 * Math.min(10, this.combo - 1));
+    this.points = Math.min(CFG.styleThresholds[7], this.points + gained);
+    this.total += Math.round(gained * (1 + this.rank));
+    const after = this.rank;
+    if (after > this.peak) this.peak = after;
+    return after > before ? after : null;
+  }
+  penalty(p) { this.points = Math.max(0, this.points - p); this.combo = 0; }
+  update(dt) {
+    this.since += dt;
+    if (this.since > CFG.styleIdleDelay) this.points = Math.max(0, this.points - (5 + this.rank * 4) * dt);
+  }
+}
+
+// ---------------------------------------------------------------- saved settings + stats
+const SAVE_KEY = 'hellfire.v1';
+const SAVE = (() => {
+  let d = {};
+  try { d = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { d = {}; }
+  d.diff = d.diff | 0; d.back = d.back | 0; if (d.sound === undefined) d.sound = true; if (d.vibe === undefined) d.vibe = true;
+  d.stats = d.stats || {};
+  return d;
+})();
+function saveNow() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* private mode */ } }
+function stat(diff) { return (SAVE.stats[diff.id] = SAVE.stats[diff.id] || { played: 0, won: 0, best: 0, streak: 0 }); }
+function recordPlayed(diff) { stat(diff).played++; saveNow(); }
+function recordLoss(diff) { stat(diff).streak = 0; saveNow(); }
+/** Returns true on a new best time. */
+function recordWin(diff, secs) {
+  const s = stat(diff);
+  const best = !s.best || secs < s.best;
+  s.won++; s.streak++; if (best) s.best = secs;
+  saveNow();
+  return best;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
+}

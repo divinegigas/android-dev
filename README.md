@@ -1,54 +1,17 @@
-# Hellfire Klondike
+# Android games
 
-A loud, stylish Klondike solitaire for Android: crimson and gold, gothic, drifting embers, a combo-driven
-style rank, and a win sequence that goes off like a rock show.
+Simple, stylish Android games. Each game lives in its own folder under `games/`, can be played in the browser
+for testing, and gets built into an Android app automatically by GitHub.
 
-Everything (cards, card backs, sound effects, music sting) is generated in code, so the app has no
-image or audio assets and no third-party dependencies.
+How this repo works (for people and for Claude): see [CLAUDE.md](CLAUDE.md).
 
-## Features
+| Game | What it is | Folder |
+|---|---|---|
+| **Hellfire Klondike** | Klondike solitaire with a gothic rock style, style ranks and an over-the-top victory | [games/hellfire-klondike](games/hellfire-klondike) |
 
-- **4 difficulties, all dealt winnable**: every deal is checked by a built-in solver before you see it.
-  | Mode | Draw | Passes through the stock |
-  |---|---|---|
-  | Rookie | 1 | unlimited |
-  | Hunter | 1 | 3 |
-  | Legend | 3 | unlimited |
-  | Inferno | 3 | 3 |
-- **True Chaos mode**: a pure `SecureRandom` shuffle with no solver check. Some deals can't be won.
-- **5 procedurally drawn card backs**: Crimson Coat, Obsidian Edge (sword), Hellfire, Gilded Sin, Neon Demon.
-- **Style meter (D → C → B → A → S → SS → SSS)**: chains of quick, productive moves build combos and rank you up.
-  Idling drains the meter, and undo costs you ("LAME").
-- **Victory**: white flash, screen shake and shockwave rings, a slammed VICTORY banner, a distorted power-chord
-  riff with kick and crash, a vibration pattern, fireworks, every card bouncing off the foundations with
-  motion trails, then a results card with a final grade, time, moves, style score, and best-time/streak tracking.
-- Tap a card to auto-move it to the best spot, or drag and drop. Undo, auto-complete ("CURTAIN CALL!") once
-  everything is face up, and a no-moves detector.
-- Per-difficulty stats: wins / played, best time, streak.
+## Install a game on your Android phone
 
-## Building
-
-Requirements: Android SDK with platform 35, JDK 17+.
-
-```bash
-./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew installDebug           # install to a connected device
-./gradlew testDebugUnitTest      # rules engine + solver tests
-```
-
-Or open the folder in Android Studio and press Run. Min SDK 26 (Android 8.0), portrait only.
-
-## Layout
-
-```
-app/src/main/java/com/divinegigas/hellfire/
-  MainActivity.kt         full-screen host activity
-  game/Klondike.kt        rules engine (moves, stock passes, undo, auto-complete)
-  game/Solver.kt          DFS solver used to verify deals are winnable
-  game/Difficulty.kt      difficulty table + dealer
-  ui/GameView.kt          the whole game UI: title, dealing, table, win show
-  ui/CardArt.kt           card faces, suit shapes and the 5 card backs
-  ui/Synth.kt             real-time software synth for all sounds
-  ui/Fx.kt, StyleMeter.kt particles, popups, embers, style rank
-  ui/Prefs.kt             settings + stats
-```
+1. On your phone, open this repository on GitHub → **Releases**.
+2. Open the game's latest build (for example **Hellfire Klondike (latest build #N)**) and tap its `.apk` file.
+3. Open the download. The first time, Android asks to allow installs from your browser: allow it, then tap **Install**.
+4. Later builds install right over the old one and keep your stats.

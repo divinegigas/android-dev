@@ -1,8 +1,4 @@
-.gradle/
-build/
-local.properties
-.idea/
-*.iml
+node_modules/
 .DS_Store
-captures/
-.kotlin/
+*.apk
+.gradle/

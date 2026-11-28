@@ -1,0 +1,8 @@
+{
+  "appId": "com.divinegigas.hellfire",
+  "appName": "Hellfire Klondike",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0a0507"
+  }
+}
