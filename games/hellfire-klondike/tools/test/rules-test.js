@@ -2,7 +2,7 @@
 // Every deal the solver calls "solved" is replayed move by move through the real
 // rules engine, so "winnable deal" is proven, not hoped.
 const assert = require('assert');
-const { SAVE, isUnlocked, nextUnlock, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
+const { SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
 
 let passed = 0;
 function test(name, fn) { const t = Date.now(); fn(); passed++; console.log('ok', name, (Date.now() - t) + 'ms'); }
@@ -92,17 +92,32 @@ test('dealer gives winnable deals and chaos is unverified', () => {
   }
 });
 
-test('wins unlock the decks one at a time, in order', () => {
+test('unlocks are random but fair: types take turns until one runs out', () => {
   assert.deepEqual(SAVE.unlocks, CFG.startUnlocked);
   assert(isUnlocked('back:0') && !isUnlocked('back:1'));
   assert.equal(lockedCount('back'), 4);
+  assert.equal(nextUnlockType(), 'track', 'first win brings a track');
   const got = [];
   let k;
   while ((k = grantNextUnlock())) got.push(k);
-  assert.deepEqual(got, CFG.unlockOrder);
-  assert.equal(nextUnlock(), null);
+  assert.deepEqual([...got].sort(), [...CFG.unlockPool].sort(), 'everything unlocks exactly once');
+  const types = got.map(k => k.split(':')[0]);
+  // alternate while both types still have items (4 decks -> the first 8 wins alternate)
+  assert.deepEqual(types.slice(0, 8), ['track', 'back', 'track', 'back', 'track', 'back', 'track', 'back']);
+  assert(types.slice(8).every(t => t === 'track'), 'only tracks are left after the decks run out');
+  assert.equal(nextUnlockType(), null);
   assert.equal(grantNextUnlock(), null, 'nothing left to unlock');
-  assert.equal(lockedCount('back'), 0);
+});
+
+test('unlock picks really are random', () => {
+  const seen = new Set();
+  for (let run = 0; run < 30; run++) {
+    const saved = SAVE.unlocks.slice(), last = SAVE.lastUnlockType;
+    SAVE.unlocks = CFG.startUnlocked.slice(); SAVE.lastUnlockType = undefined;
+    seen.add(grantNextUnlock());
+    SAVE.unlocks = saved; SAVE.lastUnlockType = last;
+  }
+  assert(seen.size >= 4, 'first unlock should vary between tracks, got ' + [...seen]);
 });
 
 console.log(passed + ' tests passed');

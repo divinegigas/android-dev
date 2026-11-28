@@ -118,13 +118,24 @@ const path = require('path');
   // record vault: open from the title tag, browse to a locked record, then swap records
   const tapId = id => pg.evaluate(id => { const b = HELLFIRE.S.buttons.find(b => b.id === id); HELLFIRE.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); }, id);
   await tapId('records'); await pg.waitForTimeout(500); await shot('17_records');
-  await pg.evaluate(() => HELLFIRE.recStep(1)); await pg.waitForTimeout(500); await shot('18_records_locked');
-  await pg.evaluate(() => { HELLFIRE.recStep(-1); HELLFIRE.recStep(-1); }); await pg.waitForTimeout(450); await shot('19_records_swapping');
+  // centre a locked record, then go back to the first record (owned, not equipped) to see a swap
+  await pg.evaluate(() => { const k = SONGS.findIndex(s => !isUnlocked('track:' + s.id)); while (REC.i < k) HELLFIRE.recStep(1); while (REC.i > k) HELLFIRE.recStep(-1); });
+  await pg.waitForTimeout(600); await shot('18_records_locked');
+  await pg.evaluate(() => { while (REC.i > 0) HELLFIRE.recStep(-1); }); await pg.waitForTimeout(450); await shot('19_records_swapping');
   await pg.waitForTimeout(1200); await shot('20_records_swapped');
   console.log('vault', await pg.evaluate(() => JSON.stringify({ centred: SONGS[REC.i].id, disc: REC.disc, playing: MUSIC.songId, saved: SAVE.track })));
   await tapId('spin'); await pg.waitForTimeout(300); await shot('21_records_spin_it');
   console.log('picked', await pg.evaluate(() => JSON.stringify({ saved: SAVE.track, playing: MUSIC.songId })));
   await tapId('recBack'); await pg.waitForTimeout(300);
+  await shot('22_title_teaser');
+
+  // every record unlocked: look at each sleeve and the new genres on the turntable
+  await pg.evaluate(() => { for (const s of SONGS) if (!isUnlocked('track:' + s.id)) SAVE.unlocks.push('track:' + s.id); HELLFIRE.openRecords(); });
+  for (const id of ['smoke', 'tide', 'crossroads', 'hellbilly', 'velvet']) {
+    await pg.evaluate(id => { const k = SONGS.findIndex(s => s.id === id); while (REC.i < k) HELLFIRE.recStep(1); while (REC.i > k) HELLFIRE.recStep(-1); }, id);
+    await pg.waitForTimeout(1600); await shot('23_vault_' + id);
+  }
+  console.log('genres', await pg.evaluate(() => JSON.stringify({ playing: MUSIC.songId, ctx: AUDIO.ctx.state })));
   console.log('errors', JSON.stringify(errs));
   await b.close();
 })();

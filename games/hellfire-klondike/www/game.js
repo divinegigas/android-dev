@@ -15,8 +15,13 @@ const CFG = {
   styleMiss: 8,          // points lost on an illegal drop
   styleComboWindow: 3,   // seconds between good moves to keep a combo
   styleIdleDelay: 1.5,   // seconds before the meter starts draining
-  // What each win unlocks, in order ('back:N' = card back N, 'track:id' = music track). Tables join later.
-  unlockOrder: ['track:neon', 'back:1', 'track:gallop', 'back:2', 'track:ash', 'back:3', 'back:4'],
+  // Everything a win can unlock ('back:N' = card back N, 'track:id' = music track). Tables join later.
+  // "Random but fair": wins take turns between the types in unlockTypes, and pick a random item of that type.
+  unlockPool: [
+    'back:1', 'back:2', 'back:3', 'back:4',
+    'track:neon', 'track:gallop', 'track:ash', 'track:smoke', 'track:tide', 'track:crossroads', 'track:hellbilly', 'track:velvet',
+  ],
+  unlockTypes: ['track', 'back'],
   startUnlocked: ['back:0', 'track:blood'],
   solverNodeLimit: 60000,  // states the solver may try per shuffle before giving up on it
   dealTimeBudget: 12000,   // ms to find a winnable deal before falling back to an unverified one
@@ -500,16 +505,27 @@ function recordWin(diff, secs) {
 
 // ---------------------------------------------------------------- unlocks
 const isUnlocked = key => SAVE.unlocks.includes(key);
-const nextUnlock = () => CFG.unlockOrder.find(k => !isUnlocked(k)) || null;
-const lockedCount = type => CFG.unlockOrder.filter(k => k.startsWith(type + ':') && !isUnlocked(k)).length;
-/** Unlocks the next item in line and returns its key ('back:2'), or null when everything is unlocked. */
-function grantNextUnlock() {
-  const k = nextUnlock();
-  if (!k) return null;
-  SAVE.unlocks.push(k); saveNow();
+const lockedOf = type => CFG.unlockPool.filter(k => k.startsWith(type + ':') && !isUnlocked(k));
+const lockedCount = type => lockedOf(type).length;
+/** The type the next win will unlock: the next type in turn after the last one, skipping types with nothing left. */
+function nextUnlockType() {
+  const T = CFG.unlockTypes, last = T.indexOf(SAVE.lastUnlockType);
+  for (let k = 1; k <= T.length; k++) {
+    const type = T[(last + k + T.length) % T.length];
+    if (lockedCount(type)) return type;
+  }
+  return null;
+}
+const nextUnlock = nextUnlockType;
+/** Unlocks a random item of the next type and returns its key ('track:tide'), or null when everything is unlocked. */
+function grantNextUnlock(rand = Math.random) {
+  const type = nextUnlockType();
+  if (!type) return null;
+  const pool = lockedOf(type), k = pool[Math.floor(rand() * pool.length)];
+  SAVE.unlocks.push(k); SAVE.lastUnlockType = type; saveNow();
   return k;
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { SAVE, isUnlocked, nextUnlock, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
+  module.exports = { SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
 }

@@ -909,7 +909,7 @@ function drawTitle(c) {
   if ('letterSpacing' in c) c.letterSpacing = '0px';
   const lockedBacks = lockedCount('back');
   c.font = `500 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.5)';
-  c.fillText(lockedBacks ? `${on} / ${BACK_NAMES.length} DECKS  •  WIN A GAME TO UNLOCK THE NEXT` : 'ALL DECKS UNLOCKED', W / 2, py + ph + 31 * u);
+  c.fillText(lockedBacks ? `${on} / ${BACK_NAMES.length} DECKS  •  WIN GAMES TO UNLOCK MORE` : 'ALL DECKS UNLOCKED', W / 2, py + ph + 31 * u);
 
   // start / resume
   const g = S.game, canResume = g && !g.isWon && !S.win;
@@ -923,6 +923,12 @@ function drawTitle(c) {
   const st = stat(S.diff);
   c.textAlign = 'center'; c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.7)';
   c.fillText(`WINS ${st.won} / ${st.played}   •   BEST ${st.best ? fmtTime(st.best) : '--:--'}   •   STREAK ${st.streak}`, W / 2, by + 84 * u);
+  // what the next win brings (the type is known, the item is a surprise)
+  const nt = nextUnlockType();
+  c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = nt ? rgba(PAL.goldLight, 0.6 + 0.3 * Math.sin(S.now * 3)) : 'rgba(255,255,255,0.4)';
+  if ('letterSpacing' in c) c.letterSpacing = (2 * u) + 'px';
+  c.fillText(nt === 'track' ? 'NEXT WIN UNLOCKS:  \u266A A NEW TRACK' : nt === 'back' ? 'NEXT WIN UNLOCKS:  \u2660 A NEW DECK' : 'EVERYTHING UNLOCKED', W / 2, by + 104 * u);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
   drawPopups(c);
 }
 
@@ -1186,6 +1192,78 @@ const SLEEVE_MOTIF = {
       c.lineTo(-s * 0.04, s * 0.58); c.lineTo(s * 0.01, s * 0.3); c.lineTo(-s * 0.08, s * 0.3); c.closePath(); c.fill();
       c.restore();
     }
+  },
+  // hip-hop: a gold crown in purple smoke
+  smoke(c, s) {
+    c.fillStyle = lin(c, 0, 0, 0, s, ['#2a0a40', '#0a0412']); c.fillRect(0, 0, s, s);
+    for (let k = 0; k < 7; k++) {
+      c.strokeStyle = `rgba(190,140,255,${0.12 + k * 0.03})`; c.lineWidth = s * 0.03;
+      c.beginPath(); const y = s * (0.75 - k * 0.07);
+      c.moveTo(s * 0.1, y); c.bezierCurveTo(s * 0.35, y - s * 0.15, s * 0.6, y + s * 0.12, s * 0.9, y - s * 0.08); c.stroke();
+    }
+    c.save(); c.translate(s * 0.5, s * 0.42);
+    c.fillStyle = lin(c, 0, -s * 0.15, 0, s * 0.12, ['#fff1b0', '#e8b850', '#8c5a10']);
+    c.beginPath(); c.moveTo(-s * 0.22, s * 0.1); c.lineTo(-s * 0.25, -s * 0.12); c.lineTo(-s * 0.12, 0); c.lineTo(0, -s * 0.18);
+    c.lineTo(s * 0.12, 0); c.lineTo(s * 0.25, -s * 0.12); c.lineTo(s * 0.22, s * 0.1); c.closePath(); c.fill();
+    c.fillStyle = '#ff2b6a'; for (const x of [-0.13, 0, 0.13]) { c.beginPath(); c.arc(s * x, s * 0.05, s * 0.022, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+  },
+  // reggae: a burning sun setting over waves, palm silhouette
+  tide(c, s) {
+    c.fillStyle = lin(c, 0, 0, 0, s * 0.6, ['#2a0a08', '#c8301a', '#ffb020']); c.fillRect(0, 0, s, s * 0.6);
+    c.fillStyle = '#ffe25a'; c.beginPath(); c.arc(s * 0.5, s * 0.55, s * 0.2, Math.PI, 0); c.fill();
+    c.fillStyle = lin(c, 0, s * 0.55, 0, s, ['#0a5a4a', '#03201c']); c.fillRect(0, s * 0.55, s, s * 0.45);
+    c.strokeStyle = 'rgba(255,220,120,0.5)'; c.lineWidth = s * 0.01;
+    for (let k = 0; k < 6; k++) { const y = s * (0.6 + k * 0.035); c.beginPath(); for (let x = 0; x <= s; x += s / 20) c.lineTo(x, y + Math.sin(x / s * 20 + k) * s * 0.008); c.stroke(); }
+    c.strokeStyle = '#050302'; c.lineWidth = s * 0.03; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(s * 0.16, s * 0.78); c.quadraticCurveTo(s * 0.2, s * 0.45, s * 0.26, s * 0.2); c.stroke();
+    c.fillStyle = '#050302';
+    for (const a of [-2.6, -2, -1.3, -0.6, 0.1]) { c.save(); c.translate(s * 0.26, s * 0.2); c.rotate(a); c.beginPath(); c.ellipse(s * 0.1, 0, s * 0.11, s * 0.025, 0.2, 0, Math.PI * 2); c.fill(); c.restore(); }
+    c.lineCap = 'butt';
+  },
+  // country: two dusty roads crossing under a burnt sky, a signpost with horns
+  crossroads(c, s) {
+    c.fillStyle = lin(c, 0, 0, 0, s, [[0, '#5a1a08'], [0.45, '#e0902a'], [0.46, '#7a4a20'], [1, '#2a1608']]); c.fillRect(0, 0, s, s);
+    c.fillStyle = '#c9a070';
+    c.beginPath(); c.moveTo(s * 0.47, s * 0.46); c.lineTo(s * 0.53, s * 0.46); c.lineTo(s * 0.8, s); c.lineTo(s * 0.2, s); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(0, s * 0.62); c.lineTo(s, s * 0.55); c.lineTo(s, s * 0.6); c.lineTo(0, s * 0.7); c.closePath(); c.fill();
+    c.fillStyle = '#1a0a04';
+    c.fillRect(s * 0.66, s * 0.2, s * 0.025, s * 0.42);
+    c.fillRect(s * 0.56, s * 0.25, s * 0.24, s * 0.05); c.fillRect(s * 0.6, s * 0.34, s * 0.22, s * 0.05);
+    c.beginPath(); c.moveTo(s * 0.655, s * 0.2); c.quadraticCurveTo(s * 0.62, s * 0.14, s * 0.64, s * 0.1); c.quadraticCurveTo(s * 0.655, s * 0.16, s * 0.672, s * 0.2); c.fill();
+    c.beginPath(); c.moveTo(s * 0.672, s * 0.2); c.quadraticCurveTo(s * 0.71, s * 0.14, s * 0.69, s * 0.1); c.quadraticCurveTo(s * 0.68, s * 0.16, s * 0.69, s * 0.2); c.fill();
+  },
+  // country metal: a burning cowboy hat with horns
+  hellbilly(c, s) {
+    const g = c.createRadialGradient(s * 0.5, s * 0.7, 0, s * 0.5, s * 0.6, s * 0.7);
+    g.addColorStop(0, '#ffcf3a'); g.addColorStop(0.35, '#ff5a1a'); g.addColorStop(1, '#1a0200');
+    c.fillStyle = g; c.fillRect(0, 0, s, s);
+    c.fillStyle = 'rgba(255,240,180,0.85)';
+    for (let k = 0; k < 7; k++) { const x = s * (0.15 + k * 0.12); c.beginPath(); c.moveTo(x - s * 0.05, s * 0.75); c.quadraticCurveTo(x, s * (0.35 + (k % 3) * 0.06), x + s * 0.05, s * 0.75); c.fill(); }
+    c.fillStyle = '#120806';
+    c.beginPath(); c.ellipse(s * 0.5, s * 0.52, s * 0.36, s * 0.07, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(s * 0.32, s * 0.52); c.quadraticCurveTo(s * 0.3, s * 0.26, s * 0.42, s * 0.28); c.lineTo(s * 0.5, s * 0.33);
+    c.lineTo(s * 0.58, s * 0.28); c.quadraticCurveTo(s * 0.7, s * 0.26, s * 0.68, s * 0.52); c.closePath(); c.fill();
+    c.strokeStyle = '#f4ecd8'; c.lineWidth = s * 0.035; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(s * 0.34, s * 0.34); c.quadraticCurveTo(s * 0.2, s * 0.26, s * 0.22, s * 0.12); c.stroke();
+    c.beginPath(); c.moveTo(s * 0.66, s * 0.34); c.quadraticCurveTo(s * 0.8, s * 0.26, s * 0.78, s * 0.12); c.stroke();
+    c.lineCap = 'butt';
+  },
+  // jazz: a spotlight on velvet, a rose, piano keys along the bottom
+  velvet(c, s) {
+    c.fillStyle = lin(c, 0, 0, s, s, ['#101a50', '#04061a']); c.fillRect(0, 0, s, s);
+    const sp = c.createRadialGradient(s * 0.5, s * 0.35, 0, s * 0.5, s * 0.35, s * 0.45);
+    sp.addColorStop(0, 'rgba(255,230,170,0.45)'); sp.addColorStop(1, 'rgba(255,230,170,0)');
+    c.fillStyle = sp; c.fillRect(0, 0, s, s);
+    c.strokeStyle = '#2a7a3a'; c.lineWidth = s * 0.018;
+    c.beginPath(); c.moveTo(s * 0.5, s * 0.36); c.quadraticCurveTo(s * 0.46, s * 0.5, s * 0.52, s * 0.66); c.stroke();
+    c.fillStyle = '#c8102e';
+    for (const [x, y, r] of [[0.5, 0.3, 0.07], [0.45, 0.33, 0.05], [0.55, 0.33, 0.05], [0.5, 0.36, 0.05]]) { c.beginPath(); c.arc(s * x, s * y, s * r, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#ff4060'; c.beginPath(); c.arc(s * 0.5, s * 0.3, s * 0.03, 0, Math.PI * 2); c.fill();
+    const ky = s * 0.66, kh = s * 0.12, kw = s / 14;
+    c.fillStyle = '#f4ecd8'; c.fillRect(0, ky, s, kh);
+    c.fillStyle = '#05050a';
+    for (let k = 0; k < 14; k++) { c.fillRect(k * kw, ky, 1, kh); if (k % 7 !== 2 && k % 7 !== 6) c.fillRect(k * kw + kw * 0.65, ky, kw * 0.6, kh * 0.6); }
   },
   // a gothic cathedral against a burning sky
   ash(c, s) {
