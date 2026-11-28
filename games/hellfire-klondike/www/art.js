@@ -21,6 +21,7 @@ const rgba = (hex, a) => {
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const fmtNum = n => (n < 0 ? '\u2212' : '') + Math.abs(Math.round(n)).toLocaleString('en-US');
 const fmtTime = s => { s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 // ================================================================== state
@@ -490,6 +491,13 @@ function afterMove(from, to, r) {
   if (base > 0) rankUp = S.style.add(base);
   else if (from[0] === 'f') S.style.penalty(30);
   const combo = S.style.combo;
+  // points: x2 per style rank (rank after this move's style, so ranking up pays off at once)
+  const mult = S.style.mult, pts = g.scoreMove(to, r.cards, mult);
+  if (pts > 0 && (r.toFoundation || mult >= 4)) {
+    const tp = to[0] === 'f' ? foundationPos(+to[1]) : targetFor(to, g.pile(to).length - 1);
+    popup('+' + fmtNum(pts), tp.x + L.cw / 2, tp.y + L.ch * 0.6, mult >= 16 ? STYLE_COLORS[S.style.rank] : PAL.goldLight,
+      (15 + Math.min(6, S.style.rank) * 2) * u, 0.8, mult > 1 ? '\u00D7' + mult : null, 'pts');
+  }
   if (r.toFoundation) {
     const f = foundationPos(+to[1]);
     burst(f.x + L.cw / 2, f.y + L.ch / 2, 26, [PAL.gold, PAL.goldLight, '#ff7a1a'], 260, 1.8);
@@ -643,6 +651,7 @@ function update(dt) {
   if (S.timer && !S.win) S.elapsed += dt;
 
   if (S.auto) {
+    if (S.style.maxRank === null) S.style.maxRank = Math.min(6, S.style.rank + 1); // the auto finish can only climb one rank
     S.autoT -= dt;
     if (S.autoT <= 0) {
       S.autoT = 0.075;
@@ -876,7 +885,7 @@ function drawHud(c, g) {
   c.font = `600 ${10 * u}px ${F_UI}`; c.fillStyle = '#fff';
   c.fillText(STYLE_NAMES[rank], barR, y + 21 * u);
   c.fillStyle = 'rgba(232,184,80,0.75)';
-  c.fillText('STYLE ' + S.style.total, barR, y + 44 * u);
+  c.fillText('SCORE ' + fmtNum(g.score) + '  \u00D7' + S.style.mult, barR, y + 44 * u);
 }
 
 // "DEAD END": the table goes dark and red, ash falls, the banner slams and cracks the glass,
@@ -950,7 +959,7 @@ function drawFail(c) {
     rrect(c, bx, byy, Math.max(bh, bw * up / 52 * ease), bh, bh / 2); c.fillStyle = lin(c, bx, 0, bx + bw, 0, ['#6a0010', PAL.crimson, PAL.gold]); c.fill();
     c.font = `${26 * u}px ${F_DISPLAY}`; c.fillStyle = '#fff';
     c.fillText(`${up} / 52 CARDS UP`, W / 2, top + 98 * u);
-    [['TIME', fmtTime(S.elapsed)], ['MOVES', '' + g.moves], ['STYLE', '' + S.style.total]].forEach(([kk, v], i) => {
+    [['TIME', fmtTime(S.elapsed)], ['MOVES', '' + g.moves], ['SCORE', fmtNum(g.score)]].forEach(([kk, v], i) => {
       const x = W * (0.22 + i * 0.28);
       c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillText(kk, x, top + 128 * u);
       c.font = `600 ${20 * u}px ${F_UI}`; c.fillStyle = '#fff'; c.fillText(v, x, top + 152 * u);
@@ -1864,10 +1873,15 @@ class WinShow {
     this.launchT = 0.7; this.fireT = 0.25;
     this.gradeIdx = grade(secs, S.style.peak);
     this.headline = pick(['SINFULLY STYLISH!', 'UNSTOPPABLE!', 'PURE HELLFIRE!', 'ABSOLUTE LEGEND!', 'DEVILISHLY SMOOTH!']);
-    this.styleTotal = S.style.total;
+    // final score: card points (already x style rank) + difficulty bonus - time penalty; can go negative
+    this.cardPts = S.game.score;
+    this.bonus = S.gameDiff.bonus || 0;
+    this.timePen = secs * CFG.scoreTimePenalty;
+    this.final = this.cardPts + this.bonus - this.timePen;
+    this.counted = false;
     // every win unlocks the next item; it's saved right away, then revealed after the results slide in
     this.unlock = grantNextUnlock();
-    this.revealAt = 4.2;
+    this.revealAt = 6.0; // after the final score has counted up
     this.revealDone = !this.unlock;
     this.revealFx = 0; // which reveal effects have fired
     this.resize();
@@ -2070,7 +2084,7 @@ class WinShow {
   drawResults(c, t) {
     const u = L.u, W = L.W;
     const pt = Math.min(1, (t - 3) / 0.45), ease = 1 - Math.pow(1 - pt, 3);
-    const ph = 360 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
+    const ph = 380 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
     rrect(c, 14 * u, top, W - 28 * u, ph, 12 * u);
     c.fillStyle = lin(c, 0, top, 0, top + ph, ['rgba(32,0,8,0.94)', 'rgba(8,2,4,0.97)']); c.fill();
     c.strokeStyle = PAL.gold; c.lineWidth = 2 * u; c.stroke();
@@ -2079,37 +2093,67 @@ class WinShow {
     if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
     c.fillText(S.gameDiff.title + ' CLEARED', W / 2, top + 28 * u);
     if ('letterSpacing' in c) c.letterSpacing = '0px';
+    // grade
     const gl = STYLE_LETTERS[this.gradeIdx], gp = 1 + 0.05 * Math.sin(S.now * 6);
-    c.font = `${110 * u * gp}px ${F_DISPLAY}`;
-    c.lineJoin = 'round'; c.lineWidth = 9 * u; c.strokeStyle = '#1a0004';
-    c.strokeText(gl, W / 2, top + 136 * u);
-    c.shadowBlur = 28 * u; c.shadowColor = STYLE_COLORS[this.gradeIdx];
-    c.fillStyle = fireGrad(c, top + 50 * u, top + 136 * u);
-    c.fillText(gl, W / 2, top + 136 * u);
+    c.font = `${84 * u * gp}px ${F_DISPLAY}`;
+    c.lineJoin = 'round'; c.lineWidth = 8 * u; c.strokeStyle = '#1a0004';
+    c.strokeText(gl, W / 2, top + 104 * u);
+    c.shadowBlur = 24 * u; c.shadowColor = STYLE_COLORS[this.gradeIdx];
+    c.fillStyle = fireGrad(c, top + 40 * u, top + 104 * u);
+    c.fillText(gl, W / 2, top + 104 * u);
     c.shadowBlur = 0;
-    c.font = `600 ${14 * u}px ${F_UI}`; c.fillStyle = STYLE_COLORS[this.gradeIdx];
+    c.font = `600 ${13 * u}px ${F_UI}`; c.fillStyle = STYLE_COLORS[this.gradeIdx];
     if ('letterSpacing' in c) c.letterSpacing = (4 * u) + 'px';
-    c.fillText(STYLE_NAMES[this.gradeIdx], W / 2, top + 162 * u);
+    c.fillText(STYLE_NAMES[this.gradeIdx], W / 2, top + 126 * u);
     if ('letterSpacing' in c) c.letterSpacing = '0px';
-    [['TIME', fmtTime(this.secs)], ['MOVES', '' + this.moves], ['STYLE', '' + this.styleTotal]].forEach(([k, v], i) => {
-      const x = W * (0.22 + i * 0.28);
-      c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillText(k, x, top + 194 * u);
-      c.font = `600 ${22 * u}px ${F_UI}`; c.fillStyle = '#fff'; c.fillText(v, x, top + 219 * u);
+    // the breakdown, one line at a time
+    const lines = [
+      ['CARD POINTS', '+' + fmtNum(this.cardPts), '#fff'],
+      [S.gameDiff.title + ' BONUS', '+' + fmtNum(this.bonus), PAL.goldLight],
+      [`TIME ${fmtTime(this.secs)} \u00D7 ${CFG.scoreTimePenalty}`, '\u2212' + fmtNum(this.timePen), '#ff6a6a'],
+    ];
+    lines.forEach(([k, v, col], i) => {
+      const lt = clamp((t - 3.3 - i * 0.25) / 0.2, 0, 1);
+      if (!lt) return;
+      c.globalAlpha = lt;
+      const y = top + (156 + i * 22) * u;
+      c.textAlign = 'left'; c.font = `500 ${13 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.65)'; c.fillText(k, 40 * u, y);
+      c.textAlign = 'right'; c.font = `600 ${16 * u}px ${F_UI}`; c.fillStyle = col; c.fillText(v, W - 40 * u, y);
+      c.globalAlpha = 1;
     });
+    c.strokeStyle = 'rgba(232,184,80,0.4)'; c.lineWidth = u;
+    c.beginPath(); c.moveTo(40 * u, top + 210 * u); c.lineTo(W - 40 * u, top + 210 * u); c.stroke();
+    // final score counts up, then pops
+    const ct = clamp((t - 4.1) / 1.2, 0, 1), shown = this.final * (1 - Math.pow(1 - ct, 3));
+    if (ct >= 1 && !this.counted) {
+      this.counted = true;
+      sfx('rank', 0.8);
+      burst(W / 2, top + 258 * u, 30, [PAL.gold, PAL.goldLight, '#ffffff'], 260, 1.8, 200, 0.9);
+    }
+    const pop = this.counted ? 1 + 0.12 * Math.exp(-(t - 5.3) * 6) : 1;
+    c.textAlign = 'center'; c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.8)';
+    if ('letterSpacing' in c) c.letterSpacing = (4 * u) + 'px';
+    c.fillText('FINAL SCORE', W / 2, top + 228 * u);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    c.save(); c.translate(W / 2, top + 272 * u); c.scale(pop, pop);
+    c.textAlign = 'center'; c.font = `${40 * u}px ${F_DISPLAY}`;
+    c.lineWidth = 6 * u; c.strokeStyle = '#000'; c.strokeText(fmtNum(shown), 0, 0);
+    c.fillStyle = this.final < 0 ? lin(c, 0, -36 * u, 0, 0, ['#ffd0d0', '#ff3040']) : goldGrad(c, -36 * u, 0);
+    c.fillText(fmtNum(shown), 0, 0);
+    c.restore();
     const st = stat(S.gameDiff);
+    c.textAlign = 'center';
     if (this.isBest) {
-      c.font = `${22 * u}px ${F_DISPLAY}`;
+      c.font = `${16 * u}px ${F_DISPLAY}`;
       c.fillStyle = rgba(PAL.goldLight, 0.6 + 0.4 * Math.sin(S.now * 10));
-      c.shadowBlur = 12 * u; c.shadowColor = PAL.crimson;
-      c.fillText('NEW BEST TIME!', W / 2, top + 252 * u);
-      c.shadowBlur = 0;
+      c.fillText(`NEW BEST TIME!   \u2022   ${this.moves} MOVES`, W / 2, top + 298 * u);
     } else {
       c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)';
-      c.fillText(`BEST ${fmtTime(st.best)}   •   STREAK ${st.streak}`, W / 2, top + 250 * u);
+      c.fillText(`${this.moves} MOVES   \u2022   BEST ${fmtTime(st.best)}   \u2022   STREAK ${st.streak}`, W / 2, top + 298 * u);
     }
     if (pt >= 1 && this.revealDone) {
-      button(c, 'again', [30 * u, top + 272 * u, W / 2 - 36 * u, 56 * u], 'DEAL AGAIN', 21 * u, { hot: true }, () => { endWinShow(); startDealing(); });
-      button(c, 'wmenu', [W / 2 + 6 * u, top + 272 * u, W / 2 - 36 * u, 56 * u], 'MENU', 18 * u, {}, toTitle);
+      button(c, 'again', [30 * u, top + 312 * u, W / 2 - 36 * u, 56 * u], 'DEAL AGAIN', 21 * u, { hot: true }, () => { endWinShow(); startDealing(); });
+      button(c, 'wmenu', [W / 2 + 6 * u, top + 312 * u, W / 2 - 36 * u, 56 * u], 'MENU', 18 * u, {}, toTitle);
     }
   }
 }

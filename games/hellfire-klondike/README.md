@@ -81,6 +81,21 @@ breaks your win streak.
   foundation −30.
 - Rank thresholds: 60 / 140 / 240 / 360 / 500 / 660 points.
 
+### Score
+Points are earned per card and multiplied by your style rank **right after the move** (so ranking up pays at once):
+**D ×1, C ×2, B ×4, A ×8, S ×16, SS ×32, SSS ×64** (`StyleMeter.mult`).
+- each card moved onto a column: **1** point (from the waste or another column; a run counts every card in it)
+- each card put up on a foundation: **10** points
+- **each card scores each kind only once** (`creditCol` / `creditFound` in the game state), so moving cards up and
+  down or back and forth can't farm points. The score lives in the game state, so **undo takes points back**.
+- the auto finish ("CURTAIN CALL!") can raise the style meter **one rank at most** (`StyleMeter.maxRank`)
+- winning adds the **difficulty bonus**: Rookie 1,000 · Hunter 2,500 · Legend 5,000 · Inferno 10,000 · True Chaos 7,500
+- then **time in seconds × 5** comes off. The final score **can be negative**.
+Numbers live in `CFG` (`scoreColumn`, `scoreFoundation`, `scoreTimePenalty`) and `DIFFS[].bonus`.
+The HUD shows the running score and multiplier ("SCORE 13,080 ×16"); bigger plays pop "+640 ×64" on the card.
+The results card shows the breakdown line by line (card points, bonus, time), then the **FINAL SCORE** counts up
+and pops; the unlock reveal waits until it has landed.
+
 ### The win
 White flash, screen shake, shockwave rings, a slammed **VICTORY** banner with a random shout, a distorted
 power-chord riff with drums and crash, a vibration pattern, fireworks, all 52 cards bouncing off the foundations
@@ -161,7 +176,7 @@ New Rocker, Cinzel, Oswald: SIL Open Font License, bundled in `www/fonts` (licen
 4. ~~Random-but-fair unlocks + one track per genre: hip-hop, reggae, country, country metal, jazz~~ (done)
 5. ~~Table backgrounds to unlock (+ the DEAD END fail state)~~ (done)
 6. ~~**Hint button**: shows a good move. Harsh: the style meter drops a full rung and the combo breaks.~~ (done)
-7. **Scoring** (replaces the current STYLE total). Built to give skilled, fast players huge numbers:
+7. ~~**Scoring** (replaces the current STYLE total).~~ (done) Built to give skilled, fast players huge numbers:
    - each card moved onto a column: **1** point (from the waste or another column; a run counts every card in it)
    - each card put up on a foundation: **10** points
    - every rung up the style meter **doubles** the points: D ×1, C ×2, B ×4, A ×8, S ×16, SS ×32, SSS ×64.

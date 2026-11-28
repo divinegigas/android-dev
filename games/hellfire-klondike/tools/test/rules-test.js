@@ -188,4 +188,30 @@ test('style meter: a hint drops a full rank and breaks the combo', () => {
   assert.equal(m.rank, 0); assert.equal(m.points, 0);
 });
 
+test('scoring: once per card, multiplied, undone by undo', () => {
+  const C = (s, r) => s * 13 + r - 1;
+  const g = new Klondike({ draw: 1, maxPasses: 0 });
+  g.deal(shuffled(mulberry32(9)));
+  g.tab = [[C(0, 1)], [C(0, 9)], [C(1, 8)], [], [], [], []]; g.down = [0, 0, 0, 0, 0, 0, 0]; g.stock = []; g.waste = [];
+  // ace up at x4 = 40
+  g.move('t0', 0, 'f0'); assert.equal(g.scoreMove('f0', 1, 4), 40);
+  // 8 of hearts onto the 9 of spades at x2 = 2
+  g.move('t2', 0, 't1'); assert.equal(g.scoreMove('t1', 1, 2), 2);
+  assert.equal(g.score, 42);
+  // undo takes the points back; doing it again scores again (it never counted)
+  g.undo(); assert.equal(g.score, 40);
+  g.move('t2', 0, 't1'); assert.equal(g.scoreMove('t1', 1, 2), 2);
+  // ...but moving the same card onto a column again later doesn't score twice
+  g.tab[3] = [C(3, 9)];
+  g.move('t1', 1, 't3'); assert.equal(g.scoreMove('t3', 1, 64), 0);
+});
+
+test('auto-complete can only climb one style rank', () => {
+  const m = new StyleMeter();
+  m.maxRank = m.rank + 1;
+  for (let i = 0; i < 40; i++) m.add(34);
+  assert.equal(m.rank, 1);
+  assert.equal(m.mult, 2);
+});
+
 console.log(passed + ' tests passed');

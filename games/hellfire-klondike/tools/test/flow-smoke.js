@@ -104,8 +104,9 @@ const path = require('path');
   await pg.waitForTimeout(450); await shot('10_win_slam');
   await pg.waitForTimeout(1600); await shot('11_win_cascade');
   await pg.waitForTimeout(1300); await shot('12_win_results');
-  await pg.waitForTimeout(1300); await shot('13_unlock_spin');
-  await pg.waitForTimeout(1200); await shot('14_unlock_reveal');
+  await pg.waitForTimeout(2300); await shot('12b_final_score');
+  await pg.waitForTimeout(1200); await shot('13_unlock_spin');
+  await pg.waitForTimeout(1300); await shot('14_unlock_reveal');
   const res = await pg.evaluate(() => ({ grade: HELLFIRE.S.win.gradeIdx, unlocked: HELLFIRE.S.win.unlock, unlocks: SAVE.unlocks.join(','),
     resultButtonsHidden: !HELLFIRE.S.buttons.find(b => b.id === 'again'), stats: JSON.parse(localStorage.getItem('hellfire.v1')).stats }));
   console.log('win', JSON.stringify(res));

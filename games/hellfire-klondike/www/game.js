@@ -15,6 +15,10 @@ const CFG = {
   styleMiss: 8,          // points lost on an illegal drop
   styleComboWindow: 3,   // seconds between good moves to keep a combo
   styleIdleDelay: 1.5,   // seconds before the meter starts draining
+  // Score: every style rank doubles these (D x1 ... SSS x64). Each card only scores each kind once.
+  scoreColumn: 1,        // a card moved onto a column
+  scoreFoundation: 10,   // a card put up on a foundation
+  scoreTimePenalty: 5,   // points taken off per second when you win
   // Everything a win can unlock ('back:N' = card back N, 'track:id' = music track). Tables join later.
   // "Random but fair": wins take turns between the types in unlockTypes, and pick a random item of that type.
   unlockPool: [
@@ -37,11 +41,11 @@ const isRed = c => { const s = suitOf(c); return s === 1 || s === 2; };
 // ---------------------------------------------------------------- difficulties
 // maxPasses 0 = unlimited trips through the stock.
 const DIFFS = [
-  { id: 'rookie',  title: 'ROOKIE',     blurb: 'Draw 1 • Unlimited passes • Winnable deal', draw: 1, maxPasses: 0, verified: true },
-  { id: 'hunter',  title: 'HUNTER',     blurb: 'Draw 1 • 3 passes • Winnable deal',         draw: 1, maxPasses: 3, verified: true },
-  { id: 'legend',  title: 'LEGEND',     blurb: 'Draw 3 • Unlimited passes • Winnable deal', draw: 3, maxPasses: 0, verified: true },
-  { id: 'inferno', title: 'INFERNO',    blurb: 'Draw 3 • 3 passes • Winnable deal',         draw: 3, maxPasses: 3, verified: true },
-  { id: 'chaos',   title: 'TRUE CHAOS', blurb: 'Draw 1 • Pure random shuffle, no promises',      draw: 1, maxPasses: 0, verified: false },
+  { id: 'rookie',  title: 'ROOKIE',     blurb: 'Draw 1 • Unlimited passes • Winnable deal', draw: 1, maxPasses: 0, verified: true, bonus: 1000 },
+  { id: 'hunter',  title: 'HUNTER',     blurb: 'Draw 1 • 3 passes • Winnable deal',         draw: 1, maxPasses: 3, verified: true, bonus: 2500 },
+  { id: 'legend',  title: 'LEGEND',     blurb: 'Draw 3 • Unlimited passes • Winnable deal', draw: 3, maxPasses: 0, verified: true, bonus: 5000 },
+  { id: 'inferno', title: 'INFERNO',    blurb: 'Draw 3 • 3 passes • Winnable deal',         draw: 3, maxPasses: 3, verified: true, bonus: 10000 },
+  { id: 'chaos',   title: 'TRUE CHAOS', blurb: 'Draw 1 • Pure random shuffle, no promises',      draw: 1, maxPasses: 0, verified: false, bonus: 7500 },
 ];
 
 // ---------------------------------------------------------------- random
@@ -89,6 +93,7 @@ class Klondike {
     this.stock = []; this.waste = []; this.found = [[], [], [], []];
     this.tab = [[], [], [], [], [], [], []];
     this.history = []; this.pass = 1; this.moves = 0;
+    this.score = 0; this.creditCol = new Array(52).fill(0); this.creditFound = new Array(52).fill(0);
     let k = 0;
     for (let row = 0; row < 7; row++) for (let col = row; col < 7; col++) this.tab[col].push(order[k++]);
     for (let c = 0; c < 7; c++) this.down[c] = c;
@@ -297,6 +302,22 @@ class Klondike {
     return null;
   }
 
+  /**
+   * Points for a move that just happened (call right after move()): each card moved onto a column scores
+   * CFG.scoreColumn once, each card put up scores CFG.scoreFoundation once, times `mult` (2 ^ style rank).
+   * Stored in the game state, so undo takes the points back too.
+   */
+  scoreMove(to, cards, mult) {
+    const pile = this.pile(to), moved = pile.slice(pile.length - cards);
+    let pts = 0;
+    for (const card of moved) {
+      if (to[0] === 'f' && !this.creditFound[card]) { this.creditFound[card] = 1; pts += CFG.scoreFoundation; }
+      if (to[0] === 't' && !this.creditCol[card]) { this.creditCol[card] = 1; pts += CFG.scoreColumn; }
+    }
+    this.score += pts * mult;
+    return pts * mult;
+  }
+
   undo() {
     const s = this.history.pop();
     if (!s) return false;
@@ -308,6 +329,7 @@ class Klondike {
     this.history.push(JSON.stringify({
       stock: this.stock, waste: this.waste, found: this.found, tab: this.tab,
       down: this.down, pass: this.pass, moves: this.moves,
+      score: this.score, creditCol: this.creditCol, creditFound: this.creditFound,
     }));
     if (this.history.length > 500) this.history.shift();
   }
@@ -529,7 +551,9 @@ const STYLE_COLORS = ['#8a8a96', '#6fb3ff', '#6bff9a', '#ffd84a', '#ff8a1a', '#f
 
 class StyleMeter {
   constructor() { this.reset(); }
-  reset() { this.points = 0; this.total = 0; this.peak = 0; this.combo = 0; this.since = 99; }
+  reset() { this.points = 0; this.total = 0; this.peak = 0; this.combo = 0; this.since = 99; this.maxRank = null; }
+  /** Score multiplier: every rank doubles (D x1, C x2 ... SSS x64). */
+  get mult() { return Math.pow(2, this.rank); }
   get rank() { const T = CFG.styleThresholds; let r = 0; while (r < 6 && this.points >= T[r + 1]) r++; return r; }
   get progress() { const T = CFG.styleThresholds, r = this.rank; return Math.min(1, Math.max(0, (this.points - T[r]) / (T[r + 1] - T[r]))); }
   /** Returns the new rank if this ranked you up, else null. */
@@ -539,6 +563,8 @@ class StyleMeter {
     this.since = 0;
     const gained = base * (1 + 0.15 * Math.min(10, this.combo - 1));
     this.points = Math.min(CFG.styleThresholds[7], this.points + gained);
+    // auto-complete may only climb one rank: hold the meter just under the next threshold above the cap
+    if (this.maxRank !== null && this.maxRank < 6) this.points = Math.min(this.points, CFG.styleThresholds[this.maxRank + 1] - 0.01);
     this.total += Math.round(gained * (1 + this.rank));
     const after = this.rank;
     if (after > this.peak) this.peak = after;

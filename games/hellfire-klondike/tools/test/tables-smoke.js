@@ -28,7 +28,7 @@ const path = require('path');
     return HELLFIRE.S.win.unlock;
   });
   console.log('unlocked', unlocked);
-  await pg.waitForTimeout(6600); await shot('t1_table_reveal');
+  await pg.waitForTimeout(8400); await shot('t1_table_reveal');
   await tapId('equip'); await pg.waitForTimeout(400);
   console.log('equipped', await pg.evaluate(() => SAVE.table));
   await shot('t2_after_equip');
