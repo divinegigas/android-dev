@@ -533,6 +533,7 @@ function checkFail() {
   if (g && !g.isWon && !S.auto && !S.fail && !g.hasProgressMove()) {
     const secs = Math.floor(S.elapsed), pen = secs * CFG.scoreTimePenalty;
     S.fail = { start: S.now, sounded: false, cardPts: g.score, secs, timePen: pen, final: g.score - pen, counted: false };
+    S.fail.board = recordScore({ score: S.fail.final, grade: 'F', diff: S.gameDiff.id, secs });
     S.timer = false;
   }
 }
@@ -543,6 +544,7 @@ function failExit(then) {
   then();
 }
 function failUndo() {
+  if (S.fail && S.fail.board) removeScore(S.fail.board.id); // you're still playing, so it doesn't count
   S.fail = null; S.timer = true;
   undo();
 }
@@ -709,6 +711,7 @@ function draw() {
   if (BG) c.drawImage(BG, 0, 0); else { c.fillStyle = PAL.night; c.fillRect(0, 0, L.W, L.H); }
   drawEmbers(c);
   if (S.screen === 'title') drawTitle(c);
+  else if (S.screen === 'board') drawBoard(c);
   else if (S.screen === 'records') drawRecords(c);
   else if (S.screen === 'dealing') drawDealing(c);
   else drawGame(c);
@@ -984,7 +987,7 @@ function drawFail(c) {
   // how far you got + choices
   if (ft > 1.3) {
     const pt = clamp((ft - 1.3) / 0.4, 0, 1), ease = 1 - Math.pow(1 - pt, 3);
-    const ph = 352 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
+    const ph = 364 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
     rrect(c, 14 * u, top, W - 28 * u, ph, 12 * u);
     c.fillStyle = lin(c, 0, top, 0, top + ph, ['rgba(30,0,6,0.95)', 'rgba(8,2,4,0.98)']); c.fill();
     c.strokeStyle = PAL.crimson; c.lineWidth = 2 * u; c.stroke();
@@ -1021,12 +1024,16 @@ function drawFail(c) {
     c.strokeText(fmtNum(shown), W / 2, top + 220 * u);
     c.fillStyle = f.final < 0 ? lin(c, 0, top + 188 * u, 0, top + 220 * u, ['#ffd0d0', '#ff3040']) : goldGrad(c, top + 188 * u, top + 220 * u);
     c.fillText(fmtNum(shown), W / 2, top + 220 * u);
+    if (f.counted && f.board.place >= 0) {
+      c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = '#a8b070';
+      c.fillText(`#${f.board.place + 1} IN THE HALL OF INFAMY ... WITH AN F`, W / 2, top + 238 * u);
+    }
     if (pt >= 1) {
       const half = W / 2 - 36 * u;
-      button(c, 'failUndo', [30 * u, top + 236 * u, half, 46 * u], 'UNDO', 16 * u, { enabled: g.canUndo }, failUndo);
-      button(c, 'failRetry', [W / 2 + 6 * u, top + 236 * u, half, 46 * u], 'RETRY DEAL', 16 * u, {}, retryDeal);
-      button(c, 'failNew', [30 * u, top + 290 * u, half, 50 * u], 'NEW DEAL', 20 * u, { hot: true }, () => failExit(startDealing));
-      button(c, 'failMenu', [W / 2 + 6 * u, top + 290 * u, half, 50 * u], 'MENU', 16 * u, {}, () => failExit(() => { S.game = null; S.screen = 'title'; }));
+      button(c, 'failUndo', [30 * u, top + 250 * u, half, 46 * u], 'UNDO', 16 * u, { enabled: g.canUndo }, failUndo);
+      button(c, 'failRetry', [W / 2 + 6 * u, top + 250 * u, half, 46 * u], 'RETRY DEAL', 16 * u, {}, retryDeal);
+      button(c, 'failNew', [30 * u, top + 302 * u, half, 50 * u], 'NEW DEAL', 20 * u, { hot: true }, () => failExit(startDealing));
+      button(c, 'failMenu', [W / 2 + 6 * u, top + 302 * u, half, 50 * u], 'MENU', 16 * u, {}, () => failExit(() => { S.game = null; S.screen = 'title'; }));
     }
   }
 }
@@ -1152,13 +1159,15 @@ function drawTitle(c) {
   }
   const st = stat(S.diff);
   c.textAlign = 'center'; c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.7)';
-  c.fillText(`WINS ${st.won} / ${st.played}   •   BEST ${st.best ? fmtTime(st.best) : '--:--'}   •   STREAK ${st.streak}`, W / 2, by + 84 * u);
+  button(c, 'board', [W / 2 - 92 * u, by + 66 * u, 184 * u, 30 * u], 'HALL OF INFAMY  ▸', 13 * u, {}, () => openBoard());
+  c.textAlign = 'center'; c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.7)';
+  c.fillText(`WINS ${st.won} / ${st.played}   •   BEST ${st.best ? fmtTime(st.best) : '--:--'}   •   STREAK ${st.streak}`, W / 2, by + 114 * u);
   // what the next win brings (the type is known, the item is a surprise)
   const nt = nextUnlockType();
   c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = nt ? rgba(PAL.goldLight, 0.6 + 0.3 * Math.sin(S.now * 3)) : 'rgba(255,255,255,0.4)';
   if ('letterSpacing' in c) c.letterSpacing = (2 * u) + 'px';
   c.fillText(nt === 'track' ? 'NEXT WIN UNLOCKS:  \u266A A NEW TRACK' : nt === 'back' ? 'NEXT WIN UNLOCKS:  \u2660 A NEW DECK'
-    : nt === 'table' ? 'NEXT WIN UNLOCKS:  \u25C6 A NEW TABLE' : 'EVERYTHING UNLOCKED', W / 2, by + 104 * u);
+    : nt === 'table' ? 'NEXT WIN UNLOCKS:  \u25C6 A NEW TABLE' : 'EVERYTHING UNLOCKED', W / 2, by + 132 * u);
   if ('letterSpacing' in c) c.letterSpacing = '0px';
   drawPopups(c);
 }
@@ -1573,6 +1582,85 @@ function drawTablePicker(c, px, py, pw, ph) {
   c.fillText(left ? `${on} / ${TABLE_IDS.length} TABLES  •  WIN GAMES TO UNLOCK MORE` : 'ALL TABLES UNLOCKED', W / 2, py + ph + 31 * u);
 }
 
+// ================================================================== scoreboard (Hall of Infamy)
+const PLACE_COLORS = ['#ffd84a', '#d8dce6', '#d08a4a'];
+const fmtDate = ts => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase();
+
+// a grade letter; 'F' is deliberately ugly: plain font, sickly swamp green, crooked, dripping
+function drawGrade(c, grade, x, y, size) {
+  c.save(); c.translate(x, y); c.textAlign = 'center'; c.lineJoin = 'round';
+  if (grade === 'F') {
+    c.rotate(-0.14);
+    c.font = `700 ${size * 1.05}px ${F_UI}`;
+    c.lineWidth = size * 0.1; c.strokeStyle = '#1c1f08'; c.strokeText('F', 0, 0);
+    c.fillStyle = '#74802c'; c.fillText('F', 0, 0);
+    for (const [dx, len] of [[-0.2, 0.32], [-0.05, 0.18], [0.16, 0.26]]) {
+      c.beginPath(); c.moveTo(size * dx - size * 0.04, -size * 0.05); c.lineTo(size * dx - size * 0.03, size * len);
+      c.arc(size * dx, size * len, size * 0.035, Math.PI, 0, true); c.lineTo(size * dx + size * 0.04, -size * 0.05); c.closePath(); c.fill();
+    }
+  } else {
+    const idx = Math.max(0, STYLE_LETTERS.indexOf(grade));
+    c.font = `${size * (grade.length > 2 ? 0.75 : grade.length > 1 ? 0.85 : 1)}px ${F_DISPLAY}`;
+    c.lineWidth = size * 0.1; c.strokeStyle = '#200006'; c.strokeText(grade, 0, 0);
+    c.fillStyle = STYLE_COLORS[idx]; c.fillText(grade, 0, 0);
+  }
+  c.restore();
+}
+
+function openBoard(highlightId = null) { S.boardHi = highlightId; S.boardFrom = S.now; S.screen = 'board'; sfx('flip'); }
+function closeBoard() { S.screen = 'title'; sfx('flip'); }
+
+function drawBoard(c) {
+  const u = L.u, W = L.W;
+  const oy = Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * u) / 2) + L.safeTop;
+  const Y = v => oy + v * u;
+  button(c, 'boardBack', [8 * u, Y(10), 76 * u, 30 * u], '◀ BACK', 12 * u, {}, closeBoard);
+  fancyText(c, 'HALL OF INFAMY', W / 2 + 34 * u, Y(36), 25 * u, PAL.crimson);
+  c.textAlign = 'center'; c.font = `600 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.7)';
+  if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+  c.fillText('TOP 10  •  WINS AND DEAD ENDS', W / 2, Y(62));
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  const board = SAVE.board || [];
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    const e = board[i], ry = Y(76 + i * 58), t = S.now - S.boardFrom - i * 0.05;
+    if (t < 0) continue;
+    const slide = 1 - Math.pow(1 - clamp(t / 0.3, 0, 1), 3);
+    c.save(); c.globalAlpha = slide; c.translate((1 - slide) * W * 0.4, 0);
+    const r = [16 * u, ry, W - 32 * u, 52 * u], hi = e && e.id === S.boardHi;
+    slantPath(c, r);
+    c.fillStyle = !e ? 'rgba(16,8,10,0.45)' : e.grade === 'F' ? lin(c, r[0], 0, r[0] + r[2], 0, ['rgba(40,44,14,0.85)', 'rgba(16,10,8,0.8)'])
+      : i < 3 ? lin(c, r[0], 0, r[0] + r[2], 0, [rgba(PLACE_COLORS[i], 0.28), 'rgba(16,8,10,0.85)']) : 'rgba(24,12,16,0.85)';
+    c.fill();
+    c.lineWidth = (hi ? 2.5 : 1.2) * u;
+    c.strokeStyle = hi ? rgba(PAL.goldLight, 0.6 + 0.4 * Math.sin(S.now * 8)) : e && i < 3 ? rgba(PLACE_COLORS[i], 0.7) : 'rgba(232,184,80,0.25)';
+    c.stroke();
+    // place
+    c.textAlign = 'center'; c.font = `${(i < 3 ? 24 : 18) * u}px ${F_DISPLAY}`;
+    c.fillStyle = i < 3 ? PLACE_COLORS[i] : 'rgba(255,255,255,0.55)';
+    c.fillText(String(i + 1), 40 * u, ry + 35 * u);
+    if (!e) {
+      c.font = `500 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.25)';
+      c.fillText('—  EMPTY  —', W / 2, ry + 32 * u);
+      c.restore(); continue;
+    }
+    drawGrade(c, e.grade, 84 * u, ry + 38 * u, 32 * u);
+    const d = DIFFS.find(x => x.id === e.diff);
+    c.textAlign = 'left';
+    c.font = `900 ${13 * u}px ${F_SERIF}`; c.fillStyle = e.grade === 'F' ? '#a8b070' : PAL.gold;
+    c.fillText(d ? d.title : e.diff, 112 * u, ry + 23 * u);
+    c.font = `500 ${10.5 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.55)';
+    c.fillText(`${fmtTime(e.secs)}  •  ${fmtDate(e.date)}${e.grade === 'F' ? '  •  DEAD END' : ''}`, 112 * u, ry + 40 * u);
+    c.textAlign = 'right'; c.font = `${21 * u}px ${F_DISPLAY}`;
+    c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = '#000'; c.strokeText(fmtNum(e.score), W - 30 * u, ry + 34 * u);
+    c.fillStyle = e.score < 0 ? '#ff4a5a' : i === 0 ? goldGrad(c, ry + 16 * u, ry + 34 * u) : '#fff';
+    c.fillText(fmtNum(e.score), W - 30 * u, ry + 34 * u);
+    if (hi) { c.font = `700 ${8.5 * u}px ${F_UI}`; c.fillStyle = PAL.goldLight; c.fillText('NEW', W - 44 * u, ry + 46 * u); }
+    c.restore();
+  }
+  c.textAlign = 'center'; c.font = `500 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.4)';
+  c.fillText(board.length ? 'SCORES ARE KEPT ON THIS DEVICE' : 'NO RUNS YET • GO DEAL SOME CARDS', W / 2, Y(672));
+}
+
 // ================================================================== record vault (music picker)
 // Record sleeves and discs are drawn once per size and cached.
 const REC_ART = new Map();
@@ -1939,6 +2027,7 @@ class WinShow {
     // every win unlocks the next item; it's saved right away, then revealed after the results slide in
     this.unlock = grantNextUnlock();
     this.revealAt = 6.0; // after the final score has counted up
+    this.board = recordScore({ score: this.final, grade: STYLE_LETTERS[this.gradeIdx], diff: S.gameDiff.id, secs });
     this.revealDone = !this.unlock;
     this.revealFx = 0; // which reveal effects have fired
     this.resize();
@@ -2200,7 +2289,12 @@ class WinShow {
     c.restore();
     const st = stat(S.gameDiff);
     c.textAlign = 'center';
-    if (this.isBest) {
+    const place = this.board.place;
+    if (this.counted && place >= 0) {
+      c.font = `${17 * u}px ${F_DISPLAY}`;
+      c.fillStyle = rgba(place === 0 ? PAL.goldLight : '#ffffff', 0.65 + 0.35 * Math.sin(S.now * 10));
+      c.fillText(place === 0 ? 'NEW HIGH SCORE!' : `#${place + 1} IN THE HALL OF INFAMY`, W / 2, top + 298 * u);
+    } else if (this.isBest) {
       c.font = `${16 * u}px ${F_DISPLAY}`;
       c.fillStyle = rgba(PAL.goldLight, 0.6 + 0.4 * Math.sin(S.now * 10));
       c.fillText(`NEW BEST TIME!   \u2022   ${this.moves} MOVES`, W / 2, top + 298 * u);
@@ -2238,5 +2332,5 @@ window.HELLFIRE = {
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
   drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
-  startDealing, beginGame, startWin, checkFail, useHint, retryDeal, failUndo, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
+  startDealing, beginGame, startWin, checkFail, openBoard, closeBoard, useHint, retryDeal, failUndo, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
 };

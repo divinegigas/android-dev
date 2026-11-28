@@ -626,6 +626,7 @@ const SAVE = (() => {
   if (d.music === undefined) d.music = true;
   d.track = d.track || 'blood';
   d.stats = d.stats || {};
+  d.board = Array.isArray(d.board) ? d.board : [];
   d.unlocks = Array.isArray(d.unlocks) ? d.unlocks : [];
   for (const k of CFG.startUnlocked) if (!d.unlocks.includes(k)) d.unlocks.push(k);
   if (!d.unlocks.includes('back:' + d.back)) d.back = 0; // equipped something that's locked: fall back to the default
@@ -645,6 +646,22 @@ function recordWin(diff, secs) {
   s.won++; s.streak++; if (best) s.best = secs;
   saveNow();
   return best;
+}
+
+// ---------------------------------------------------------------- scoreboard
+// One top 10 across every difficulty: wins (grade D..SSS) and dead ends (grade 'F').
+const BOARD_SIZE = 10;
+/** Adds a run; returns its place (0 = top) or -1 if it didn't make the board. */
+function recordScore(entry) {
+  const e = { id: Date.now() + Math.random(), date: Date.now(), ...entry };
+  SAVE.board = (SAVE.board || []).concat(e).sort((a, b) => b.score - a.score || a.date - b.date).slice(0, BOARD_SIZE);
+  saveNow();
+  return { place: SAVE.board.findIndex(x => x.id === e.id), id: e.id };
+}
+/** Takes a run back off the board (a dead end you undid). */
+function removeScore(id) {
+  SAVE.board = (SAVE.board || []).filter(x => x.id !== id);
+  saveNow();
 }
 
 // ---------------------------------------------------------------- unlocks
@@ -671,5 +688,5 @@ function grantNextUnlock(rand = Math.random) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { stackedOrder, DEAL_ACCESS, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
+  module.exports = { recordScore, removeScore, BOARD_SIZE, stackedOrder, DEAL_ACCESS, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, StyleMeter, shuffled, mulberry32, suitOf, rankOf, isRed };
 }

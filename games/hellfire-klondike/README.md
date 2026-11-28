@@ -23,6 +23,8 @@ Open `www/index.html` in a browser. Click/tap and drag the cards. Keys: `Space` 
 - `tools/test/render-music.js <folder> [seconds] [songId]`: renders songs offline to `.wav` and prints peak / RMS
   loudness. Keep peak under 1.0 and RMS near 0.17 so music sits under the sound effects.
 - `tools/test/rules-test.js`: rules + solver tests (run with Node).
+- `tools/test/board-smoke.js <folder>`: the Hall of Infamy (empty and full) and a dead end going on and off the board.
+- `tools/test/difficulty-check.js [n]`: how forgiving each difficulty's deals are.
 - `tools/test/fail-smoke.js <folder>` and `tools/test/tables-smoke.js <folder>`: the DEAD END screen (UNDO / RETRY),
   and every table in a real game plus the table reveal, with screenshots.
 - `tools/test/flow-smoke.js <folder>`: plays title → deal → moves → drag → auto-finish → win → menu in headless
@@ -115,6 +117,18 @@ plays pop "+640 ×64" on the card.
 The results card shows the breakdown line by line (card points, bonus, time), then the **FINAL SCORE** counts up
 and pops; the unlock reveal waits until it has landed.
 
+### Scoreboard (Hall of Infamy)
+One **top 10 across every difficulty**, kept on the phone (`SAVE.board`, `recordScore` / `removeScore` in
+`game.js`). Open it with **HALL OF INFAMY ▸** under the deal button on the title. Each row: place (gold / silver /
+bronze plates for the top 3), grade, difficulty, time, date and score (red when negative). Rows slide in one by one;
+the newest run is outlined and tagged NEW.
+- **Wins** go on with their grade (D … SSS). The results card says **NEW HIGH SCORE!** or **#N IN THE HALL OF
+  INFAMY** once the final score has counted up.
+- **Dead ends** go on too, with a deliberately ugly **F**: plain font, sickly swamp green, crooked and dripping, on a
+  murky plate, marked DEAD END. The DEAD END panel says "#N IN THE HALL OF INFAMY ... WITH AN F" if it made it.
+  If you **UNDO** out of the dead end, the run is taken back off the board (you're still playing).
+- Ties: the older run stays ahead.
+
 ### The win
 White flash, screen shake, shockwave rings, a slammed **VICTORY** banner with a random shout, a distorted
 power-chord riff with drums and crash, a vibration pattern, fireworks, all 52 cards bouncing off the foundations
@@ -204,5 +218,5 @@ New Rocker, Cinzel, Oswald: SIL Open Font License, bundled in `www/fonts` (licen
    - winning adds a set **difficulty bonus** (proposed: Rookie 1,000 · Hunter 2,500 · Legend 5,000 ·
      Inferno 10,000 · True Chaos 7,500, to tune after playtests)
    - at the end, **time in seconds × 5** is taken off. The final score **can go negative**.
-8. **Scoreboard**: one top 10 across all difficulties (difficulty is part of the score through its bonus), kept on
+8. ~~**Scoreboard**~~ (done, dead ends included with an F): one top 10 across all difficulties (difficulty is part of the score through its bonus), kept on
    the phone: score, grade, difficulty, time, date.

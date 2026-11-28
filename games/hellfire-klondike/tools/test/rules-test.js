@@ -2,7 +2,7 @@
 // Every deal the solver calls "solved" is replayed move by move through the real
 // rules engine, so "winnable deal" is proven, not hoped.
 const assert = require('assert');
-const { stackedOrder, DEAL_ACCESS, StyleMeter, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
+const { recordScore, removeScore, BOARD_SIZE, stackedOrder, DEAL_ACCESS, StyleMeter, SAVE, isUnlocked, nextUnlock, nextUnlockType, grantNextUnlock, lockedCount, CFG, DIFFS, Klondike, Solver, Dealer, shuffled, mulberry32, suitOf, rankOf } = require('../../www/game.js');
 
 let passed = 0;
 function test(name, fn) { const t = Date.now(); fn(); passed++; console.log('ok', name, (Date.now() - t) + 'ms'); }
@@ -225,6 +225,22 @@ test('Rookie deals are stacked for you, Inferno against you', () => {
   assert(inferno < fair, `inferno ${inferno} vs fair ${fair}`);
   // a stacked deal is still a full deck
   assert.equal(new Set(stackedOrder(mulberry32(1), 0.6)).size, 52);
+});
+
+test('scoreboard: top 10, highest first, F runs included, undo takes a run back off', () => {
+  SAVE.board = [];
+  const scores = [500, -900, 12000, 300, -50, 8000, 70, 45000, 1200, 2, -3000, 600];
+  const places = scores.map((s, i) => recordScore({ score: s, grade: s < 0 ? 'F' : 'A', diff: 'rookie', secs: 100 + i }).place);
+  assert.equal(SAVE.board.length, BOARD_SIZE);
+  assert.deepEqual(SAVE.board.map(e => e.score), [45000, 12000, 8000, 1200, 600, 500, 300, 70, 2, -50]);
+  assert.equal(places[0], 0, 'first run is #1 on an empty board');
+  assert.equal(places[10], -1, '-3000 is off a full board');
+  const r = recordScore({ score: 99999, grade: 'SSS', diff: 'inferno', secs: 90 });
+  assert.equal(r.place, 0);
+  const f = recordScore({ score: 100, grade: 'F', diff: 'chaos', secs: 400 });
+  assert(f.place > 0 && SAVE.board.some(e => e.id === f.id));
+  removeScore(f.id);
+  assert(!SAVE.board.some(e => e.id === f.id));
 });
 
 console.log(passed + ' tests passed');
