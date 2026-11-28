@@ -113,7 +113,13 @@ const path = require('path');
   await pg.evaluate(() => { const b = HELLFIRE.S.buttons.find(b => b.id === 'equip'); HELLFIRE.tap(b.r[0] + 5, b.r[1] + 5); });
   await pg.waitForTimeout(300); await shot('15_after_equip');
   console.log('equipped', await pg.evaluate(() => JSON.stringify({ track: SAVE.track, playing: MUSIC.songId, back: SAVE.back, again: !!HELLFIRE.S.buttons.find(b => b.id === 'again') })));
-  await pg.evaluate(() => { const b = HELLFIRE.S.buttons.find(b => b.id === 'wmenu'); HELLFIRE.tap(b.r[0] + 5, b.r[1] + 5); });
+  // first run on an empty board: claim the spot, carve the initials, watch the drop, then back to the menu
+  await pg.waitForFunction(() => HELLFIRE.S.buttons.some(b => b.id === 'claim'), null, { timeout: 10000 });
+  await pg.evaluate(() => { const b = HELLFIRE.S.buttons.find(b => b.id === 'claim'); HELLFIRE.tap(b.r[0] + 5, b.r[1] + 5); });
+  await pg.waitForTimeout(300);
+  await pg.evaluate(() => HELLFIRE.confirmName());
+  await pg.waitForTimeout(2200);
+  await pg.evaluate(() => { const b = HELLFIRE.S.buttons.find(b => b.id === 'bMenu'); HELLFIRE.tap(b.r[0] + 5, b.r[1] + 5); });
   await pg.waitForTimeout(400); await shot('16_back_to_title');
 
   // record vault: open from the title tag, browse to a locked record, then swap records

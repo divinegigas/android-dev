@@ -14,6 +14,8 @@ const path = require('path');
   const shot = async name => { await pg.screenshot({ path: path.join(out, name + '.png') }); console.log('shot', name); };
   const tapId = id => pg.evaluate(id => { const b = HELLFIRE.S.buttons.find(b => b.id === id); if (!b) throw new Error('no button ' + id); HELLFIRE.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); }, id);
 
+  // a full board of big scores, so these dead ends don't make the top 10 (board-smoke covers the ones that do)
+  await pg.evaluate(() => { for (let i = 0; i < 10; i++) recordScore({ score: 100000 + i, grade: 'S', diff: 'rookie', secs: 60, name: 'TOP' }); });
   await pg.evaluate(() => { HELLFIRE.tap(10, 10); HELLFIRE.startDealing(); });
   await pg.waitForFunction(() => HELLFIRE.S.screen === 'playing', null, { timeout: 20000 });
   await pg.waitForTimeout(1800);
@@ -33,7 +35,8 @@ const path = require('path');
   });
   console.log('setup', JSON.stringify({ fail: setup.fail, progress: setup.progress }));
   await pg.waitForTimeout(800); await shot('f1_slam');
-  await pg.waitForTimeout(1400); await shot('f2_panel');
+  await pg.waitForFunction(() => HELLFIRE.S.buttons.some(b => b.id === 'failUndo'), null, { timeout: 10000 });
+  await pg.waitForTimeout(900); await shot('f2_panel');
   // UNDO leaves the dead end and steps back
   await tapId('failUndo');
   console.log('undo', await pg.evaluate(() => JSON.stringify({ fail: !!HELLFIRE.S.fail, moves: HELLFIRE.S.game.moves })));
@@ -44,7 +47,7 @@ const path = require('path');
     g.tab = [[C(0, 2)], [], [], [], [], [], []]; g.down = [0, 0, 0, 0, 0, 0, 0];
     HELLFIRE.checkFail();
   });
-  await pg.waitForTimeout(2000);
+  await pg.waitForFunction(() => HELLFIRE.S.buttons.some(b => b.id === 'failRetry'), null, { timeout: 10000 });
   await tapId('failRetry');
   await pg.waitForTimeout(300);
   console.log('retry', await pg.evaluate(first => {
