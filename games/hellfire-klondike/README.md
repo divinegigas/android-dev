@@ -92,3 +92,18 @@ Per difficulty: wins / played, best time, win streak (a game abandoned after a m
 
 ## Fonts
 New Rocker, Cinzel, Oswald: SIL Open Font License, bundled in `www/fonts` (licences included).
+
+## Roadmap (agreed with the owner, built one step at a time)
+
+1. ~~Background music + MUSIC / SFX switches~~ (done)
+2. ~~Unlocks: one deck to start, every win unlocks the next with a reveal~~ (done)
+3. Record-picker music screen + more tracks to unlock
+4. Table backgrounds to unlock
+5. **Hint button**: shows a good move, costs a big style penalty.
+6. **Scoring** (replaces the current STYLE total):
+   - each card moved onto a column: **1** point
+   - each card put up on a foundation: **10** points
+   - every rung up the style meter **doubles** the points (D ×1, C ×2, B ×4, A ×8, S ×16, SS ×32, SSS ×64)
+   - auto-complete can raise the style meter by **one rung at most**
+   - at the end, **time in seconds × 5** is taken off the score
+7. **Scoreboard** of the best scores.
