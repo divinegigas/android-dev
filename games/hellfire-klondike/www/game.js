@@ -221,6 +221,47 @@ class Klondike {
     return false;
   }
 
+  /**
+   * Is there any move left that makes real progress? Used for the "DEAD END" fail state.
+   * Counts: a card to a foundation, turning a face-down card up, freeing a card that can then go up,
+   * emptying a column while a king waits for it, and any card the stock can still deal you that has
+   * a place to go (following the real draw-1 / draw-3 order and the passes left).
+   * Shuffling a run back and forth between columns doesn't count.
+   */
+  hasProgressMove() {
+    const canFound = c => this.found[suitOf(c)].length === rankOf(c) - 1;
+    const fitsSomewhere = c => {
+      if (canFound(c)) return true;
+      return this.tab.some(col => col.length ? (isRed(col[col.length - 1]) !== isRed(c) && rankOf(col[col.length - 1]) === rankOf(c) + 1) : rankOf(c) === 13);
+    };
+    // a king that could use an empty column: face up above other cards, or still in the stock / waste
+    const kingWaiting = () => this.tab.some((col, c) => col.some((x, i) => i > 0 && i >= this.down[c] && rankOf(x) === 13)) ||
+      this.stock.some(x => rankOf(x) === 13) || this.waste.some(x => rankOf(x) === 13);
+    for (let c = 0; c < 7; c++) {
+      const col = this.tab[c];
+      for (let i = this.down[c]; i < col.length; i++) {
+        if (i === col.length - 1 && canFound(col[i])) return true;
+        for (let t = 0; t < 7; t++) {
+          if (!this.canMove('t' + c, i, 't' + t)) continue;
+          if (i === this.down[c] && this.down[c] > 0) return true;                // turns a card up
+          if (i > this.down[c] && canFound(col[i - 1])) return true;              // frees a card for a foundation
+          if (i === 0 && this.tab[t].length && kingWaiting()) return true;         // empties a column for a king
+        }
+      }
+    }
+    // walk through the stock exactly as the player could, looking for a playable card
+    let stock = this.stock.slice(), waste = this.waste.slice(), pass = this.pass;
+    const total = stock.length + waste.length;
+    const maxSteps = total * (this.rules.maxPasses === 0 ? 2 : Math.max(1, this.rules.maxPasses - pass + 1)) + 2;
+    for (let n = 0; n <= maxSteps; n++) {
+      if (waste.length && fitsSomewhere(waste[waste.length - 1])) return true;
+      if (stock.length) { const k = Math.min(this.rules.draw, stock.length); for (let j = 0; j < k; j++) waste.push(stock.pop()); }
+      else if (waste.length && (this.rules.maxPasses === 0 || pass < this.rules.maxPasses)) { stock = waste.reverse(); waste = []; pass++; }
+      else break;
+    }
+    return false;
+  }
+
   undo() {
     const s = this.history.pop();
     if (!s) return false;

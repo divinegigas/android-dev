@@ -120,4 +120,35 @@ test('unlock picks really are random', () => {
   assert(seen.size >= 4, 'first unlock should vary between tracks, got ' + [...seen]);
 });
 
+test('dead end detection', () => {
+  const g = new Klondike({ draw: 1, maxPasses: 0 });
+  const C = (s, r) => s * 13 + r - 1;
+  const set = (tab, stock = [], waste = []) => {
+    g.tab = tab; g.down = tab.map(() => 0); g.stock = stock; g.waste = waste; g.found = [[], [], [], []]; g.pass = 1;
+  };
+  // a lone 2 of spades: nowhere to go, nothing in the stock
+  set([[C(0, 2)], [], [], [], [], [], []]);
+  assert.equal(g.hasProgressMove(), false);
+  // an ace somewhere in the stock can still be reached with draw 1
+  set([[C(0, 2)], [], [], [], [], [], []], [C(1, 5), C(2, 1), C(3, 9)]);
+  assert.equal(g.hasProgressMove(), true);
+  // draw 3, one pass: the ace sits second from the top of a 3-card group, so you never see it
+  const g3 = new Klondike({ draw: 3, maxPasses: 1 });
+  g3.tab = [[C(0, 2)], [], [], [], [], [], []]; g3.down = [0, 0, 0, 0, 0, 0, 0]; g3.found = [[], [], [], []]; g3.waste = []; g3.pass = 1;
+  g3.stock = [C(3, 9), C(2, 1), C(1, 5)]; // top = last: draws 5h, then ace, then 9c ends on top
+  assert.equal(g3.hasProgressMove(), false);
+  // ...but with unlimited passes it's the same order every pass, so still a dead end
+  g3.rules = { draw: 3, maxPasses: 0 };
+  assert.equal(g3.hasProgressMove(), false);
+  // moving a run back and forth between two columns isn't progress
+  set([[C(0, 6)], [C(3, 6)], [C(1, 5)], [], [], [], []]);
+  assert.equal(g.hasProgressMove(), false);
+  // ...but uncovering a face-down card is
+  set([[C(0, 6)], [C(2, 9), C(1, 5)], [], [], [], [], []]); g.down[1] = 1;
+  assert.equal(g.hasProgressMove(), true);
+  // a fresh deal always has something to do
+  const f = new Klondike({ draw: 1, maxPasses: 0 }); f.deal(shuffled(mulberry32(5)));
+  assert.equal(f.hasProgressMove(), true);
+});
+
 console.log(passed + ' tests passed');

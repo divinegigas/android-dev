@@ -31,7 +31,7 @@ const S = {
   game: null, gameDiff: null, verified: true,
   elapsed: 0, timer: false,
   style: new StyleMeter(),
-  auto: false, autoT: 0, stuck: false,
+  auto: false, autoT: 0, fail: null, lastDeal: null,
   win: null,
   dealer: null, dealingSince: 0,
   now: 0,
@@ -469,7 +469,8 @@ function beginGame(deal) {
   recordPlayed(S.diff);
   S.elapsed = 0; S.timer = false;
   S.style.reset();
-  S.auto = false; S.stuck = false; S.win = null; emberBoost = 1;
+  S.auto = false; S.fail = null; S.win = null; emberBoost = 1;
+  S.lastDeal = deal;
   S.screen = 'playing';
   S.dealStart = S.now + 0.15;
   S.dealSeq.fill(-1);
@@ -488,7 +489,7 @@ function beginGame(deal) {
   if (S.diff.verified && !deal.verified) popup('UNVERIFIED DEAL', L.W / 2, L.H * 0.5, '#ffb040', 22 * L.u, 2.2, 'the solver ran out of time');
 }
 
-const busy = () => S.now < S.dealEnd || S.auto || !!S.win;
+const busy = () => S.now < S.dealEnd || S.auto || !!S.win || !!S.fail;
 
 function afterMove(from, to, r) {
   const g = S.game, u = L.u;
@@ -528,7 +529,29 @@ function afterMove(from, to, r) {
     popup('CURTAIN CALL!', L.W / 2, L.H * 0.45, '#ff5a3a', 40 * u, 1.4);
     sfx('rank', 1);
   }
-  S.stuck = !g.hasAnyMove();
+  checkFail();
+}
+
+// ---- dead end (no progress possible)
+function checkFail() {
+  const g = S.game;
+  if (g && !g.isWon && !S.auto && !S.fail && !g.hasProgressMove()) {
+    S.fail = { start: S.now, sounded: false };
+    S.timer = false;
+  }
+}
+// leaving a dead end: it counts as a loss (breaks the streak) unless you undo
+function failExit(then) {
+  if (S.fail) recordLoss(S.gameDiff);
+  S.fail = null;
+  then();
+}
+function failUndo() {
+  S.fail = null; S.timer = true;
+  undo();
+}
+function retryDeal() {
+  failExit(() => { const d = S.lastDeal; sfx('rank', 0.8); beginGame(d); });
 }
 
 function tapStock() {
@@ -538,7 +561,7 @@ function tapStock() {
   else if (r === 'recycled') { sfx('rank', 0.5); const sp = stockPos(); burst(sp.x + L.cw / 2, sp.y + L.ch / 2, 14, [PAL.crimson, PAL.gold], 160, 1.4, 0); }
   else { sfx('bad', 0.6); return; }
   buzz(6);
-  S.stuck = !g.hasAnyMove();
+  checkFail();
 }
 
 function undo() {
@@ -548,12 +571,12 @@ function undo() {
     S.style.penalty(CFG.styleUndo);
     sfx('flip', 0.6);
     popup('LAME', L.W * 0.3, L.hudTop + 80 * L.u, '#8a8a96', 22 * L.u, 0.7);
-    S.stuck = false;
   } else sfx('bad', 0.5);
 }
 
 function toTitle() {
   if (S.win) endWinShow();
+  if (S.fail) failExit(() => { S.game = null; });
   S.auto = false;
   S.screen = 'title';
 }
@@ -669,6 +692,7 @@ function update(dt) {
   });
   for (const [card, t] of S.wiggle) if (S.now - t > 0.4) S.wiggle.delete(card);
   if (S.win) S.win.update(dt);
+  if (S.fail) updateFail(dt);
 }
 
 // ================================================================== drawing
@@ -712,7 +736,7 @@ function drawGame(c) {
   c.restore();
   drawHud(c, g);
   drawPopups(c);
-  if (S.stuck && !S.win) drawStuck(c);
+  if (S.fail) drawFail(c);
   if (S.win) S.win.drawOverlay(c);
 }
 
@@ -784,7 +808,7 @@ function drawHud(c, g) {
   c.font = `600 ${20 * u}px ${F_UI}`; c.fillStyle = '#fff';
   c.fillText(fmtTime(S.elapsed), 166 * u, y + 22 * u);
   c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.75)';
-  c.fillText(g.moves + ' MOVES', 166 * u, y + 37 * u);
+  c.fillText(g.moves + (g.moves === 1 ? ' MOVE' : ' MOVES'), 166 * u, y + 37 * u);
 
   const rank = S.style.rank, rx = L.W - 8 * u;
   const pulse = 1 + 0.06 * Math.sin(S.now * (4 + rank * 2)) * (rank / 6 + 0.2);
@@ -806,14 +830,90 @@ function drawHud(c, g) {
   c.fillText('STYLE ' + S.style.total, barR, y + 44 * u);
 }
 
-function drawStuck(c) {
-  const u = L.u, W = L.W, top = L.H * 0.4;
-  rrect(c, 20 * u, top, W - 40 * u, 130 * u, 8 * u);
-  c.fillStyle = 'rgba(16,0,6,0.9)'; c.fill();
-  c.strokeStyle = PAL.crimson; c.lineWidth = 2 * u; c.stroke();
-  fancyText(c, 'NO MOVES LEFT', W / 2, top + 42 * u, 30 * u, PAL.crimson);
-  button(c, 'stuckUndo', [40 * u, top + 66 * u, W / 2 - 48 * u, 44 * u], 'UNDO', 16 * u, {}, undo);
-  button(c, 'stuckNew', [W / 2 + 8 * u, top + 66 * u, W / 2 - 48 * u, 44 * u], 'NEW DEAL', 18 * u, { hot: true }, () => { S.stuck = false; startDealing(); });
+// "DEAD END": the table goes dark and red, ash falls, the banner slams and cracks the glass,
+// then a panel shows how far you got and offers UNDO / RETRY DEAL / NEW DEAL / MENU.
+function updateFail(dt) {
+  const f = S.fail, ft = S.now - f.start;
+  if (ft > 0.55 && !f.sounded) {
+    f.sounded = true;
+    sfx('fail', 1); musicDuck(3.5); buzz([80, 60, 300]);
+    FX.shake = 14;
+  }
+  if (ft > 0.4 && Math.random() < dt * 18) {
+    const x = Math.random() * L.W;
+    FX.parts.push({ x, y: -10, vx: rand(-20, 20) * L.u, vy: rand(30, 80) * L.u, life: 5, max: 5,
+      color: pick(['#8a8a96', '#5a5a64', '#ff6a1a', '#c9ced8']), size: rand(0.8, 2) * L.u, g: 6 * L.u });
+  }
+}
+
+function drawFail(c) {
+  const u = L.u, W = L.W, H = L.H, ft = S.now - S.fail.start, g = S.game;
+  if (ft < 0.4) return;
+  const k = clamp((ft - 0.4) / 0.8, 0, 1);
+  const vg = c.createRadialGradient(W / 2, H * 0.4, 0, W / 2, H * 0.4, Math.max(W, H) * 0.8);
+  vg.addColorStop(0, `rgba(40,0,6,${0.55 * k})`); vg.addColorStop(1, `rgba(0,0,0,${0.92 * k})`);
+  c.fillStyle = vg; c.fillRect(0, 0, W, H);
+  drawParticles(c);
+  // banner slam + cracks
+  const by = H * 0.27;
+  if (ft > 0.55) {
+    const st = clamp((ft - 0.55) / 0.22, 0, 1), sc = 3.2 - 2.2 * st;
+    if (st >= 1) {
+      c.save(); c.strokeStyle = `rgba(255,200,200,${0.35 * clamp((ft - 0.77) * 3, 0, 1)})`; c.lineWidth = 1.5 * u;
+      for (let i = 0; i < 9; i++) {
+        let x = W / 2 + (i - 4) * 30 * u, y = by;
+        c.beginPath(); c.moveTo(x, y);
+        for (let s = 0; s < 6; s++) { x += Math.sin(i * 7.3 + s * 3.1) * 26 * u; y += (i % 2 ? 1 : -1) * (18 + (s * i) % 14) * u; c.lineTo(x, y); }
+        c.stroke();
+      }
+      c.restore();
+    }
+    c.save(); c.translate(W / 2, by); c.rotate(3 * Math.PI / 180); c.scale(sc, sc); c.globalAlpha = st;
+    c.fillStyle = 'rgba(20,0,4,0.92)';
+    c.beginPath(); c.moveTo(-W * 0.55, -40 * u); c.lineTo(W * 0.55, -48 * u); c.lineTo(W * 0.55, 20 * u); c.lineTo(-W * 0.55, 28 * u); c.closePath(); c.fill();
+    c.strokeStyle = PAL.crimson; c.lineWidth = 2 * u; c.stroke();
+    c.textAlign = 'center'; c.font = `${52 * u}px ${F_DISPLAY}`;
+    c.lineJoin = 'round'; c.lineWidth = 7 * u; c.strokeStyle = '#000'; c.strokeText('DEAD END', 0, 0);
+    c.shadowBlur = 18 * u; c.shadowColor = '#ff1030';
+    c.fillStyle = lin(c, 0, -46 * u, 0, 0, ['#ffd0d0', '#ff3040', '#6a0010']); c.fillText('DEAD END', 0, 0);
+    c.shadowBlur = 0;
+    c.font = `600 ${13 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.75)';
+    if ('letterSpacing' in c) c.letterSpacing = (4 * u) + 'px';
+    c.fillText('NO LEGAL MOVES LEFT', 0, 18 * u);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    c.restore();
+  }
+  // how far you got + choices
+  if (ft > 1.3) {
+    const pt = clamp((ft - 1.3) / 0.4, 0, 1), ease = 1 - Math.pow(1 - pt, 3);
+    const ph = 290 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
+    rrect(c, 14 * u, top, W - 28 * u, ph, 12 * u);
+    c.fillStyle = lin(c, 0, top, 0, top + ph, ['rgba(30,0,6,0.95)', 'rgba(8,2,4,0.98)']); c.fill();
+    c.strokeStyle = PAL.crimson; c.lineWidth = 2 * u; c.stroke();
+    const up = g.found.reduce((n, f) => n + f.length, 0);
+    c.textAlign = 'center'; c.font = `600 ${12 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.75)';
+    if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+    c.fillText(S.gameDiff.title + '  \u2022  THE DEAL BEAT YOU', W / 2, top + 28 * u);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    // progress bar: cards on the foundations
+    const bx = 40 * u, bw = W - 80 * u, bh = 14 * u, byy = top + 46 * u;
+    rrect(c, bx, byy, bw, bh, bh / 2); c.fillStyle = 'rgba(0,0,0,0.5)'; c.fill();
+    rrect(c, bx, byy, Math.max(bh, bw * up / 52 * ease), bh, bh / 2); c.fillStyle = lin(c, bx, 0, bx + bw, 0, ['#6a0010', PAL.crimson, PAL.gold]); c.fill();
+    c.font = `${26 * u}px ${F_DISPLAY}`; c.fillStyle = '#fff';
+    c.fillText(`${up} / 52 CARDS UP`, W / 2, top + 98 * u);
+    [['TIME', fmtTime(S.elapsed)], ['MOVES', '' + g.moves], ['STYLE', '' + S.style.total]].forEach(([kk, v], i) => {
+      const x = W * (0.22 + i * 0.28);
+      c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillText(kk, x, top + 128 * u);
+      c.font = `600 ${20 * u}px ${F_UI}`; c.fillStyle = '#fff'; c.fillText(v, x, top + 152 * u);
+    });
+    if (pt >= 1) {
+      const half = W / 2 - 36 * u;
+      button(c, 'failUndo', [30 * u, top + 170 * u, half, 46 * u], 'UNDO', 16 * u, { enabled: g.canUndo }, failUndo);
+      button(c, 'failRetry', [W / 2 + 6 * u, top + 170 * u, half, 46 * u], 'RETRY DEAL', 16 * u, {}, retryDeal);
+      button(c, 'failNew', [30 * u, top + 226 * u, half, 50 * u], 'NEW DEAL', 20 * u, { hot: true }, () => failExit(startDealing));
+      button(c, 'failMenu', [W / 2 + 6 * u, top + 226 * u, half, 50 * u], 'MENU', 16 * u, {}, () => failExit(() => { S.game = null; S.screen = 'title'; }));
+    }
+  }
 }
 
 function drawTitle(c) {
@@ -1760,5 +1860,5 @@ window.HELLFIRE = {
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
   drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
-  startDealing, beginGame, startWin, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
+  startDealing, beginGame, startWin, checkFail, retryDeal, failUndo, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
 };

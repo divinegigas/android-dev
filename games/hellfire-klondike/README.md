@@ -49,7 +49,18 @@ last shuffle and says **UNVERIFIED DEAL**.
 - Tap a card to send it to the best spot (foundation first, then a column). Drag cards to choose yourself.
 - Tap the stock to turn cards; tap the empty stock to recycle (if passes are left).
 - Undo any time (costs style). When every card is face up and the stock is empty, the game finishes by itself
-  ("CURTAIN CALL!"). If you're stuck, a **NO MOVES LEFT** panel offers Undo or a new deal.
+  ("CURTAIN CALL!").
+
+### Dead end (losing)
+After every move the game checks whether any **progress** is still possible (`Klondike.hasProgressMove`): a card to
+a foundation, turning a face-down card up, freeing a card that can then go up, emptying a column while a king waits,
+or any card the stock can still deal you that has somewhere to go (it walks the stock in the real draw-1 / draw-3
+order with the passes you have left). Moving a run back and forth between columns doesn't count. With no progress
+left you get **DEAD END**: the music drops, a sliding distorted chord and a heavy hit, a long buzz, screen shake,
+the table goes dark red, ash falls, and the banner slams in and cracks the glass. A panel shows your cards up
+(x / 52, with a bar), time, moves and style, and offers **UNDO** (step back and try another line, no loss),
+**RETRY DEAL** (the same cards again), **NEW DEAL** or **MENU**. Leaving any way but UNDO counts as a loss and
+breaks your win streak.
 
 ### Style meter (D → C → B → A → S → SS → SSS)
 - Points for real progress only: a card to a foundation **34**, a play from the waste **12**, turning a face-down

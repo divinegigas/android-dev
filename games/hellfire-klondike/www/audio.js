@@ -125,6 +125,20 @@ function buildSounds() {
       d[i] = thump + crackle * Math.exp(-t * 3) + (Math.random() * 2 - 1) * 0.03 * Math.exp(-t * 4);
     }
   });
+  // dead end: a distorted chord sliding down, a heavy hit and a long rumble
+  B.fail = make(2.4, (d, r) => {
+    let p1 = 0, p2 = 0, lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      const f = 82.41 * Math.pow(2, -Math.min(t, 1.2) * 4 / 12);
+      p1 += 2 * Math.PI * f / r; p2 += 2 * Math.PI * f * 1.4983 / r;
+      const saw = ((p1 / Math.PI) % 2 - 1) + ((p2 / Math.PI) % 2 - 1) * 0.8;
+      lp += 0.05 * ((Math.random() * 2 - 1) - lp);
+      d[i] = Math.tanh(saw * 3) * 0.22 * Math.exp(-t * 1.1) * Math.min(1, t * 200)
+        + Math.sin(2 * Math.PI * (45 + 60 * Math.exp(-t * 15)) * t) * 0.8 * Math.exp(-t * 4)
+        + lp * 1.6 * Math.exp(-t * 1.5);
+    }
+  });
   B.win = riff(make);
   AUDIO.ready = true;
 }
