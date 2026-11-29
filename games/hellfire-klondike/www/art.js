@@ -47,9 +47,12 @@ const S = {
 };
 
 // ================================================================== layout
-const L = { W: 1, H: 1, u: 1, dpr: 1, safeTop: 0, safeBottom: 0, cw: 1, ch: 1, gap: 1, colX: [], hudTop: 0, topY: 0, tabY: 0, bottom: 0,
+const L = { W: 1, H: 1, u: 1, dpr: 1, wide: false, bx: 0, bw: 1, safeTop: 0, safeBottom: 0, cw: 1, ch: 1, gap: 1, colX: [], hudTop: 0, topY: 0, tabY: 0, bottom: 0,
   downStep: new Array(7).fill(0), upStep: new Array(7).fill(0) };
 let ART = null, BG = null;
+const WIDE_FAN = 1.7;  // wide screens: tableau height kept free below the top card row, in card heights
+const PANEL_W = 480;  // wide screens: width of the results / dead end panel, in design units
+const WIDE_GAP = 0.16; // wide screens: gap between columns, as a share of a card's width
 
 function cssInset(name) {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name);
@@ -66,10 +69,18 @@ function resize() {
   L.safeTop = cssInset('--sat') * dpr; L.safeBottom = cssInset('--sab') * dpr;
   L.u = Math.min(L.W / 360, (L.H - L.safeTop - L.safeBottom) / 740);
   const u = L.u;
+  // Phone (tall screen): the seven columns fill the width, exactly as always.
+  // Wide screen (PC, tablet on its side): cards would be too tall to fit, so they're sized by the height
+  // instead (HUD + top row + tableau with room for a fan + HINT strip), and the table sits centred.
   L.gap = L.W * 0.014;
   L.cw = Math.floor((L.W - L.gap * 8) / 7);
+  const chFit = (L.H - L.safeTop - L.safeBottom - (6 + 62 + 20 + 58) * u) / (2 + WIDE_FAN);
+  L.wide = L.cw * 1.42 > chFit;
+  if (L.wide) { L.cw = Math.floor(chFit / 1.42); L.gap = Math.round(L.cw * WIDE_GAP); }
   L.ch = Math.floor(L.cw * 1.42);
-  for (let i = 0; i < 7; i++) L.colX[i] = L.gap + i * (L.cw + L.gap);
+  L.bw = L.wide ? L.cw * 7 + L.gap * 8 : L.W;      // table width
+  L.bx = L.wide ? Math.round((L.W - L.bw) / 2) : 0; // table left edge
+  for (let i = 0; i < 7; i++) L.colX[i] = L.bx + L.gap + i * (L.cw + L.gap);
   L.hudTop = L.safeTop + 6 * u;
   L.topY = L.hudTop + 62 * u;
   L.tabY = L.topY + L.ch + 20 * u;
@@ -901,19 +912,19 @@ function drawHud(c, g) {
     button(c, 'hint', [L.W / 2 - bw / 2, L.H - L.safeBottom - bh - 8 * u, bw, bh], 'HINT  \u2022  \u22121 RANK', 13 * u,
       { enabled: !busy() && !S.hint }, useHint);
   }
-  const u = L.u, y = L.hudTop, W = L.W;
-  button(c, 'menu', [8 * u, y + 2 * u, 52 * u, 30 * u], 'MENU', 12 * u, {}, toTitle);
-  button(c, 'undo', [62 * u, y + 2 * u, 52 * u, 30 * u], 'UNDO', 12 * u, { enabled: g.canUndo && !busy() }, undo);
+  const u = L.u, y = L.hudTop, x0 = L.bx; // HUD lines up with the table's edges
+  button(c, 'menu', [x0 + 8 * u, y + 2 * u, 52 * u, 30 * u], 'MENU', 12 * u, {}, toTitle);
+  button(c, 'undo', [x0 + 62 * u, y + 2 * u, 52 * u, 30 * u], 'UNDO', 12 * u, { enabled: g.canUndo && !busy() }, undo);
   // time and moves on a slim line underneath
   c.textAlign = 'left'; c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.8)';
-  c.fillText(fmtTime(S.elapsed), 12 * u, y + 50 * u);
+  c.fillText(fmtTime(S.elapsed), x0 + 12 * u, y + 50 * u);
   const tw = c.measureText(fmtTime(S.elapsed)).width;
   c.fillStyle = 'rgba(232,184,80,0.7)';
-  c.fillText('  \u2022  ' + g.moves + (g.moves === 1 ? ' MOVE' : ' MOVES'), 12 * u + tw, y + 50 * u);
+  c.fillText('  \u2022  ' + g.moves + (g.moves === 1 ? ' MOVE' : ' MOVES'), x0 + 12 * u + tw, y + 50 * u);
   drawScorePlate(c, g, y);
 
   // style rank letter, bar and name on the right
-  const rank = S.style.rank, rx = W - 8 * u;
+  const rank = S.style.rank, rx = x0 + L.bw - 8 * u;
   const pulse = 1 + 0.06 * Math.sin(S.now * (4 + rank * 2)) * (rank / 6 + 0.2);
   c.textAlign = 'right';
   c.font = `${(28 + rank * 2) * u * pulse}px ${F_DISPLAY}`;
@@ -987,6 +998,7 @@ function drawFail(c) {
   }
   // how far you got + choices
   if (ft > 1.3) {
+    const pan = panelBegin(c), W = pan.W;
     const pt = clamp((ft - 1.3) / 0.4, 0, 1), ease = 1 - Math.pow(1 - pt, 3);
     const ph = 364 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
     rrect(c, 14 * u, top, W - 28 * u, ph, 12 * u);
@@ -1046,6 +1058,7 @@ function drawFail(c) {
       button(c, 'failMenu', [W / 2 + 6 * u, top + 302 * u, half, 50 * u], 'MENU', 16 * u, {}, () => failExit(() => { S.game = null; S.screen = 'title'; }));
       }
     }
+    panelEnd(c, pan);
   }
 }
 
@@ -1234,6 +1247,18 @@ function plate(c, r, sel, pressed) {
     c.fillStyle = PAL.gold;
     c.beginPath(); c.moveTo(x + s + 2 * u, y + 2 * u); c.lineTo(x + s + 10 * u, y + 2 * u); c.lineTo(x + 10 * u, y + h - 2 * u); c.lineTo(x + 2 * u, y + h - 2 * u); c.closePath(); c.fill();
   }
+}
+
+// Bottom panels (results, dead end): full width on a phone; on a wide screen a phone-shaped panel
+// centred on the table. Draw between panelBegin/panelEnd using the returned width W from x = 0.
+function panelBegin(c) {
+  const x0 = L.wide ? Math.round((L.W - Math.min(L.W, PANEL_W * L.u)) / 2) : 0;
+  c.save(); c.translate(x0, 0);
+  return { x0, W: L.W - 2 * x0, n: S.buttons.length };
+}
+function panelEnd(c, p) {
+  c.restore();
+  for (let i = p.n; i < S.buttons.length; i++) { const r = S.buttons[i].r; S.buttons[i].r = [r[0] + p.x0, r[1], r[2], r[3]]; }
 }
 
 function button(c, id, r, text, size, { enabled = true, hot = false } = {}, fn) {
@@ -2377,7 +2402,7 @@ class WinShow {
   }
 
   drawResults(c, t) {
-    const u = L.u, W = L.W;
+    const u = L.u, pan = panelBegin(c), W = pan.W;
     const pt = Math.min(1, (t - 3) / 0.45), ease = 1 - Math.pow(1 - pt, 3);
     const ph = 380 * u, top = L.H - L.safeBottom - (ph + 20 * u) * ease;
     rrect(c, 14 * u, top, W - 28 * u, ph, 12 * u);
@@ -2423,7 +2448,7 @@ class WinShow {
     if (ct >= 1 && !this.counted) {
       this.counted = true;
       sfx('rank', 0.8);
-      burst(W / 2, top + 258 * u, 30, [PAL.gold, PAL.goldLight, '#ffffff'], 260, 1.8, 200, 0.9);
+      burst(pan.x0 + W / 2, top + 258 * u, 30, [PAL.gold, PAL.goldLight, '#ffffff'], 260, 1.8, 200, 0.9);
     }
     const pop = this.counted ? 1 + 0.12 * Math.exp(-(t - 5.3) * 6) : 1;
     c.textAlign = 'center'; c.font = `600 ${11 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.8)';
@@ -2460,6 +2485,7 @@ class WinShow {
       button(c, 'again', [30 * u, top + 312 * u, W / 2 - 36 * u, 56 * u], 'DEAL AGAIN', 21 * u, { hot: true }, () => { endWinShow(); startDealing(); });
       button(c, 'wmenu', [W / 2 + 6 * u, top + 312 * u, W / 2 - 36 * u, 56 * u], 'MENU', 18 * u, {}, toTitle);
     }
+    panelEnd(c, pan);
   }
 }
 
