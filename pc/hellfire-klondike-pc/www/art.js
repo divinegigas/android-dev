@@ -1044,6 +1044,56 @@ function drawGearButton(c) {
   S.buttons.push({ id: 'settings', r: rect, fn: openSettings });
 }
 
+// desktop app only: QUIT in the bottom-left corner of the main menu (fullscreen has no close button)
+function drawQuitButton(c) {
+  const u = L.u;
+  button(c, 'quit', [16 * u, L.H - L.safeBottom - 60 * u, 96 * u, 34 * u], 'QUIT', 14 * u, {}, () => { sfx('flip'); DESKTOP.quit(); });
+}
+
+// Library artwork for Add to Steam, drawn by the game itself: portrait and wide capsules, the big hero banner,
+// a transparent logo and an icon. Returned as PNG data URLs for the desktop app to save into Steam's folder.
+function steamArtwork() {
+  const make = (w, h, fn) => { const cv2 = canvas(w, h); fn(cv2.getContext('2d'), w, h); return cv2.toDataURL('image/png'); };
+  const spr = fireSprites();
+  const fire = (c, w, h, height) => {
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const n = Math.ceil(w / (h * 0.07)) + 1;
+    for (let i = 0; i < n; i++) {
+      const x = i * w / (n - 1), edge = Math.abs(x / w - 0.5) * 2;
+      const fh = h * height * (0.55 + 0.45 * edge) * (0.7 + 0.3 * Math.abs(Math.sin(i * 2.7))), fw = h * 0.16;
+      c.setTransform(1, 0, 0.12 * Math.sin(i * 1.9), 1, x, h);
+      for (let k = 0; k < 3; k++) { c.globalAlpha = [0.55, 0.5, 0.55][k]; const m = [1, 0.7, 0.42][k]; c.drawImage(spr[k], -fw * m / 2, -fh * m, fw * m, fh * m); }
+    }
+    c.restore();
+  };
+  const room = (c, w, h) => {
+    drawTable(c, 'altar', w, h, Math.min(w / 360, h / 740) * 1.4);
+    const vg = c.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h * 0.45, Math.max(w, h) * 0.7);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.65)');
+    c.fillStyle = vg; c.fillRect(0, 0, w, h);
+  };
+  const aces = (c, cx, cy, ch, spread) => { // the four aces fanned out
+    const cw = ch / 1.42;
+    [0, 13, 26, 39].forEach((card, i) => {
+      c.save(); c.translate(cx, cy + ch * 0.5); c.rotate((i - 1.5) * spread);
+      c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = ch * 0.08;
+      c.drawImage(renderFace(card, Math.round(cw), Math.round(ch), cw * 0.09), -cw / 2, -ch * 1.05, cw, ch); // drawn sharp at this size
+      c.restore();
+    });
+  };
+  return {
+    portrait: make(600, 900, (c, w, h) => { room(c, w, h); fire(c, w, h, 0.42); aces(c, w / 2, h * 0.47, h * 0.3, 0.2); drawLogo(c, w / 2, h * 0.22, w / 340, w * 0.95); }),
+    header: make(920, 430, (c, w, h) => { room(c, w, h); fire(c, w, h, 0.55); aces(c, w * 0.8, h * 0.42, h * 0.5, 0.18); drawLogo(c, w * 0.36, h * 0.52, w / 560, w * 0.6); }),
+    hero: make(1920, 620, (c, w, h) => { room(c, w, h); fire(c, w, h, 0.7); aces(c, w * 0.78, h * 0.38, h * 0.55, 0.18); }),
+    logo: make(1280, 480, (c, w, h) => drawLogo(c, w / 2, h * 0.62, w / 340, w * 0.95)),
+    icon: make(256, 256, (c, w, h) => {
+      c.fillStyle = '#1a0206'; c.fillRect(0, 0, w, h); fire(c, w, h, 0.8);
+      c.save(); c.translate(w / 2, h * 0.55); c.rotate(-0.12); const ch = h * 0.72, cw = ch / 1.42;
+      c.shadowColor = '#000'; c.shadowBlur = 16; c.drawImage(renderFace(0, Math.round(cw), Math.round(ch), cw * 0.09), -cw / 2, -ch / 2, cw, ch); c.restore();
+    }),
+  };
+}
+
 function openSettings() { S.screen = 'settings'; S.setMsg = null; sfx('flip'); }
 function closeSettings() { S.screen = 'title'; sfx('flip'); }
 function isFullscreen() {
@@ -1067,7 +1117,9 @@ function setResolution(i) {
 function addToSteam() {
   if (!DESKTOP || !DESKTOP.addToSteam) { S.setMsg = 'WORKS IN THE DESKTOP APP  •  COMING WITH THE APP STEP'; sfx('bad', 0.4); return; }
   S.setMsg = 'ADDING TO STEAM…';
-  Promise.resolve(DESKTOP.addToSteam()).then(r => {
+  let art = null;
+  try { art = steamArtwork(); } catch (e) { art = {}; }
+  Promise.resolve(DESKTOP.addToSteam(art)).then(r => {
     S.setMsg = (r && r.message) || (r && r.ok ? 'ADDED! RESTART STEAM TO SEE IT' : 'COULD NOT ADD TO STEAM');
     if (r && r.ok) { sfx('unlock', 0.7); burst(L.W / 2, L.H * 0.6, 60, [PAL.gold, PAL.goldLight, '#ffffff'], 500, 2, 300, 1); }
   }).catch(e => { S.setMsg = 'COULD NOT ADD TO STEAM: ' + String(e && e.message || e).toUpperCase().slice(0, 40); });
@@ -1164,7 +1216,7 @@ function draw() {
       const k = clamp((S.now - S.titleIn) / 0.6, 0, 1);
       if (k < 1) { c.fillStyle = rgba('#0a0507', (1 - k) * (1 - k)); c.fillRect(0, 0, L.W, L.H); }
     });
-    if (S.screen === 'title') drawGearButton(c);
+    if (S.screen === 'title') { drawGearButton(c); if (DESKTOP && DESKTOP.quit) drawQuitButton(c); }
   } else {
     drawEmbers(c);
     if (S.screen === 'dealing') drawDealing(c);
@@ -3119,6 +3171,6 @@ window.HELLFIRE = {
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
   drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
-  splashGo, openSettings, closeSettings, hitCard,
+  splashGo, openSettings, closeSettings, hitCard, steamArtwork,
   startDealing, beginGame, startWin, checkFail, openBoard, closeBoard, openNameEntry, nameStep, confirmName, useHint, retryDeal, failUndo, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
 };

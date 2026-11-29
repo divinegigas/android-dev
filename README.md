@@ -18,9 +18,17 @@ How this repo works (for people and for Claude): see [CLAUDE.md](CLAUDE.md).
 
 ## PC versions
 
-Separate projects in `pc/`, played in the browser for now (a desktop app comes later). They never affect the
-Android games.
+Separate projects in `pc/`, playtested in the browser and built into a Linux desktop app (AppImage) by
+`.github/workflows/pc.yml`. They never affect the Android games.
 
 | Game | What it is | Folder |
 |---|---|---|
 | **Hellfire Klondike (PC)** | The PC version of Hellfire Klondike, sized for wide screens | [pc/hellfire-klondike-pc](pc/hellfire-klondike-pc) |
+
+## Install a PC game on Linux
+
+1. Open this repository on GitHub → **Releases** → the game's latest **PC** build (e.g. **Hellfire Klondike PC
+   (latest build #N)**) and download the `.AppImage` file.
+2. Put it somewhere it can stay, make it runnable once (right-click → Properties → Permissions → *Allow executing
+   as program*), then double-click it.
+3. In the game: gear → **ADD TO STEAM** (with Steam closed) to put it in your Steam library with artwork.

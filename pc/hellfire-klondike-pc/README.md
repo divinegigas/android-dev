@@ -7,6 +7,32 @@ started as a copy of the phone game's code and is changed on its own, so the And
   `game.js`, `audio.js`, `music.js`, `art.js` from `www/`; read it first in a new session, then publish with its `url`)
 - Save key `hellfire-pc.v1` (its own stats, unlocks and Hall of Infamy, separate from the phone).
 - Not an Android game: there's no `capacitor.config.json`, and it lives in `pc/`, so the Android workflow skips it.
+- **Desktop app (Linux AppImage):** GitHub → Releases → **Hellfire Klondike PC (latest build)** →
+  `Hellfire-Klondike-x86_64.AppImage`. Built by `.github/workflows/pc.yml` (Actions → "PC games" → Run workflow).
+
+## Install on Linux
+1. Download `Hellfire-Klondike-x86_64.AppImage` from the latest **Hellfire Klondike PC** release.
+2. Move it somewhere it can stay, e.g. a `Games` folder in your home folder (Steam remembers where it is).
+3. Make it runnable once: right-click → Properties → Permissions → tick *Allow executing file as program*
+   (or in a terminal: `chmod +x Hellfire-Klondike-x86_64.AppImage`).
+4. Double-click it to play. Saves live in the app's own folder, so new builds keep your stats.
+5. To put it in Steam: close Steam, open the game → gear → ADD TO STEAM, then start Steam again.
+   If you move the AppImage later, press ADD TO STEAM again (it updates the same library entry).
+- If it won't start on an older Ubuntu, install FUSE 2 once: `sudo apt install libfuse2` (newer Ubuntu: `libfuse2t64`).
+
+## Desktop app (how it's built)
+- `package.json` (Electron 45.2.3 + electron-builder 26.18.0), `desktop/main.js` (window, F11, remembers window size
+  and fullscreen in `window.json`), `desktop/preload.js` (gives the page `window.hellfireDesktop`),
+  `desktop/steam.js` (Add to Steam), `desktop/after-pack.js` (wraps the binary so it starts with `--no-sandbox`:
+  Chromium's sandbox can't start from an AppImage on Ubuntu 24.04+, and the app only shows its own files),
+  `desktop/icon.png` (launcher icon).
+- Build locally: `npm ci && npm run dist` → `dist/Hellfire-Klondike-x86_64.AppImage`. Run unpacked: `npm start`.
+- **Add to Steam** writes a non-Steam game entry into every Steam account's `userdata/<id>/config/shortcuts.vdf`
+  (binary VDF; a backup `shortcuts.vdf.before-hellfire` is kept) pointing at the AppImage, plus library artwork in
+  `config/grid/`: portrait 600x900, wide 920x430, hero 1920x620, logo and icon. The game draws the artwork itself
+  (`steamArtwork()` in `art.js`). Looks in `~/.steam/steam`, `~/.local/share/Steam`, Flatpak and Snap Steam.
+  Refuses while Steam is running (Steam would overwrite the file on exit). Tests: `node tools/test/steam-test.js`.
+- QUIT button in the bottom-left of the main menu (desktop app only).
 
 ## How it differs from the phone version
 - **Sized for wide windows.** Cards are sized by the window's height, and the table sits centred with the HUD
@@ -70,6 +96,6 @@ PC-only parts: splash and Enter, the fire crackle, the gear, the settings slider
 3. ~~Splash screen (press Enter), fire crackle, card hover highlight, settings menu (display, resolution, volumes,
    Add to Steam button)~~ (done)
 3b. More mouse and keyboard polish (double-click to foundation, N new deal)
-4. Desktop app wrapper (Electron) loading the same `www/` files, with `window.hellfireDesktop`: window size,
-   fullscreen, and Add to Steam (shortcut + library artwork)
-5. GitHub workflow that builds the `.AppImage` (and maybe a Windows `.exe`) into Releases
+4. ~~Desktop app (Electron AppImage) with window size, fullscreen, QUIT and Add to Steam (shortcut + library
+   artwork)~~ (done)
+5. ~~GitHub workflow that builds the `.AppImage` into Releases~~ (done; a Windows `.exe` could be added)

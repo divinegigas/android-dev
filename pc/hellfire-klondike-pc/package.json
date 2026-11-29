@@ -1,0 +1,47 @@
+{
+  "name": "hellfire-klondike-pc",
+  "productName": "Hellfire Klondike",
+  "version": "1.0.0",
+  "description": "Hellfire Klondike for PC: gothic rock solitaire",
+  "main": "desktop/main.js",
+  "private": true,
+  "author": "divinegigas",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux AppImage --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.divinegigas.hellfirepc",
+    "productName": "Hellfire Klondike",
+    "files": [
+      "www/**/*",
+      "desktop/**/*",
+      "!desktop/after-pack.js",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "icon": "desktop/icon.png",
+      "artifactName": "Hellfire-Klondike-x86_64.AppImage",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "hellfire-klondike-pc"
+        }
+      }
+    },
+    "publish": null,
+    "afterPack": "desktop/after-pack.js"
+  },
+  "desktopName": "hellfire-klondike-pc.desktop"
+}
