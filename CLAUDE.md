@@ -43,8 +43,8 @@ PC versions live in `pc/<game-id>-pc/` (same `www/` + `artifact.html` + `tools/t
 game in `games/` while working on its PC version, or the other way round. A PC version has its own save key,
 its own playtest link and its own plan in its `README.md`. A PC version is also an Electron desktop app
 (`package.json`, `desktop/`): `.github/workflows/pc.yml` builds a Linux AppImage for every `pc/*/desktop/main.js`
-and posts it to the release tagged `<game-id>-latest`, only when run by hand or on pushes to `main` (same rule as
-APKs: build it when the owner asks).
+and posts it to the release tagged `<game-id>-latest`, only when run by hand, on pushes to `main`, or on a push whose
+commit message contains `[build pc]` (same rule as APKs: build it when the owner asks).
 
 ## 3. How we work (every change)
 

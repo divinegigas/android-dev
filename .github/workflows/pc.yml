@@ -1,12 +1,12 @@
 # Builds a Linux desktop app (AppImage) for every PC game in pc/ and puts each one on the
 # repository's Releases page as "<Game> PC (latest build)".
 # Runs when started by hand (Actions -> PC games -> Run workflow) once a web playtest is
-# approved, and on pushes to main. Working-branch pushes don't build.
+# approved, and on pushes to main. Working-branch pushes only build when the commit message
+# contains [build pc] (the owner asked for a build), so playtest steps don't spam Releases.
 name: PC games
 
 on:
   push:
-    branches: [main]
     paths: ['pc/**', '.github/workflows/pc.yml']
   workflow_dispatch:
 
@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   list:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[build pc]')
     runs-on: ubuntu-latest
     outputs:
       games: ${{ steps.find.outputs.games }}
