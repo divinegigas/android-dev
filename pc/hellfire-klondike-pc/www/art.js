@@ -53,6 +53,8 @@ let ART = null, BG = null;
 // PC sizing. Make UI_SCALE smaller to shrink the HUD, buttons and menus; make WIDE_FAN bigger to shrink the cards.
 const UI_SCALE = 0.8;  // size of text, buttons and HUD (1 = phone proportions filling the window's height)
 const WIDE_FAN = 2.6;  // tableau height kept free below the top card row, in card heights
+const MENU_COL = 400;  // menus: width of the centre column, in design units (the phone design is 360)
+const MENU_SCREENS = { title: true, board: true, name: true, records: true }; // screens drawn in the column
 const PANEL_W = 480;  // wide screens: width of the results / dead end panel, in design units
 const WIDE_GAP = 0.16; // wide screens: gap between columns, as a share of a card's width
 
@@ -716,19 +718,145 @@ function update(dt) {
   S.scorePulse = Math.max(0, S.scorePulse - dt * 2.5);
 }
 
+// ================================================================== PC menus: centre column + wall of fire
+// Menu screens (title, Hall of Infamy, name entry, Record Vault) are drawn in a phone-width column in the
+// middle of the window, framed in gold, with flames rising up both sides of it.
+function menuColumn() {
+  const w = Math.min(L.W, Math.round(MENU_COL * L.u));
+  return { x0: Math.round((L.W - w) / 2), w };
+}
+
+// Runs fn with the canvas shifted into the column and L.W set to the column's width, so the menu code
+// draws exactly as it would on a phone; tap areas added meanwhile are shifted back to window coordinates.
+function inMenuColumn(c, fn) {
+  const m = menuColumn(), W0 = L.W, n = S.buttons.length;
+  if (c) { c.save(); c.translate(m.x0, 0); c.beginPath(); c.rect(0, 0, m.w, L.H); c.clip(); } // the column edge acts like a phone's screen edge
+  L.W = m.w;
+  try { fn(); } finally {
+    L.W = W0;
+    if (c) c.restore();
+  }
+  for (let i = n; i < S.buttons.length; i++) { const r = S.buttons[i].r; S.buttons[i].r = [r[0] + m.x0, r[1], r[2], r[3]]; }
+}
+
+const FIRE = { sprites: null, sparks: [], last: 0 };
+
+// three soft flame shapes (outer red, orange, yellow core), drawn once and stretched every frame
+function fireSprites() {
+  if (FIRE.sprites) return FIRE.sprites;
+  const make = (stops, blur) => {
+    const w = 128, h = 320, cv2 = canvas(w, h), c = cv2.getContext('2d');
+    if ('filter' in c) c.filter = `blur(${blur}px)`;
+    c.beginPath();
+    c.moveTo(w / 2, 14);
+    c.bezierCurveTo(w * 0.62, h * 0.32, w * 0.9, h * 0.55, w * 0.86, h * 0.76);
+    c.bezierCurveTo(w * 0.82, h * 0.94, w * 0.62, h - 10, w / 2, h - 10);
+    c.bezierCurveTo(w * 0.38, h - 10, w * 0.18, h * 0.94, w * 0.14, h * 0.76);
+    c.bezierCurveTo(w * 0.1, h * 0.55, w * 0.38, h * 0.32, w / 2, 14);
+    const g = c.createLinearGradient(0, 0, 0, h);
+    stops.forEach(([o, col]) => g.addColorStop(o, col));
+    c.fillStyle = g; c.fill();
+    return cv2;
+  };
+  FIRE.sprites = [
+    make([[0, 'rgba(120,0,10,0)'], [0.35, 'rgba(170,10,20,0.55)'], [0.75, 'rgba(220,40,20,0.85)'], [1, 'rgba(255,80,20,0.9)']], 10),
+    make([[0, 'rgba(255,90,0,0)'], [0.4, 'rgba(255,110,10,0.6)'], [1, 'rgba(255,170,40,0.95)']], 7),
+    make([[0, 'rgba(255,230,120,0)'], [0.45, 'rgba(255,220,110,0.7)'], [1, 'rgba(255,250,210,1)']], 5),
+  ];
+  return FIRE.sprites;
+}
+
+function drawMenuFire(c) {
+  const u = L.u, W = L.W, H = L.H, t = S.now, m = menuColumn();
+  const dt = clamp(t - FIRE.last, 0, 0.05); FIRE.last = t;
+  const side = m.x0; // width of the space beside the column
+  const spr = fireSprites();
+  // floor glow: the room is lit from below
+  const fg = c.createLinearGradient(0, H, 0, H * 0.35);
+  fg.addColorStop(0, 'rgba(255,90,20,0.38)'); fg.addColorStop(0.4, 'rgba(180,20,20,0.16)'); fg.addColorStop(1, 'rgba(120,0,10,0)');
+  c.fillStyle = fg; c.fillRect(0, H * 0.35, W, H * 0.65);
+  drawEmbers(c);
+  if (side > 4) {
+    // flame tongues: tallest licking up the column, shrinking away from it; a dim back row for depth and a
+    // bright front row, every tongue with its own height, spacing, flicker and sway
+    const step = 34 * u, n = Math.ceil((side + step) / step);
+    const hash = k => { const v = Math.sin(k * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (const row of [0, 1]) { // 0 = back row, 1 = front row
+      for (const dir of [-1, 1]) {
+        const edge = dir < 0 ? m.x0 : m.x0 + m.w;
+        for (let i = n - 1; i >= 0; i--) {
+          const seed = i * 7.31 + (dir > 0 ? 3.7 : 0) + row * 19.3;
+          const d = (i + (row ? 0.15 : 0.65) + (hash(seed) - 0.5) * 0.5) * step, x = edge + dir * d;
+          const fall = 0.16 + 0.84 * Math.exp(-d / Math.max(1, side * 0.32));
+          const flick = 0.78 + 0.14 * Math.sin(t * (4.6 + hash(seed + 1) * 3) + seed) + 0.08 * Math.sin(t * 12.3 + seed * 2.1);
+          const h = H * (row ? 0.62 : 0.86) * fall * (0.6 + 0.4 * hash(seed + 2)) * flick;
+          const w = (row ? 60 : 84) * u * (0.7 + 0.3 * fall + 0.25 * hash(seed + 3));
+          const sway = 0.18 * Math.sin(t * (1.6 + hash(seed + 4)) + seed) + 0.07 * Math.sin(t * 4.3 + seed * 1.3) - dir * 0.06 * fall;
+          c.setTransform(1, 0, sway, 1, x, H + 10 * u);
+          for (let k = row ? 0 : 0; k < (row ? 3 : 2); k++) {
+            const sh = h * [1, 0.7, 0.4][k], sw = w * [1, 0.7, 0.45][k];
+            c.globalAlpha = row ? [0.5, 0.5, 0.6][k] : [0.32, 0.22][k];
+            c.drawImage(spr[k], -sw / 2, -sh, sw, sh);
+          }
+        }
+      }
+    }
+    c.restore();
+    // sparks flying up out of the fire
+    if (Math.random() < dt * 60) {
+      const dir = Math.random() < 0.5 ? -1 : 1, d = Math.pow(Math.random(), 1.8) * side;
+      FIRE.sparks.push({ x: (dir < 0 ? m.x0 : m.x0 + m.w) + dir * d, y: H * rand(0.55, 1), vx: rand(-30, 30) * u, vy: -rand(90, 260) * u,
+        life: rand(1, 2.4), age: 0, r: rand(0.8, 2.2) * u, ph: rand(0, 6) });
+    }
+  }
+  c.save(); c.globalCompositeOperation = 'lighter';
+  for (let i = FIRE.sparks.length - 1; i >= 0; i--) {
+    const p = FIRE.sparks[i];
+    p.age += dt; p.x += (p.vx + Math.sin(t * 3 + p.ph) * 40 * u) * dt; p.y += p.vy * dt;
+    if (p.age > p.life || p.y < -10) { FIRE.sparks.splice(i, 1); continue; }
+    const a = 1 - p.age / p.life;
+    c.fillStyle = `rgba(255,${Math.round(140 + 100 * a)},${Math.round(60 * a)},${a})`;
+    c.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+  }
+  c.restore();
+  if (side <= 4) return;
+  // the column: a dark pillar with gold edges and a crimson heat glow on its sides
+  const x0 = m.x0, x1 = m.x0 + m.w;
+  c.fillStyle = 'rgba(8,2,4,0.8)'; c.fillRect(x0, 0, m.w, H);
+  const inner = 26 * u;
+  for (const [ex, dir] of [[x0, 1], [x1, -1]]) {
+    const g = c.createLinearGradient(ex, 0, ex + dir * inner, 0);
+    g.addColorStop(0, 'rgba(200,16,46,0.28)'); g.addColorStop(1, 'rgba(200,16,46,0)');
+    c.fillStyle = g; c.fillRect(Math.min(ex, ex + dir * inner), 0, inner, H);
+    const lg = c.createLinearGradient(0, 0, 0, H);
+    lg.addColorStop(0, 'rgba(232,184,80,0.15)'); lg.addColorStop(0.5, 'rgba(232,184,80,0.7)'); lg.addColorStop(1, 'rgba(255,200,90,1)');
+    c.fillStyle = lg;
+    c.fillRect(ex - (dir > 0 ? 2 * u : 0), 0, 2 * u, H);
+    c.fillStyle = 'rgba(255,241,176,0.35)';
+    c.fillRect(ex + dir * 5 * u - (dir > 0 ? 0 : 0.8 * u), 0, 0.8 * u, H);
+  }
+}
+
 // ================================================================== drawing
 function draw() {
   const c = ctx;
   S.buttons = [];
   c.setTransform(1, 0, 0, 1, 0, 0);
   if (BG) c.drawImage(BG, 0, 0); else { c.fillStyle = PAL.night; c.fillRect(0, 0, L.W, L.H); }
-  drawEmbers(c);
-  if (S.screen === 'title') drawTitle(c);
-  else if (S.screen === 'board') drawBoard(c);
-  else if (S.screen === 'name') drawNameEntry(c);
-  else if (S.screen === 'records') drawRecords(c);
-  else if (S.screen === 'dealing') drawDealing(c);
-  else drawGame(c);
+  if (MENU_SCREENS[S.screen]) {
+    drawMenuFire(c);
+    inMenuColumn(c, () => {
+      if (S.screen === 'title') drawTitle(c);
+      else if (S.screen === 'board') drawBoard(c);
+      else if (S.screen === 'name') drawNameEntry(c);
+      else drawRecords(c);
+    });
+  } else {
+    drawEmbers(c);
+    if (S.screen === 'dealing') drawDealing(c);
+    else drawGame(c);
+  }
   if (FX.flash > 0) { c.fillStyle = rgba(FX.flashColor, Math.min(1, FX.flash)); c.fillRect(0, 0, L.W, L.H); }
 }
 
@@ -1330,7 +1458,10 @@ function onUp(x, y) {
   S.pressed = null;
   if (S.screen === 'name' && Math.abs(y - T.downY) > 30 * L.u && Math.abs(y - T.downY) > Math.abs(x - T.downX)) {
     const oy = Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * L.u) / 2) + L.safeTop;
-    for (let i = 0; i < 3; i++) { const r = nameSlotRect(i, v => oy + v * L.u); if (T.downX >= r[0] - 8 * L.u && T.downX <= r[0] + r[2] + 8 * L.u) { nameStep(i, y < T.downY ? 1 : -1); break; } }
+    const mx = T.downX - menuColumn().x0; // the name slots live in the menu column
+    inMenuColumn(null, () => {
+      for (let i = 0; i < 3; i++) { const r = nameSlotRect(i, v => oy + v * L.u); if (mx >= r[0] - 8 * L.u && mx <= r[0] + r[2] + 8 * L.u) { nameStep(i, y < T.downY ? 1 : -1); break; } }
+    });
     return;
   }
   if (S.screen === 'records' && Math.abs(x - T.downX) > 40 * L.u && Math.abs(x - T.downX) > Math.abs(y - T.downY)) {
