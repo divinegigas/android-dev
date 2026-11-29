@@ -55,6 +55,8 @@ let ART = null, BG = null;
 // PC sizing. Make UI_SCALE smaller to shrink the HUD, buttons and menus; make WIDE_FAN bigger to shrink the cards.
 const UI_SCALE = 0.8;  // size of text, buttons and HUD (1 = phone proportions filling the window's height)
 const WIDE_FAN = 2.6;  // tableau height kept free below the top card row, in card heights
+const COMBO_NAMES = ['NICE', 'HOT STREAK', 'ON FIRE', 'INFERNAL', 'UNHOLY'];      // every 3 in a row: x3, x6, x9, x12, x15+
+const COMBO_COLORS = ['#ffd84a', '#ffa030', '#ff6a1a', '#ff3040', '#ff40c0'];
 const MENU_COL = 400;  // menus: width of the centre column, in design units (the phone design is 360)
 const MENU_SCREENS = { title: true, board: true, name: true, records: true, settings: true }; // screens drawn in the column
 const RESOLUTIONS = [[1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1440]]; // window sizes offered in SETTINGS
@@ -84,7 +86,7 @@ function resize() {
   // instead (HUD + top row + tableau with room for a fan + HINT strip), and the table sits centred.
   L.gap = L.W * 0.014;
   L.cw = Math.floor((L.W - L.gap * 8) / 7);
-  const chFit = (L.H - L.safeTop - L.safeBottom - (6 + 62 + 20 + 58) * u) / (2 + WIDE_FAN);
+  const chFit = (L.H - L.safeTop - L.safeBottom - (6 + 72 + 20 + 58) * u) / (2 + WIDE_FAN);
   L.wide = L.cw * 1.42 > chFit;
   if (L.wide) { L.cw = Math.floor(chFit / 1.42); L.gap = Math.round(L.cw * WIDE_GAP); }
   L.ch = Math.floor(L.cw * 1.42);
@@ -92,7 +94,7 @@ function resize() {
   L.bx = L.wide ? Math.round((L.W - L.bw) / 2) : 0; // table left edge
   for (let i = 0; i < 7; i++) L.colX[i] = L.bx + L.gap + i * (L.cw + L.gap);
   L.hudTop = L.safeTop + 6 * u;
-  L.topY = L.hudTop + 62 * u;
+  L.topY = L.hudTop + 72 * u; // PC: room for the bigger score plate
   L.tabY = L.topY + L.ch + 20 * u;
   L.bottom = L.H - L.safeBottom - 58 * u; // leaves room for the HINT button
   ART = makeArt(L.cw, L.ch);
@@ -381,7 +383,7 @@ function makeBackground() {
 }
 
 // ================================================================== effects
-const FX = { parts: [], pops: [], shake: 0, flash: 0, flashColor: '#fff4e0' };
+const FX = { parts: [], pops: [], rings: [], shake: 0, flash: 0, flashColor: '#fff4e0' }; // rings: rank-up shockwaves
 
 function burst(x, y, n, colors, speed, size, gravity = 900, life = 0.9) {
   const u = L.u;
@@ -393,9 +395,9 @@ function burst(x, y, n, colors, speed, size, gravity = 900, life = 0.9) {
   }
 }
 // A popup with a tag replaces any earlier popup with the same tag (so fast combos don't stack).
-function popup(text, x, y, color, size, life = 1.1, sub = null, tag = null) {
+function popup(text, x, y, color, size, life = 1.1, sub = null, tag = null, look = null) {
   if (tag) FX.pops = FX.pops.filter(p => p.tag !== tag);
-  FX.pops.push({ text, x, y, color, size, life, max: life, sub, tag });
+  FX.pops.push({ text, x, y, color, size, life, max: life, sub, tag, look });
 }
 
 function updateFx(dt) {
@@ -408,7 +410,7 @@ function updateFx(dt) {
   }
   for (let i = FX.pops.length - 1; i >= 0; i--) {
     const p = FX.pops[i];
-    p.life -= dt; p.y -= 40 * L.u * dt;
+    p.life -= dt; p.y -= (p.look === 'combo' || p.look === 'rank' ? 14 : 40) * L.u * dt;
     if (p.life <= 0) FX.pops.splice(i, 1);
   }
   FX.shake = Math.max(0, FX.shake - dt * FX.shake * 6 - dt);
@@ -425,9 +427,82 @@ function drawParticles(c) {
   c.restore();
 }
 
+// Big flashy popups: a COMBO slams in on a crimson banner, a rank-up letter blasts out with a shockwave,
+// point popups glow in the style colour
+function drawFancyPopup(c, p, t, a) {
+  const u = L.u;
+  // elastic pop: shoots past full size, then settles
+  const pop = t < 0.1 ? 0.3 + 1.1 * (t / 0.1) : t < 0.22 ? 1.4 - 0.4 * ((t - 0.1) / 0.12) : 1;
+  const sz = p.size * pop;
+  c.save(); c.translate(p.x, p.y);
+  if (p.look === 'combo') {
+    c.rotate(-0.07);
+    // banner that sweeps open behind the words
+    c.font = `${sz}px ${F_DISPLAY}`;
+    const tw = c.measureText(p.text).width, bw = (tw + sz * 1.6) * Math.min(1, t / 0.14), bh = sz * 1.05;
+    c.globalAlpha = a;
+    c.beginPath(); c.moveTo(-bw / 2 + bh * 0.3, -bh * 0.85); c.lineTo(bw / 2 + bh * 0.3, -bh * 0.85);
+    c.lineTo(bw / 2 - bh * 0.3, bh * 0.2); c.lineTo(-bw / 2 - bh * 0.3, bh * 0.2); c.closePath();
+    c.fillStyle = lin(c, 0, -bh * 0.85, 0, bh * 0.2, ['rgba(200,16,46,0.92)', 'rgba(70,0,10,0.92)']); c.fill();
+    c.strokeStyle = PAL.gold; c.lineWidth = 2 * u; c.stroke();
+    // words: dark outline, fire fill, hot glow
+    c.lineJoin = 'round'; c.lineWidth = sz * 0.16; c.strokeStyle = '#1a0004'; c.strokeText(p.text, 0, 0);
+    c.shadowBlur = sz * 0.5; c.shadowColor = '#ff6a1a';
+    c.fillStyle = lin(c, 0, -sz * 0.75, 0, 0, [[0, '#fffbe0'], [0.45, '#ffd84a'], [1, '#ff5a1a']]); c.fillText(p.text, 0, 0);
+    c.shadowBlur = 0;
+    if (p.sub) {
+      c.font = `700 ${sz * 0.3}px ${F_UI}`;
+      if ('letterSpacing' in c) c.letterSpacing = (sz * 0.08) + 'px';
+      c.lineWidth = sz * 0.07; c.strokeStyle = '#000'; c.strokeText(p.sub, 0, sz * 0.55);
+      c.fillStyle = p.color; c.fillText(p.sub, 0, sz * 0.55);
+      if ('letterSpacing' in c) c.letterSpacing = '0px';
+    }
+  } else if (p.look === 'rank') {
+    c.rotate(-0.05 + 0.05 * Math.min(1, t * 4));
+    c.globalAlpha = a;
+    c.font = `${sz}px ${F_DISPLAY}`;
+    c.lineJoin = 'round'; c.lineWidth = sz * 0.12; c.strokeStyle = '#120004'; c.strokeText(p.text, 0, 0);
+    c.shadowBlur = sz * 0.45; c.shadowColor = p.color;
+    c.fillStyle = lin(c, 0, -sz * 0.8, 0, 0, [[0, '#ffffff'], [0.4, p.color], [1, rgba(p.color, 0.85)]]); c.fillText(p.text, 0, 0);
+    c.shadowBlur = 0;
+    if (p.sub) {
+      c.font = `700 ${sz * 0.2}px ${F_UI}`;
+      if ('letterSpacing' in c) c.letterSpacing = (sz * 0.06) + 'px';
+      c.lineWidth = sz * 0.05; c.strokeStyle = '#000'; c.strokeText('RANK UP  \u2022  ' + p.sub, 0, sz * 0.36);
+      c.fillStyle = '#ffffff'; c.fillText('RANK UP  \u2022  ' + p.sub, 0, sz * 0.36);
+      if ('letterSpacing' in c) c.letterSpacing = '0px';
+    }
+  } else { // 'pts'
+    c.globalAlpha = a;
+    c.font = `${sz}px ${F_DISPLAY}`;
+    c.lineJoin = 'round'; c.lineWidth = sz * 0.16; c.strokeStyle = '#200006'; c.strokeText(p.text, 0, 0);
+    c.shadowBlur = sz * 0.6; c.shadowColor = p.color;
+    c.fillStyle = p.color; c.fillText(p.text, 0, 0);
+    c.shadowBlur = 0;
+    if (p.sub) { c.font = `700 ${sz * 0.42}px ${F_UI}`; c.fillStyle = '#ffffff'; c.fillText(p.sub, 0, sz * 0.55); }
+  }
+  c.restore();
+}
+
+function drawRings(c) {
+  for (let i = FX.rings.length - 1; i >= 0; i--) {
+    const r = FX.rings[i], t = (S.now - r.t0) / 0.7;
+    if (t >= 1) { FX.rings.splice(i, 1); continue; }
+    const e = 1 - Math.pow(1 - t, 3);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = rgba(r.color, (1 - t) * 0.9); c.lineWidth = r.w * (1 - t * 0.7);
+    c.beginPath(); c.arc(r.x, r.y, r.max * e, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = rgba('#ffffff', (1 - t) * 0.5); c.lineWidth = r.w * 0.3 * (1 - t);
+    c.beginPath(); c.arc(r.x, r.y, r.max * e * 0.92, 0, Math.PI * 2); c.stroke();
+    c.restore();
+  }
+}
+
 function drawPopups(c) {
+  drawRings(c);
   c.textAlign = 'center'; c.textBaseline = 'alphabetic';
   for (const p of FX.pops) {
+    if (p.look) { const t = 1 - p.life / p.max; drawFancyPopup(c, p, t, t > 0.7 ? (1 - t) / 0.3 : 1); continue; }
     const t = 1 - p.life / p.max;
     const punch = t < 0.15 ? 1.6 - t / 0.15 * 0.6 : 1;
     const a = t > 0.7 ? (1 - t) / 0.3 : 1;
@@ -517,8 +592,8 @@ function afterMove(from, to, r) {
   const mult = S.style.mult, pts = g.scoreMove(to, r.cards, mult);
   if (pts > 0 && (r.toFoundation || mult >= 4)) {
     const tp = to[0] === 'f' ? foundationPos(+to[1]) : targetFor(to, g.pile(to).length - 1);
-    popup('+' + fmtNum(pts), tp.x + L.cw / 2, tp.y + L.ch * 0.6, mult >= 16 ? STYLE_COLORS[S.style.rank] : PAL.goldLight,
-      (15 + Math.min(6, S.style.rank) * 2) * u, 0.8, mult > 1 ? '\u00D7' + mult : null, 'pts');
+    popup('+' + fmtNum(pts), tp.x + L.cw / 2, tp.y + L.ch * 0.6, mult >= 4 ? STYLE_COLORS[S.style.rank] : PAL.goldLight,
+      (20 + Math.min(6, S.style.rank) * 3) * u, 0.85, mult > 1 ? '\u00D7' + mult : null, 'pts', 'pts');
   }
   if (r.toFoundation) {
     const f = foundationPos(+to[1]);
@@ -531,11 +606,19 @@ function afterMove(from, to, r) {
     sfx('flip', 0.7);
   }
   if (base > 0 && combo >= 3 && combo % 3 === 0) {
-    popup('x' + combo + ' COMBO', L.W / 2, L.tabY + L.ch * 0.4, '#ffd84a', 24 * u, 0.9, null, 'combo');
+    const tier = Math.min(COMBO_NAMES.length - 1, combo / 3 - 1), cy = L.H * 0.7; // below the rank-up letter (0.42), so both fit
+    popup('\u00D7' + combo + ' COMBO!', L.W / 2, cy, COMBO_COLORS[tier], (40 + tier * 5) * u, 1.15, COMBO_NAMES[tier], 'combo', 'combo');
+    burst(L.W / 2, cy - 14 * u, 30 + tier * 12, ['#ffd84a', '#ff7a1a', PAL.crimson, '#ffffff'], 380 + tier * 60, 2, 300, 0.9);
+    FX.shake = Math.max(FX.shake, 3 + tier * 1.5);
+    if (tier >= 2) sfx('boom', 0.25 + 0.08 * tier);
   }
   if (rankUp !== null) {
-    popup(STYLE_LETTERS[rankUp], L.W / 2, L.H * 0.42, STYLE_COLORS[rankUp], 76 * u, 1.2, STYLE_NAMES[rankUp], 'rank');
-    FX.shake = Math.max(FX.shake, 4 + rankUp * 2);
+    const ry = L.H * 0.42, rc = STYLE_COLORS[rankUp];
+    popup(STYLE_LETTERS[rankUp], L.W / 2, ry, rc, (110 + rankUp * 6) * u, 1.4, STYLE_NAMES[rankUp], 'rank', 'rank');
+    FX.rings.push({ x: L.W / 2, y: ry - 40 * u, t0: S.now, color: rc, max: 260 * u, w: 10 * u });
+    burst(L.W / 2, ry - 40 * u, 70 + rankUp * 10, [rc, '#ffffff', PAL.gold], 650, 2.4, 250, 1.1);
+    FX.flash = Math.max(FX.flash, 0.18 + rankUp * 0.03); FX.flashColor = rc;
+    FX.shake = Math.max(FX.shake, 6 + rankUp * 2);
     sfx('rank', 0.9); buzz(30);
   } else buzz(8);
 
@@ -1292,33 +1375,115 @@ function drawHint(c) {
 }
 
 // gold SCORE plate at the top centre: the number rolls up, pulses and glows in your rank colour when
-// points land, with the multiplier badge on its corner
+// points land (sparks fly off it), with the multiplier badge on its corner; from rank B up, flames rise
+// behind it, taller with every rank
 function drawScorePlate(c, g, y) {
-  const u = L.u, cx = L.W / 2, rank = S.style.rank, p = S.scorePulse || 0;
-  const r = [cx - 62 * u, y, 124 * u, 40 * u];
+  const u = L.u, cx = L.W / 2, rank = S.style.rank, p = S.scorePulse || 0, rc = STYLE_COLORS[rank];
+  const pw = 176 * u, ph = 54 * u, r = [cx - pw / 2, y, pw, ph];
+  if (rank >= 2) { // flames behind the plate
+    const spr = fireSprites(), n = 7, heat = (rank - 1) / 5;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) {
+      const x = cx + (i - (n - 1) / 2) * pw / (n - 1) * 1.3, seed = i * 5.3; // wider than the plate: they lick out the sides
+      const edge = Math.abs(i - (n - 1) / 2) / ((n - 1) / 2); // 0 middle .. 1 ends
+      const h = ph * (0.7 + 0.5 * edge + 1.1 * heat) * (0.75 + 0.25 * Math.sin(S.now * (6 + i % 3) + seed)) * (1 + 0.5 * p);
+      const w = 40 * u * (0.8 + 0.4 * heat);
+      c.setTransform(1, 0, 0.15 * Math.sin(S.now * 2.3 + seed), 1, x, y + ph * 0.75);
+      c.globalAlpha = 0.35 + 0.3 * heat; c.drawImage(spr[0], -w / 2, -h, w, h);
+      c.globalAlpha = 0.3 + 0.3 * heat; c.drawImage(spr[1], -w * 0.35, -h * 0.7, w * 0.7, h * 0.7);
+    }
+    c.restore();
+  }
   slantPath(c, r);
-  c.fillStyle = lin(c, 0, y, 0, y + 40 * u, ['#2a0a10', '#0a0306']); c.fill();
+  c.fillStyle = lin(c, 0, y, 0, y + ph, ['#3a0c14', '#0a0306']); c.fill();
+  // a sheen sweeps across every few seconds
+  const sw = ((S.now * 0.45) % 1.6) - 0.3;
+  if (sw >= 0 && sw <= 1) {
+    c.save(); slantPath(c, r); c.clip();
+    const sx = r[0] + pw * sw;
+    c.fillStyle = lin(c, sx - 30 * u, 0, sx + 30 * u, 0, ['rgba(255,240,200,0)', 'rgba(255,240,200,0.16)', 'rgba(255,240,200,0)']);
+    c.fillRect(r[0], y, pw, ph);
+    c.restore();
+  }
   c.save();
-  c.shadowBlur = (6 + 14 * p) * u; c.shadowColor = p > 0.05 ? STYLE_COLORS[rank] : PAL.gold;
-  c.strokeStyle = p > 0.05 ? rgba(STYLE_COLORS[rank], 0.6 + 0.4 * p) : PAL.gold; c.lineWidth = (1.6 + 1.4 * p) * u; c.stroke();
+  c.shadowBlur = (8 + 20 * p + rank * 2) * u; c.shadowColor = p > 0.05 || rank >= 2 ? rc : PAL.gold;
+  slantPath(c, r);
+  c.strokeStyle = p > 0.05 ? rgba(rc, 0.6 + 0.4 * p) : rank >= 2 ? rgba(rc, 0.85) : PAL.gold; c.lineWidth = (2 + 1.8 * p) * u; c.stroke();
   c.restore();
-  c.textAlign = 'center'; c.font = `600 ${8 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.8)';
-  if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
-  c.fillText('SCORE', cx + 2 * u, y + 11 * u);
+  c.textAlign = 'center'; c.font = `600 ${9.5 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.85)';
+  if ('letterSpacing' in c) c.letterSpacing = (4 * u) + 'px';
+  c.fillText('SCORE', cx + 2 * u, y + 13 * u);
   if ('letterSpacing' in c) c.letterSpacing = '0px';
-  const txt = fmtNum(Math.floor(S.scoreShown || 0)), sc = 1 + 0.22 * p;
-  c.save(); c.translate(cx, y + 33 * u); c.scale(sc, sc);
-  c.font = `${21 * u}px ${F_DISPLAY}`;
-  c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = '#000'; c.strokeText(txt, 0, 0);
-  if (p > 0.05) { c.shadowBlur = 14 * u * p; c.shadowColor = STYLE_COLORS[rank]; }
-  c.fillStyle = goldGrad(c, -18 * u, 0); c.fillText(txt, 0, 0);
+  const txt = fmtNum(Math.floor(S.scoreShown || 0)), sc = 1 + 0.3 * p;
+  const jig = p > 0.3 ? (Math.random() - 0.5) * 3 * u * p : 0;
+  c.save(); c.translate(cx + jig, y + 45 * u); c.scale(sc, sc);
+  c.font = `${30 * u}px ${F_DISPLAY}`;
+  c.lineJoin = 'round'; c.lineWidth = 5 * u; c.strokeStyle = '#000'; c.strokeText(txt, 0, 0);
+  if (p > 0.05) { c.shadowBlur = 20 * u * p; c.shadowColor = rc; }
+  c.fillStyle = p > 0.4 ? lin(c, 0, -26 * u, 0, 0, ['#ffffff', rc]) : goldGrad(c, -26 * u, 0); c.fillText(txt, 0, 0);
   c.restore();
+  // sparks fly off the plate when points land
+  if (p > 0.97 && !S.scoreSparked) {
+    S.scoreSparked = true;
+    burst(cx, y + ph * 0.6, 18 + rank * 6, [rc, PAL.goldLight, '#ffffff'], 300 + rank * 40, 1.6, 500, 0.7);
+  }
+  if (p < 0.5) S.scoreSparked = false;
   // multiplier badge
-  const m = '\u00D7' + S.style.mult, b = [cx + 42 * u, y + 28 * u, 40 * u, 16 * u];
-  slantPath(c, b); c.fillStyle = STYLE_COLORS[rank]; c.fill();
-  c.strokeStyle = '#000'; c.lineWidth = 1.2 * u; c.stroke();
-  c.font = `700 ${11 * u}px ${F_UI}`; c.fillStyle = '#120006';
-  c.fillText(m, b[0] + b[2] / 2, b[1] + 12.5 * u);
+  const m = '\u00D7' + S.style.mult, bp = 1 + 0.08 * Math.sin(S.now * (3 + rank)) * Math.min(1, rank), b = [cx + pw / 2 - 26 * u, y + ph - 12 * u, 54 * u * bp, 22 * u * bp];
+  c.save();
+  if (rank >= 2) { c.shadowBlur = 12 * u; c.shadowColor = rc; }
+  slantPath(c, b); c.fillStyle = rc; c.fill();
+  c.restore();
+  slantPath(c, b); c.strokeStyle = '#000'; c.lineWidth = 1.4 * u; c.stroke();
+  c.font = `700 ${14 * u * bp}px ${F_UI}`; c.fillStyle = '#120006';
+  c.fillText(m, b[0] + b[2] / 2, b[1] + 16.5 * u * bp);
+  drawComboMeter(c, cx - pw / 2 - 16 * u, y);
+}
+
+// live combo counter left of the score: "COMBO x5" burning hotter as it grows, with a fuse that burns
+// down while the combo can still be kept going
+function drawComboMeter(c, right, y) {
+  const u = L.u, st = S.style, combo = st.combo, left = CFG.styleComboWindow - st.since;
+  const alive = combo >= 2 && left > 0 && S.screen === 'playing' && !S.win;
+  S.comboShow = clamp((S.comboShow || 0) + (alive ? 0.12 : -0.08), 0, 1);
+  if (S.comboShow <= 0) return;
+  if (alive) S.comboLast = combo;
+  const n = S.comboLast || combo, tier = clamp(Math.floor(n / 3) - 1, -1, COMBO_NAMES.length - 1);
+  const col = tier < 0 ? PAL.goldLight : COMBO_COLORS[tier], k = S.comboShow, e = 1 - Math.pow(1 - k, 3);
+  const w = 96 * u, h = 44 * u, x = right - w, beat = 1 + 0.06 * Math.sin(S.now * (6 + n));
+  c.save(); c.globalAlpha = k; c.translate(x + w / 2, y + 4 * u + h / 2); c.scale(e * beat, e * beat);
+  if (tier >= 0) { // flames licking up behind the counter
+    const spr = fireSprites();
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 4; i++) {
+      const fx = (i - 1.5) * w * 0.26, fh = h * (1 + 0.35 * tier) * (0.75 + 0.25 * Math.sin(S.now * (7 + i) + i * 2)), fw = 30 * u;
+      c.globalAlpha = k * (0.35 + 0.1 * tier); c.drawImage(spr[1], fx - fw / 2, h * 0.45 - fh, fw, fh);
+    }
+    c.restore();
+  }
+  const r = [-w / 2, -h / 2, w, h];
+  slantPath(c, r); c.fillStyle = 'rgba(14,2,6,0.92)'; c.fill();
+  c.save(); c.shadowBlur = (6 + 4 * Math.max(0, tier)) * u; c.shadowColor = col;
+  slantPath(c, r); c.strokeStyle = col; c.lineWidth = 1.8 * u; c.stroke(); c.restore();
+  c.textAlign = 'center';
+  c.font = `700 ${8.5 * u}px ${F_UI}`; c.fillStyle = rgba(col, 0.9);
+  if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+  c.fillText('COMBO', 2 * u, -h / 2 + 12 * u);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  c.font = `${24 * u}px ${F_DISPLAY}`; c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = '#000';
+  c.strokeText('\u00D7' + n, 0, h / 2 - 9 * u);
+  c.fillStyle = lin(c, 0, -4 * u, 0, h / 2 - 9 * u, ['#ffffff', col]); c.fillText('\u00D7' + n, 0, h / 2 - 9 * u);
+  // fuse: how long you have left to keep it going
+  const f = alive ? clamp(left / CFG.styleComboWindow, 0, 1) : 0, fw2 = w * 0.78, fx0 = -fw2 / 2, fy = h / 2 + 5 * u;
+  c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(fx0, fy, fw2, 3 * u);
+  c.fillStyle = lin(c, fx0, 0, fx0 + fw2, 0, ['#6a0010', col]); c.fillRect(fx0, fy, fw2 * f, 3 * u);
+  if (f > 0) { // the spark at the end of the fuse
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.fillStyle = rgba('#fff0b0', 0.7 + 0.3 * Math.random());
+    c.beginPath(); c.arc(fx0 + fw2 * f, fy + 1.5 * u, (2.5 + Math.random() * 1.5) * u, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  c.restore();
 }
 
 function drawHud(c, g) {

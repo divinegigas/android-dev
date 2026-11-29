@@ -35,6 +35,17 @@ started as a copy of the phone game's code and is changed on its own, so the And
     says so.
   - The desktop app will provide `window.hellfireDesktop` with `setWindowSize(w, h)`, `setFullscreen(on)`,
     `isFullscreen()` and `addToSteam()` (returns `{ ok, message }`). The game uses them when they're there.
+- **Bigger, flashier combos and score.**
+  - Every 3 good moves in a row: a big fiery `×N COMBO!` slams in on a crimson banner (lower on the screen, so it
+    never covers a rank-up), with a name that climbs: NICE, HOT STREAK, ON FIRE, INFERNAL, UNHOLY
+    (`COMBO_NAMES` / `COMBO_COLORS` in `art.js`), a burst of sparks, a shake, and a boom from ON FIRE up.
+  - Live COMBO counter left of the score: `×N`, flames behind it once it reaches 3, and a burning fuse showing how
+    long you have to keep it going (3 s, `styleComboWindow`).
+  - Rank up: a much bigger letter with RANK UP • NAME, a shockwave ring, sparks and a flash in the rank colour.
+  - Point popups are bigger and glow in the rank colour from ×4.
+  - SCORE plate is bigger (176 x 54 units), a sheen sweeps across it, sparks fly off when points land, the edge
+    glows in your rank colour and from rank B up real flames rise behind it, taller every rank. The HUD strip is
+    72 units tall (phone: 62) to fit it.
 - **Smaller overall** than the phone proportions, to suit a monitor viewed from further away.
 - Knobs at the top of `www/art.js`:
   - `UI_SCALE` (0.8): size of text, buttons, HUD and menus. Smaller number = smaller.
