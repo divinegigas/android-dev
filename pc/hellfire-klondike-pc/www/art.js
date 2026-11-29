@@ -26,7 +26,9 @@ const fmtTime = s => { s = Math.floor(s); return Math.floor(s / 60) + ':' + Stri
 
 // ================================================================== state
 const S = {
-  screen: 'title',          // title | dealing | playing
+  screen: (typeof location !== 'undefined' && /nosplash/.test(location.hash)) ? 'title' : 'splash', // splash | title | settings | dealing | playing | ...
+  mouse: { x: 0, y: 0, on: false }, // where the mouse is (for hover highlights), on = over the window
+  sliders: [], slide: null, splashOut: 0, titleIn: -10, setMsg: null,
   diff: DIFFS[clamp(SAVE.diff, 0, DIFFS.length - 1)],
   back: clamp(SAVE.back, 0, BACK_NAMES.length - 1),
   game: null, gameDiff: null, verified: true,
@@ -47,14 +49,18 @@ const S = {
 };
 
 // ================================================================== layout
-const L = { W: 1, H: 1, u: 1, dpr: 1, wide: false, bx: 0, bw: 1, safeTop: 0, safeBottom: 0, cw: 1, ch: 1, gap: 1, colX: [], hudTop: 0, topY: 0, tabY: 0, bottom: 0,
+const L = { W: 1, H: 1, u: 1, dpr: 1, offX: 0, wide: false, bx: 0, bw: 1, safeTop: 0, safeBottom: 0, cw: 1, ch: 1, gap: 1, colX: [], hudTop: 0, topY: 0, tabY: 0, bottom: 0,
   downStep: new Array(7).fill(0), upStep: new Array(7).fill(0) };
 let ART = null, BG = null;
 // PC sizing. Make UI_SCALE smaller to shrink the HUD, buttons and menus; make WIDE_FAN bigger to shrink the cards.
 const UI_SCALE = 0.8;  // size of text, buttons and HUD (1 = phone proportions filling the window's height)
 const WIDE_FAN = 2.6;  // tableau height kept free below the top card row, in card heights
 const MENU_COL = 400;  // menus: width of the centre column, in design units (the phone design is 360)
-const MENU_SCREENS = { title: true, board: true, name: true, records: true }; // screens drawn in the column
+const MENU_SCREENS = { title: true, board: true, name: true, records: true, settings: true }; // screens drawn in the column
+const RESOLUTIONS = [[1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1440]]; // window sizes offered in SETTINGS
+// The desktop app (Electron, a later step) provides window.hellfireDesktop: { setWindowSize(w, h), setFullscreen(on),
+// isFullscreen(), addToSteam() -> Promise<{ ok, message }> }. In a browser it's missing and those options say so.
+const DESKTOP = (typeof window !== 'undefined' && window.hellfireDesktop) || null;
 const PANEL_W = 480;  // wide screens: width of the results / dead end panel, in design units
 const WIDE_GAP = 0.16; // wide screens: gap between columns, as a share of a card's width
 
@@ -665,6 +671,8 @@ function update(dt) {
     if (d && S.now - S.dealingSince > 0.9) { S.dealer = null; beginGame(d); }
   }
   if (S.screen === 'records') updateRecords(dt);
+  if (S.screen === 'splash' && S.splashOut && S.now - S.splashOut > 0.55) { S.screen = 'title'; S.titleIn = S.now; }
+  if (typeof fireAmbience === 'function') fireAmbience(S.screen === 'splash' || !!MENU_SCREENS[S.screen]);
   if (S.screen !== 'playing' || !S.game) return;
   const g = S.game;
   if (S.timer && !S.win) S.elapsed += dt;
@@ -731,15 +739,15 @@ function menuColumn() {
 function inMenuColumn(c, fn) {
   const m = menuColumn(), W0 = L.W, n = S.buttons.length;
   if (c) { c.save(); c.translate(m.x0, 0); c.beginPath(); c.rect(0, 0, m.w, L.H); c.clip(); } // the column edge acts like a phone's screen edge
-  L.W = m.w;
+  L.W = m.w; L.offX = m.x0;
   try { fn(); } finally {
-    L.W = W0;
+    L.W = W0; L.offX = 0;
     if (c) c.restore();
   }
   for (let i = n; i < S.buttons.length; i++) { const r = S.buttons[i].r; S.buttons[i].r = [r[0] + m.x0, r[1], r[2], r[3]]; }
 }
 
-const FIRE = { sprites: null, sparks: [], last: 0 };
+const FIRE = { sprites: null, sparks: [], last: 0, flare: 0 }; // flare: 1 = fire roars up (press Enter), fades back
 
 // three soft flame shapes (outer red, orange, yellow core), drawn once and stretched every frame
 function fireSprites() {
@@ -766,9 +774,11 @@ function fireSprites() {
   return FIRE.sprites;
 }
 
-function drawMenuFire(c) {
-  const u = L.u, W = L.W, H = L.H, t = S.now, m = menuColumn();
+function drawMenuFire(c, m = menuColumn(), pillar = true, floor = false) {
+  const u = L.u, W = L.W, H = L.H, t = S.now;
   const dt = clamp(t - FIRE.last, 0, 0.05); FIRE.last = t;
+  FIRE.flare = Math.max(0, FIRE.flare - dt * 0.55);
+  const roar = 1 + 0.7 * FIRE.flare * FIRE.flare;
   const side = m.x0; // width of the space beside the column
   const spr = fireSprites();
   // floor glow: the room is lit from below
@@ -790,7 +800,7 @@ function drawMenuFire(c) {
           const d = (i + (row ? 0.15 : 0.65) + (hash(seed) - 0.5) * 0.5) * step, x = edge + dir * d;
           const fall = 0.16 + 0.84 * Math.exp(-d / Math.max(1, side * 0.32));
           const flick = 0.78 + 0.14 * Math.sin(t * (4.6 + hash(seed + 1) * 3) + seed) + 0.08 * Math.sin(t * 12.3 + seed * 2.1);
-          const h = H * (row ? 0.62 : 0.86) * fall * (0.6 + 0.4 * hash(seed + 2)) * flick;
+          const h = H * (row ? 0.62 : 0.86) * fall * (0.6 + 0.4 * hash(seed + 2)) * flick * roar;
           const w = (row ? 60 : 84) * u * (0.7 + 0.3 * fall + 0.25 * hash(seed + 3));
           const sway = 0.18 * Math.sin(t * (1.6 + hash(seed + 4)) + seed) + 0.07 * Math.sin(t * 4.3 + seed * 1.3) - dir * 0.06 * fall;
           c.setTransform(1, 0, sway, 1, x, H + 10 * u);
@@ -802,9 +812,23 @@ function drawMenuFire(c) {
         }
       }
     }
+    if (floor) { // a low bed of flames right across the bottom (the splash screen)
+      const fs = 40 * u, fn = Math.ceil(W / fs) + 1;
+      for (let i = 0; i < fn; i++) {
+        const seed = i * 3.17 + 91, x = (i + (hash(seed) - 0.5) * 0.6) * fs;
+        const flick = 0.75 + 0.18 * Math.sin(t * (5 + hash(seed + 1) * 3) + seed) + 0.07 * Math.sin(t * 13.1 + seed);
+        const h = H * 0.2 * (0.55 + 0.45 * hash(seed + 2)) * flick * roar, w = 70 * u * (0.8 + 0.4 * hash(seed + 3));
+        c.setTransform(1, 0, 0.14 * Math.sin(t * 1.7 + seed), 1, x, H + 10 * u);
+        for (let k = 0; k < 3; k++) {
+          const sh = h * [1, 0.7, 0.4][k], sw = w * [1, 0.7, 0.45][k];
+          c.globalAlpha = [0.45, 0.45, 0.5][k];
+          c.drawImage(spr[k], -sw / 2, -sh, sw, sh);
+        }
+      }
+    }
     c.restore();
     // sparks flying up out of the fire
-    if (Math.random() < dt * 60) {
+    for (let k = 0, n2 = Math.random() < dt * 60 * (1 + 6 * FIRE.flare) ? 1 + Math.floor(4 * FIRE.flare) : 0; k < n2; k++) {
       const dir = Math.random() < 0.5 ? -1 : 1, d = Math.pow(Math.random(), 1.8) * side;
       FIRE.sparks.push({ x: (dir < 0 ? m.x0 : m.x0 + m.w) + dir * d, y: H * rand(0.55, 1), vx: rand(-30, 30) * u, vy: -rand(90, 260) * u,
         life: rand(1, 2.4), age: 0, r: rand(0.8, 2.2) * u, ph: rand(0, 6) });
@@ -820,7 +844,7 @@ function drawMenuFire(c) {
     c.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
   }
   c.restore();
-  if (side <= 4) return;
+  if (side <= 4 || !pillar) return;
   // the column: a dark pillar with gold edges and a crimson heat glow on its sides
   const x0 = m.x0, x1 = m.x0 + m.w;
   c.fillStyle = 'rgba(8,2,4,0.8)'; c.fillRect(x0, 0, m.w, H);
@@ -838,26 +862,244 @@ function drawMenuFire(c) {
   }
 }
 
+// ================================================================== PC: splash ("press Enter"), gear, settings
+// the HELLFIRE / KLONDIKE logo, baseline of HELLFIRE at `by`, `s` = size of one design unit
+function drawLogo(c, cx, by, s, slashW) {
+  const flicker = 0.85 + 0.15 * Math.sin(S.now * 7) * Math.sin(S.now * 13);
+  c.textAlign = 'center';
+  c.font = `${64 * s}px ${F_DISPLAY}`;
+  c.lineJoin = 'round'; c.lineWidth = 7 * s; c.strokeStyle = '#2a0006';
+  c.strokeText('HELLFIRE', cx, by);
+  c.shadowBlur = 22 * s * flicker; c.shadowColor = '#ff2a10';
+  c.fillStyle = fireGrad(c, by - 50 * s, by + 2 * s);
+  c.fillText('HELLFIRE', cx, by);
+  c.shadowBlur = 0;
+  c.font = `700 ${17 * s}px ${F_SERIF}`;
+  if ('letterSpacing' in c) c.letterSpacing = (10 * s) + 'px';
+  c.fillStyle = goldGrad(c, by + 12 * s, by + 28 * s);
+  c.fillText('KLONDIKE', cx + 5 * s, by + 27 * s);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  c.fillStyle = PAL.crimson;
+  c.beginPath(); c.moveTo(cx - slashW * 0.32, by + 37 * s); c.lineTo(cx + slashW * 0.34, by + 34 * s); c.lineTo(cx + slashW * 0.32, by + 38 * s); c.closePath(); c.fill();
+}
+
+// The first screen: the room, a wall of fire either side of a huge logo, "PRESS ENTER TO PLAY".
+function drawSplash(c) {
+  const u = L.u, W = L.W, H = L.H, t = S.now;
+  const out = S.splashOut ? clamp((t - S.splashOut) / 0.55, 0, 1) : 0;
+  const s = u * 2.1, cy = H * 0.44;
+  const gap = Math.min(W * 0.6, 330 * s); // the flames rise either side of the logo
+  c.save();
+  if (FX.shake > 0.05) c.translate((Math.random() - 0.5) * FX.shake * 2 * u, (Math.random() - 0.5) * FX.shake * 2 * u);
+  drawMenuFire(c, { x0: Math.round((W - gap) / 2), w: Math.round(gap) }, false, true);
+  const vg = c.createRadialGradient(W / 2, cy, 0, W / 2, cy, gap * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0.55)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = vg; c.fillRect(0, 0, W, H);
+  // logo: fades and settles in, then rushes at you when you press Enter
+  const k = clamp((t - 0.15) / 1.1, 0, 1), ease = 1 - Math.pow(1 - k, 3);
+  const zoom = (1.12 - 0.12 * ease) * (1 + 0.6 * out * out);
+  c.save();
+  c.globalAlpha = ease * (1 - out);
+  c.translate(W / 2, cy); c.scale(zoom, zoom); c.translate(-W / 2, -cy);
+  drawLogo(c, W / 2, cy + 6 * s, s, 300 * s);
+  c.restore();
+  if (!S.splashOut && t > 1.0) {
+    const a = clamp((t - 1.0) / 0.5, 0, 1) * (0.55 + 0.45 * Math.sin(t * 4));
+    c.textAlign = 'center';
+    c.font = `${24 * u}px ${F_DISPLAY}`;
+    c.lineJoin = 'round'; c.lineWidth = 4 * u; c.strokeStyle = rgba('#000000', a);
+    if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+    c.strokeText('PRESS ENTER TO PLAY', W / 2, cy + 120 * u);
+    c.fillStyle = rgba(PAL.goldLight, a); c.fillText('PRESS ENTER TO PLAY', W / 2, cy + 120 * u);
+    c.font = `500 ${11 * u}px ${F_UI}`; c.fillStyle = rgba('#ffffff', a * 0.55);
+    c.fillText('OR CLICK ANYWHERE', W / 2, cy + 142 * u);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+  }
+  drawParticles(c);
+  c.restore();
+  drawPopups(c);
+}
+
+// Enter (or a click) on the splash: whoosh-BOOM, the fire roars up, sparks everywhere, into the main menu
+function splashGo() {
+  if (S.splashOut || S.screen !== 'splash') return;
+  audioUnlock();
+  S.splashOut = S.now;
+  sfx('ignite', 0.9);
+  if (typeof musicDuck === 'function') musicDuck(1.4);
+  FIRE.flare = 1; FX.flash = 0.8; FX.flashColor = '#ffb040'; FX.shake = 12;
+  burst(L.W / 2, L.H * 0.44, 140, [PAL.gold, PAL.goldLight, '#ff6a1a', PAL.crimson, '#ffffff'], 1100, 2.6, 380, 1.4);
+}
+
+// gear in the bottom-right corner of the main menu: opens SETTINGS
+function drawGear(c, cx, cy, r, rot, col) {
+  c.save(); c.translate(cx, cy); c.rotate(rot);
+  c.beginPath();
+  const teeth = 8;
+  for (let i = 0; i < teeth * 2; i++) {
+    const a = i * Math.PI / teeth, rr = i % 2 ? r * 0.76 : r;
+    c.lineTo(Math.cos(a - 0.17) * rr, Math.sin(a - 0.17) * rr); c.lineTo(Math.cos(a + 0.17) * rr, Math.sin(a + 0.17) * rr);
+  }
+  c.closePath();
+  c.moveTo(r * 0.34, 0); c.arc(0, 0, r * 0.34, 0, Math.PI * 2, true);
+  c.fillStyle = col; c.fill('evenodd');
+  c.restore();
+}
+function drawGearButton(c) {
+  const u = L.u, r = 20 * u, cx = L.W - 44 * u, cy = L.H - L.safeBottom - 44 * u, R = r + 8 * u;
+  const rect = [cx - R, cy - R, R * 2, R * 2];
+  const hov = S.mouse.on && inRect(rect, S.mouse.x, S.mouse.y);
+  S.gearSpin = (S.gearSpin || 0) + (hov ? 0.05 : 0.004);
+  c.save();
+  if (hov) { c.shadowBlur = 18 * u; c.shadowColor = '#ffb020'; }
+  c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2);
+  c.fillStyle = S.pressed === 'settings' ? '#4a0010' : 'rgba(10,3,5,0.85)'; c.fill();
+  c.shadowBlur = 0;
+  c.strokeStyle = hov ? PAL.goldLight : 'rgba(232,184,80,0.65)'; c.lineWidth = 1.6 * u; c.stroke();
+  c.restore();
+  drawGear(c, cx, cy, r * 0.82, S.gearSpin, hov ? PAL.goldLight : PAL.gold);
+  S.buttons.push({ id: 'settings', r: rect, fn: openSettings });
+}
+
+function openSettings() { S.screen = 'settings'; S.setMsg = null; sfx('flip'); }
+function closeSettings() { S.screen = 'title'; sfx('flip'); }
+function isFullscreen() {
+  if (DESKTOP && DESKTOP.isFullscreen) return !!DESKTOP.isFullscreen();
+  return typeof document !== 'undefined' && !!document.fullscreenElement;
+}
+function setFullscreen(on) {
+  SAVE.fullscreen = on; saveNow(); sfx('flip');
+  if (DESKTOP && DESKTOP.setFullscreen) { DESKTOP.setFullscreen(on); return; }
+  const blocked = () => { S.setMsg = 'THE BROWSER BLOCKED FULLSCREEN HERE  •  TRY F11'; };
+  try {
+    const de = document.documentElement;
+    const pr = on ? (de.requestFullscreen ? de.requestFullscreen() : (blocked(), null)) : (document.fullscreenElement ? document.exitFullscreen() : null);
+    if (pr && pr.catch) pr.catch(blocked);
+  } catch (e) { blocked(); }
+}
+function setResolution(i) {
+  SAVE.res = RESOLUTIONS[clamp(i, 0, RESOLUTIONS.length - 1)].slice(); saveNow(); sfx('flip');
+  if (DESKTOP && DESKTOP.setWindowSize && !isFullscreen()) DESKTOP.setWindowSize(SAVE.res[0], SAVE.res[1]);
+}
+function addToSteam() {
+  if (!DESKTOP || !DESKTOP.addToSteam) { S.setMsg = 'WORKS IN THE DESKTOP APP  •  COMING WITH THE APP STEP'; sfx('bad', 0.4); return; }
+  S.setMsg = 'ADDING TO STEAM…';
+  Promise.resolve(DESKTOP.addToSteam()).then(r => {
+    S.setMsg = (r && r.message) || (r && r.ok ? 'ADDED! RESTART STEAM TO SEE IT' : 'COULD NOT ADD TO STEAM');
+    if (r && r.ok) { sfx('unlock', 0.7); burst(L.W / 2, L.H * 0.6, 60, [PAL.gold, PAL.goldLight, '#ffffff'], 500, 2, 300, 1); }
+  }).catch(e => { S.setMsg = 'COULD NOT ADD TO STEAM: ' + String(e && e.message || e).toUpperCase().slice(0, 40); });
+}
+
+// a volume slider: name on the left, a gold-filled track, a knob you drag, the percentage on the right
+function slider(c, id, name, y, v, set, done) {
+  const u = L.u, W = L.W, x0 = 88 * u, w = W - 88 * u - 64 * u;
+  const hot = S.slide === id || (S.mouse.on && inRect([x0 + L.offX - 10 * u, y - 16 * u, w + 20 * u, 32 * u], S.mouse.x, S.mouse.y));
+  c.textAlign = 'left'; c.font = `600 ${14 * u}px ${F_UI}`; c.fillStyle = PAL.gold;
+  c.fillText(name, 20 * u, y + 5 * u);
+  rrect(c, x0, y - 4 * u, w, 8 * u, 4 * u); c.fillStyle = 'rgba(0,0,0,0.6)'; c.fill();
+  c.strokeStyle = 'rgba(232,184,80,0.4)'; c.lineWidth = u; c.stroke();
+  if (v > 0) { rrect(c, x0, y - 4 * u, Math.max(8 * u, w * v), 8 * u, 4 * u); c.fillStyle = lin(c, x0, 0, x0 + w, 0, ['#6a0010', PAL.crimson, PAL.gold]); c.fill(); }
+  const kx = x0 + w * v;
+  c.save();
+  if (hot) { c.shadowBlur = 14 * u; c.shadowColor = '#ffb020'; }
+  c.beginPath(); c.arc(kx, y, (hot ? 11 : 9.5) * u, 0, Math.PI * 2);
+  c.fillStyle = goldGrad(c, y - 10 * u, y + 10 * u); c.fill();
+  c.restore();
+  c.strokeStyle = '#2a0006'; c.lineWidth = 1.5 * u; c.stroke();
+  c.textAlign = 'right'; c.font = `600 ${14 * u}px ${F_UI}`; c.fillStyle = v > 0 ? '#ffffff' : 'rgba(255,255,255,0.4)';
+  c.fillText(v > 0 ? Math.round(v * 100) + '%' : 'OFF', W - 18 * u, y + 5 * u);
+  S.sliders.push({ id, r: [x0 + L.offX, y - 16 * u, w, 32 * u], set, done });
+}
+
+function drawSettings(c) {
+  const u = L.u, W = L.W;
+  const oy = Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * u) / 2) + L.safeTop;
+  const Y = v => oy + v * u;
+  button(c, 'setBack', [8 * u, Y(10), 76 * u, 30 * u], '◀ BACK', 12 * u, {}, closeSettings);
+  fancyText(c, 'SETTINGS', W / 2 + 30 * u, Y(36), 26 * u, PAL.crimson);
+
+  // display: windowed / fullscreen
+  const full = isFullscreen();
+  label(c, 'DISPLAY', Y(92));
+  const bw = (W - 36 * u - 10 * u) / 2;
+  button(c, 'dispWin', [18 * u, Y(102), bw, 44 * u], 'WINDOWED', 16 * u, { hot: !full }, () => setFullscreen(false));
+  button(c, 'dispFull', [18 * u + bw + 10 * u, Y(102), bw, 44 * u], 'FULLSCREEN', 16 * u, { hot: full }, () => setFullscreen(true));
+
+  // resolution (window size): only the desktop app can size its window
+  label(c, 'RESOLUTION', Y(180));
+  const ri = Math.max(0, RESOLUTIONS.findIndex(r => r[0] === SAVE.res[0] && r[1] === SAVE.res[1]));
+  const canRes = !!(DESKTOP && DESKTOP.setWindowSize) && !full;
+  button(c, 'resL', [18 * u, Y(190), 44 * u, 40 * u], '◀', 14 * u, { enabled: canRes && ri > 0 }, () => setResolution(ri - 1));
+  button(c, 'resR', [W - 62 * u, Y(190), 44 * u, 40 * u], '▶', 14 * u, { enabled: canRes && ri < RESOLUTIONS.length - 1 }, () => setResolution(ri + 1));
+  const res = canRes ? SAVE.res : [Math.round(window.innerWidth), Math.round(window.innerHeight)];
+  c.textAlign = 'center'; c.font = `${22 * u}px ${F_DISPLAY}`; c.fillStyle = canRes ? '#ffffff' : 'rgba(255,255,255,0.45)';
+  c.fillText(`${res[0]} × ${res[1]}`, W / 2, Y(218));
+  c.font = `500 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.5)';
+  c.fillText(!DESKTOP ? 'IN A BROWSER THE GAME FILLS THE WINDOW  •  SIZES IN THE DESKTOP APP'
+    : full ? "FULLSCREEN USES YOUR SCREEN'S OWN RESOLUTION" : 'SIZE OF THE GAME WINDOW', W / 2, Y(244));
+
+  // audio
+  label(c, 'AUDIO', Y(282));
+  slider(c, 'musicVol', 'MUSIC', Y(312), SAVE.music ? SAVE.musicVol : 0,
+    v => { SAVE.musicVol = v; SAVE.music = v > 0; musicApplyVolume(); }, () => saveNow());
+  slider(c, 'sfxVol', 'SFX', Y(356), SAVE.sound ? SAVE.sfxVol : 0,
+    v => { SAVE.sfxVol = v; SAVE.sound = v > 0; }, () => { saveNow(); sfx('place', 1); });
+
+  // steam
+  label(c, 'STEAM', Y(416));
+  button(c, 'steam', [36 * u, Y(428), W - 72 * u, 54 * u], 'ADD TO STEAM', 24 * u, { hot: true }, addToSteam);
+  c.textAlign = 'center'; c.font = `500 ${10.5 * u}px ${F_UI}`; c.fillStyle = 'rgba(255,255,255,0.6)';
+  c.fillText('PUTS HELLFIRE KLONDIKE IN YOUR STEAM LIBRARY WITH ITS OWN ARTWORK', W / 2, Y(504));
+  c.fillText('CLOSE STEAM FIRST  •  OPEN IT AGAIN TO SEE THE GAME', W / 2, Y(519));
+  if (S.setMsg) {
+    c.font = `600 ${12 * u}px ${F_UI}`; c.fillStyle = rgba(PAL.goldLight, 0.7 + 0.3 * Math.sin(S.now * 6));
+    c.fillText(S.setMsg, W / 2, Y(556));
+  }
+  c.font = `500 ${10 * u}px ${F_UI}`; c.fillStyle = 'rgba(232,184,80,0.45)';
+  if ('letterSpacing' in c) c.letterSpacing = (3 * u) + 'px';
+  c.fillText('ESC  •  BACK', W / 2, Y(700));
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  drawPopups(c);
+}
+
 // ================================================================== drawing
 function draw() {
   const c = ctx;
-  S.buttons = [];
+  S.buttons = []; S.sliders = [];
   c.setTransform(1, 0, 0, 1, 0, 0);
   if (BG) c.drawImage(BG, 0, 0); else { c.fillStyle = PAL.night; c.fillRect(0, 0, L.W, L.H); }
-  if (MENU_SCREENS[S.screen]) {
+  if (S.screen === 'splash') drawSplash(c);
+  else if (MENU_SCREENS[S.screen]) {
     drawMenuFire(c);
     inMenuColumn(c, () => {
       if (S.screen === 'title') drawTitle(c);
       else if (S.screen === 'board') drawBoard(c);
       else if (S.screen === 'name') drawNameEntry(c);
+      else if (S.screen === 'settings') drawSettings(c);
       else drawRecords(c);
+      // the menu column rises out of the flash after pressing Enter on the splash
+      const k = clamp((S.now - S.titleIn) / 0.6, 0, 1);
+      if (k < 1) { c.fillStyle = rgba('#0a0507', (1 - k) * (1 - k)); c.fillRect(0, 0, L.W, L.H); }
     });
+    if (S.screen === 'title') drawGearButton(c);
   } else {
     drawEmbers(c);
     if (S.screen === 'dealing') drawDealing(c);
     else drawGame(c);
   }
   if (FX.flash > 0) { c.fillStyle = rgba(FX.flashColor, Math.min(1, FX.flash)); c.fillRect(0, 0, L.W, L.H); }
+  updateCursor();
+}
+
+// mouse pointer: a hand over anything clickable, a closed hand while dragging cards
+function updateCursor() {
+  const M = S.mouse;
+  let cur = 'default';
+  if (S.drag && S.drag.moved) cur = 'grabbing';
+  else if (S.slide) cur = 'ew-resize';
+  else if (M.on && (S.buttons.some(b => inRect(b.r, M.x, M.y)) || S.sliders.some(sl => inRect(sl.r, M.x, M.y)) ||
+    S.screen === 'splash' || (S.screen === 'playing' && !busy() && hitCard(M.x, M.y)))) cur = 'pointer';
+  if (cv.style.cursor !== cur) cv.style.cursor = cur;
 }
 
 function drawGame(c) {
@@ -869,8 +1111,10 @@ function drawGame(c) {
   const drag = S.drag && S.drag.moved ? S.drag : null;
   const flying = [];
   const hidden = S.win ? S.win.hidden : null;
+  const hov = hoverInfo(g);
   forEachCard(g, (ref, idx, card) => {
     if (drag && drag.cards.includes(card)) return;
+    if (hov && hov.cards.includes(card)) return; // drawn lifted, below
     if (hidden && hidden.has(card)) return;
     if (ref === 'stock' && idx < g.stock.length - 3) return;
     if (ref[0] === 'f' && !S.win && idx < g.found[+ref[1]].length - 2) return;
@@ -880,6 +1124,7 @@ function drawGame(c) {
     if (Math.abs(p.x - t.x) + Math.abs(p.y - t.y) > L.ch * 0.3) { flying.push(card); return; }
     drawCard(c, card, p.x, p.y, false);
   });
+  if (hov) drawHover(c, hov);
   for (const card of flying) { const p = S.pos.get(card); drawCard(c, card, p.x, p.y, true); }
   if (drag) for (const card of drag.cards) { const p = S.pos.get(card); if (p) drawCard(c, card, p.x, p.y, true); }
   if (S.hint) drawHint(c);
@@ -950,6 +1195,47 @@ function drawCard(c, card, x, y, lifted) {
     c.drawImage(img, -L.cw / 2, -L.ch / 2);
     c.restore();
   } else c.drawImage(img, x, y);
+}
+
+// Mouse hover: the card (or run of cards) under the pointer lifts up with a glowing gold outline.
+// Gold and bright when it has somewhere to go (a click sends it there), pale when it doesn't.
+function hoverInfo(g) {
+  const M = S.mouse;
+  if (!M.on || S.touch.down || busy() || S.screen !== 'playing' || S.hint) return null;
+  const h = hitCard(M.x, M.y);
+  if (!h) return null;
+  const { ch } = L;
+  if (h.ref === 'stock') {
+    const p = stockPos();
+    return { stock: true, cards: [], x: p.x, y0: p.y, y1: p.y + ch, good: g.stock.length > 0 || g.rules.maxPasses === 0 || g.pass < g.rules.maxPasses };
+  }
+  const pile = g.pile(h.ref), cards = pile.slice(h.index);
+  for (const card of cards) { // don't lift cards that are still sliding into place
+    const p = S.pos.get(card), t = targetFor(h.ref, pile.indexOf(card));
+    if (!p || Math.abs(p.x - t.x) + Math.abs(p.y - t.y) > 2) return null;
+  }
+  const first = S.pos.get(cards[0]), last = S.pos.get(cards[cards.length - 1]);
+  return { cards, x: first.x, y0: first.y, y1: last.y + ch, good: !!g.bestTarget(h.ref, h.index) };
+}
+
+function drawHover(c, hv) {
+  const u = L.u, { cw } = L, lift = hv.stock ? 0 : 5 * u;
+  const pulse = 0.75 + 0.25 * Math.sin(S.now * 6), pad = 2.5 * u;
+  const r = [hv.x - pad, hv.y0 - lift - pad, cw + pad * 2, hv.y1 - hv.y0 + pad * 2];
+  // warm glow under the lifted cards
+  c.save();
+  rrect(c, r[0], r[1], r[2], r[3], cw * 0.1);
+  c.shadowColor = hv.good ? 'rgba(255,170,30,0.95)' : 'rgba(255,255,255,0.45)'; c.shadowBlur = (hv.good ? 30 : 12) * u * pulse;
+  c.shadowOffsetY = 4 * u; c.fillStyle = '#000'; c.fill();
+  c.restore();
+  for (const card of hv.cards) { const p = S.pos.get(card); drawCard(c, card, p.x, p.y - lift, false); }
+  // outline + a touch of light on top
+  c.save();
+  rrect(c, r[0], r[1], r[2], r[3], cw * 0.1);
+  c.fillStyle = hv.good ? `rgba(255,225,150,${0.12 * pulse})` : 'rgba(255,255,255,0.04)'; c.fill();
+  c.shadowColor = hv.good ? '#ffb020' : 'rgba(255,255,255,0.5)'; c.shadowBlur = (hv.good ? 16 : 6) * u;
+  c.strokeStyle = hv.good ? rgba(PAL.goldLight, 0.95) : 'rgba(210,210,225,0.6)'; c.lineWidth = (hv.good ? 3.2 : 2) * u; c.stroke();
+  c.restore();
 }
 
 // ---- HINT: costs a full style rank and the combo, then shows a good move
@@ -1383,26 +1669,31 @@ function plate(c, r, sel, pressed) {
 // centred on the table. Draw between panelBegin/panelEnd using the returned width W from x = 0.
 function panelBegin(c) {
   const x0 = L.wide ? Math.round((L.W - Math.min(L.W, PANEL_W * L.u)) / 2) : 0;
-  c.save(); c.translate(x0, 0);
+  c.save(); c.translate(x0, 0); L.offX = x0;
   return { x0, W: L.W - 2 * x0, n: S.buttons.length };
 }
 function panelEnd(c, p) {
-  c.restore();
+  c.restore(); L.offX = 0;
   for (let i = p.n; i < S.buttons.length; i++) { const r = S.buttons[i].r; S.buttons[i].r = [r[0] + p.x0, r[1], r[2], r[3]]; }
 }
 
 function button(c, id, r, text, size, { enabled = true, hot = false } = {}, fn) {
   const u = L.u, [x, y, w, h] = r;
   const pressed = S.pressed === id && enabled;
+  const hov = enabled && !pressed && S.mouse.on && !S.touch.down && inRect(r, S.mouse.x - L.offX, S.mouse.y);
+  if (hov) { // mouse over: a warm glow behind the button
+    c.save(); c.shadowBlur = 16 * u; c.shadowColor = hot ? '#ffb020' : 'rgba(255,170,40,0.8)';
+    slantPath(c, r); c.fillStyle = '#000'; c.fill(); c.restore();
+  }
   if (hot) {
     const pulse = 0.5 + 0.5 * Math.sin(S.now * 5);
     c.save(); c.shadowBlur = (12 + 10 * pulse) * u; c.shadowColor = '#ff2a10';
     slantPath(c, r); c.fillStyle = '#000'; c.fill(); c.restore();
   }
   slantPath(c, r);
-  c.fillStyle = hot ? lin(c, 0, y, 0, y + h, [pressed ? '#600010' : '#d01030', '#500008']) : lin(c, 0, y, 0, y + h, [pressed ? '#500010' : '#2a1a1e', '#0e080a']);
+  c.fillStyle = hot ? lin(c, 0, y, 0, y + h, [pressed ? '#600010' : hov ? '#f02040' : '#d01030', '#500008']) : lin(c, 0, y, 0, y + h, [pressed ? '#500010' : hov ? '#4a2a22' : '#2a1a1e', '#0e080a']);
   c.fill();
-  c.lineWidth = 1.6 * u; c.strokeStyle = !enabled ? 'rgba(232,184,80,0.25)' : hot ? PAL.goldLight : 'rgba(232,184,80,0.75)';
+  c.lineWidth = (hov ? 2.2 : 1.6) * u; c.strokeStyle = !enabled ? 'rgba(232,184,80,0.25)' : hot || hov ? PAL.goldLight : 'rgba(232,184,80,0.75)';
   c.stroke();
   c.textAlign = 'center'; c.textBaseline = 'middle';
   c.font = hot ? `${size}px ${F_DISPLAY}` : `600 ${size}px ${F_UI}`;
@@ -1433,6 +1724,8 @@ function onDown(x, y) {
   const T = S.touch;
   T.x = T.downX = x; T.y = T.downY = y; T.down = true; T.stock = false;
   S.drag = null;
+  const sl = S.sliders.find(sl => inRect(sl.r, x, y));
+  if (sl) { S.slide = sl.id; sl.set(clamp((x - sl.r[0]) / sl.r[2], 0, 1)); return; }
   const b = [...S.buttons].reverse().find(b => inRect(b.r, x, y));
   S.pressed = b ? b.id : null;
   if (!S.pressed && S.screen === 'playing' && !busy()) pickUp(x, y);
@@ -1441,6 +1734,7 @@ function onDown(x, y) {
 function onMove(x, y) {
   const T = S.touch;
   if (!T.down) return;
+  if (S.slide) { const sl = S.sliders.find(sl => sl.id === S.slide); if (sl) sl.set(clamp((x - sl.r[0]) / sl.r[2], 0, 1)); return; }
   T.x = x; T.y = y;
   const dist = Math.hypot(x - T.downX, y - T.downY);
   if (S.pressed && dist > 24 * L.u) {
@@ -1456,6 +1750,8 @@ function onUp(x, y) {
   T.down = false; T.x = x; T.y = y;
   const pid = S.pressed;
   S.pressed = null;
+  if (S.slide) { const sl = S.sliders.find(sl => sl.id === S.slide); S.slide = null; if (sl && sl.done) sl.done(); return; }
+  if (S.screen === 'splash') { splashGo(); return; }
   if (S.screen === 'name' && Math.abs(y - T.downY) > 30 * L.u && Math.abs(y - T.downY) > Math.abs(x - T.downX)) {
     const oy = Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * L.u) / 2) + L.safeTop;
     const mx = T.downX - menuColumn().x0; // the name slots live in the menu column
@@ -1481,26 +1777,36 @@ function onUp(x, y) {
   if (drag.moved) drop(drag); else tapMove(drag);
 }
 
-function pickUp(x, y) {
+// what's under (x, y): { ref: 'stock' }, a card you can pick up { ref, index, p }, or null
+function hitCard(x, y) {
   const g = S.game, { cw, ch } = L;
+  if (!g) return null;
   const hit = p => x >= p.x && x <= p.x + cw && y >= p.y && y <= p.y + ch;
-  if (hit(stockPos())) { S.touch.stock = true; return; }
+  if (hit(stockPos())) return { ref: 'stock' };
   if (g.waste.length) {
     const i = g.waste.length - 1, p = targetFor('waste', i);
-    if (hit(p)) return grab('waste', i, p, x, y);
+    if (hit(p)) return { ref: 'waste', index: i, p };
   }
   for (let s = 0; s < 4; s++) {
     if (!g.found[s].length) continue;
     const p = foundationPos(s);
-    if (hit(p)) return grab('f' + s, g.found[s].length - 1, p, x, y);
+    if (hit(p)) return { ref: 'f' + s, index: g.found[s].length - 1, p };
   }
   for (let c = 0; c < 7; c++) {
     if (x < L.colX[c] || x > L.colX[c] + cw) continue;
     for (let i = g.tab[c].length - 1; i >= 0; i--) {
       const p = tableauPos(c, i);
-      if (y >= p.y && y <= p.y + ch) { if (i >= g.down[c]) grab('t' + c, i, p, x, y); return; }
+      if (y >= p.y && y <= p.y + ch) return i >= g.down[c] ? { ref: 't' + c, index: i, p } : null;
     }
   }
+  return null;
+}
+
+function pickUp(x, y) {
+  const h = hitCard(x, y);
+  if (!h) return;
+  if (h.ref === 'stock') { S.touch.stock = true; return; }
+  grab(h.ref, h.index, h.p, x, y);
 }
 
 function grab(from, index, p, x, y) {
@@ -1549,10 +1855,13 @@ function nope(drag) {
 }
 
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture && cv.setPointerCapture(e.pointerId); onDown(...pt(e)); e.preventDefault(); });
-cv.addEventListener('pointermove', e => { onMove(...pt(e)); e.preventDefault(); });
+cv.addEventListener('pointermove', e => { const [x, y] = pt(e); S.mouse.x = x; S.mouse.y = y; S.mouse.on = e.pointerType === 'mouse'; onMove(x, y); e.preventDefault(); });
+cv.addEventListener('pointerleave', () => { S.mouse.on = false; });
 cv.addEventListener('pointerup', e => { onUp(...pt(e)); e.preventDefault(); });
 cv.addEventListener('pointercancel', () => { S.touch.down = false; S.drag = null; S.pressed = null; });
 window.addEventListener('keydown', e => {
+  if (S.screen === 'splash') { if (e.key === 'Enter' || e.key === ' ') splashGo(); return; }
+  if (S.screen === 'settings' && e.key === 'Escape') { closeSettings(); return; }
   if (S.screen === 'name' && S.nameEntry) {
     if (/^[a-z0-9]$/i.test(e.key)) nameType(e.key);
     else if (e.key === 'Backspace' || e.key === 'ArrowLeft') S.nameEntry.slot = Math.max(0, S.nameEntry.slot - 1);
@@ -2645,5 +2954,6 @@ window.HELLFIRE = {
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
   drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
+  splashGo, openSettings, closeSettings, hitCard,
   startDealing, beginGame, startWin, checkFail, openBoard, closeBoard, openNameEntry, nameStep, confirmName, useHint, retryDeal, failUndo, undo, tapStock, toTitle, targetFor, openRecords, closeRecords, recStep,
 };

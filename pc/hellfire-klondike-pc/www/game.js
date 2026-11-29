@@ -624,6 +624,11 @@ const SAVE = (() => {
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { d = {}; }
   d.diff = d.diff | 0; d.back = d.back | 0; if (d.sound === undefined) d.sound = true; if (d.vibe === undefined) d.vibe = true;
   if (d.music === undefined) d.music = true;
+  // PC settings: volumes 0..1, and the desktop app's window (fullscreen or a window size)
+  d.musicVol = typeof d.musicVol === 'number' ? Math.max(0, Math.min(1, d.musicVol)) : 0.8;
+  d.sfxVol = typeof d.sfxVol === 'number' ? Math.max(0, Math.min(1, d.sfxVol)) : 0.8;
+  d.fullscreen = !!d.fullscreen;
+  d.res = Array.isArray(d.res) && d.res.length === 2 ? d.res : [1600, 900];
   d.track = d.track || 'blood';
   d.stats = d.stats || {};
   d.board = Array.isArray(d.board) ? d.board : [];

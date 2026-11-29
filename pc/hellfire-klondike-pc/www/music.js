@@ -592,7 +592,7 @@ class SongPlayer {
 // ---------------------------------------------------------------- live playback
 const MUSIC = { player: null, bus: null, timer: null, songId: null, ducked: false };
 
-function musicVolume() { return SAVE.music ? 1 : 0; }
+function musicVolume() { return SAVE.music ? SAVE.musicVol : 0; } // MUSIC ON/OFF x the volume slider
 
 function musicStart(id) {
   const ctx = AUDIO.ctx;

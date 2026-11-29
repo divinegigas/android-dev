@@ -15,6 +15,26 @@ started as a copy of the phone game's code and is changed on its own, so the And
   are drawn in a phone-width column in the middle, framed in gold, with flames rising on both sides (tallest
   licking up the column, shrinking away from it), sparks flying up and the floor lit orange. The column edge works
   like a phone's screen edge (things that would slide off-screen on a phone are cut off at the column).
+- **Splash screen first.** The room, a wall of fire either side of a huge HELLFIRE KLONDIKE logo and a bed of
+  flames along the bottom, with PRESS ENTER TO PLAY (a click works too). Enter: a whoosh, a huge boom, a fire roar
+  and a power chord (`ignite` in `audio.js`), the flames roar up, sparks burst, then the main menu rises out of the
+  flash. This first key press is also what switches the sound on (browsers need one).
+- **Fire crackle** (`crackle` in `audio.js`): a quiet looping crackle under the splash and every menu screen, fading
+  out when a game starts. Follows the SFX switch and the SFX volume.
+- **Mouse hover.** The card or run under the pointer lifts up with a pulsing glow: bright gold when a click has
+  somewhere to send it, pale when it doesn't. The stock glows too. Buttons and the menu gear glow under the mouse,
+  and the pointer turns into a hand over anything clickable.
+- **Settings** (gear in the bottom-right corner of the main menu; Esc goes back):
+  - DISPLAY: WINDOWED / FULLSCREEN. In a browser this uses the browser's fullscreen (the claude.ai preview may block
+    it: then F11 works).
+  - RESOLUTION: 1280x720, 1366x768, 1600x900, 1920x1080, 2560x1440 (`RESOLUTIONS` in `art.js`). Only the desktop app
+    can size its window, so in a browser it just shows the window size.
+  - AUDIO: MUSIC and SFX volume sliders (saved as `musicVol` / `sfxVol`, 80% to start; dragging a slider to 0 is
+    the same as switching it off).
+  - STEAM: ADD TO STEAM. Needs the desktop app (it writes Steam's shortcut file and artwork), so in a browser it
+    says so.
+  - The desktop app will provide `window.hellfireDesktop` with `setWindowSize(w, h)`, `setFullscreen(on)`,
+    `isFullscreen()` and `addToSteam()` (returns `{ ok, message }`). The game uses them when they're there.
 - **Smaller overall** than the phone proportions, to suit a monitor viewed from further away.
 - Knobs at the top of `www/art.js`:
   - `UI_SCALE` (0.8): size of text, buttons, HUD and menus. Smaller number = smaller.
@@ -30,10 +50,15 @@ Everything else (rules, scoring, music, unlocks) works as described in the phone
 From this folder: `node tools/test/rules-test.js`, then `node tools/test/flow-smoke.js <screenshot folder>` (and the
 other smoke tests). They run at 1920 x 1080 by default; set `VW`, `VH` (and `DSF` for pixel density) to try
 other window sizes, e.g. `VW=1366 VH=768 node tools/test/flow-smoke.js shots`.
+The smoke tests open the page with `#nosplash` to skip the splash. `node tools/test/pc-smoke.js <folder>` tests the
+PC-only parts: splash and Enter, the fire crackle, the gear, the settings sliders and the card hover highlight.
 
 ## Plan (agreed with the owner, one step at a time)
 1. ~~**Landscape table layout**: cards fit any window shape, table centred~~ (done; then made smaller)
 2. ~~Menus as a centre column with flames rising around it (title, Record Vault, Hall of Infamy, name entry)~~ (done)
-3. Mouse and keyboard polish (hover glow, double-click to foundation, F11 fullscreen, N new deal)
-4. Desktop app wrapper (Electron) loading the same `www/` files
+3. ~~Splash screen (press Enter), fire crackle, card hover highlight, settings menu (display, resolution, volumes,
+   Add to Steam button)~~ (done)
+3b. More mouse and keyboard polish (double-click to foundation, N new deal)
+4. Desktop app wrapper (Electron) loading the same `www/` files, with `window.hellfireDesktop`: window size,
+   fullscreen, and Add to Steam (shortcut + library artwork)
 5. GitHub workflow that builds the `.AppImage` (and maybe a Windows `.exe`) into Releases

@@ -10,7 +10,7 @@ const path = require('path');
   pg.on('pageerror', e => errs.push(e.message));
   pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await pg.addInitScript(() => localStorage.clear());
-  await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html'));
+  await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html') + '#nosplash');
   await pg.waitForTimeout(800);
   const shot = async name => { await pg.screenshot({ path: path.join(out, name + '.png') }); console.log('shot', name); };
   await shot('1_title');

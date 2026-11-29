@@ -29,7 +29,7 @@ function sfx(name, gain = 1) {
   const src = AUDIO.ctx.createBufferSource();
   src.buffer = buf;
   const g = AUDIO.ctx.createGain();
-  g.gain.value = gain;
+  g.gain.value = gain * SAVE.sfxVol; // the SFX volume slider
   src.connect(g); g.connect(AUDIO.master);
   src.start();
 }
@@ -139,8 +139,65 @@ function buildSounds() {
         + lp * 1.6 * Math.exp(-t * 1.5);
     }
   });
+  // fire crackle for the menus: sparse pops and snaps over a soft low roar (6 s, looped)
+  B.crackle = make(6, (d, r) => {
+    let lp = 0, lp2 = 0;
+    for (let i = 0; i < d.length; i++) { lp += 0.01 * (rnd() - lp); lp2 += 0.04 * (lp - lp2); d[i] = lp2 * 1.6; }
+    const pops = Math.floor(6 * 14);
+    for (let k = 0; k < pops; k++) {
+      const at = Math.floor(Math.random() * (d.length - r * 0.05)), big = Math.random() < 0.12;
+      const len = Math.floor(r * (big ? 0.03 : 0.006 + Math.random() * 0.01)), amp = (big ? 0.55 : 0.12 + Math.random() * 0.25);
+      let hp = 0, prev = 0;
+      for (let i = 0; i < len; i++) {
+        const n = rnd(); hp = 0.7 * (hp + n - prev); prev = n; // bright, snappy noise
+        d[at + i] += hp * amp * Math.exp(-i / len * 5);
+      }
+      if (big) for (let j = 1; j < 4; j++) { // a snap often spits a few tiny sparks after it
+        const at2 = at + Math.floor(r * (0.01 + Math.random() * 0.05) * j);
+        for (let i = 0; i < r * 0.003 && at2 + i < d.length; i++) d[at2 + i] += rnd() * 0.15 * Math.exp(-i / (r * 0.003) * 4);
+      }
+    }
+  });
+  // the "press Enter" moment: a rising whoosh, a huge low boom, a fire roar and a power chord stab
+  B.ignite = make(2.6, (d, r) => {
+    let lp = 0, p1 = 0, p2 = 0, p3 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, n = rnd();
+      const rise = t < 0.35 ? t / 0.35 : 1;
+      lp += (0.02 + 0.25 * rise * rise) * (n - lp);
+      const whoosh = t < 0.4 ? lp * 0.9 * rise * rise : 0;
+      const tb = t - 0.35;
+      let v = whoosh;
+      if (tb >= 0) {
+        v += Math.sin(2 * Math.PI * (38 + 90 * Math.exp(-tb * 18)) * tb) * 1.1 * Math.exp(-tb * 3.2); // boom
+        v += lp * 1.5 * Math.exp(-tb * 1.6);                                                          // roar
+        p1 += 2 * Math.PI * 82.41 / r; p2 += 2 * Math.PI * 123.47 / r; p3 += 2 * Math.PI * 164.81 / r;
+        const saw = ((p1 / Math.PI) % 2 - 1) + ((p2 / Math.PI) % 2 - 1) * 0.8 + ((p3 / Math.PI) % 2 - 1) * 0.6;
+        v += Math.tanh(saw * 3) * 0.32 * Math.exp(-tb * 1.3) * Math.min(1, tb * 300);                  // chord
+      }
+      d[i] = Math.tanh(v * 0.9);
+    }
+  });
   B.win = riff(make);
   AUDIO.ready = true;
+}
+
+// Looping fire crackle under the menus; `on` fades it in or out. Quiet, follows the SFX switch and slider.
+function fireAmbience(on) {
+  if (!AUDIO.ready) return;
+  const ctx = AUDIO.ctx;
+  if (!AUDIO.fire) {
+    const src = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    src.buffer = AUDIO.bufs.crackle; src.loop = true;
+    f.type = 'highshelf'; f.frequency.value = 3000; f.gain.value = -4;
+    g.gain.value = 0; src.connect(f); f.connect(g); g.connect(AUDIO.master); src.start();
+    AUDIO.fire = { g, target: -1 };
+  }
+  const target = on && SAVE.sound ? 0.42 * SAVE.sfxVol : 0;
+  if (Math.abs(target - AUDIO.fire.target) > 0.001) {
+    AUDIO.fire.target = target;
+    AUDIO.fire.g.gain.setTargetAtTime(target, ctx.currentTime, on ? 0.4 : 0.25);
+  }
 }
 
 // Distorted power-chord victory riff with kick drum and a crash cymbal.

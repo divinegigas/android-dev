@@ -9,7 +9,7 @@ const path = require('path');
   const errs = [];
   pg.on('pageerror', e => errs.push(e.message));
   await pg.addInitScript(() => localStorage.clear());
-  await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html'));
+  await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html') + '#nosplash');
   await pg.waitForTimeout(600);
   const shot = async name => { await pg.screenshot({ path: path.join(out, name + '.png') }); console.log('shot', name); };
   await pg.evaluate(() => { HELLFIRE.tap(10, 10); HELLFIRE.startDealing(); });

@@ -9,7 +9,7 @@ const fs = require('fs'), path = require('path');
   const pg = await b.newPage();
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.addInitScript(() => localStorage.clear());
-  await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html'));
+  await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html') + '#nosplash');
   const list = await pg.evaluate(() => SONGS.map(s => s.id));
   for (const id of ids.length ? ids : list) {
     const r = await pg.evaluate(async ([id, secs]) => {

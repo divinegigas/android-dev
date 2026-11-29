@@ -9,7 +9,7 @@ const path = require('path');
   const errs = [];
   pg.on('pageerror', e => errs.push(e.message));
   await pg.addInitScript(() => localStorage.clear());
-  await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html'));
+  await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html') + '#nosplash');
   await pg.waitForTimeout(600);
   const shot = async name => { await pg.screenshot({ path: path.join(out, name + '.png') }); console.log('shot', name); };
   const tapId = id => pg.evaluate(id => { const b = HELLFIRE.S.buttons.find(b => b.id === id); if (!b) throw new Error('no button ' + id); HELLFIRE.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); }, id);
