@@ -15,3 +15,12 @@ How this repo works (for people and for Claude): see [CLAUDE.md](CLAUDE.md).
 2. Open the game's latest build (for example **Hellfire Klondike (latest build #N)**) and tap its `.apk` file.
 3. Open the download. The first time, Android asks to allow installs from your browser: allow it, then tap **Install**.
 4. Later builds install right over the old one and keep your stats.
+
+## PC versions
+
+Separate projects in `pc/`, played in the browser for now (a desktop app comes later). They never affect the
+Android games.
+
+| Game | What it is | Folder |
+|---|---|---|
+| **Hellfire Klondike (PC)** | The PC version of Hellfire Klondike, sized for wide screens | [pc/hellfire-klondike-pc](pc/hellfire-klondike-pc) |

@@ -12,12 +12,6 @@ synthesized in code.
 Open `www/index.html` in a browser. Click/tap and drag the cards. Keys: `Space` turns the stock, `Z` undoes,
 `Esc` goes back to the menu.
 
-**Wide screens (PC, tablet on its side):** when the window is wider than the phone shape, the cards are sized by
-the window's height instead of its width, and the table sits centred with the HUD lined up to its edges. The
-results and dead end panels become a phone-width panel in the middle. On a phone nothing changes (the width limit
-always wins there). Numbers in `art.js`: `WIDE_FAN` (1.7 card heights kept free for the tableau fan),
-`WIDE_GAP` (gap between columns, 0.16 of a card width), `PANEL_W` (panel width, 480 units).
-
 ## Files
 - `www/game.js`: the rules (`Klondike`), the deal solver (`Solver`), the dealer, the style meter, saves.
   The **`CFG`** block at the top holds the numbers to tweak.
@@ -234,10 +228,3 @@ New Rocker, Cinzel, Oswald: SIL Open Font License, bundled in `www/fonts` (licen
    - at the end, **time in seconds × 5** is taken off. The final score **can go negative**.
 8. ~~**Scoreboard**~~ (done, dead ends included with an F): one top 10 across all difficulties (difficulty is part of the score through its bonus), kept on
    the phone: score, grade, difficulty, time, date.
-
-## PC version (desktop app), agreed plan
-1. ~~**Landscape table layout**: cards fit any window shape, table centred, phone unchanged~~ (done)
-2. Menus and big moments in landscape (title, Record Vault, Hall of Infamy, name entry, unlock reveal)
-3. Mouse and keyboard polish (hover glow, double-click to foundation, F11 fullscreen, N new deal)
-4. Desktop app wrapper (Electron) loading the same `www/` files
-5. GitHub workflow that builds the `.AppImage` (and maybe a Windows `.exe`) into Releases

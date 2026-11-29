@@ -38,6 +38,11 @@ games/<game-id>/              one folder per game, fully self-contained:
 
 A game folder is a "game" to the build when it has a `capacitor.config.json`.
 
+PC versions live in `pc/<game-id>-pc/` (same `www/` + `artifact.html` + `tools/test/` + `README.md` shape, no
+`capacitor.config.json`, no `android/`). They are **separate projects** from the Android games: never change a
+game in `games/` while working on its PC version, or the other way round. A PC version has its own save key,
+its own playtest link and its own plan in its `README.md`.
+
 ## 3. How we work (every change)
 
 **Build in small steps.** Never build a whole game in one go. Agree the next step with the owner, build just
