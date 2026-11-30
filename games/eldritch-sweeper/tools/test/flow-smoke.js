@@ -18,7 +18,9 @@ const path = require('path');
   await shot('01_title');
 
   await E(() => ELDRITCH.tapButton('new')); await step(40); await shot('02_intro');
-  await E(() => ELDRITCH.tapButton('intro')); await step(8); await shot('03_opening');
+  await E(() => ELDRITCH.tapButton('intro')); await step(10); await shot('03a_count3');
+  await step(72); await shot('03b_count1');
+  await step(40); await shot('03_opening');
   await step(60); await shot('04_board');
 
   // play level 1 perfectly: seal every horror (one by long-press, the rest in seal mode), revealing a few safe cells first
@@ -28,12 +30,12 @@ const path = require('path');
     if (safe[0] !== undefined) { const p = ELDRITCH.cellCenter(safe[0]); ELDRITCH.tap(p.x, p.y); }
     ELDRITCH.step(1 / 60, 20);
     const h = b.horrors.map(x => x.cell);
-    const p = ELDRITCH.cellCenter(h[0]); ELDRITCH.hold(p.x, p.y, 0.5);
+    ELDRITCH.tapButton('mode');
+    const p = ELDRITCH.cellCenter(h[0]); ELDRITCH.tap(p.x, p.y);
     return { horrors: h, sealed: b.state[h[0]], lurking: b.lurking, mode: S.mode };
   });
   console.log('level 1', JSON.stringify(info));
   await step(6); await shot('05_seal_slam');
-  await E(() => ELDRITCH.tapButton('mode')); await step(2);
   await E(() => { const b = ELDRITCH.S.run.board; for (const hr of b.horrors.slice(1)) { const p = ELDRITCH.cellCenter(hr.cell); ELDRITCH.tap(p.x, p.y); } });
   await step(50); await shot('06_win_wave');
   await step(120); await shot('07_won');
@@ -42,9 +44,9 @@ const path = require('path');
 
   // level 2: release one horror (sanity 2 -> 1), then show madness, then release another -> mind lost
   await E(() => ELDRITCH.tapButton('next')); await step(40);
-  await E(() => ELDRITCH.tapButton('intro')); await step(60);
+  await E(() => ELDRITCH.tapButton('intro')); await step(170);
   await E(() => { const b = ELDRITCH.S.run.board; const p = ELDRITCH.cellCenter(b.horrors[0].cell); ELDRITCH.tap(p.x, p.y); });
-  await step(14); await shot('08_release_scare');
+  await step(20); await shot('08_release_scare');
   await step(100); await shot('09_after_release_madness');
   await E(() => { const b = ELDRITCH.S.run.board; const p = ELDRITCH.cellCenter(b.horrors[1].cell); ELDRITCH.tap(p.x, p.y); });
   await step(100); await step(20); await shot('10_lost_tear');
@@ -53,14 +55,14 @@ const path = require('path');
   console.log('lost', JSON.stringify(lost));
 
   // pause menu, back to title (now with progress), and the reset confirm
-  await E(() => ELDRITCH.tapButton('retry')); await step(40); await E(() => ELDRITCH.tapButton('intro')); await step(30);
+  await E(() => ELDRITCH.tapButton('retry')); await step(40); await E(() => ELDRITCH.tapButton('intro')); await step(140);
   await E(() => ELDRITCH.tapButton('menu')); await step(10); await shot('12_menu');
   await E(() => ELDRITCH.tapButton('mtitle')); await step(10); await shot('13_title_progress');
   await E(() => ELDRITCH.tapButton('new')); await step(10); await shot('14_confirm');
   await E(() => ELDRITCH.tapButton('cancel')); await step(5);
 
   // jump to level 4, win it, see the "to be continued" card
-  await E(() => { ELDRITCH.startLevel(4); ELDRITCH.dismissIntro(); ELDRITCH.step(1 / 60, 60); });
+  await E(() => { ELDRITCH.startLevel(4); ELDRITCH.dismissIntro(); ELDRITCH.step(1 / 60, 170); });
   await shot('15_level4_board');
   await E(() => { ELDRITCH.S.mode = 'seal'; const b = ELDRITCH.S.run.board; for (const hr of b.horrors) { const p = ELDRITCH.cellCenter(hr.cell); ELDRITCH.tap(p.x, p.y); } ELDRITCH.step(1 / 60, 200); ELDRITCH.tapButton('next'); ELDRITCH.step(1 / 60, 90); });
   await shot('16_tbc');

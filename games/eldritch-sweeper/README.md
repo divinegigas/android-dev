@@ -13,8 +13,8 @@ Everything (tiles, runes, the Deep One, the beach, every sound) is drawn or synt
 - Save key `eldritch.v1`. Phone app (Capacitor wrapper + APK) comes when the owner asks for it.
 
 ## Try it on a computer
-Open `www/index.html` in a browser. Click to reveal, hold the mouse button on a tile to seal it. Keys: `S` switches
-reveal/seal mode, `Esc` pauses.
+Open `www/index.html` in a browser. Click to reveal; switch the bottom toggle to SEAL to place seals. Keys: `S`
+switches reveal/seal mode, `Esc` pauses.
 
 ## Files
 - `www/game.js`: the rules (`Board`), the no-guess solver (`Solver`), the board generator, a campaign attempt
@@ -29,14 +29,20 @@ reveal/seal mode, `Esc` pauses.
 
 ## How it plays (so far: step 1, the Shore, levels 1–4)
 - Tap a tile to reveal it. Safe tiles show a glowing rune: how many horrors touch it (all 8 neighbours).
-- **Seal** a tile you think hides a horror: **hold** it (works in any mode), or switch the bottom toggle to SEAL and
-  tap. Tap/hold a sealed tile again to lift the seal. Seals are limited (shown top right).
+- **Seal** a tile you think hides a horror: switch the bottom toggle to **SEAL** and tap it. Tap a seal again (in SEAL
+  mode) to lift it. Seals are limited (shown top right). (Hold-to-seal was tried and dropped: the owner prefers the toggle.)
 - Revealing a horror **releases** it: −1 sanity, a scare, the board bleeds red. At 0 sanity: **YOUR MIND IS LOST**,
   try the level again on a new board. Releases are saved the moment they happen and always count.
 - A level is passed when **every horror is sealed or released**. Clearing all safe tiles is not enough.
 - **LURKING** = horrors minus seals placed minus releases (the classic mine counter).
-- Each level opens with a level card (and the backdrop's line from the journal on the first level of a backdrop),
-  then the start tile opens by itself in a ripple: the start and its neighbours are always empty.
+- Each level opens with a level card (and the backdrop's line from the journal on the first level of a backdrop).
+  Tapping it starts a **3 · 2 · 1 count-in** (drum hits, input blocked, so the tap can't touch a tile), then the start
+  tile opens by itself in a ripple: the start and its neighbours are always empty.
+- Juice: every UI text has a dark outline and drop shadow; HUD numbers punch up and flash when they change; "SEALED"
+  pops off each seal; big cascades call out "N STONES FALL".
+- The release scare: the Deep One lunges at the screen with a red/cyan colour split, torn slices, flicker, scanlines
+  and grain. The Deep One art (gaunt fish skull, mismatched milky eyes, needle-toothed maw, writhing feelers) is a
+  code-drawn **stand-in**: the owner will supply painted art later (`drawDeepOne` in `art.js` is the one place to swap).
 - At sanity 1 the eyes go bloodshot, the screen edges redden and ink creeps in.
 - **Every board is solvable without guessing.** Boards are random, and kept only if the solver clears them from the
   start tile using only what a player can see: a rune that's already satisfied clears its other neighbours; a rune

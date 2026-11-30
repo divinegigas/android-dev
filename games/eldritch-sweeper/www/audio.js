@@ -170,6 +170,14 @@ function buildSounds() {
     }
   });
 
+  // count-in: a deep drum with a stone knock
+  B.drum = make(0.9, (d, r) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      d[i] = Math.sin(TAU * (45 + 90 * Math.exp(-t * 25)) * t) * 0.9 * Math.exp(-t * 4.5) + rnd() * 0.35 * Math.exp(-t * 60);
+    }
+  });
+
   // menu tap
   B.click = make(0.06, (d, r) => {
     let lp = 0;

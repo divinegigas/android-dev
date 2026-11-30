@@ -7,7 +7,6 @@
 
 // ---------------------------------------------------------------- TUNING
 const CFG = {
-  longPress: 0.38,        // seconds a finger must rest on a tile to seal it
   revealStagger: 0.035,   // seconds between rings of a cascade reveal (looks like a ripple)
   genAttempts: 4000,      // random boards to try before giving up on a no-guess board
   playableLevels: 4,      // levels built so far (the Beach); the rest of the campaign comes in later steps

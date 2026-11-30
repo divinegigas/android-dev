@@ -45,7 +45,7 @@ const S = {
 
 // ================================================================== layout
 const L = { W: 1, H: 1, u: 1, dpr: 1, safeTop: 0, safeBottom: 0, oy: 0, cs: 1, bx: 0, by: 0, frame: 0, size: 0 };
-let BG = null, TILES = null, FRAME = null;
+let BG = null, TILES = null, FRAME = null, SCARE = null;
 const Y = v => L.oy + v * L.u;
 
 function cssInset(name) { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0; }
@@ -76,6 +76,7 @@ function layoutBoard() {
   L.by = Math.round(Y(118) + (500 * u - inner) / 2 - 6 * u);
   TILES = makeTiles(L.cs);
   FRAME = makeFrame(inner, L.frame);
+  SCARE = null;
 }
 const cellXY = i => ({ x: L.bx + (i % L.size) * L.cs, y: L.by + ((i / L.size) | 0) * L.cs });
 function cellAt(x, y) {
@@ -114,6 +115,20 @@ function speckle(c, x, y, w, h, n, light = 0.07, dark = 0.12) {
 }
 function spaced(c, s, px) { if ('letterSpacing' in c) c.letterSpacing = px + 'px'; }
 
+/** Draws UI text so it pops: a dark outline and drop shadow under it, then the fill (keeps any glow already set). */
+function T(c, s, x, y) {
+  const m = /([\d.]+)px/.exec(c.font), size = m ? +m[1] : 12 * L.u;
+  const fill = c.fillStyle, glow = c.shadowBlur > 0 ? c.shadowColor : null, glowBlur = c.shadowBlur;
+  c.save();
+  c.lineJoin = 'round';
+  c.shadowColor = 'rgba(0,0,0,0.95)'; c.shadowBlur = size * 0.45; c.shadowOffsetX = 0; c.shadowOffsetY = size * 0.13;
+  c.lineWidth = Math.max(1.5, size * 0.14); c.strokeStyle = 'rgba(2,5,8,0.92)'; c.strokeText(s, x, y);
+  c.shadowOffsetY = 0;
+  if (glow) { c.shadowColor = glow; c.shadowBlur = glowBlur; } else c.shadowBlur = 0;
+  c.fillStyle = fill; c.fillText(s, x, y);
+  c.restore();
+}
+
 /** The ward: an original sigil (rings, eight ticks and five forked branches). */
 function wardPath(c, r) {
   c.beginPath(); c.arc(0, 0, r, 0, TAU);
@@ -145,58 +160,91 @@ function drawWard(c, x, y, r, color, glow, lw, rot = 0) {
   c.restore();
 }
 
-/** A Deep One: fish-frog head, crest, gills, bulging eyes. s = head width. red = released. */
-function drawDeepOne(c, x, y, s, red, eyeGlow = 1) {
+/**
+ * A Deep One: a gaunt fish-skull face with mismatched milky eyes, a gaping maw of needle teeth, gill slashes,
+ * and a beard of feelers. s = face width, red = released, t = time (feelers writhe), drawn in a 100-unit box.
+ * Stand-in art, built so a painted sprite can replace it later.
+ */
+function drawDeepOne(c, x, y, s, red, eyeGlow = 1, t = 0) {
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100);
   c.lineJoin = 'round'; c.lineCap = 'round';
-  // crest
-  c.beginPath(); c.moveTo(-20, -36);
-  [[-16, -60], [-9, -42], [-4, -66], [2, -44], [8, -64], [13, -42], [19, -56], [22, -34]].forEach(p => c.lineTo(p[0], p[1]));
-  c.closePath();
-  c.fillStyle = red ? '#5a0a10' : '#2a4a44'; c.fill();
-  c.strokeStyle = red ? 'rgba(255,90,70,0.5)' : 'rgba(150,240,210,0.35)'; c.lineWidth = 2; c.stroke();
-  // head
-  c.beginPath();
-  c.moveTo(0, -46);
-  c.bezierCurveTo(28, -46, 38, -20, 42, 4);
-  c.bezierCurveTo(48, 28, 34, 46, 0, 47);
-  c.bezierCurveTo(-34, 46, -48, 28, -42, 4);
-  c.bezierCurveTo(-38, -20, -28, -46, 0, -46);
-  c.fillStyle = red ? lin(c, 0, -46, 0, 47, ['#6a1418', '#2a0408', '#120002']) : lin(c, 0, -46, 0, 47, ['#4a6e62', '#1e3a34', '#0a1612']);
-  c.fill();
-  c.strokeStyle = red ? 'rgba(255,80,60,0.75)' : 'rgba(160,250,220,0.5)'; c.lineWidth = 2.5; c.stroke();
-  // scales on the dome
-  c.strokeStyle = red ? 'rgba(255,120,100,0.22)' : 'rgba(180,255,230,0.18)'; c.lineWidth = 1.6;
-  for (let r = 0; r < 3; r++) for (let k = -2 + (r % 2) * 0.5; k <= 2; k++) {
-    c.beginPath(); c.arc(k * 11, -34 + r * 9, 5, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+  const rim = red ? 'rgba(255,70,50,0.85)' : 'rgba(150,240,210,0.6)';
+  // feelers hanging from the jaw (drawn first, behind the head)
+  for (let k = 0; k < 7; k++) {
+    const bx = -24 + k * 8, len = 26 + (k % 3) * 9 + (k === 3 ? 10 : 0);
+    let px = bx, py = 40, w = 6.5;
+    for (let sgm = 0; sgm < 8; sgm++) {
+      const sw = Math.sin(t * 2.2 + k * 1.7 + sgm * 0.7) * (2 + sgm * 0.9);
+      const nx = bx + sw + (k - 3) * sgm * 0.9, ny = 40 + (sgm + 1) * len / 8;
+      c.strokeStyle = red ? (sgm % 2 ? '#3a0408' : '#4e0a10') : (sgm % 2 ? '#13241f' : '#1a302a');
+      c.lineWidth = w; c.beginPath(); c.moveTo(px, py); c.lineTo(nx, ny); c.stroke();
+      px = nx; py = ny; w *= 0.8;
+    }
   }
-  // gills
-  c.strokeStyle = red ? 'rgba(255,60,50,0.6)' : 'rgba(120,220,190,0.45)'; c.lineWidth = 2.2;
-  for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) {
-    c.beginPath(); c.arc(sd * 40, 12 + k * 8, 7, sd > 0 ? 0.6 * Math.PI : -0.4 * Math.PI, sd > 0 ? 1.4 * Math.PI : 0.4 * Math.PI); c.stroke();
+  // head: narrow ridged brow, sunken cheeks, a jaw that flares wide
+  const head = new Path2D('M0 -60 C10 -60 18 -52 22 -44 C30 -36 34 -24 33 -10 C32 -2 38 6 44 16 C50 28 44 42 30 48 C18 53 -18 53 -30 48 C-44 42 -50 28 -44 16 C-38 6 -32 -2 -33 -10 C-34 -24 -30 -36 -22 -44 C-18 -52 -10 -60 0 -60 Z');
+  c.fillStyle = red ? lin(c, -40, -60, 30, 50, ['#5a0c12', '#2a0306', '#0c0002']) : lin(c, -40, -60, 30, 50, ['#3e5c52', '#182e28', '#050c0a']);
+  c.fill(head);
+  c.save(); c.clip(head);
+  // mottled, wet skin
+  const spots = [[-20, -30, 5], [14, -40, 4], [26, -6, 6], [-28, 8, 5], [6, -22, 3], [-10, -46, 3], [32, 22, 4], [-36, 26, 4]];
+  c.fillStyle = 'rgba(0,0,0,0.35)';
+  for (const [sx, sy, r] of spots) { c.beginPath(); c.ellipse(sx, sy, r, r * 0.7, 0.4, 0, TAU); c.fill(); }
+  c.strokeStyle = red ? 'rgba(255,150,130,0.25)' : 'rgba(200,255,235,0.22)'; c.lineWidth = 1.6;
+  for (let k = 0; k < 4; k++) { c.beginPath(); c.arc(-14 + k * 9, -50 + k * 3, 10, 1.15 * Math.PI, 1.5 * Math.PI); c.stroke(); } // wet glints
+  // ridge down the brow
+  c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -58); c.quadraticCurveTo(2, -40, 0, -26); c.stroke();
+  // side shadow for a hard, cruel light
+  c.fillStyle = lin(c, -50, 0, 50, 0, ['rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']); c.fillRect(-50, -60, 100, 120);
+  c.restore();
+  c.strokeStyle = rim; c.lineWidth = 2.2; c.stroke(head);
+  // gill slashes, raw inside
+  for (const sd of [-1, 1]) for (let k = 0; k < 4; k++) {
+    c.strokeStyle = red ? '#ff2a20' : '#7a1a1e'; c.lineWidth = 2.6;
+    c.beginPath(); c.moveTo(sd * (30 + k * 2.5), 4 + k * 7); c.quadraticCurveTo(sd * (37 + k * 2), 8 + k * 7, sd * (40 + k * 2), 14 + k * 7); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,0.8)'; c.lineWidth = 1; c.stroke();
   }
-  // a gaping, down-turned mouth with fangs top and bottom
-  c.beginPath(); c.moveTo(-30, 30); c.quadraticCurveTo(0, 12, 30, 30);
-  c.quadraticCurveTo(0, 44, -30, 30); c.fillStyle = red ? '#1a0000' : '#030606'; c.fill();
-  c.strokeStyle = red ? 'rgba(255,80,60,0.5)' : 'rgba(160,250,220,0.3)'; c.lineWidth = 1.5; c.stroke();
-  c.fillStyle = red ? '#f0c8b8' : '#e8e2cf';
-  for (let k = -3; k <= 3; k++) {
-    const tx = k * 7.6, top = 21 + (k / 3) ** 2 * 7.5, bot = 37.5 - (k / 3) ** 2 * 5, len = k % 2 ? 8 : 5;
-    c.beginPath(); c.moveTo(tx - 2.3, top); c.lineTo(tx, top + len); c.lineTo(tx + 2.3, top); c.closePath(); c.fill();
-    if (k > -3 && k < 3) { c.beginPath(); c.moveTo(tx + 1.5, bot); c.lineTo(tx + 3.8, bot - (k % 2 ? 4 : 6)); c.lineTo(tx + 6.1, bot); c.closePath(); c.fill(); }
+  // the maw: wide open, a glow deep in the throat
+  const maw = new Path2D('M-27 14 C-16 6 16 6 27 14 C31 26 22 44 0 47 C-22 44 -31 26 -27 14 Z');
+  c.fillStyle = '#020000'; c.fill(maw);
+  c.save(); c.clip(maw);
+  c.fillStyle = radial(c, 0, 34, 0, 18, [red ? 'rgba(255,40,20,0.75)' : 'rgba(180,220,90,0.35)', 'rgba(0,0,0,0)']); c.fillRect(-30, 6, 60, 44);
+  c.restore();
+  c.fillStyle = red ? '#f4d8c8' : '#e2dcc4';
+  for (let k = 0; k < 11; k++) { // needle teeth, top row hanging down, bottom row jutting up
+    const f = k / 10, tx = -24 + f * 48;
+    const top = 11 + Math.pow(Math.abs(f - 0.5) * 2, 2) * 6, lt = 9 + (k % 2) * 6 + (k === 2 || k === 8 ? 5 : 0);
+    c.beginPath(); c.moveTo(tx - 1.8, top); c.lineTo(tx + 0.4, top + lt); c.lineTo(tx + 1.8, top); c.closePath(); c.fill();
+    if (k > 0 && k < 10) {
+      const bot = 44 - Math.pow(Math.abs(f - 0.5) * 2, 2) * 9, lb = 6 + (k % 2) * 5;
+      c.beginPath(); c.moveTo(tx - 1.6, bot); c.lineTo(tx - 0.2, bot - lb); c.lineTo(tx + 1.6, bot); c.closePath(); c.fill();
+    }
   }
-  // eyes
-  const eye = red ? '#ff3a24' : PAL.sick;
-  for (const sd of [-1, 1]) {
-    c.fillStyle = radial(c, sd * 22, -4, 2, 22, [[0, rgba(eye, 0.55 * eyeGlow)], [1, rgba(eye, 0)]]);
-    c.beginPath(); c.arc(sd * 22, -4, 22, 0, TAU); c.fill();
-    c.beginPath(); c.arc(sd * 22, -4, 11.5, 0, TAU);
-    c.fillStyle = radial(c, sd * 22 - 3, -7, 1, 12, [red ? '#ffd0a0' : '#fbffd8', eye, red ? '#7a0a04' : '#6a7a20']); c.fill();
-    c.strokeStyle = '#050505'; c.lineWidth = 2; c.stroke();
-    c.fillStyle = '#020202';
-    c.beginPath(); c.ellipse(sd * 22, -4, 2.6, 9, 0, 0, TAU); c.fill();
-    c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(sd * 22 - 4, -8, 2, 0, TAU); c.fill();
+  c.strokeStyle = rim; c.lineWidth = 1.6; c.stroke(maw);
+  // slime drips off the jaw
+  c.fillStyle = red ? 'rgba(200,30,30,0.8)' : 'rgba(170,220,150,0.55)';
+  for (const [dx, dl] of [[-12, 9], [5, 13], [17, 7]]) {
+    const ly = 46 + dl + Math.sin(t * 3 + dx) * 2;
+    c.beginPath(); c.moveTo(dx - 1.6, 45); c.quadraticCurveTo(dx - 1.2, ly - 3, dx, ly); c.quadraticCurveTo(dx + 1.2, ly - 3, dx + 1.6, 45); c.fill();
+    c.beginPath(); c.arc(dx, ly, 2, 0, TAU); c.fill();
   }
+  // eyes: mismatched, milky, with pinprick pupils; a third, half-shut eye on the brow
+  const eyes = [[-17, -14, 9.5, 0.2], [18, -10, 13, -0.15], [0, -38, 4.5, 0]];
+  eyes.forEach(([ex, ey, er, tilt], k) => {
+    const glow = red ? '#ff2a14' : PAL.sick;
+    c.fillStyle = radial(c, ex, ey, 0, er * 2.4, [rgba(glow, 0.6 * eyeGlow), rgba(glow, 0)]);
+    c.beginPath(); c.arc(ex, ey, er * 2.4, 0, TAU); c.fill();
+    c.fillStyle = radial(c, ex, ey + 1, er * 0.8, er * 1.7, ['rgba(0,0,0,0.85)', 'rgba(0,0,0,0)']); c.beginPath(); c.arc(ex, ey + 1, er * 1.7, 0, TAU); c.fill(); // sunken socket
+    c.save(); c.beginPath(); c.ellipse(ex, ey, er, k === 2 ? er * 0.45 : er * 0.85, tilt, 0, TAU); c.clip();
+    c.fillStyle = radial(c, ex - er * 0.3, ey - er * 0.3, 0, er * 1.2, red ? ['#ffe0c0', '#ff5030', '#600800'] : ['#ffffff', '#d8e0b8', '#5a6a30']);
+    c.fillRect(ex - er, ey - er, er * 2, er * 2);
+    c.strokeStyle = red ? 'rgba(120,0,0,0.8)' : 'rgba(160,30,30,0.6)'; c.lineWidth = 0.8; // veins
+    for (let v = 0; v < 5; v++) { const va = v * 1.3 + k; c.beginPath(); c.moveTo(ex + Math.cos(va) * er, ey + Math.sin(va) * er); c.lineTo(ex + Math.cos(va + 0.3) * er * 0.4, ey + Math.sin(va + 0.3) * er * 0.4); c.stroke(); }
+    const look = Math.sin(t * 1.7 + k * 2) * er * 0.15;
+    c.fillStyle = '#000'; c.beginPath(); c.arc(ex + look, ey + er * 0.05, Math.max(1, er * 0.17), 0, TAU); c.fill();
+    c.restore();
+    c.strokeStyle = red ? 'rgba(90,0,0,0.9)' : 'rgba(10,20,10,0.9)'; c.lineWidth = 0.9; c.beginPath(); c.ellipse(ex, ey, er, k === 2 ? er * 0.45 : er * 0.85, tilt, 0, TAU); c.stroke();
+  });
   c.restore();
 }
 
@@ -390,7 +438,7 @@ function makeTiles(cs) {
     T.seal = c;
   }
   { // horrors
-    const mk = red => { const c = canvas(cs, cs), g = c.getContext('2d'); drawDeepOne(g, cs / 2, cs * 0.56, cs * 0.66, red); return c; };
+    const mk = red => { const c = canvas(cs, cs), g = c.getContext('2d'); drawDeepOne(g, cs / 2, cs * 0.5, cs * 0.6, red); return c; };
     T.deep = mk(false); T.deepRed = mk(true);
     const c = canvas(cs, cs), g = c.getContext('2d'); // a released tile: a scorched, cracked hole
     rrect(g, p, p, cs - 2 * p, cs - 2 * p, r);
@@ -504,8 +552,11 @@ function drawPopups(c) {
     c.globalAlpha = a;
     c.font = `700 ${p.size * sc}px ${F_CARVE}`;
     c.lineWidth = p.size * 0.16; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineJoin = 'round';
+    c.shadowColor = 'rgba(0,0,0,0.95)'; c.shadowBlur = p.size * 0.5; c.shadowOffsetY = p.size * 0.15;
     c.strokeText(p.text, p.x, p.y - k * 30 * L.u);
+    c.shadowColor = p.color; c.shadowBlur = p.size * 0.6; c.shadowOffsetY = 0;
     c.fillStyle = p.color; c.fillText(p.text, p.x, p.y - k * 30 * L.u);
+    c.shadowBlur = 0;
   }
   c.globalAlpha = 1;
 }
@@ -535,7 +586,9 @@ function startLevel(n) {
   droneLevel(0.11);
 }
 function openOverlay(name) { S.overlay = name; S.overlayAt = S.now; S.hold = null; }
-function dismissIntro() {
+function dismissIntro() { openOverlay('count'); S.countBeat = -1; }
+const COUNT_BEAT = 0.6;
+function startPlay() {
   S.overlay = null;
   const b = S.run.board;
   revealCell(b.start, true);
@@ -545,7 +598,7 @@ const busy = () => !!S.overlay || !!S.rel || S.winAt > 0 || S.lostAt > 0;
 function revealCell(i, opening = false) {
   const run = S.run, r = run.reveal(i);
   if (!r) {
-    if (run.board.state[i] === SEALED) { S.wiggleAt[i] = S.now; sfx('nope', 0.6); popup('HOLD TO LIFT A SEAL', L.W / 2, Y(632), PAL.mist, 13 * L.u, 1.4); }
+    if (run.board.state[i] === SEALED) { S.wiggleAt[i] = S.now; sfx('nope', 0.6); popup('SWITCH TO SEAL TO LIFT IT', L.W / 2, Y(632), PAL.mist, 13 * L.u, 1.4); }
     return;
   }
   if (r.kind === 'open') {
@@ -555,6 +608,7 @@ function revealCell(i, opening = false) {
       maxRing = Math.max(maxRing, ring);
     }
     sfx('tick', 0.9);
+    if (!opening && r.cells.length >= 6) { const p = cellXY(i); popup(r.cells.length + ' STONES FALL', p.x + L.cs / 2, p.y, '#8cf08a', 15 * L.u, 1.1); }
     const scale = [1, 1.19, 1.335, 1.5, 1.78, 2, 2.38, 2.67, 3];
     const rings = Math.min(maxRing, 8);
     if (r.cells.length > 1) for (let k = 0; k <= rings; k++) S.chimes.push({ t: S.now + k * CFG.revealStagger * Math.max(1, maxRing / 8), rate: scale[k] * 0.75, g: 0.22 });
@@ -567,6 +621,7 @@ function sealCell(i) {
   const p = cellXY(i), cx = p.x + L.cs / 2, cy = p.y + L.cs / 2;
   if (r === 'sealed') {
     S.sealAt[i] = S.now;
+    popup('SEALED', cx, cy - L.cs * 0.2, PAL.rune, 17 * L.u, 0.9);
     sfx('seal', 1); buzz([35, 30, 60]);
     FX.shake = Math.max(FX.shake, 0.35);
     burst(cx, cy, 16, ['#8a9498', '#5a6468', '#c8d0cc'], 120, 2.2, 260, 0.6, 'dust');
@@ -632,12 +687,13 @@ function update(dt) {
   while (S.chimes.length && S.chimes[0].t <= S.now) { const ch = S.chimes.shift(); sfx('rune', ch.g, ch.rate); }
   if (S.screen !== 'play') return;
   const run = S.run;
-  // long press seals
-  const P = S.press;
-  if (P && !P.fired && !busy() && S.now - P.t0 >= CFG.longPress) {
-    P.fired = true;
-    const st = run.board.state[P.cell];
-    if (st === HIDDEN || st === SEALED) sealCell(P.cell);
+  if (S.overlay === 'count') { // 3 · 2 · 1 · then the stone opens
+    const beat = Math.floor((S.now - S.overlayAt) / COUNT_BEAT);
+    if (beat !== S.countBeat) {
+      S.countBeat = beat;
+      if (beat < 3) { sfx('drum', 0.9, 1 + beat * 0.12); buzz(25); FX.shake = Math.max(FX.shake, 0.25); }
+      else { startPlay(); FX.flash = 0.35; FX.flashColor = PAL.rune; }
+    }
   }
   // dust as tiles open
   for (let i = 0; i < run.board.n; i++) {
@@ -691,8 +747,8 @@ function drawTitle(c) {
   carvedTitle(c, 'ELDRITCH', cx, Y(196), 44 * u);
   carvedTitle(c, 'SWEEPER', cx, Y(252), 44 * u);
   c.font = `italic ${16 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.8);
-  c.fillText('Find what hides beneath. Seal it away.', cx, Y(300));
-  c.fillText('Do not look too long.', cx, Y(322));
+  T(c, 'Find what hides beneath. Seal it away.', cx, Y(300));
+  T(c, 'Do not look too long.', cx, Y(322));
 
   const bw = 250 * u, bx = cx - bw / 2;
   let y = 400;
@@ -710,7 +766,7 @@ function drawTitle(c) {
   button(c, 'snd', [cx - tw - 6 * u, Y(600), tw, 40 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.sound }, toggleSound);
   button(c, 'vib', [cx + 6 * u, Y(600), tw, 40 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.vibe }, toggleVibe);
   c.font = `italic ${12 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(207,230,224,0.4)'; c.textAlign = 'center';
-  c.fillText('a ward against what sleeps', cx, Y(700));
+  T(c, 'a ward against what sleeps', cx, Y(700));
   if (S.overlay === 'confirm') drawConfirm(c);
 }
 function toggleSound() { SAVE.sound = !SAVE.sound; saveNow(); droneLevel(S.screen === 'play' ? 0.11 : 0.11, 0.3); }
@@ -720,7 +776,9 @@ function carvedTitle(c, s, x, y, size, font = F_TITLE) {
   c.font = `700 ${size}px ${font}`; c.textAlign = 'center';
   spaced(c, s, size * 0.06);
   c.lineJoin = 'round';
+  c.shadowColor = 'rgba(0,0,0,0.95)'; c.shadowBlur = size * 0.35; c.shadowOffsetY = size * 0.1;
   c.lineWidth = size * 0.14; c.strokeStyle = 'rgba(0,0,0,0.9)'; c.strokeText(s, x, y + size * 0.04);
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
   c.fillStyle = lin(c, 0, y - size, 0, y, ['#9aa6a8', '#5a6468', '#2e363a']); c.fillText(s, x, y);
   c.shadowColor = PAL.rune; c.shadowBlur = size * 0.4;
   c.lineWidth = Math.max(1, size * 0.035); c.strokeStyle = rgba(PAL.rune, 0.8 + 0.2 * Math.sin(S.now * 2)); c.strokeText(s, x, y);
@@ -750,9 +808,9 @@ function button(c, id, r, text, size, { enabled = true, hot = false, sub = null,
   const ty = sub ? y + h * 0.4 : y + h / 2 + size * 0.04;
   c.fillStyle = !enabled ? 'rgba(207,230,224,0.35)' : dim ? 'rgba(207,230,224,0.5)' : hot ? '#effffb' : PAL.mist;
   if (hot && enabled) { c.shadowColor = PAL.rune; c.shadowBlur = 10 * u; }
-  c.fillText(text, x + w / 2, ty);
+  T(c, text, x + w / 2, ty);
   c.shadowBlur = 0; spaced(c, text, 0);
-  if (sub) { c.font = `italic ${11.5 * u}px ${F_JOURNAL}`; c.fillStyle = enabled ? rgba(PAL.rune, 0.75) : 'rgba(207,230,224,0.3)'; c.fillText(sub, x + w / 2, y + h * 0.74); }
+  if (sub) { c.font = `italic ${11.5 * u}px ${F_JOURNAL}`; c.fillStyle = enabled ? rgba(PAL.rune, 0.75) : 'rgba(207,230,224,0.3)'; T(c, sub, x + w / 2, y + h * 0.74); }
   c.textBaseline = 'alphabetic';
   c.restore();
   if (enabled) S.buttons.push({ id, r, fn });
@@ -769,18 +827,6 @@ function drawPlay(c) {
   const inner = L.cs * L.size;
   c.drawImage(FRAME, L.bx - FRAME.pad, L.by - FRAME.pad);
   for (let i = 0; i < b.n; i++) drawCell(c, i);
-  // the finger charging a seal
-  const P = S.press;
-  if (P && !P.fired && !busy() && S.now - P.t0 > 0.1) {
-    const st = b.state[P.cell];
-    if (st === HIDDEN || st === SEALED) {
-      const k = clamp((S.now - P.t0 - 0.1) / (CFG.longPress - 0.1), 0, 1), p = cellXY(P.cell);
-      c.strokeStyle = rgba(PAL.rune, 0.9); c.lineWidth = 3 * u; c.lineCap = 'round';
-      c.shadowColor = PAL.rune; c.shadowBlur = 8 * u;
-      c.beginPath(); c.arc(p.x + L.cs / 2, p.y + L.cs / 2, L.cs * 0.42, -Math.PI / 2, -Math.PI / 2 + k * TAU); c.stroke();
-      c.shadowBlur = 0;
-    }
-  }
   // red after a release
   if (S.redTint > 0 || S.rel) {
     const a = S.rel ? 0.5 : S.redTint * 0.5;
@@ -803,6 +849,7 @@ function drawPlay(c) {
   drawMadness(c);
   if (S.rel) drawRelease(c);
   if (S.overlay === 'intro') drawIntro(c);
+  else if (S.overlay === 'count') drawCount(c);
   else if (S.overlay === 'won') drawWon(c);
   else if (S.overlay === 'lost') drawLost(c);
   else if (S.overlay === 'menu') drawMenu(c);
@@ -844,7 +891,7 @@ function drawCell(c, i) {
   if (st === RELEASED) {
     c.drawImage(T.released, x, y);
     const pulse = 0.75 + 0.25 * Math.sin(S.now * 4 + i);
-    c.globalAlpha = pulse; c.drawImage(T.deepRed, x, y); c.globalAlpha = 1;
+    c.globalAlpha = pulse; drawDeepOne(c, x + cs / 2, y + cs * 0.5, cs * 0.6, true, 1, S.now + i); c.globalAlpha = 1;
     return;
   }
   // hidden or sealed
@@ -887,10 +934,10 @@ function drawHud(c) {
   c.textAlign = 'center';
   c.font = `700 ${22 * u}px ${F_CARVE}`; c.fillStyle = PAL.bone; spaced(c, '', 3 * u);
   c.shadowColor = PAL.rune; c.shadowBlur = 10 * u;
-  c.fillText('LEVEL  ' + ROMAN[run.lv.n], cx, Y(40));
+  T(c, 'LEVEL  ' + ROMAN[run.lv.n], cx, Y(40));
   c.shadowBlur = 0; spaced(c, '', 0);
   c.font = `600 ${11 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = rgba(PAL.rune, 0.7);
-  c.fillText(BACKDROPS[run.lv.backdrop].name, cx, Y(58)); spaced(c, '', 0);
+  T(c, BACKDROPS[run.lv.backdrop].name, cx, Y(58)); spaced(c, '', 0);
   // three stat plaques
   const pw = 106 * u, ph = 40 * u, py = Y(70), gap = 8 * u, x0 = cx - pw * 1.5 - gap;
   const plaque = (x, label) => {
@@ -898,7 +945,7 @@ function drawHud(c) {
     c.fillStyle = lin(c, 0, py, 0, py + ph, ['#141c21', '#0a1014']); c.fill();
     c.strokeStyle = 'rgba(127,240,220,0.22)'; c.lineWidth = u; c.stroke();
     c.font = `600 ${8.5 * u}px ${F_CARVE}`; spaced(c, '', 2 * u); c.fillStyle = 'rgba(207,230,224,0.55)';
-    c.fillText(label, x + pw / 2, py + 11 * u); spaced(c, '', 0);
+    T(c, label, x + pw / 2, py + 11 * u); spaced(c, '', 0);
   };
   // sanity: one eye per point
   plaque(x0, 'SANITY');
@@ -909,16 +956,27 @@ function drawHud(c) {
   }
   // lurking: horrors not yet accounted for
   plaque(x0 + pw + gap, 'LURKING');
-  drawDeepOne(c, x0 + pw + gap + pw / 2 - 16 * u, py + 27 * u, 17 * u, false, 0.6);
-  c.font = `900 ${19 * u}px ${F_CARVE}`; c.fillStyle = b.lurking < 0 ? '#ff8a80' : PAL.sick; c.textAlign = 'left';
-  c.fillText(String(Math.max(0, b.lurking)), x0 + pw + gap + pw / 2 + 2 * u, py + 34 * u);
+  drawDeepOne(c, x0 + pw + gap + pw / 2 - 16 * u, py + 25 * u, 15 * u, false, 0.8, S.now);
+  bumpNum(c, 'lurk', Math.max(0, b.lurking), x0 + pw + gap + pw / 2 + 12 * u, py + 27 * u, 20 * u, b.lurking < 0 ? '#ff8a80' : PAL.sick);
   // seals left
   plaque(x0 + 2 * (pw + gap), 'SEALS');
   c.textAlign = 'center';
   drawWard(c, x0 + 2 * (pw + gap) + pw / 2 - 16 * u, py + 26 * u, 8.5 * u, PAL.rune, 6 * u, 1.4 * u);
-  c.font = `900 ${19 * u}px ${F_CARVE}`; c.fillStyle = b.sealsLeft ? PAL.rune : '#ff8a80'; c.textAlign = 'left';
-  c.fillText(String(b.sealsLeft), x0 + 2 * (pw + gap) + pw / 2 + 2 * u, py + 34 * u);
+  bumpNum(c, 'seals', b.sealsLeft, x0 + 2 * (pw + gap) + pw / 2 + 12 * u, py + 27 * u, 20 * u, b.sealsLeft ? PAL.rune : '#ff8a80');
   c.textAlign = 'center';
+}
+
+// a HUD number that punches up in size and flashes whenever it changes
+const BUMP = {};
+function bumpNum(c, key, v, x, y, size, col) {
+  const B = BUMP[key] || (BUMP[key] = { v, t: -10 });
+  if (B.v !== v) { B.v = v; B.t = S.now; }
+  const k = clamp((S.now - B.t) / 0.4, 0, 1), sc = 1 + 0.6 * (1 - ease(k));
+  c.save(); c.translate(x, y); c.scale(sc, sc);
+  c.font = `900 ${size}px ${F_CARVE}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = k < 1 ? '#ffffff' : col; c.shadowColor = col; c.shadowBlur = size * (0.4 + (1 - k));
+  T(c, String(v), 0, size * 0.05);
+  c.restore();
 }
 
 function drawModeToggle(c) {
@@ -937,7 +995,7 @@ function drawModeToggle(c) {
     const tw = c.measureText(text).width, ix = lx - (tw + 26 * u) / 2;
     c.fillStyle = on ? '#effffb' : 'rgba(207,230,224,0.45)';
     if (on) { c.shadowColor = PAL.rune; c.shadowBlur = 8 * u; }
-    c.fillText(text, ix + 26 * u, y + h / 2 + 5.5 * u); c.shadowBlur = 0; spaced(c, '', 0);
+    T(c, text, ix + 26 * u, y + h / 2 + 5.5 * u); c.shadowBlur = 0; spaced(c, '', 0);
     c.globalAlpha = on ? 1 : 0.45;
     if (k === 0) drawEye(c, ix + 9 * u, y + h / 2, 20 * u, 'open', S.now);
     else drawWard(c, ix + 9 * u, y + h / 2, 9 * u, PAL.rune, on ? 6 * u : 0, 1.4 * u);
@@ -946,7 +1004,7 @@ function drawModeToggle(c) {
   label(0, 'REVEAL'); label(1, 'SEAL');
   if (!busy()) S.buttons.push({ id: 'mode', r: [x, y, w, h], fn: () => { S.mode = S.mode === 'reveal' ? 'seal' : 'reveal'; sfx('click'); buzz(10); } });
   c.textAlign = 'center'; c.font = `italic ${13 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(207,230,224,0.5)';
-  c.fillText(S.mode === 'reveal' ? 'Tap to reveal · hold a tile to seal it' : 'Tap to seal or lift a seal', L.W / 2, y + h + 20 * u);
+  T(c, S.mode === 'reveal' ? 'Tap a stone to reveal what lies beneath' : 'Tap to place a seal · tap a seal to lift it', L.W / 2, y + h + 20 * u);
 }
 
 function drawMadness(c) {
@@ -974,26 +1032,53 @@ function drawMadness(c) {
   }
 }
 
-// the release: the horror lunges at the screen, then sinks back into its tile
+// the release: the horror lunges at the screen, glitching and flickering, then sinks back into its tile
+function scareSprites() {
+  const size = Math.round(Math.min(L.W * 1.05, L.H * 0.7)), mk = () => canvas(size, size * 1.25);
+  const base = mk(), g = base.getContext('2d');
+  drawDeepOne(g, size / 2, size * 0.5, size * 0.92, true, 1.6, 0.7);
+  const tint = col => { const c2 = mk(), g2 = c2.getContext('2d'); g2.drawImage(base, 0, 0); g2.globalCompositeOperation = 'source-atop'; g2.fillStyle = col; g2.fillRect(0, 0, c2.width, c2.height); return c2; };
+  return { size, base, cyan: tint('rgba(0,255,230,0.9)'), red: tint('rgba(255,0,30,0.9)') };
+}
 function drawRelease(c) {
   const u = L.u, t = S.now - S.rel.t0, p = cellXY(S.rel.cell);
-  const tx = p.x + L.cs / 2, ty = p.y + L.cs / 2, bx = L.W / 2, by = L.H * 0.45;
+  if (!SCARE) SCARE = scareSprites();
+  const tx = p.x + L.cs / 2, ty = p.y + L.cs / 2, bx = L.W / 2, by = L.H * 0.47;
   let k; // 0 = at the tile, 1 = filling the screen
-  if (t < 0.12) k = ease(t / 0.12);
-  else if (t < 0.85) k = 1;
-  else k = 1 - ease((t - 0.85) / 0.5);
-  const dark = t < 1.1 ? Math.min(1, t * 8) * 0.75 : Math.max(0, 0.75 - (t - 1.1) * 2);
-  c.fillStyle = `rgba(10,0,0,${dark})`; c.fillRect(0, 0, L.W, L.H);
-  c.fillStyle = radial(c, bx, by, 0, L.W * 0.7, [[0, `rgba(200,0,20,${0.55 * k})`], [1, 'rgba(0,0,0,0)']]);
+  if (t < 0.09) k = ease(t / 0.09);
+  else if (t < 0.9) k = 1;
+  else k = 1 - ease((t - 0.9) / 0.45);
+  const dark = t < 1.1 ? Math.min(1, t * 10) * 0.85 : Math.max(0, 0.85 - (t - 1.1) * 2.5);
+  c.fillStyle = `rgba(6,0,0,${dark})`; c.fillRect(0, 0, L.W, L.H);
+  c.fillStyle = radial(c, bx, by, 0, L.W * 0.8, [[0, `rgba(220,0,20,${0.6 * k})`], [1, 'rgba(0,0,0,0)']]);
   c.fillRect(0, 0, L.W, L.H);
-  const jit = k > 0.9 ? 6 * u : 0;
-  const x = tx + (bx - tx) * k + rand(-jit, jit), y = ty + (by - ty) * k + rand(-jit, jit);
-  const s = L.cs * 0.66 + (L.W * 0.95 - L.cs * 0.66) * k * (1 + 0.04 * Math.sin(t * 40));
-  drawDeepOne(c, x, y, s, true, 1.4);
-  if (t > 0.15 && t < 0.85) {
-    c.textAlign = 'center'; c.font = `700 ${34 * u}px ${F_TITLE}`;
-    c.lineWidth = 6 * u; c.strokeStyle = '#000'; c.strokeText('RELEASED', L.W / 2 + rand(-2, 2) * u, Y(600));
-    c.fillStyle = '#ff3a30'; c.fillText('RELEASED', L.W / 2 + rand(-2, 2) * u, Y(600));
+  const flick = k > 0.9 && Math.random() < 0.18; // the image drops out for a frame now and then
+  const jit = k > 0.9 ? 9 * u : 0, breathe = 1 + 0.05 * Math.sin(t * 38);
+  const sc = (L.cs * 0.66 + (SCARE.size * 0.92 - L.cs * 0.66) * k) / (SCARE.size * 0.92) * breathe;
+  const w = SCARE.base.width * sc, h = SCARE.base.height * sc;
+  const x = tx + (bx - tx) * k - w / 2 + rand(-jit, jit), y = ty + (by - ty) * k - h * 0.4 + rand(-jit, jit);
+  if (!flick) {
+    const split = k * (6 + 10 * Math.random()) * u;
+    c.globalAlpha = 0.55; c.globalCompositeOperation = 'lighter';
+    c.drawImage(SCARE.cyan, x - split, y, w, h); c.drawImage(SCARE.red, x + split, y + split * 0.3, w, h);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    c.drawImage(SCARE.base, x, y, w, h);
+    if (k > 0.9) for (let s = 0; s < 4; s++) { // torn slices
+      const sy = y + Math.random() * h, sh = rand(4, 22) * u, off = rand(-28, 28) * u;
+      c.drawImage(SCARE.base, 0, (sy - y) / sc, SCARE.base.width, sh / sc, x + off, sy, w, sh);
+    }
+  }
+  if (k > 0.5) { // grain and scanlines
+    c.fillStyle = `rgba(0,0,0,${0.25 * k})`;
+    for (let yy = (S.now * 300) % (6 * u); yy < L.H; yy += 6 * u) c.fillRect(0, yy, L.W, 2 * u);
+    for (let n = 0; n < 160; n++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.3)'; c.fillRect(Math.random() * L.W, Math.random() * L.H, 2 * u, 2 * u); }
+  }
+  if (t > 0.12 && t < 0.9) {
+    c.textAlign = 'center'; c.font = `700 ${40 * u}px ${F_TITLE}`;
+    const jx = rand(-3, 3) * u;
+    c.lineWidth = 8 * u; c.strokeStyle = '#000'; c.lineJoin = 'round'; c.strokeText('RELEASED', L.W / 2 + jx, Y(640));
+    c.fillStyle = 'rgba(0,255,220,0.4)'; c.fillText('RELEASED', L.W / 2 + jx - 4 * u, Y(640));
+    c.fillStyle = '#ff2a20'; c.shadowColor = '#ff0010'; c.shadowBlur = 20 * u; c.fillText('RELEASED', L.W / 2 + jx, Y(640)); c.shadowBlur = 0;
   }
 }
 
@@ -1008,14 +1093,14 @@ function drawIntro(c) {
   drawWard(c, cx, Y(250), 120 * u, PAL.runeDeep, 20 * u, 2 * u, S.now * 0.1);
   c.textAlign = 'center';
   c.font = `600 ${13 * u}px ${F_CARVE}`; spaced(c, '', 6 * u); c.fillStyle = rgba(PAL.rune, 0.8);
-  c.fillText('LEVEL', cx, Y(196)); spaced(c, '', 0);
+  T(c, 'LEVEL', cx, Y(196)); spaced(c, '', 0);
   carvedTitle(c, ROMAN[lv.n], cx, Y(276), 72 * u, F_CARVE);
   c.font = `700 ${18 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.bone;
-  c.fillText(BACKDROPS[lv.backdrop].name, cx, Y(330)); spaced(c, '', 0);
+  T(c, BACKDROPS[lv.backdrop].name, cx, Y(330)); spaced(c, '', 0);
   c.font = `${15 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.85);
-  c.fillText(`${lv.size} × ${lv.size}  ·  ${lv.horrors} horrors  ·  ${sealsFor(lv)} seals`, cx, Y(362));
+  T(c, `${lv.size} × ${lv.size}  ·  ${lv.horrors} horrors  ·  ${sealsFor(lv)} seals`, cx, Y(362));
   // sanity line with eyes
-  c.fillText('sanity', cx - 30 * u, Y(392));
+  T(c, 'sanity', cx - 30 * u, Y(392));
   for (let k = 0; k < lv.sanity; k++) drawEye(c, cx + 14 * u + k * 26 * u, Y(387), 22 * u, 'open', S.now + k);
   if (S.intro.line) {
     const la = ease((t - 0.8) * 1.5);
@@ -1025,16 +1110,34 @@ function drawIntro(c) {
   }
   c.globalAlpha = a * (0.5 + 0.5 * Math.sin(S.now * 3));
   c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.mist;
-  c.fillText('TAP TO BEGIN', cx, Y(560)); spaced(c, '', 0);
+  T(c, 'TAP TO BEGIN', cx, Y(560)); spaced(c, '', 0);
   c.globalAlpha = 1;
   if (t > 0.35) S.buttons.push({ id: 'intro', r: [0, 0, L.W, L.H], fn: dismissIntro });
+}
+
+function drawCount(c) {
+  const u = L.u, cx = L.W / 2, cy = L.by + L.cs * L.size / 2, t = S.now - S.overlayAt;
+  const beat = Math.min(2, Math.floor(t / COUNT_BEAT)), k = (t - beat * COUNT_BEAT) / COUNT_BEAT;
+  veil(c, 0.55 * (1 - clamp((t - 1.5) / 0.3, 0, 1)));
+  const sc = k < 0.15 ? 2.2 - 1.2 * ease(k / 0.15) : 1 - 0.08 * (k - 0.15);
+  const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+  c.globalAlpha = a;
+  c.strokeStyle = rgba(PAL.rune, 0.9 * (1 - k)); c.lineWidth = 4 * u * (1 - k);
+  c.beginPath(); c.arc(cx, cy, (70 + 140 * ease(k)) * u, 0, TAU); c.stroke();
+  drawWard(c, cx, cy, 92 * u, PAL.runeDeep, 24 * u, 2.5 * u, S.now * 0.6);
+  c.save(); c.translate(cx, cy); c.scale(sc, sc);
+  carvedTitle(c, String(3 - beat), 0, 40 * u, 120 * u, F_CARVE);
+  c.restore();
+  c.globalAlpha = 1;
+  c.textAlign = 'center'; c.font = `600 ${13 * u}px ${F_CARVE}`; spaced(c, '', 6 * u); c.fillStyle = PAL.mist;
+  T(c, 'STEADY YOUR HAND', cx, L.by + L.cs * L.size + 46 * u); spaced(c, '', 0);
 }
 
 function wrapText(c, text, x, y, maxW, lh) {
   const words = text.split(' '); let line = '', lines = [];
   for (const w of words) { const tst = line ? line + ' ' + w : w; if (c.measureText(tst).width > maxW && line) { lines.push(line); line = w; } else line = tst; }
   lines.push(line);
-  lines.forEach((l, k) => c.fillText(l, x, y + k * lh));
+  lines.forEach((l, k) => T(c, l, x, y + k * lh));
   return lines.length;
 }
 
@@ -1060,16 +1163,16 @@ function drawWon(c) {
   c.globalAlpha = a; c.textAlign = 'center';
   const released = run.board.released;
   c.font = `italic ${18 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
-  c.fillText(released ? 'The seals hold. But something got out.' : 'Nothing escaped. The stone is quiet.', cx, Y(330));
+  T(c, released ? 'The seals hold. But something got out.' : 'Nothing escaped. The stone is quiet.', cx, Y(330));
   if (!released) {
     c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.rune;
-    c.shadowColor = PAL.rune; c.shadowBlur = 10 * u; c.fillText('✦ FLAWLESS WARD ✦', cx, Y(364)); c.shadowBlur = 0; spaced(c, '', 0);
+    c.shadowColor = PAL.rune; c.shadowBlur = 10 * u; T(c, '✦ FLAWLESS WARD ✦', cx, Y(364)); c.shadowBlur = 0; spaced(c, '', 0);
   } else {
     c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = '#ff7a70';
-    c.fillText(released + (released === 1 ? ' HORROR RELEASED' : ' HORRORS RELEASED'), cx, Y(364)); spaced(c, '', 0);
+    T(c, released + (released === 1 ? ' HORROR RELEASED' : ' HORRORS RELEASED'), cx, Y(364)); spaced(c, '', 0);
   }
   c.font = `${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.7);
-  c.fillText(`sanity ${run.sanity} / ${run.lv.sanity}`, cx, Y(392));
+  T(c, `sanity ${run.sanity} / ${run.lv.sanity}`, cx, Y(392));
   c.globalAlpha = 1;
   if (t > 0.6) {
     const bw = 250 * u;
@@ -1097,8 +1200,8 @@ function drawLost(c) {
     c.fillStyle = '#d01020'; c.shadowColor = '#ff0010'; c.shadowBlur = 16 * u; c.fillText(line, cx + rand(-j, j) * 0.4, Y(yy)); c.shadowBlur = 0;
   }
   c.font = `italic ${17 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
-  c.fillText('What you released still walks.', cx, Y(346));
-  c.fillText('It will be counted.', cx, Y(370));
+  T(c, 'What you released still walks.', cx, Y(346));
+  T(c, 'It will be counted.', cx, Y(370));
   c.globalAlpha = 1;
   if (t > 1.4) {
     const bw = 250 * u;
@@ -1112,14 +1215,14 @@ function drawMenu(c) {
   veil(c, 0.8);
   c.textAlign = 'center'; carvedTitle(c, 'PAUSED', cx, Y(200), 36 * u);
   c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.7);
-  c.fillText('The horrors wait. They are patient.', cx, Y(232));
+  T(c, 'The horrors wait. They are patient.', cx, Y(232));
   button(c, 'resume', [cx - bw / 2, Y(280), bw, 54 * u], 'RESUME', 20 * u, { hot: true }, () => { S.overlay = null; sfx('click'); });
   button(c, 'mrestart', [cx - bw / 2, Y(348), bw, 46 * u], 'RESTART LEVEL', 15 * u, { sub: null }, restartLevel);
   button(c, 'msnd', [cx - bw / 2, Y(406), bw / 2 - 4 * u, 42 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.sound }, toggleSound);
   button(c, 'mvib', [cx + 4 * u, Y(406), bw / 2 - 4 * u, 42 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.vibe }, toggleVibe);
   button(c, 'mtitle', [cx - bw / 2, Y(462), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
   c.font = `italic ${12.5 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(207,230,224,0.45)';
-  c.fillText('Horrors already released stay released.', cx, Y(540));
+  T(c, 'Horrors already released stay released.', cx, Y(540));
 }
 
 function drawConfirm(c) {
@@ -1128,10 +1231,10 @@ function drawConfirm(c) {
   veil(c, 0.95);
   c.textAlign = 'center';
   c.font = `700 ${22 * u}px ${F_TITLE}`; c.fillStyle = '#ff6a60';
-  c.fillText('BREAK THE SEALS?', cx, Y(240));
+  T(c, 'BREAK THE SEALS?', cx, Y(240));
   c.font = `italic ${17 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
-  c.fillText('The seals will be broken.', cx, Y(284));
-  c.fillText('All progress will be lost.', cx, Y(308));
+  T(c, 'The seals will be broken.', cx, Y(284));
+  T(c, 'All progress will be lost.', cx, Y(308));
   // hold to confirm: fills over 1.2 s while the finger stays down
   const r = [cx - bw / 2, Y(360), bw, 60 * u];
   const k = S.hold ? clamp((S.now - S.hold.t0) / 1.2, 0, 1) : 0;
@@ -1142,7 +1245,7 @@ function drawConfirm(c) {
   c.restore();
   rrect(c, r[0], r[1], r[2], r[3], 6 * u); c.strokeStyle = 'rgba(255,90,80,0.8)'; c.lineWidth = 1.5 * u; c.stroke();
   c.font = `700 ${17 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = '#fff0ee'; c.textBaseline = 'middle';
-  c.fillText(S.hold ? 'KEEP HOLDING…' : 'HOLD TO BREAK', cx, r[1] + r[3] / 2); spaced(c, '', 0); c.textBaseline = 'alphabetic';
+  T(c, S.hold ? 'KEEP HOLDING…' : 'HOLD TO BREAK', cx, r[1] + r[3] / 2); spaced(c, '', 0); c.textBaseline = 'alphabetic';
   S.buttons.push({ id: 'hold', r, fn: () => {}, hold: true });
   if (k >= 1 && S.hold && !S.hold.done) { S.hold.done = true; sfx('release', 0.6); buzz([60, 40, 120]); S.overlay = null; resetCampaign(); startLevel(1); return; }
   button(c, 'cancel', [cx - bw / 2, Y(440), bw, 46 * u], 'KEEP MY PROGRESS', 15 * u, {}, () => { S.overlay = null; sfx('click'); });
@@ -1157,8 +1260,8 @@ function drawTbc(c) {
   c.font = `italic ${19 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
   wrapText(c, 'Something beneath the waves knows your name.', cx, Y(330), 290 * u, 26 * u);
   c.font = `${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.6);
-  c.fillText('The Deep is still being carved.', cx, Y(410));
-  c.fillText(`Horrors released so far: ${SAVE.released}`, cx, Y(434));
+  T(c, 'The Deep is still being carved.', cx, Y(410));
+  T(c, `Horrors released so far: ${SAVE.released}`, cx, Y(434));
   c.globalAlpha = 1;
   if (t > 0.8) button(c, 'tmenu', [cx - 125 * u, Y(500), 250 * u, 54 * u], 'MAIN MENU', 18 * u, { hot: true }, toTitle);
 }
@@ -1177,7 +1280,7 @@ function onDown(x, y) {
   if (b && b.hold) { S.hold = { t0: S.now }; buzz(20); }
   if (!S.pressed && S.screen === 'play' && !busy()) {
     const cell = cellAt(x, y);
-    if (cell >= 0) S.press = { cell, t0: S.now, fired: false };
+    if (cell >= 0) S.press = { cell, t0: S.now };
   }
 }
 function onMove(x, y) {
@@ -1203,7 +1306,7 @@ function onUp(x, y) {
     return;
   }
   const P = S.press; S.press = null;
-  if (!P || P.fired || busy()) return;
+  if (!P || busy()) return;
   if (cellAt(x, y) !== P.cell) return;
   tapCell(P.cell);
 }
@@ -1244,7 +1347,6 @@ window.ELDRITCH = {
   S, L, FX,
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
-  hold(x, y, secs = 0.5) { onDown(x, y); for (let t = 0; t < secs; t += 1 / 60) update(1 / 60); onUp(x, y); },
   cellCenter(i) { const p = cellXY(i); return { x: p.x + L.cs / 2, y: p.y + L.cs / 2 }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
   startLevel, dismissIntro, toTitle, newCampaign, nextLevel, restartLevel,
