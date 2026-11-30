@@ -68,15 +68,56 @@ const path = require('path');
   await E(() => ELDRITCH.tapButton('new')); await step(10); await shot('14_confirm');
   await E(() => ELDRITCH.tapButton('cancel')); await step(5);
 
-  // jump to level 4, win it, see the "to be continued" card
+  // win level 4: on to the Deep (level 5) and its new horror
   await E(() => { ELDRITCH.startLevel(4); ELDRITCH.dismissIntro(); ELDRITCH.step(1 / 60, 170); });
-  await shot('15_level4_board');
-  await E(() => { ELDRITCH.S.mode = 'seal'; const b = ELDRITCH.S.run.board; for (const hr of b.horrors) { const p = ELDRITCH.cellCenter(hr.cell); ELDRITCH.tap(p.x, p.y); } ELDRITCH.step(1 / 60, 200); ELDRITCH.tapButton('next'); ELDRITCH.step(1 / 60, 90); });
-  await shot('16_tbc');
-  const end = await E(() => ({ overlay: ELDRITCH.S.overlay, level: SAVE.level }));
+  await E(() => { ELDRITCH.S.mode = 'seal'; const b = ELDRITCH.S.run.board; for (const hr of b.horrors) { const p = ELDRITCH.cellCenter(hr.cells[0]); ELDRITCH.tap(p.x, p.y); } ELDRITCH.step(1 / 60, 200); ELDRITCH.tapButton('next'); ELDRITCH.step(1 / 60, 90); });
+  await shot('16_newtype_goo');
+  const l5 = await E(() => ({ overlay: ELDRITCH.S.overlay, level: ELDRITCH.S.run.lv.n }));
+  console.log('level 5', JSON.stringify(l5));
+  await E(() => { ELDRITCH.tapButton('newtype'); ELDRITCH.step(1 / 60, 120); }); await shot('17_card_5');
+
+  // a tour of the later levels: new-horror screens, level cards, boards (half revealed), zoom
+  const tour = async (n, tag) => {
+    await E(n => { ELDRITCH.startLevel(n); ELDRITCH.step(1 / 60, 90); }, n);
+    if (await E(() => ELDRITCH.S.overlay === 'newtype')) { await shot(tag + '_newtype'); await E(() => { ELDRITCH.tapButton('newtype'); }); }
+    await E(() => ELDRITCH.step(1 / 60, 150)); await shot(tag + '_card');
+    await E(() => { ELDRITCH.tapButton('intro'); ELDRITCH.step(1 / 60, 170);
+      const b = ELDRITCH.S.run.board; let k = 0;
+      for (let i = 0; i < b.n && k < b.n * 0.45; i++) if (!b.isHorror(i) && b.state[i] === 0) { b.reveal(i); k++; }
+      ELDRITCH.S.openAt.fill(-1);
+      b.horrors.slice(0, 3).forEach(hr => b.toggleSeal(hr.cells[0]));
+      ELDRITCH.step(1 / 60, 30); });
+    await shot(tag + '_board');
+  };
+  await tour(9, '18_l9'); await tour(13, '19_l13'); await tour(17, '20_l17'); await tour(20, '21_l20');
+  await E(() => { ELDRITCH.setZoom(2.2); ELDRITCH.step(1 / 60, 30); }); await shot('22_l20_zoom');
+  // release a horror on level 20 (the scare for its type)
+  await E(() => { ELDRITCH.setZoom(1); const b = ELDRITCH.S.run.board; const hr = b.horrors.find(h => h.type === 'goo' && b.state[h.cells[0]] === 0); const p = ELDRITCH.cellCenter(hr.cells[0]); ELDRITCH.S.mode = 'reveal'; ELDRITCH.tap(p.x, p.y); ELDRITCH.step(1 / 60, 20); });
+  await shot('23_scare_goo');
+  // finish level 20 with the forced sacrifice, then the recap and an ending
+  const fin = await E(() => {
+    ELDRITCH.step(1 / 60, 120);
+    ELDRITCH.restartLevel(); ELDRITCH.dismissIntro(); ELDRITCH.step(1 / 60, 170);
+    const b = ELDRITCH.S.run.board; ELDRITCH.S.mode = 'seal';
+    const open = b.horrors.filter(h => b.state[h.cells[0]] === 0);
+    open.slice(0, open.length - 1).forEach(hr => { const p = ELDRITCH.cellCenter(hr.cells[0]); if (b.sealsLeft > 0) ELDRITCH.tap(p.x, p.y); });
+    ELDRITCH.step(1 / 60, 40);
+    const last = b.horrors.find(h => b.state[h.cells[0]] === 0);
+    ELDRITCH.S.mode = 'reveal'; const p = ELDRITCH.cellCenter(last.cells[0]); ELDRITCH.tap(p.x, p.y);
+    ELDRITCH.step(1 / 60, 260);
+    return { result: ELDRITCH.S.run.result, sacrifice: ELDRITCH.S.run.sacrifice, overlay: ELDRITCH.S.overlay };
+  });
+  console.log('level 20', JSON.stringify(fin));
+  await shot('24_won_20');
+  await E(() => { ELDRITCH.tapButton('next'); ELDRITCH.step(1 / 60, 30); }); await shot('25_recap_start');
+  await E(() => ELDRITCH.step(1 / 60, 400)); await shot('26_recap');
+  await E(() => { ELDRITCH.tapButton('recap'); ELDRITCH.step(1 / 60, 200); }); await shot('27_ending');
+  for (let k = 0; k < 6; k++) await E(() => { ELDRITCH.tapButton('story'); ELDRITCH.tapButton('story'); ELDRITCH.step(1 / 60, 10); });
+  await E(() => ELDRITCH.step(1 / 60, 30)); await shot('28_title_complete');
+  const end = await E(() => ({ screen: ELDRITCH.S.screen, complete: SAVE.complete, seen: SAVE.endingsSeen, released: SAVE.released }));
   console.log('end', JSON.stringify(end));
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');
   await b.close();
-  if (errs.length || won.overlay !== 'won' || lost.overlay !== 'lost' || end.overlay !== 'tbc') process.exit(1);
+  if (errs.length || won.overlay !== 'won' || lost.overlay !== 'lost' || l5.overlay !== 'newtype' || !fin.sacrifice || !end.complete) process.exit(1);
 })();

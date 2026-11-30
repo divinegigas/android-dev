@@ -26,6 +26,7 @@ switches reveal/seal mode, `Esc` pauses.
   game-over drone, the win chord) plus a low ambient drone.
 - `tools/make-icon.js`: draws the launcher icon (a slate tile with the glowing ward) at every Android density.
 - `android/`: the Capacitor Android project (full screen, screen kept awake, portrait, vibration, own signing key).
+- `www/seeds.js`: the pre-made campaign boards (`tools/make-seeds.js`).
 - `tools/test/rules-test.js`: rules, solver and generator tests (Node).
 - `tools/test/flow-smoke.js <folder>`: plays title → level 1 (sealed perfectly) → level 2 (two releases, mind lost)
   → pause menu → reset confirm → level 4 → "to be continued", in headless Chromium, saving screenshots.
@@ -37,7 +38,7 @@ vault in a lightning storm (thunder and a buzz), a tablet whose runes light up o
 out to sea (two eyes on the horizon look back), the ward cracking with red light, an eye opening, the ward blazing.
 SKIP jumps straight to level 1. CONTINUE never replays it.
 
-## How it plays (so far: the Shore, levels 1–4)
+## How it plays (all 20 levels)
 - Tap a tile to reveal it. Safe tiles show a glowing rune: how many horrors touch it (all 8 neighbours).
 - **Seal** a tile you think hides a horror: switch the bottom toggle to **SEAL** and tap it. Tap a seal again (in SEAL
   mode) to lift it. Seals are limited (shown top right). (Hold-to-seal was tried and dropped: the owner prefers the toggle.)
@@ -55,29 +56,70 @@ SKIP jumps straight to level 1. CONTINUE never replays it.
   and grain. The Deep One art (gaunt fish skull, mismatched milky eyes, needle-toothed maw, writhing feelers) is a
   code-drawn **stand-in**: the owner will supply painted art later (`drawDeepOne` in `art.js` is the one place to swap).
 - At sanity 1 the eyes go bloodshot, the screen edges redden and ink creeps in.
-- **Every board is solvable without guessing.** Boards are random, and kept only if the solver clears them from the
-  start tile using only what a player can see: a rune that's already satisfied clears its other neighbours; a rune
-  with exactly as many hidden neighbours as missing horrors marks them all; the subset rule between two runes; and
-  the total count. Generating takes well under a millisecond even for 14×14.
 - **New Campaign** over existing progress asks first: "The seals will be broken…" and a **hold to break** button.
-  The reset keeps settings and (later) the endings gallery.
+  The reset keeps settings and the endings seen.
 
-### The campaign table (all 20 levels are in `LEVELS`; 1–4 are playable now)
-| Lvl | Grid | Horrors | Sanity | Seals |
-|---|---|---|---|---|
-| 1 | 5×5 | 2 | 2 | 3 |
-| 2 | 5×5 | 3 | 2 | 4 |
-| 3 | 6×6 | 4 | 2 | 5 |
-| 4 | 6×6 | 5 | 2 | 6 |
+### The horrors (`HORROR_TYPES` and `MIX` in `game.js`)
+| Horror | From | Rule |
+|---|---|---|
+| Deep One | 1 | Counts 1 on the 8 runes around it. |
+| Great Old One | 5 | Counts **2**. |
+| Shoggoth | 9 | Fills **two side-by-side tiles**. Each rune touching it counts it once. One seal binds both (a dashed chain shows it), one tap releases both. |
+| Thing in the Angles | 13 | Only the 4 runes **straight** above/below/left/right sense it, never diagonals. (A tile a "0" leaves shut is one of these.) |
+| Herald | 17 | Counts 1, but every rune beside it shows a **range** like "2–3" (one of the two is true), in violet with a dashed ring. |
+Each new type gets an introduction screen (name, picture, rule, a line from the journal) the first time it appears.
+The level card shows which horrors wait on that board (`×2` each) from level 5 on.
+Special horrors stay at or under about a quarter of each board; Heralds: 1 on levels 17–18, 2 on 19–20.
+
+### Forced release (levels 16–20)
+There's one seal fewer than horrors. When the seals run out with one horror left: **THE SEALS ARE SPENT · ONE MUST GO
+FREE**. Releasing that last one finishes the level and is the price, not a mistake: it **costs no sanity** (it still
+counts toward the ending). So a flawless run releases exactly 5. (This settles the design's open question about
+reaching the sacrifice at 1 sanity.) Any other release that would take sanity to 0 still loses the level.
+
+### Big boards
+From 9×9 up there's a **magnifier** (top right) stepping through 1×, 1.7× and 2.6×, and **pinch to zoom**; drag with
+one finger to pan a zoomed board. A drag is never a tap. Tiles are redrawn sharp once the zoom settles.
+
+### No guessing, ever
+Every campaign board is **solvable without guessing**. The solver (`Solver` in `game.js`) plays the way a careful
+player would, using only what's visible (runes, ranges, which types are on the board and how many):
+each hidden tile has a set of things it could still be; it looks at one rune at a time, then at pairs of nearby runes
+sharing tiles, then at small linked patches (up to `CFG.patchMax` tiles), trying every arrangement that fits and
+keeping only what they all agree on. Plus: once every horror of a type is found, no other tile can be one; once every
+horror tile is known, the rest is safe.
+Boards are made **ahead of time** by `node tools/make-seeds.js` (4 processes in parallel, ~15 minutes for all 20 levels)
+into `www/seeds.js`: random boards, and when the solver gets stuck, a horror causing the doubt is moved and the board
+re-checked from scratch (kept only if it gets more solvable). 40 boards per level for 1–8, 24 for 9–14, 12 for 15–20,
+each dealt with one of 8 rotations/mirrors. The rules test re-checks every stored board.
+
+### The end
+After level 20: **THE UNSEALED**, a roll call of every horror released in the campaign (failed attempts included),
+grouped by type, then the total. Exactly 5 lingers on "Five. The price, and not one more." Then the ending
+(`ENDINGS` in `game.js`, thresholds never shown): 5 → I. The Quiet Dawn, 6–15 → II. Whispers, 16–30 → III. The Long
+Night, 31+ → IV. Nothing Remains, each told over a drawn scene. The title then shows endings seen (kept through resets).
+
+### Places
+The Shore (beach, tide, fog) → The Deep (light shafts, drowned columns, kelp, rising bubbles) → The Sky (clouds coiling
+around a black eye) → The Stars (an eye-shaped constellation, a ringed planet, twinkling) → Prismatic Void (drifting
+nameless colours, shards). The stone frame darkens and cracks more each level, glowing cracks from the Sky on, and in
+the Void tentacles writhe out from behind it.
+
+### The campaign table (`LEVELS` and `MIX` in `game.js`)
+| Lvl | Grid | Horrors | Specials | Sanity | Seals |
+|---|---|---|---|---|---|
+| 1–4 | 5×5, 5×5, 6×6, 6×6 | 2, 3, 4, 5 | – | 2 | horrors + 1 |
+| 5–8 | 7×7, 7×7, 8×8, 8×8 | 6, 8, 9, 11 | Great Old Ones 1, 2, 2, 3 | 2, 2, 2, 3 | +1, +1, +1, exact |
+| 9–12 | 9×9, 9×9, 10×10, 10×10 | 13, 15, 17, 19 | + Shoggoths 1–2 | 3 | exact |
+| 13–16 | 11×11, 11×11, 12×12, 12×12 | 22, 24, 28, 30 | + Things in the Angles 1–3 | 3, 3, 4, 4 | exact; 16 is horrors − 1 |
+| 17–20 | 13×13, 13×13, 14×14, 14×14 | 34, 36, 41, 43 | + Heralds 1, 1, 2, 2 | 4 | horrors − 1 |
 
 ## Build plan (one playable step at a time)
 1. ✅ **The Shore:** board, runes, seals, sanity, release, win/lose, levels 1–4, beach backdrop.
 2. The full **release sequence** (jump scare with Shaken / Near Madness variants, the portal swallowing the board)
    and the **game over** (mind shredding, the board dissolving into maggots).
 3. ✅ **Story:** the intro screens, the backdrop lines and a journal entry per level. ✅ First phone build.
-4. **The Deep (levels 5–8):** water backdrop, the **Great Old One** (counts as 2), the type intro screen, sanity 3.
-5. **Pinch-zoom and pan** for big boards, then **The Sky** (9–12) with the **Shoggoth**.
-6. **The Stars** (13–16): **Thing in the Angles**, forced release from level 16.
-7. **Prismatic Void** (17–20): **Herald** range runes, the tentacled frame, THE UNSEALED recap, the four endings,
-   Endings Seen gallery.
+4. ✅ **Levels 5–20:** the Deep, the Sky, the Stars, the Prismatic Void; Great Old One, Shoggoth, Thing in the Angles,
+   Herald; new-horror screens; zoom and pan; forced release; THE UNSEALED and the four endings.
+5. Endings Seen gallery (replay endings), and Free Mode behind a sealed door on the title.
 8. **Free Mode**, settings (intensity tiers, scare toggles), music layers, then the Android app.

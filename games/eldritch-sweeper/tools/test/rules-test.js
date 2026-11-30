@@ -21,7 +21,7 @@ test('revealing a zero floods open, stops at runes, never opens a horror', () =>
 
 test('revealing a horror releases it', () => {
   const b = new G.Board(3, 3, [4], 1);
-  assert.deepStrictEqual(b.reveal(4), { kind: 'release', cell: 4 });
+  const rr = b.reveal(4); assert.strictEqual(rr.kind, 'release'); assert.strictEqual(rr.cell, 4);
   assert.strictEqual(b.state[4], G.RELEASED);
   assert.strictEqual(b.reveal(4), null);
 });
@@ -61,16 +61,70 @@ test('solver needs no guesses and never touches a horror', () => {
   assert.strictEqual(G.Solver.solve(guess, 0).solved, false);
 });
 
-test('generated campaign boards are no-guess and start in a clearing', () => {
-  for (const lv of G.LEVELS) {
-    for (let k = 0; k < 6; k++) {
-      const b = G.generateBoard(lv.size, lv.size, lv.horrors, G.sealsFor(lv), 1000 * lv.n + k);
+test('generated boards (levels 1-8) are no-guess and start in a clearing', () => {
+  for (const lv of G.LEVELS.slice(0, 8)) {
+    for (let k = 0; k < 4; k++) {
+      const b = G.generateBoard(lv.size, lv.size, G.mixFor(lv), G.sealsFor(lv), 1000 * lv.n + k);
       assert.ok(b.verified, 'level ' + lv.n + ' seed ' + k);
       assert.strictEqual(b.horrors.length, lv.horrors);
       assert.strictEqual(b.clue[b.start], 0);
       assert.ok(G.Solver.solve(b, b.start).solved);
     }
   }
+});
+
+test('Great Old One counts 2, Thing in the Angles skips diagonals', () => {
+  const b = new G.Board(3, 3, [{ type: 'goo', cells: [0] }, { type: 'angles', cells: [8] }], 2);
+  assert.strictEqual(b.clue[4], 2);       // centre: goo (2) + angles on a diagonal (0)
+  assert.strictEqual(b.clue[5], 1);       // right-middle: angles straight below it
+  assert.strictEqual(b.clue[1], 2);       // top-middle: goo
+  assert.strictEqual(b.clue[7], 1);       // bottom-middle: angles beside it
+});
+
+test('Shoggoth: counted once, one seal binds both tiles, one tap releases both', () => {
+  const b = new G.Board(4, 3, [{ type: 'shoggoth', cells: [5, 6] }], 1);
+  assert.strictEqual(b.clue[1], 1);  // touches both halves, still counts once
+  assert.strictEqual(b.clue[4], 1);  // touches one half
+  assert.strictEqual(b.toggleSeal(6), 'sealed');
+  assert.strictEqual(b.state[5], G.SEALED);
+  assert.strictEqual(b.sealsUsed, 1);
+  assert.ok(b.isWon());
+  assert.strictEqual(b.toggleSeal(5), 'lifted');   // lifting from the other half works too
+  assert.strictEqual(b.state[6], G.HIDDEN);
+  const r = b.reveal(5);
+  assert.strictEqual(r.kind, 'release'); assert.strictEqual(b.state[6], G.RELEASED);
+  assert.strictEqual(b.releasedHorrors, 1);
+});
+
+test('Herald: neighbouring runes show a two-number range around the truth', () => {
+  const b = new G.Board(3, 3, [{ type: 'herald', cells: [4] }, { type: 'deepone', cells: [0] }], 2, -1, { 1: 1, 2: 0 });
+  assert.deepStrictEqual(b.range[1], [1, 2]);  // true 2, shown 1-2
+  assert.deepStrictEqual(b.range[2], [1, 2]);  // true 1, shown 1-2
+  assert.strictEqual(b.label(1), '1–2');
+});
+
+test('every stored campaign board is no-guess (any rotation)', () => {
+  let n = 0;
+  for (const lv of G.LEVELS) {
+    const pool = SEEDS[lv.n] || [];
+    pool.forEach((sd, k) => {
+      const b = G.boardFromSeed(sd, G.sealsFor(lv), k % 8);
+      assert.strictEqual(b.horrors.length, lv.horrors, 'level ' + lv.n);
+      assert.ok(G.Solver.solve(b, b.start, Object.keys(G.mixFor(lv)).filter(t => G.mixFor(lv)[t])).solved, 'level ' + lv.n + ' board ' + k);
+      n++;
+    });
+  }
+  console.log('   (' + n + ' stored boards checked)');
+});
+
+test('type mix per level matches the design (newest type appears where introduced, specials <= ~25%)', () => {
+  for (const lv of G.LEVELS) {
+    const m = G.mixFor(lv), special = lv.horrors - m.deepone;
+    assert.ok(special <= Math.ceil(lv.horrors * 0.27), 'level ' + lv.n);
+    for (const t of G.TYPE_IDS) if (m[t]) assert.ok(G.HORROR_TYPES[t].level <= lv.n, t + ' too early on ' + lv.n);
+  }
+  assert.strictEqual(G.mixFor(G.LEVELS[16]).herald, 1); assert.strictEqual(G.mixFor(G.LEVELS[19]).herald, 2);
+  assert.strictEqual(G.newTypeAt(9), 'shoggoth'); assert.strictEqual(G.newTypeAt(10), null);
 });
 
 test('same seed, same board', () => {
@@ -85,12 +139,13 @@ test('campaign table matches the design', () => {
   assert.strictEqual(total, 59);
   assert.strictEqual(G.LEVELS.filter(l => l.seals === 'minus1').length, 5);
   assert.strictEqual(G.sealsFor(G.LEVELS[0]), 3);
+  assert.strictEqual(G.CFG.playableLevels, 20);
 });
 
 test('a run: releases cost sanity, are saved at once, and 0 sanity loses', () => {
   G.resetCampaign();
   const run = new G.Run(1, 7);
-  const h = run.board.horrors.map(x => x.cell);
+  const h = run.board.horrors.map(x => x.cells[0]);
   run.reveal(h[0]);
   assert.strictEqual(run.sanity, 1);
   assert.strictEqual(G.SAVE.released, 1);
@@ -103,7 +158,7 @@ test('a run: releases cost sanity, are saved at once, and 0 sanity loses', () =>
 
 test('a run: sealing every horror wins; reset keeps settings and endings', () => {
   const run = new G.Run(2, 9);
-  for (const hr of run.board.horrors) run.toggleSeal(hr.cell);
+  for (const hr of run.board.horrors) run.toggleSeal(hr.cells[0]);
   assert.strictEqual(run.result, 'won');
   G.levelPassed(2);
   assert.strictEqual(G.SAVE.level, 3);
@@ -116,6 +171,27 @@ test('a run: sealing every horror wins; reset keeps settings and endings', () =>
 test('a journal entry for every level', () => {
   assert.strictEqual(G.JOURNAL.length, G.LEVELS.length);
   G.JOURNAL.forEach(e => assert.ok(e.day && e.text && e.text.length < 110));
+});
+
+test('forced sacrifice: the release that finishes the level costs no sanity', () => {
+  G.resetCampaign();
+  const run = new G.Run(16, 3);
+  const hs = run.board.horrors;
+  hs.slice(1).forEach(hr => run.toggleSeal(hr.cells[0]));
+  assert.strictEqual(run.board.sealsLeft, 0);
+  assert.strictEqual(run.result, null);
+  run.reveal(hs[0].cells[0]);
+  assert.strictEqual(run.result, 'won'); assert.ok(run.sacrifice);
+  assert.strictEqual(run.sanity, run.lv.sanity);
+  assert.strictEqual(G.SAVE.released, 1);
+});
+
+test('endings by releases: 5 dawn, 6-15 whispers, 16-30 long night, 31+ nothing', () => {
+  assert.strictEqual(G.endingFor(5).id, 'dawn'); assert.strictEqual(G.endingFor(6).id, 'whispers');
+  assert.strictEqual(G.endingFor(15).id, 'whispers'); assert.strictEqual(G.endingFor(16).id, 'night');
+  assert.strictEqual(G.endingFor(30).id, 'night'); assert.strictEqual(G.endingFor(31).id, 'nothing');
+  G.endingSeen('dawn'); G.resetCampaign();
+  assert.deepStrictEqual(G.SAVE.endingsSeen, ['dawn']); assert.strictEqual(G.SAVE.complete, false);
 });
 
 console.log(`\n${passed} tests passed`);
