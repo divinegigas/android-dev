@@ -113,4 +113,9 @@ test('a run: sealing every horror wins; reset keeps settings and endings', () =>
   assert.strictEqual(G.SAVE.sound, false); assert.deepStrictEqual(G.SAVE.endingsSeen, ['dawn']);
 });
 
+test('a journal entry for every level', () => {
+  assert.strictEqual(G.JOURNAL.length, G.LEVELS.length);
+  G.JOURNAL.forEach(e => assert.ok(e.day && e.text && e.text.length < 110));
+});
+
 console.log(`\n${passed} tests passed`);

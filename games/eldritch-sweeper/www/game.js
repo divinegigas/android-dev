@@ -46,6 +46,31 @@ const BACKDROPS = {
   void:  { name: 'PRISMATIC VOID', line: 'There is no "where" anymore. Only the seal.' },
 };
 
+// The archaeologist's journal: one short entry per level, shown on the level card before play.
+// Short lines, one idea each (DESIGN.md §6). Edit freely: nothing else depends on the wording.
+const JOURNAL = [
+  { day: 'Day 1',  text: 'The vault floor is laid in stone tiles. Some of them are warm to the touch.' },
+  { day: 'Day 3',  text: 'Hale sits at the tideline, staring out to sea. His lips move. No sound comes.' },
+  { day: 'Day 4',  text: 'The porters left in the night. They took the lamps, but not the bread.' },
+  { day: 'Day 6',  text: 'Wet footprints lead out of the vault. Too many toes. None of them lead in.' },
+  { day: 'Day 9',  text: 'The tablets speak of a second door, under the water. I have hired a diving suit.' },
+  { day: 'Day 11', text: 'On the seabed the stones are laid the same way. When I knock, something knocks back.' },
+  { day: 'Day 12', text: 'The harbour folk will not meet my eye. One of them blinked sideways.' },
+  { day: 'Day 14', text: 'Something vast sleeps beneath the reef. Its dreams leak into mine. I wake tasting salt.' },
+  { day: 'Day 20', text: 'The tablets point upward now. I carry Hale up the cliff path. He weighs almost nothing.' },
+  { day: 'Day 22', text: 'The clouds hold still while the wind howls. A shape moves through them like oil through water.' },
+  { day: 'Day 23', text: 'Hale spoke today. One word. It was my name, said backwards.' },
+  { day: 'Day 25', text: 'I no longer cast a shadow at noon. I have stopped checking.' },
+  { day: 'Night ?', text: 'There is no day here. The tablets glow brighter than the stars.' },
+  { day: 'Night ?', text: 'The stones meet at the wrong angles. Something lives in the corners, where the lines touch.' },
+  { day: 'Night ?', text: 'I found my own handwriting on a tablet. I do not remember carving it.' },
+  { day: 'Night ?', text: 'The tablets ask a price. One must go free so the rest stay bound. Now I know what Hale read.' },
+  { day: '—',      text: 'Colours I have no names for. A voice announces each horror before it arrives.' },
+  { day: '—',      text: 'Hale is gone. Where he sat, the stone is still warm.' },
+  { day: '—',      text: 'I can hear the great one breathing. With every breath, the seals grow thinner.' },
+  { day: 'Last entry', text: 'If you are reading this, the seals held. Or you are what they held.' },
+];
+
 // Horror types. Only the Deep One is in play so far; the others change the clue rules (DESIGN.md §5).
 const HORROR_TYPES = {
   deepone: { name: 'Deep One', weight: 1 },
@@ -305,6 +330,6 @@ function resetCampaign() {
 const hasProgress = () => SAVE.level > 1 || SAVE.released > 0;
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, LEVELS, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
+  module.exports = { CFG, LEVELS, JOURNAL, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
     HIDDEN, OPEN, SEALED, RELEASED, SAVE, saveNow, recordRelease, levelPassed, resetCampaign, hasProgress };
 }

@@ -1097,7 +1097,7 @@ function veil(c, a) { c.fillStyle = `rgba(2,5,8,${a})`; c.fillRect(0, 0, L.W, L.
 
 function drawIntro(c) {
   const u = L.u, cx = L.W / 2, t = S.now - S.overlayAt, run = S.run, lv = run.lv;
-  veil(c, 0.82 * ease(t * 3));
+  veil(c, 0.92 * ease(t * 3));
   const a = ease((t - 0.1) * 2.5);
   c.globalAlpha = a;
   c.globalAlpha = a * 0.35;
@@ -1115,15 +1115,26 @@ function drawIntro(c) {
   // sanity line with eyes
   T(c, 'sanity', cx - 30 * u, Y(412));
   for (let k = 0; k < lv.sanity; k++) drawEye(c, cx + 14 * u + k * 26 * u, Y(407), 22 * u, 'open', S.now + k);
+  // the backdrop's line (first level of a new place), then today's journal entry
+  let jy = 470;
   if (S.intro.line) {
-    const la = ease((t - 0.8) * 1.5);
-    c.globalAlpha = a * la;
+    c.globalAlpha = a * ease((t - 0.6) * 1.5);
     c.font = `italic ${19 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
-    wrapText(c, BACKDROPS[lv.backdrop].line, cx, Y(474), 300 * u, 26 * u);
+    jy += 26 * wrapText(c, BACKDROPS[lv.backdrop].line, cx, Y(jy), 300 * u, 25 * u) + 22;
+  }
+  const entry = JOURNAL[lv.n - 1];
+  if (entry) {
+    c.globalAlpha = a * ease((t - (S.intro.line ? 1.2 : 0.6)) * 1.5);
+    c.strokeStyle = rgba(PAL.rune, 0.35); c.lineWidth = u;
+    c.beginPath(); c.moveTo(cx - 120 * u, Y(jy - 22)); c.lineTo(cx - 58 * u, Y(jy - 22)); c.moveTo(cx + 58 * u, Y(jy - 22)); c.lineTo(cx + 120 * u, Y(jy - 22)); c.stroke();
+    c.font = `600 ${10.5 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = rgba(PAL.rune, 0.85);
+    T(c, entry.day.toUpperCase(), cx, Y(jy - 18)); spaced(c, '', 0);
+    c.font = `italic ${16 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.92);
+    wrapText(c, entry.text, cx, Y(jy + 6), 290 * u, 22 * u);
   }
   c.globalAlpha = a * (0.5 + 0.5 * Math.sin(S.now * 3));
   c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.mist;
-  T(c, 'TAP TO BEGIN', cx, Y(560)); spaced(c, '', 0);
+  T(c, 'TAP TO BEGIN', cx, Y(640)); spaced(c, '', 0);
   c.globalAlpha = 1;
   if (t > 0.35) S.buttons.push({ id: 'intro', r: [0, 0, L.W, L.H], fn: dismissIntro });
 }

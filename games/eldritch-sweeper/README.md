@@ -35,7 +35,8 @@ switches reveal/seal mode, `Esc` pauses.
   try the level again on a new board. Releases are saved the moment they happen and always count.
 - A level is passed when **every horror is sealed or released**. Clearing all safe tiles is not enough.
 - **LURKING** = horrors minus seals placed minus releases (the classic mine counter).
-- Each level opens with a level card (and the backdrop's line from the journal on the first level of a backdrop).
+- Each level opens with a level card: the backdrop's line on the first level of a new place, then that level's
+  **journal entry** (20 of them, one per level, in `JOURNAL` in `game.js`: edit the wording freely).
   Tapping it starts a **3 · 2 · 1 count-in** (drum hits, input blocked, so the tap can't touch a tile), then the start
   tile opens by itself in a ripple: the start and its neighbours are always empty.
 - Juice: every UI text has a dark outline and drop shadow; HUD numbers punch up and flash when they change; "SEALED"
