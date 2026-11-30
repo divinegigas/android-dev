@@ -196,6 +196,62 @@ function buildSounds() {
     }
   });
 
+  // scare stinger: a shrieking cluster of detuned saws sliding down, with ragged noise bursts
+  B.screech = make(1.1, (d, r) => {
+    const fs = [1320, 1397, 1480, 1865], ph = fs.map(() => 0);
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, bend = Math.exp(-t * 1.4);
+      let sv = 0;
+      fs.forEach((f, k) => { ph[k] += TAU * f * (0.55 + 0.45 * bend) * (1 + 0.004 * Math.sin(t * 40 + k)) / r; sv += ((ph[k] / TAU) % 1) * 2 - 1; });
+      lp += lpCoef(3000, r) * (rnd() - lp);
+      const env = Math.min(1, t * 60) * Math.exp(-t * 2.4);
+      d[i] = (sv * 0.11 + lp * 0.5 * (Math.sin(t * 70) > 0.3 ? 1 : 0.2)) * env;
+    }
+  });
+
+  // a heartbeat: lub-dub
+  B.heart = make(0.7, (d, r) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, beat = (t0, f) => t > t0 ? Math.sin(TAU * f * (t - t0)) * Math.exp(-(t - t0) * 18) : 0;
+      d[i] = (beat(0, 52) * 1.1 + beat(0.2, 44) * 0.8) * 0.9;
+    }
+  });
+
+  // the portal: suction rising into a roar
+  B.portal = make(1.4, (d, r) => {
+    let lp = 0, ph = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, k = t / 1.4;
+      lp += lpCoef(200 + 2600 * k * k, r) * (rnd() - lp);
+      ph += TAU * (60 + 340 * k * k) / r;
+      const env = Math.min(1, t * 3) * (k < 0.85 ? 1 : (1 - k) / 0.15);
+      d[i] = (lp * 1.4 + Math.sin(ph) * 0.25 + Math.sin(ph * 0.5) * 0.3) * env;
+    }
+  });
+
+  // the board comes back: a muffled, red, heavy thump
+  B.back = make(1.0, (d, r) => {
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      lp += lpCoef(300, r) * (rnd() - lp);
+      d[i] = Math.sin(TAU * (34 + 40 * Math.exp(-t * 12)) * t) * 0.9 * Math.exp(-t * 3.5) + lp * 0.6 * Math.exp(-t * 6);
+    }
+  });
+
+  // maggots: a wet, crawling, clicking texture
+  B.maggots = make(2.6, (d, r) => {
+    let lp = 0, bp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, n = rnd();
+      lp += lpCoef(1400, r) * (n - lp); bp += 0.3 * (lp - bp);
+      const wet = (lp - bp) * (0.4 + 0.6 * Math.max(0, Math.sin(t * 31 + Math.sin(t * 7) * 4)));
+      const click = Math.random() < 0.004 ? 0.5 : 0;
+      d[i] = (wet * 1.6 + click * rnd()) * Math.min(1, t * 2) * Math.min(1, (2.6 - t) * 1.5);
+    }
+  });
+
   B.whoosh = make(1.2, (d, r) => {
     let lp = 0;
     for (let i = 0; i < d.length; i++) {

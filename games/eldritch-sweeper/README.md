@@ -28,6 +28,8 @@ switches reveal/seal mode, `Esc` pauses.
 - `android/`: the Capacitor Android project (full screen, screen kept awake, portrait, vibration, own signing key).
 - `www/seeds.js`: the pre-made campaign boards (`tools/make-seeds.js`).
 - `tools/test/rules-test.js`: rules, solver and generator tests (Node).
+- `tools/test/scare-smoke.js <folder>`: every scare in both variations, the portal, the return, the mild setting, and
+  the whole game over, with screenshots (the test freezes the game clock and steps it, so shots land exactly).
 - `tools/test/flow-smoke.js <folder>`: plays title → level 1 (sealed perfectly) → level 2 (two releases, mind lost)
   → pause menu → reset confirm → level 4 → "to be continued", in headless Chromium, saving screenshots.
 
@@ -64,9 +66,23 @@ READY. `tools/test/tutorial-smoke.js <folder>` screenshots every page and checks
   tile opens by itself in a ripple: the start and its neighbours are always empty.
 - Juice: every UI text has a dark outline and drop shadow; HUD numbers punch up and flash when they change; "SEALED"
   pops off each seal; big cascades call out "N STONES FALL".
-- The release scare: the Deep One lunges at the screen with a red/cyan colour split, torn slices, flicker, scanlines
-  and grain. The Deep One art (gaunt fish skull, mismatched milky eyes, needle-toothed maw, writhing feelers) is a
-  code-drawn **stand-in**: the owner will supply painted art later (`drawDeepOne` in `art.js` is the one place to swap).
+- **The release sequence** (`startRelease` / `drawRelease` / `drawSwallow` in `art.js`):
+  1. **A jump scare** from a pool of four, never the same one twice in a row: **lunge** (the horror rushes from its
+     tile at your face), **eyes** (the dark fills with opening eyes, then it's right there), **jaws** (rows of teeth
+     close over the screen with the horror between them), **static** (it flickers in everywhere through TV snow, then
+     fills the screen). Each has two variations: **Shaken** (sanity to spare) and **Near Madness** (the hit leaves 1
+     or 0): longer, redder, a heartbeat, a pulsing red edge, inverted flashes, and a scrawled line ("IT SEES YOU",
+     "LET US IN", "WE REMEMBER YOUR NAME"...). Colour split, torn slices, flicker, scanlines and grain throughout.
+  2. **A portal** opens on the tile (black core, red and violet spiral arms, sparks pulled in) and **swallows the
+     board**: the board is torn into pieces that spiral into it, nearest first. Suction roar.
+  3. The board **fades back in, tinted red**, overshoots slightly and settles, with a muffled thump.
+  About 3.3 s in all (3.7 s for Near Madness). The scare art uses the type that was released.
+- **Game over**: the Near Madness scare, then the mind **shreds** (three claw rips, torn slices), the hidden horrors
+  show for a moment, then the board **dissolves into maggots** tile by tile from the released horror outward (pale,
+  segmented, wriggling, crawling off; a wet crawling sound), then **YOUR MIND IS LOST**. (`LOST` timings in `art.js`.)
+- **Content settings** (title and pause menu, saved, kept through a reset): **SCARES FULL / MILD / OFF** (mild: a
+  smaller, steadier horror, no screech, shorter; off: no scare, just the portal) and **FLASH ON / OFF** (screen
+  flashes, shakes and flicker). The faces are code-drawn **stand-ins** for the owner's art later.
 - At sanity 1 the eyes go bloodshot, the screen edges redden and ink creeps in.
 - **New Campaign** over existing progress asks first: "The seals will be broken…" and a **hold to break** button.
   The reset keeps settings and the endings seen.
@@ -128,8 +144,8 @@ the Void tentacles writhe out from behind it.
 
 ## Build plan (one playable step at a time)
 1. ✅ **The Shore:** board, runes, seals, sanity, release, win/lose, levels 1–4, beach backdrop.
-2. The full **release sequence** (jump scare with Shaken / Near Madness variants, the portal swallowing the board)
-   and the **game over** (mind shredding, the board dissolving into maggots).
+2. ✅ The full **release sequence** (scare pool with Shaken / Near Madness, the portal swallowing the board) and the
+   **game over** (mind shredding, maggots), plus SCARES and FLASH settings.
 3. ✅ **Story:** the intro screens, the backdrop lines and a journal entry per level. ✅ First phone build.
 4. ✅ **Levels 5–20:** the Deep, the Sky, the Stars, the Prismatic Void; Great Old One, Shoggoth, Thing in the Angles,
    Herald; new-horror screens; zoom and pan; forced release; THE UNSEALED and the four endings.

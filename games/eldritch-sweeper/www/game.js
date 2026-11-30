@@ -716,6 +716,8 @@ const SAVE_DEFAULT = () => ({
   complete: false,     // beat level 20 (unlocks Free Mode)
   endingsSeen: [],     // survives a campaign reset
   sound: true, vibe: true, // settings survive a reset too
+  scares: 'full',      // jump scares: 'full', 'mild' or 'off'
+  flash: true,         // screen flashes and shakes
 });
 const SAVE = (() => {
   let d = {};
@@ -732,7 +734,7 @@ function levelPassed(n) {
 }
 /** Reset Campaign: clears progress, keeps settings and the endings gallery. */
 function resetCampaign() {
-  const keep = { endingsSeen: SAVE.endingsSeen, sound: SAVE.sound, vibe: SAVE.vibe };
+  const keep = { endingsSeen: SAVE.endingsSeen, sound: SAVE.sound, vibe: SAVE.vibe, scares: SAVE.scares, flash: SAVE.flash };
   Object.assign(SAVE, SAVE_DEFAULT(), keep);
   saveNow();
 }

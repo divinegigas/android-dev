@@ -879,6 +879,7 @@ function updateFx(dt) {
   for (const p of FX.pops) p.t += dt;
   FX.pops = FX.pops.filter(p => p.t < p.life);
   FX.shake = Math.max(0, FX.shake - dt * 2.5);
+  if (!SAVE.flash) { FX.shake = 0; FX.flash = 0; } // the flash & shake setting
   FX.flash = Math.max(0, FX.flash - dt * 2.2);
 }
 function drawParticles(c) {
@@ -906,6 +907,40 @@ function drawPopups(c) {
   }
   c.globalAlpha = 1;
 }
+// maggots for the game over: pale, segmented, wriggling as they crawl
+const MAGGOTS = [];
+function spawnMaggots(x, y, n, cs) {
+  for (let k = 0; k < n && MAGGOTS.length < 700; k++) {
+    MAGGOTS.push({ x: x + rand(-0.4, 0.4) * cs, y: y + rand(-0.4, 0.4) * cs, a: Math.random() * TAU, v: rand(10, 30), len: rand(5, 9), ph: Math.random() * 6, t: 0, life: rand(2.2, 4), fall: 0 });
+  }
+}
+function updateMaggots(dt) {
+  const u = L.u;
+  for (const m of MAGGOTS) {
+    m.t += dt; m.a += Math.sin(m.t * 3 + m.ph) * dt * 1.5;
+    m.fall += dt * 30;
+    m.x += Math.cos(m.a) * m.v * u * dt; m.y += (Math.sin(m.a) * m.v + m.fall * 0.3) * u * dt;
+  }
+  for (let k = MAGGOTS.length - 1; k >= 0; k--) if (MAGGOTS[k].t > MAGGOTS[k].life) MAGGOTS.splice(k, 1);
+}
+function drawMaggots(c) {
+  const u = L.u;
+  c.lineCap = 'round';
+  for (const m of MAGGOTS) {
+    const a = Math.min(1, (m.life - m.t) * 1.5), wig = Math.sin(m.t * 14 + m.ph) * 0.5, L2 = m.len * u * (1 + 0.15 * Math.sin(m.t * 10 + m.ph));
+    const hx = Math.cos(m.a), hy = Math.sin(m.a), nx = -hy, ny = hx;
+    const x0 = m.x - hx * L2 / 2, y0 = m.y - hy * L2 / 2, x1 = m.x + hx * L2 / 2, y1 = m.y + hy * L2 / 2;
+    const mx = m.x + nx * wig * L2 * 0.4, my = m.y + ny * wig * L2 * 0.4;
+    c.globalAlpha = a;
+    c.strokeStyle = '#2a2014'; c.lineWidth = L2 * 0.5; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(mx, my, x1, y1); c.stroke();
+    c.strokeStyle = '#e8dcc0'; c.lineWidth = L2 * 0.36; c.stroke();
+    c.strokeStyle = 'rgba(120,90,60,0.6)'; c.lineWidth = Math.max(1, u * 0.6); // segments
+    for (let q = 1; q < 4; q++) { const f = q / 4, sx = x0 + (x1 - x0) * f + nx * wig * L2 * 0.4 * Math.sin(f * Math.PI), sy = y0 + (y1 - y0) * f + ny * wig * L2 * 0.4 * Math.sin(f * Math.PI); c.beginPath(); c.moveTo(sx - nx * L2 * 0.17, sy - ny * L2 * 0.17); c.lineTo(sx + nx * L2 * 0.17, sy + ny * L2 * 0.17); c.stroke(); }
+    c.fillStyle = '#3a2a1a'; c.beginPath(); c.arc(x1, y1, L2 * 0.12, 0, TAU); c.fill(); // head
+  }
+  c.globalAlpha = 1;
+}
+
 // motes of rune light that drift up
 const MOTES = Array.from({ length: 30 }, () => ({ x: Math.random(), y: Math.random(), v: 0.01 + Math.random() * 0.03, ph: Math.random() * 6, s: 0.6 + Math.random() * 1.4 }));
 function drawMotes(c, boost = 1) {
@@ -924,7 +959,7 @@ function startLevel(n) {
   S.lastAct = S.now; S.hint = null;
   const N = S.run.board.n;
   S.openAt = new Float32Array(N).fill(-1); S.sealAt = new Float32Array(N).fill(-10); S.wiggleAt = new Float32Array(N).fill(-10);
-  S.chimes = []; S.rel = null; S.redTint = 0; S.winAt = -10; S.winShown = false; S.lostAt = -10; S.press = null; S.mode = 'reveal';
+  S.chimes = []; S.rel = null; S.redTint = 0; S.dissolveAt = null; MAGGOTS.length = 0; S.winAt = -10; S.winShown = false; S.lostAt = -10; S.press = null; S.mode = 'reveal';
   layoutBoard();
   S.screen = 'play';
   const lv = S.run.lv, prev = LEVELS[n - 2];
@@ -1000,34 +1035,66 @@ function forcedCheck() {
   sfx('drum', 0.8, 0.7); buzz([60, 80, 60]);
 }
 
+// The release sequence (DESIGN.md §7): 1. a jump scare from the pool, 2. a portal opens on the tile and swallows
+// the board, 3. the board fades back in, tinted red, and settles. Scares come in two variations: Shaken (sanity
+// left to spare) and Near Madness (the hit leaves 1 or 0). The SCARES setting tones it down (mild) or skips it (off).
+const SCARE_POOL = ['lunge', 'eyes', 'jaws', 'static'];
+const NEAR_WORDS = ['IT SEES YOU', 'LET US IN', 'YOU CANNOT SEAL US ALL', 'WE REMEMBER YOUR NAME', 'DO NOT LOOK'];
 function startRelease(i) {
-  S.rel = { cell: i, t0: S.now, type: (S.run.board.horrorOf(i) || {}).type };
+  const run = S.run, level = SAVE.scares;
+  const near = run.sanity <= 1 || run.result === 'lost', final = run.result === 'lost';
+  let style = SCARE_POOL[Math.floor(Math.random() * SCARE_POOL.length)];
+  if (style === S.lastScare) style = SCARE_POOL[(SCARE_POOL.indexOf(style) + 1 + Math.floor(Math.random() * 3)) % SCARE_POOL.length]; // never twice in a row
+  if (S.forceScare) style = S.forceScare; // test hook
+  S.lastScare = style;
+  const tScare = level === 'off' ? 0 : level === 'mild' ? 0.75 : near ? 1.55 : 1.15;
+  const r = S.rel = { cell: i, t0: S.now, type: (run.board.horrorOf(i) || {}).type || 'deepone', style, near, final, level,
+    word: NEAR_WORDS[Math.floor(Math.random() * NEAR_WORDS.length)], seed: Math.random() * 1000 };
+  r.tScare = tScare;
+  if (final) { r.tEnd = Math.max(0.35, tScare); }                 // the mind breaks: no portal, straight to the end
+  else { r.tPortal = tScare; r.tGone = tScare + 1.0; r.tBack = r.tGone + 0.3; r.tEnd = r.tBack + 0.8; }
   S.lastReleased++;
-  sfx('release', 1); buzz([90, 40, 200]);
-  FX.flash = 1; FX.flashColor = '#ff1020'; FX.shake = 1.2;
+  buzz(near ? [120, 40, 260, 60, 120] : [90, 40, 200]);
+  flashIt(1, '#ff1020'); FX.shake = level === 'off' ? 0.5 : near ? 1.6 : 1.2;
   const p = cellXY(i);
   burst(p.x + L.ce / 2, p.y + L.ce / 2, 40, ['#ff2a20', '#a00010', '#ff8a60', '#200000'], 260, 2.6, 120, 1.2);
-  if (S.run.sacrifice) popup('THE PRICE IS PAID', L.W / 2, Y(102), '#ffb0a0', 18 * L.u, 1.8);
+  if (run.sacrifice) popup('THE PRICE IS PAID', L.W / 2, Y(102), '#ffb0a0', 18 * L.u, 1.8);
   else popup('−1 SANITY', L.W / 2, Y(102), '#ff5a50', 20 * L.u, 1.6);
+  // the sounds of each stage
+  sfx('release', level === 'off' ? 0.5 : 1);
+  if (level === 'full') sfx('screech', near ? 0.7 : 0.45);
+  if (near && level !== 'off') { sfx('heart', 0.9); later(0.7, () => sfx('heart', 1)); }
+  if (!final) {
+    later(r.tPortal, () => { sfx('portal', 0.8); buzz([30, 30, 30, 30, 60]); });
+    later(r.tBack, () => { sfx('back', 0.9); buzz(80); FX.shake = Math.max(FX.shake, 0.6); });
+  }
   droneLevel(0.2, 0.3);
 }
-const REL_LEN = 1.5;
+function flashIt(a, col) { FX.flash = a; FX.flashColor = col; }
+const relPhase = () => {
+  const r = S.rel; if (!r) return null;
+  const t = S.now - r.t0;
+  if (t < r.tScare) return 'scare';
+  if (r.final) return 'end';
+  if (t < r.tGone) return 'portal';
+  if (t < r.tBack) return 'gone';
+  return 'back';
+};
 
-function startWin(lastCell, delay = 0) {
-  S.winAt = S.now + delay; S.winFrom = lastCell;
-  if (!S.run.lv.practice) levelPassed(S.run.lv.n);
-}
-function beginWinShow() {
-  const b = S.run.board;
-  for (const [c, ring] of b.openRest(S.winFrom)) S.openAt[c] = S.now + 0.1 + ring * 0.05;
-  sfx('win', 0.9); buzz([40, 60, 40, 60, 120]);
-  FX.flash = 0.6; FX.flashColor = PAL.rune;
-  droneLevel(0.05, 2);
-}
+// Game over (DESIGN.md §7): the Near Madness scare has played; now the mind shreds (claw tears, torn slices),
+// the hidden horrors show for a moment, then the board dissolves into maggots, then YOUR MIND IS LOST.
+const LOST = { show: 0.6, dissolve: 1.3, dissolveLen: 1.5, text: 2.6, buttons: 3.5 };
 function startLost() {
   S.lostAt = S.now;
   sfx('lost', 1); buzz([200, 80, 400]);
   FX.shake = 1.5;
+  // each tile crumbles at its own moment, from the released horror outward with some randomness
+  const b = S.run.board, from = S.rel ? S.rel.cell : 0, fx = from % b.w, fy = (from / b.w) | 0;
+  const maxD = Math.hypot(b.w, b.h);
+  S.dissolveAt = new Float32Array(b.n).map((_, i) => LOST.dissolve + (Math.hypot(i % b.w - fx, ((i / b.w) | 0) - fy) / maxD * 0.8 + Math.random() * 0.2) * LOST.dissolveLen);
+  S.maggotSpawned = new Uint8Array(b.n);
+  MAGGOTS.length = 0;
+  later(LOST.dissolve, () => { sfx('maggots', 0.9); buzz([20, 40, 20, 40, 20, 40, 20]); });
   droneLevel(0, 3);
   openOverlay('lost');
 }
@@ -1584,7 +1651,7 @@ function update(dt) {
       if (run.board.clue[i] > 0) burst(p.x + L.ce / 2, p.y + L.ce / 2, 3, [RUNE_COL[run.board.clue[i]]], 30, 1.2, -30, 0.7);
     }
   }
-  if (S.rel && S.now - S.rel.t0 >= REL_LEN) {
+  if (S.rel && S.now - S.rel.t0 >= S.rel.tEnd) {
     const relCell = S.rel.cell;
     S.rel = null; S.redTint = 1;
     droneLevel(run.sanity <= 1 ? 0.16 : 0.11, 2);
@@ -1592,6 +1659,16 @@ function update(dt) {
     else if (run.result === 'won') startWin(relCell, 0.1);
   }
   S.redTint = Math.max(0, S.redTint - dt * 0.45);
+  if (S.dissolveAt) {
+    const lt = S.now - S.lostAt, cs = L.ce;
+    for (let i = 0; i < run.board.n; i++) if (!S.maggotSpawned[i] && lt > S.dissolveAt[i]) {
+      S.maggotSpawned[i] = 1;
+      const p = cellXY(i);
+      spawnMaggots(p.x + cs / 2, p.y + cs / 2, Math.max(1, Math.round(5 * Math.min(1, cs / (40 * L.u)))), cs);
+      if (Math.random() < 0.3) burst(p.x + cs / 2, p.y + cs / 2, 3, ['#3a2a1a', '#1a1008'], 40, 1.4, 200, 0.6, 'dust');
+    }
+  }
+  updateMaggots(dt);
   if (S.winAt > 0 && S.now >= S.winAt && !S.winShown) { S.winShown = true; beginWinShow(); }
   if (S.winAt > 0 && S.now >= S.winAt + 1.6 && S.overlay !== 'won' && S.overlay !== 'tbc') { openOverlay('won'); sfx('whoosh', 0.5); }
   if (S.winAt > 0 && S.now >= S.winAt) {
@@ -1656,16 +1733,20 @@ function drawTitle(c) {
     button(c, 'new', [bx, Y(y), bw, 62 * u], 'BEGIN', 26 * u, { hot: true, sub: 'THE SHORE · 1926' }, newCampaign);
     y += 76;
   }
-  button(c, 'howto', [bx, Y(y), bw, 42 * u], 'HOW TO PLAY', 15 * u, { sub: null }, startTutorial);
+  button(c, 'howto', [bx, Y(y), bw, 38 * u], 'HOW TO PLAY', 15 * u, { sub: null }, startTutorial);
   // settings toggles
   const tw = 118 * u;
-  button(c, 'snd', [cx - tw - 6 * u, Y(648), tw, 38 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.sound }, toggleSound);
-  button(c, 'vib', [cx + 6 * u, Y(648), tw, 38 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.vibe }, toggleVibe);
+  button(c, 'snd', [cx - tw - 6 * u, Y(638), tw, 32 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.sound }, toggleSound);
+  button(c, 'vib', [cx + 6 * u, Y(638), tw, 32 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.vibe }, toggleVibe);
+  button(c, 'scr', [cx - tw - 6 * u, Y(676), tw, 32 * u], 'SCARES ' + SAVE.scares.toUpperCase(), 12 * u, { dim: SAVE.scares !== 'full' }, cycleScares);
+  button(c, 'fls', [cx + 6 * u, Y(676), tw, 32 * u], 'FLASH ' + (SAVE.flash ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.flash }, toggleFlash);
   c.font = `italic ${12 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(207,230,224,0.4)'; c.textAlign = 'center';
-  T(c, 'a ward against what sleeps', cx, Y(714));
+  T(c, 'a ward against what sleeps', cx, Y(728));
   if (S.overlay === 'confirm') drawConfirm(c);
 }
 function toggleSound() { SAVE.sound = !SAVE.sound; saveNow(); droneLevel(S.screen === 'play' ? 0.11 : 0.11, 0.3); }
+function cycleScares() { const o = ['full', 'mild', 'off']; SAVE.scares = o[(o.indexOf(SAVE.scares) + 1) % 3]; saveNow(); }
+function toggleFlash() { SAVE.flash = !SAVE.flash; saveNow(); }
 function toggleVibe() { SAVE.vibe = !SAVE.vibe; saveNow(); buzz(30); }
 
 function carvedTitle(c, s, x, y, size, font = F_TITLE) {
@@ -1722,13 +1803,21 @@ function drawPlay(c) {
   // frame and tiles
   const inner = L.inner;
   if (S.run.lv.n >= 17) drawFrameTentacles(c, S.run.lv.n);
+  const ph = relPhase();
+  if (ph === 'portal' || ph === 'gone') { drawSwallow(c, ph); drawModeToggle(c); c.restore(); drawMadness(c); drawRelease(c); return; }
+  let backK = 1;
+  if (ph === 'back') { // fading back in, red, settling
+    backK = ease((S.now - S.rel.t0 - S.rel.tBack) / (S.rel.tEnd - S.rel.tBack));
+    const cx0 = L.bx + L.inner / 2, cy0 = L.by + L.inner / 2, sc = 1.08 - 0.08 * backK + Math.sin(backK * 9) * 0.01 * (1 - backK);
+    c.save(); c.globalAlpha = backK; c.translate(cx0, cy0); c.scale(sc, sc); c.translate(-cx0, -cy0);
+  }
   c.drawImage(FRAME, L.bx - FRAME.pad, L.by - FRAME.pad);
   c.save(); c.beginPath(); c.rect(L.bx, L.by, L.inner, L.inner); c.clip();
   for (let i = 0; i < b.n; i++) drawCell(c, i);
   drawHorrorLayer(c);
   // red after a release
   if (S.redTint > 0 || S.rel) {
-    const a = S.rel ? 0.5 : S.redTint * 0.5;
+    const a = S.rel ? (ph === 'back' ? 0.65 : 0.5) : S.redTint * 0.5;
     c.fillStyle = `rgba(150,0,10,${a})`; c.fillRect(L.bx, L.by, inner, inner);
   }
   // the win wave of light across the board
@@ -1744,12 +1833,13 @@ function drawPlay(c) {
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
   c.restore(); // board clip
+  if (ph === 'back') c.restore();
   if (S.run.lv.practice) drawHint(c);
   if (zoomable()) drawZoomButton(c);
   drawModeToggle(c);
   c.restore();
   drawMadness(c);
-  if (S.rel) drawRelease(c);
+  if (S.rel && relPhase() === 'scare') drawRelease(c);
   if (S.overlay === 'newtype') drawNewType(c);
   else if (S.overlay === 'intro') drawIntro(c);
   else if (S.overlay === 'count') drawCount(c);
@@ -1763,6 +1853,7 @@ function drawCell(c, i) {
   const run = S.run, b = run.board, T = TILES, cs = L.ce;
   const { x, y } = cellXY(i);
   if (x + cs < L.bx || y + cs < L.by || x > L.bx + L.inner || y > L.by + L.inner) return; // off screen when zoomed
+  if (S.dissolveAt && S.now - S.lostAt > S.dissolveAt[i]) return; // crumbled into maggots
   const st = b.state[i];
   let dx = 0;
   const wg = S.now - S.wiggleAt[i];
@@ -1815,7 +1906,7 @@ function drawCell(c, i) {
 
 /** Horrors drawn over the tiles: released ones (red, writhing), shoggoth seal chains, and everything on a loss. */
 function drawHorrorLayer(c) {
-  const b = S.run.board, cs = L.ce, showAll = S.lostAt > 0 && S.now - S.lostAt > 0.6;
+  const b = S.run.board, cs = L.ce, showAll = S.lostAt > 0 && S.now - S.lostAt > LOST.show;
   b.horrors.forEach((hr, k) => {
     const st = b.state[hr.cells[0]];
     const ps = hr.cells.map(cellXY);
@@ -1827,9 +1918,10 @@ function drawHorrorLayer(c) {
       c.beginPath(); c.moveTo(ps[0].x + cs / 2, ps[0].y + cs / 2); c.lineTo(ps[1].x + cs / 2, ps[1].y + cs / 2); c.stroke();
       c.setLineDash([]);
     }
+    if (S.dissolveAt && S.now - S.lostAt > S.dissolveAt[hr.cells[0]]) return;
     let alpha = 0, red = false;
     if (st === RELEASED) { alpha = 0.78 + 0.22 * Math.sin(S.now * 4 + k); red = true; }
-    else if (showAll && st !== SEALED) alpha = clamp((S.now - S.lostAt - 0.6 - (k % 7) * 0.08) / 0.4, 0, 1);
+    else if (showAll && st !== SEALED) alpha = clamp((S.now - S.lostAt - LOST.show - (k % 7) * 0.04) / 0.3, 0, 1);
     if (!alpha) return;
     c.globalAlpha = alpha;
     if (st !== RELEASED) hr.cells.forEach((cc, j) => c.drawImage(TILES.open, ps[j].x, ps[j].y, cs, cs));
@@ -2028,46 +2120,169 @@ function scareSprites(type) {
   const tint = col => { const c2 = mk(), g2 = c2.getContext('2d'); g2.drawImage(base, 0, 0); g2.globalCompositeOperation = 'source-atop'; g2.fillStyle = col; g2.fillRect(0, 0, c2.width, c2.height); return c2; };
   return { size, base, cyan: tint('rgba(0,255,230,0.9)'), red: tint('rgba(255,0,30,0.9)') };
 }
-function drawRelease(c) {
-  const u = L.u, t = S.now - S.rel.t0, p = cellXY(S.rel.cell);
-  const type = S.rel.type || 'deepone';
-  if (!SCARE || SCARE.type !== type) { SCARE = scareSprites(type); SCARE.type = type; }
-  const tx = p.x + L.ce / 2, ty = p.y + L.ce / 2, bx = L.W / 2, by = L.H * 0.47;
-  let k; // 0 = at the tile, 1 = filling the screen
-  if (t < 0.09) k = ease(t / 0.09);
-  else if (t < 0.9) k = 1;
-  else k = 1 - ease((t - 0.9) / 0.45);
-  const dark = t < 1.1 ? Math.min(1, t * 10) * 0.85 : Math.max(0, 0.85 - (t - 1.1) * 2.5);
-  c.fillStyle = `rgba(6,0,0,${dark})`; c.fillRect(0, 0, L.W, L.H);
-  c.fillStyle = radial(c, bx, by, 0, L.W * 0.8, [[0, `rgba(220,0,20,${0.6 * k})`], [1, 'rgba(0,0,0,0)']]);
-  c.fillRect(0, 0, L.W, L.H);
-  const flick = k > 0.9 && Math.random() < 0.18; // the image drops out for a frame now and then
-  const jit = k > 0.9 ? 9 * u : 0, breathe = 1 + 0.05 * Math.sin(t * 38);
-  const sc = (L.ce * 0.66 + (SCARE.size * 0.92 - L.ce * 0.66) * k) / (SCARE.size * 0.92) * breathe;
-  const w = SCARE.base.width * sc, h = SCARE.base.height * sc;
-  const x = tx + (bx - tx) * k - w / 2 + rand(-jit, jit), y = ty + (by - ty) * k - h * 0.4 + rand(-jit, jit);
-  if (!flick) {
-    const split = k * (6 + 10 * Math.random()) * u;
-    c.globalAlpha = 0.55; c.globalCompositeOperation = 'lighter';
-    c.drawImage(SCARE.cyan, x - split, y, w, h); c.drawImage(SCARE.red, x + split, y + split * 0.3, w, h);
-    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
-    c.drawImage(SCARE.base, x, y, w, h);
-    if (k > 0.9) for (let s = 0; s < 4; s++) { // torn slices
-      const sy = y + Math.random() * h, sh = rand(4, 22) * u, off = rand(-28, 28) * u;
-      c.drawImage(SCARE.base, 0, (sy - y) / sc, SCARE.base.width, sh / sc, x + off, sy, w, sh);
+/** The board as a picture (frame and tiles), for the portal to tear apart. */
+function snapshotBoard() {
+  const pad = FRAME.pad, sz = L.inner + 2 * pad, c2 = canvas(sz, sz), g = c2.getContext('2d');
+  g.translate(-(L.bx - pad), -(L.by - pad));
+  g.drawImage(FRAME, L.bx - pad, L.by - pad);
+  g.save(); g.beginPath(); g.rect(L.bx, L.by, L.inner, L.inner); g.clip();
+  for (let i = 0; i < S.run.board.n; i++) drawCell(g, i);
+  drawHorrorLayer(g);
+  g.fillStyle = 'rgba(150,0,10,0.35)'; g.fillRect(L.bx, L.by, L.inner, L.inner);
+  g.restore();
+  c2.ox = L.bx - pad; c2.oy = L.by - pad;
+  return c2;
+}
+
+/** The portal swallows the board: pieces spiral into it, nearest first; then only the dark is left. */
+function drawSwallow(c, ph) {
+  const r = S.rel, u = L.u, p = cellXY(r.cell), px = p.x + L.ce / 2, py = p.y + L.ce / 2;
+  if (!r.snap) r.snap = snapshotBoard();
+  const snap = r.snap, k = clamp((S.now - r.t0 - r.tPortal) / (r.tGone - r.tPortal), 0, 1);
+  const maxR = L.inner * 0.42;
+  if (ph === 'portal') {
+    const G = 12, pw = snap.width / G, maxD = Math.hypot(snap.width, snap.height);
+    for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++) {
+      const x = snap.ox + (gx + 0.5) * pw, y = snap.oy + (gy + 0.5) * pw;
+      const d = Math.hypot(x - px, y - py) / maxD, start = d * 0.55;
+      const q = clamp((k - start) / 0.45, 0, 1);
+      if (q >= 1) continue;
+      const qe = q * q, ang = qe * 3.2 + d * 2;
+      const dx = x - px, dy = y - py, ca = Math.cos(ang * qe), sa = Math.sin(ang * qe);
+      const nx = px + (dx * ca - dy * sa) * (1 - qe), ny = py + (dx * sa + dy * ca) * (1 - qe);
+      const sc = 1 - qe;
+      c.save(); c.translate(nx, ny); c.rotate(ang * qe); c.scale(sc, sc);
+      c.drawImage(snap, gx * pw, gy * pw, pw + 1, pw + 1, -pw / 2, -pw / 2, pw + 1, pw + 1);
+      c.restore();
     }
   }
-  if (k > 0.5) { // grain and scanlines
-    c.fillStyle = `rgba(0,0,0,${0.25 * k})`;
-    for (let yy = (S.now * 300) % (6 * u); yy < L.H; yy += 6 * u) c.fillRect(0, yy, L.W, 2 * u);
-    for (let n = 0; n < 160; n++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.3)'; c.fillRect(Math.random() * L.W, Math.random() * L.H, 2 * u, 2 * u); }
+  const rad = ph === 'portal' ? maxR * ease(k * 1.6) : maxR * (1 - ease((S.now - r.t0 - r.tGone) / (r.tBack - r.tGone)));
+  drawPortal(c, px, py, rad, S.now - r.t0);
+}
+function drawPortal(c, x, y, rad, t) {
+  if (rad <= 1) return;
+  const u = L.u;
+  c.save();
+  c.fillStyle = radial(c, x, y, 0, rad * 1.6, ['rgba(0,0,0,1)', 'rgba(0,0,0,0.95)', 'rgba(60,0,30,0.5)', 'rgba(0,0,0,0)']);
+  c.beginPath(); c.arc(x, y, rad * 1.6, 0, TAU); c.fill();
+  c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+  for (let arm = 0; arm < 6; arm++) { // spiral arms, turning inward
+    const a0 = arm * TAU / 6 + t * 3.2;
+    c.strokeStyle = arm % 2 ? 'rgba(220,30,60,0.55)' : 'rgba(150,60,255,0.45)'; c.lineWidth = (6 - arm % 3) * u;
+    c.beginPath();
+    for (let s2 = 0; s2 <= 1; s2 += 0.04) { const rr = rad * (1.4 - s2 * 1.3), a = a0 + s2 * 4.5; const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr; s2 ? c.lineTo(px, py) : c.moveTo(px, py); }
+    c.stroke();
   }
-  if (t > 0.12 && t < 0.9) {
+  for (let k = 0; k < 40; k++) { // sparks pulled in
+    const ph = (t * 1.2 + k * 0.137) % 1, a = k * 2.399 + t * 2, rr = rad * 1.5 * (1 - ph);
+    c.fillStyle = `rgba(255,${120 + (k % 3) * 40},${150 + (k % 2) * 80},${ph})`;
+    c.fillRect(x + Math.cos(a) * rr, y + Math.sin(a) * rr, 2 * u, 2 * u);
+  }
+  c.strokeStyle = 'rgba(255,60,80,0.8)'; c.lineWidth = 2.5 * u; c.shadowColor = '#ff2040'; c.shadowBlur = 18 * u;
+  c.beginPath(); c.arc(x, y, rad * (1 + 0.04 * Math.sin(t * 20)), 0, TAU); c.stroke();
+  c.restore();
+}
+
+function scareSprites(type) {
+  const size = Math.round(Math.min(L.W * 1.05, L.H * 0.7)), mk = () => canvas(size, size * 1.25);
+  const base = mk(), g = base.getContext('2d');
+  if (type === 'shoggoth') drawShoggoth(g, size / 2, size * 0.55, size * 0.98, size * 0.8, true, 1.6, 0.7);
+  else drawHorror(g, type, size / 2, size * 0.5, size * 0.92, true, 1.6, 0.7);
+  const tint = col => { const c2 = mk(), g2 = c2.getContext('2d'); g2.drawImage(base, 0, 0); g2.globalCompositeOperation = 'source-atop'; g2.fillStyle = col; g2.fillRect(0, 0, c2.width, c2.height); return c2; };
+  return { size, base, cyan: tint('rgba(0,255,230,0.9)'), red: tint('rgba(255,0,30,0.9)') };
+}
+/** Draws the horror sprite centred at (x, y), `scale` = fraction of the full sprite, with an optional colour split. */
+function scareFace(c, x, y, scale, split = 0, torn = 0) {
+  const w = SCARE.base.width * scale, h = SCARE.base.height * scale, x0 = x - w / 2, y0 = y - h * 0.4;
+  if (split) {
+    c.globalAlpha = 0.55; c.globalCompositeOperation = 'lighter';
+    c.drawImage(SCARE.cyan, x0 - split, y0, w, h); c.drawImage(SCARE.red, x0 + split, y0 + split * 0.3, w, h);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  }
+  c.drawImage(SCARE.base, x0, y0, w, h);
+  for (let s2 = 0; s2 < torn; s2++) { // torn slices
+    const sy = y0 + Math.random() * h, sh = rand(4, 22) * L.u, off = rand(-28, 28) * L.u;
+    c.drawImage(SCARE.base, 0, (sy - y0) / scale, SCARE.base.width, sh / scale, x0 + off, sy, w, sh);
+  }
+}
+function grain(c, k) {
+  const u = L.u;
+  c.fillStyle = `rgba(0,0,0,${0.25 * k})`;
+  for (let yy = (S.now * 300) % (6 * u); yy < L.H; yy += 6 * u) c.fillRect(0, yy, L.W, 2 * u);
+  for (let n = 0; n < 160; n++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.3)'; c.fillRect(Math.random() * L.W, Math.random() * L.H, 2 * u, 2 * u); }
+}
+
+/** The jump scare (k: 0..1 through it). Four styles; Near Madness is longer, redder and says something. */
+function drawRelease(c) {
+  const r = S.rel, u = L.u, t = S.now - r.t0;
+  if (t >= r.tScare) return;
+  if (!SCARE || SCARE.type !== r.type) { SCARE = scareSprites(r.type); SCARE.type = r.type; }
+  const k = t / r.tScare, near = r.near, mild = r.level === 'mild', fl = SAVE.flash && !mild;
+  const p = cellXY(r.cell), tx = p.x + L.ce / 2, ty = p.y + L.ce / 2, cx = L.W / 2, cy = L.H * 0.47;
+  const full = SCARE.size * 0.92, tile = L.ce * 0.66 / full, big = mild ? 0.55 : 1;
+  const inOut = k < 0.12 ? ease(k / 0.12) : k < 0.78 ? 1 : 1 - ease((k - 0.78) / 0.22);
+  // darkness and a red bloom
+  c.fillStyle = `rgba(6,0,0,${0.85 * Math.min(1, k * 10) * (k < 0.85 ? 1 : (1 - k) / 0.15)})`; c.fillRect(0, 0, L.W, L.H);
+  c.fillStyle = radial(c, cx, cy, 0, L.W * 0.8, [[0, `rgba(220,0,20,${(near ? 0.75 : 0.55) * inOut})`], [1, 'rgba(0,0,0,0)']]); c.fillRect(0, 0, L.W, L.H);
+  const flick = fl && inOut > 0.9 && Math.random() < (near ? 0.25 : 0.15);
+  const jit = fl && inOut > 0.9 ? (near ? 14 : 8) * u : 0;
+  const jx = rand(-jit, jit), jy = rand(-jit, jit);
+  if (r.style === 'eyes' && !mild) {
+    // the dark is full of eyes, all turning to you... then it is right there
+    const R = mulberry32(r.seed | 0), n = near ? 46 : 30;
+    for (let e = 0; e < n; e++) {
+      const ex = R() * L.W, ey = R() * L.H, er = (6 + R() * 16) * u, at = R() * 0.45;
+      const open = clamp((k - at) / 0.08, 0, 1) * (k < 0.55 ? 1 : 1 - clamp((k - 0.55) / 0.05, 0, 1));
+      if (open <= 0) continue;
+      c.save(); c.translate(ex, ey); c.scale(1, open);
+      hEye(c, 0, 0, er, near, S.now * 3, e); c.restore();
+    }
+    if (k > 0.55 && !flick) { const z = ease((k - 0.55) / 0.08); scareFace(c, cx + jx, cy + jy, (tile + (1 - tile) * z) * big * (1 + 0.05 * Math.sin(t * 40)), fl ? 10 * u : 0, fl ? 3 : 0); if (k < 0.6) flashIt(near ? 0.9 : 0.6, '#ffffff'); }
+  } else if (r.style === 'jaws' && !mild) {
+    // it is behind the eyes; teeth close over the screen from above and below
+    if (!flick) scareFace(c, cx + jx, cy + jy * 0.3, big * (0.75 + 0.1 * inOut), fl ? 6 * u : 0, 0);
+    const close = ease(clamp((k - 0.2) / 0.7, 0, 1)) * (near ? 0.97 : 0.62), gap = L.H * 0.5 * (1 - close);
+    const toothW = 34 * u;
+    for (const top of [true, false]) {
+      const edge = top ? cy - gap : cy + gap;
+      c.fillStyle = '#080000'; c.fillRect(0, top ? 0 : edge, L.W, top ? edge : L.H - edge);
+      for (let x = -toothW / 2; x < L.W + toothW; x += toothW) {
+        const len = (50 + ((x / toothW) % 3) * 22) * u;
+        c.fillStyle = near ? lin(c, 0, edge, 0, edge + (top ? len : -len), ['#e8d8c0', '#d8b8a0', '#8a1010']) : '#e8dcc6';
+        c.beginPath(); c.moveTo(x, edge); c.lineTo(x + toothW / 2, edge + (top ? len : -len)); c.lineTo(x + toothW, edge); c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = u; c.stroke();
+      }
+    }
+  } else if (r.style === 'static' && !mild) {
+    // the screen fills with static and it flickers in, everywhere, then everywhere at once
+    for (let n = 0; n < 900; n++) { const g2 = Math.random() * 255 | 0; c.fillStyle = `rgba(${g2},${near ? g2 * 0.4 | 0 : g2},${near ? g2 * 0.4 | 0 : g2},0.35)`; c.fillRect(Math.random() * L.W, Math.random() * L.H, 3 * u, 3 * u); }
+    if (k < 0.55) {
+      const gN = 3, cw = L.W / gN, chh = L.H / gN;
+      for (let gx = 0; gx < gN; gx++) for (let gy = 0; gy < gN; gy++) if (Math.random() < 0.45) scareFace(c, cw * (gx + 0.5), chh * (gy + 0.45), 0.3, 4 * u, 0);
+    } else if (!flick) scareFace(c, cx + jx, cy + jy, big * (1 + 0.06 * Math.sin(t * 50)), fl ? 14 * u : 0, fl ? 5 : 0);
+    if (near && fl && Math.random() < 0.15) { c.globalCompositeOperation = 'difference'; c.fillStyle = '#fff'; c.fillRect(0, 0, L.W, L.H); c.globalCompositeOperation = 'source-over'; }
+  } else {
+    // the lunge: from the tile straight at your face (also the mild scare, smaller and steadier)
+    const sc = (tile + (1 - tile) * inOut) * big * (1 + (mild ? 0 : 0.05 * Math.sin(t * 38)));
+    if (!flick) scareFace(c, tx + (cx - tx) * inOut + jx, ty + (cy - ty) * inOut + jy, sc, fl ? inOut * (6 + 10 * Math.random()) * u : 0, fl && inOut > 0.9 ? 4 : 0);
+  }
+  if (inOut > 0.5 && fl) grain(c, inOut);
+  if (near && !mild) { // Near Madness: a pulsing red edge and the words it puts in your head
+    c.fillStyle = radial(c, cx, cy, Math.min(L.W, L.H) * 0.25, Math.max(L.W, L.H) * 0.7, [[0, 'rgba(0,0,0,0)'], [1, `rgba(120,0,0,${0.5 + 0.3 * Math.sin(t * 9)})`]]);
+    c.fillRect(0, 0, L.W, L.H);
+    if (k > 0.3 && k < 0.85) {
+      c.save(); c.translate(cx + rand(-3, 3) * u, Y(150)); c.rotate(-0.06 + Math.sin(t * 7) * 0.03);
+      c.textAlign = 'center'; c.font = `italic ${30 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(200,10,20,0.9)';
+      const fit = Math.min(1, L.W * 0.88 / c.measureText(r.word).width); c.scale(fit, fit);
+      c.shadowColor = '#000'; c.shadowBlur = 8 * u; c.fillText(r.word, 0, 0); c.shadowBlur = 0; c.restore();
+    }
+  }
+  if (k > 0.1 && k < 0.8) {
     c.textAlign = 'center'; c.font = `700 ${40 * u}px ${F_TITLE}`;
-    const jx = rand(-3, 3) * u;
-    c.lineWidth = 8 * u; c.strokeStyle = '#000'; c.lineJoin = 'round'; c.strokeText('RELEASED', L.W / 2 + jx, Y(640));
-    c.fillStyle = 'rgba(0,255,220,0.4)'; c.fillText('RELEASED', L.W / 2 + jx - 4 * u, Y(640));
-    c.fillStyle = '#ff2a20'; c.shadowColor = '#ff0010'; c.shadowBlur = 20 * u; c.fillText('RELEASED', L.W / 2 + jx, Y(640)); c.shadowBlur = 0;
+    const jx2 = rand(-3, 3) * u;
+    c.lineWidth = 8 * u; c.strokeStyle = '#000'; c.lineJoin = 'round'; c.strokeText('RELEASED', L.W / 2 + jx2, Y(640));
+    c.fillStyle = 'rgba(0,255,220,0.4)'; c.fillText('RELEASED', L.W / 2 + jx2 - 4 * u, Y(640));
+    c.fillStyle = '#ff2a20'; c.shadowColor = '#ff0010'; c.shadowBlur = 20 * u; c.fillText('RELEASED', L.W / 2 + jx2, Y(640)); c.shadowBlur = 0;
   }
 }
 
@@ -2244,16 +2459,29 @@ function drawWon(c) {
 
 function drawLost(c) {
   const u = L.u, cx = L.W / 2, t = S.now - S.overlayAt;
-  if (t < 1.2) { // the screen tears
-    for (let k = 0; k < 7; k++) {
-      const yy = Math.random() * L.H, hh = rand(4, 30) * u;
-      c.drawImage(cv, 0, yy, L.W, hh, rand(-30, 30) * u * (1.2 - t), yy, L.W, hh);
+  // the mind shreds: torn slices and three claw rips across the screen
+  if (t < 1.4 && SAVE.flash) {
+    for (let k = 0; k < 8; k++) {
+      const yy = Math.random() * L.H, hh = rand(4, 34) * u;
+      c.drawImage(cv, 0, yy, L.W, hh, rand(-40, 40) * u * (1.4 - t), yy, L.W, hh);
     }
   }
-  veil(c, Math.min(0.7, t * 0.5));
-  const a = ease((t - 0.5) * 2);
+  if (t < 2.2) {
+    const rip = ease(clamp(t / 0.35, 0, 1)), fade = 1 - clamp((t - 1.4) / 0.8, 0, 1);
+    for (let k = 0; k < 3; k++) {
+      const x0 = L.W * (0.15 + k * 0.28), y0 = L.H * 0.12, x1 = x0 + L.W * 0.32, y1 = L.H * 0.12 + L.H * 0.7 * rip;
+      c.globalAlpha = fade;
+      c.strokeStyle = '#000'; c.lineWidth = (14 - k * 2) * u; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x0 + (x1 - x0) * 0.3, (y0 + y1) / 2, x0 + (x1 - x0) * rip, y1); c.stroke();
+      c.strokeStyle = 'rgba(200,0,20,0.85)'; c.lineWidth = (4 - k * 0.6) * u; c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+  veil(c, clamp((t - LOST.dissolve) * 0.4, 0, 0.62));
+  drawMaggots(c);
+  const a = ease((t - LOST.text) * 2);
   c.globalAlpha = a; c.textAlign = 'center';
-  const j = (1.6 - Math.min(1.5, t)) * 4 * u + 1.2 * u;
+  const j = (1.6 - Math.min(1.5, Math.max(0, t - LOST.text))) * 4 * u + 1.2 * u;
   c.font = `700 ${40 * u}px ${F_TITLE}`;
   for (const [line, yy] of [['YOUR MIND', 250], ['IS LOST', 298]]) {
     c.lineWidth = 7 * u; c.strokeStyle = '#000'; c.strokeText(line, cx, Y(yy));
@@ -2261,16 +2489,15 @@ function drawLost(c) {
     c.fillStyle = '#d01020'; c.shadowColor = '#ff0010'; c.shadowBlur = 16 * u; c.fillText(line, cx + rand(-j, j) * 0.4, Y(yy)); c.shadowBlur = 0;
   }
   c.font = `italic ${17 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
-  T(c, 'What you released still walks.', cx, Y(346));
-  T(c, 'It will be counted.', cx, Y(370));
+  T(c, S.run.lv.practice ? 'Only practice. Nothing was remembered.' : 'What you released still walks.', cx, Y(346));
+  if (!S.run.lv.practice) T(c, 'It will be counted.', cx, Y(370));
   c.globalAlpha = 1;
-  if (t > 1.4) {
+  if (t > LOST.buttons) {
     const bw = 250 * u;
     button(c, 'retry', [cx - bw / 2, Y(470), bw, 58 * u], 'TRY AGAIN', 22 * u, { hot: true, sub: S.run.lv.practice ? 'a new practice board' : 'level ' + ROMAN[S.run.lv.n] + ', a new board' }, restartLevel);
     button(c, 'lmenu', [cx - bw / 2, Y(544), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
   }
 }
-
 function drawMenu(c) {
   const u = L.u, cx = L.W / 2, bw = 240 * u;
   veil(c, 0.8);
@@ -2281,9 +2508,11 @@ function drawMenu(c) {
   button(c, 'mrestart', [cx - bw / 2, Y(348), bw, 46 * u], 'RESTART LEVEL', 15 * u, { sub: null }, restartLevel);
   button(c, 'msnd', [cx - bw / 2, Y(406), bw / 2 - 4 * u, 42 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.sound }, toggleSound);
   button(c, 'mvib', [cx + 4 * u, Y(406), bw / 2 - 4 * u, 42 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.vibe }, toggleVibe);
-  button(c, 'mtitle', [cx - bw / 2, Y(462), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
+  button(c, 'mscr', [cx - bw / 2, Y(456), bw / 2 - 4 * u, 42 * u], 'SCARES ' + SAVE.scares.toUpperCase(), 12 * u, { dim: SAVE.scares !== 'full' }, cycleScares);
+  button(c, 'mfls', [cx + 4 * u, Y(456), bw / 2 - 4 * u, 42 * u], 'FLASH ' + (SAVE.flash ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.flash }, toggleFlash);
+  button(c, 'mtitle', [cx - bw / 2, Y(512), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
   c.font = `italic ${12.5 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(207,230,224,0.45)';
-  T(c, 'Horrors already released stay released.', cx, Y(540));
+  T(c, 'Horrors already released stay released.', cx, Y(590));
 }
 
 function drawConfirm(c) {
@@ -2436,7 +2665,7 @@ let last = 0;
 function frame(ts) {
   const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
   last = ts;
-  update(dt);
+  if (!(window.ELDRITCH && window.ELDRITCH.frozen)) update(dt);
   draw();
   requestAnimationFrame(frame);
 }
@@ -2454,5 +2683,5 @@ window.ELDRITCH = {
   tap(x, y) { onDown(x, y); onUp(x, y); },
   cellCenter(i) { const p = cellXY(i); return { x: p.x + L.ce / 2, y: p.y + L.ce / 2 }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
-  startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, startTutorial, tutGo, toTitle, newCampaign, nextLevel, restartLevel,
+  startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, startTutorial, tutGo, startRelease, relPhase, toTitle, newCampaign, nextLevel, restartLevel,
 };
