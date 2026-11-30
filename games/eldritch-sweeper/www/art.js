@@ -920,14 +920,15 @@ function drawMotes(c, boost = 1) {
 // ================================================================== flow
 function startLevel(n) {
   clearScreenFx();
-  S.run = new Run(n);
+  S.run = n === 0 ? new Run(0, undefined, PRACTICE) : new Run(n);
+  S.lastAct = S.now; S.hint = null;
   const N = S.run.board.n;
   S.openAt = new Float32Array(N).fill(-1); S.sealAt = new Float32Array(N).fill(-10); S.wiggleAt = new Float32Array(N).fill(-10);
   S.chimes = []; S.rel = null; S.redTint = 0; S.winAt = -10; S.winShown = false; S.lostAt = -10; S.press = null; S.mode = 'reveal';
   layoutBoard();
   S.screen = 'play';
   const lv = S.run.lv, prev = LEVELS[n - 2];
-  S.intro = { line: !prev || prev.backdrop !== lv.backdrop };
+  S.intro = { line: !lv.practice && (!prev || prev.backdrop !== lv.backdrop) };
   S.newType = newTypeAt(n);
   S.forcedShown = false;
   openOverlay(S.newType ? 'newtype' : 'intro');
@@ -1014,7 +1015,7 @@ const REL_LEN = 1.5;
 
 function startWin(lastCell, delay = 0) {
   S.winAt = S.now + delay; S.winFrom = lastCell;
-  levelPassed(S.run.lv.n);
+  if (!S.run.lv.practice) levelPassed(S.run.lv.n);
 }
 function beginWinShow() {
   const b = S.run.board;
@@ -1357,6 +1358,195 @@ function drawRecap(c) {
   S.buttons.push({ id: 'recap', r: [0, 0, L.W, L.H], fn: recapTap });
 }
 
+// ================================================================== HOW TO PLAY
+// Seven short pages, each with a little animated board made of the real tiles, then a practice board.
+function startTutorial() { clearScreenFx(); S.screen = 'tutorial'; S.overlay = null; S.run = null; S.tut = { page: 0, t0: S.now }; sfx('whoosh', 0.5); }
+function tutGo(d) {
+  const p = S.tut.page + d;
+  if (p < 0) return;
+  if (p >= TUT_PAGES.length) { toTitle(); return; }
+  S.tut.page = p; S.tut.t0 = S.now; S.tut.fired = {}; sfx('whoosh', 0.35); buzz(8);
+}
+let TUT_TILES = null;
+function tutTiles(cs) { if (!TUT_TILES || TUT_TILES.size !== cs) { TUT_TILES = makeTiles(cs); TUT_TILES.size = cs; } return TUT_TILES; }
+
+/**
+ * A little board. cell(i) returns { st: 'h' hidden | 'o' open | 's' sealed | 'r' released, n: rune label,
+ * ghost: show the horror faintly under the stone, mark: outline colour, slam: 0-1 seal landing }.
+ */
+function miniBoard(c, cx, cy, cols, rows, cs, cell) {
+  const T = tutTiles(Math.round(cs)), x0 = cx - cols * cs / 2, y0 = cy - rows * cs / 2, u = L.u;
+  rrect(c, x0 - 8 * u, y0 - 8 * u, cols * cs + 16 * u, rows * cs + 16 * u, 8 * u);
+  c.fillStyle = lin(c, x0, y0, x0 + cols * cs, y0 + rows * cs, ['#5a6468', '#2c3438']); c.fill();
+  c.fillStyle = '#06090b'; c.fillRect(x0 - 2, y0 - 2, cols * cs + 4, rows * cs + 4);
+  for (let i = 0; i < cols * rows; i++) {
+    const x = x0 + (i % cols) * cs, y = y0 + Math.floor(i / cols) * cs, d = cell(i) || {};
+    const st = d.st || 'h';
+    if (st === 'o') { c.drawImage(T.open, x, y, cs, cs); if (d.n) { c.globalAlpha = d.na == null ? 1 : d.na; c.drawImage(runeArt(T, String(d.n)), x, y, cs, cs); c.globalAlpha = 1; } }
+    else if (st === 'r') { c.drawImage(T.released, x, y, cs, cs); drawDeepOne(c, x + cs / 2, y + cs / 2, cs * 0.66, true, 1, S.now); }
+    else {
+      c.drawImage(T.hidden[(i * 7 + (i >> 2)) % 4], x, y, cs, cs);
+      if (d.ghost) { c.globalAlpha = d.ghost * (0.6 + 0.4 * Math.sin(S.now * 3 + i)); drawDeepOne(c, x + cs / 2, y + cs / 2, cs * 0.6, false, 1, S.now); c.globalAlpha = 1; }
+      if (st === 's') {
+        const k = d.slam == null ? 1 : clamp(d.slam, 0, 1), s2 = cs * (1.7 - 0.7 * ease(k));
+        c.globalAlpha = k; c.drawImage(T.seal, x + (cs - s2) / 2, y + (cs - s2) / 2, s2, s2); c.globalAlpha = 1;
+      }
+    }
+    if (d.mark) { c.strokeStyle = d.mark; c.lineWidth = 3 * u; c.shadowColor = d.mark; c.shadowBlur = 10 * u; rrect(c, x + 2 * u, y + 2 * u, cs - 4 * u, cs - 4 * u, 6 * u); c.stroke(); c.shadowBlur = 0; }
+  }
+  return { x0, y0, at: i => ({ x: x0 + (i % cols) * cs + cs / 2, y: y0 + Math.floor(i / cols) * cs + cs / 2 }) };
+}
+/** A fingertip: a soft dot that presses down with a ripple. k: 0 hovering .. 1 pressed */
+function finger(c, x, y, k) {
+  const u = L.u;
+  if (k > 0) { c.strokeStyle = `rgba(255,255,255,${0.7 * (1 - k)})`; c.lineWidth = 2 * u; c.beginPath(); c.arc(x, y, (10 + 26 * k) * u, 0, TAU); c.stroke(); }
+  c.fillStyle = 'rgba(255,255,255,0.18)'; c.beginPath(); c.arc(x, y, 18 * u, 0, TAU); c.fill();
+  c.fillStyle = `rgba(255,255,255,${0.55 + 0.3 * k})`; c.beginPath(); c.arc(x, y, (11 - 2 * k) * u, 0, TAU); c.fill();
+}
+const loop = (t, P) => t % P;
+/** Rune numbers for a little board with Deep Ones at the given tiles (-1 on a horror). */
+function clueGrid(W, H, horrors) {
+  return [...Array(W * H).keys()].map(i => horrors.includes(i) ? -1 : neighbors(W, H, i).filter(j => horrors.includes(j)).length);
+}
+/** fire a sound once per loop of a page's animation */
+function tutSfx(key, cond, name, g = 0.6) {
+  const loopN = Math.floor((S.now - S.tut.t0) / (S.tut.period || 1e9));
+  const f = S.tut.fired || (S.tut.fired = {}), id = key + ':' + loopN;
+  if (cond && !f[id]) { f[id] = 1; sfx(name, g); }
+}
+
+const TUT_PAGES = [
+  { title: 'THE GOAL', period: 6,
+    text: 'Horrors hide under the stones of this board. Your job is to find every one of them and SEAL it away before it gets out.',
+    draw(c, cx, cy, u, t) {
+      const H = [3, 7, 12], k = loop(t, 6);
+      miniBoard(c, cx, cy, 5, 3, 54 * u, i => {
+        const j = H.indexOf(i);
+        if (j < 0) return { st: 'h' };
+        const at = 2.2 + j * 0.8, sealed = k > at;
+        tutSfx('s' + j, sealed, 'seal', 0.5);
+        return { st: sealed ? 's' : 'h', ghost: sealed ? 0 : 0.45, slam: (k - at) / 0.2 };
+      });
+    } },
+  { title: 'REVEAL A STONE', period: 6,
+    text: 'Tap a stone to lift it. If it is safe, a glowing rune appears. Its number tells you how many horrors touch that stone: above, below, beside, and corner to corner.',
+    draw(c, cx, cy, u, t) {
+      const k = loop(t, 6), open = k > 1.1, ring = k > 2, show = k > 3;
+      tutSfx('tap', open, 'tick', 0.8);
+      const B = miniBoard(c, cx, cy, 3, 3, 64 * u, i => {
+        if (i === 4) return open ? { st: 'o', n: 2, mark: ring ? PAL.rune : null } : { st: 'h' };
+        return { st: 'h', mark: ring ? 'rgba(127,240,220,0.5)' : null, ghost: show && (i === 0 || i === 5) ? 0.9 : 0 };
+      });
+      if (k < 1.5) { const p = B.at(4); finger(c, p.x + 10 * u, p.y + 12 * u, clamp((k - 0.7) / 0.4, 0, 1)); }
+      if (show) { c.textAlign = 'center'; c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.sick; T(c, '2 horrors touch it', cx, cy + 122 * u); }
+    } },
+  { title: 'EMPTY STONES', period: 6,
+    text: 'A stone with no number has no horrors around it at all, so the stones around it open by themselves. One lucky tap can open a big patch.',
+    draw(c, cx, cy, u, t) {
+      // a 5x4 board with horrors in the right-hand column
+      const W = 5, clues = clueGrid(5, 4, [4, 9]), k = loop(t, 6);
+      const tapAt = 1, from = 10;
+      tutSfx('tap', k > tapAt, 'tick', 0.8);
+      const B = miniBoard(c, cx, cy, W, 4, 50 * u, i => {
+        if (clues[i] < 0) return { st: 'h' };
+        const d = Math.max(Math.abs(i % W - from % W), Math.abs(Math.floor(i / W) - Math.floor(from / W)));
+        const at = tapAt + d * 0.18;
+        return k > at ? { st: 'o', n: clues[i] || '', na: clamp((k - at) / 0.3, 0, 1) } : { st: 'h' };
+      });
+      if (k < tapAt + 0.4) { const p = B.at(from); finger(c, p.x + 8 * u, p.y + 10 * u, clamp((k - 0.6) / 0.4, 0, 1)); }
+    } },
+  { title: 'THINK IT THROUGH', period: 7,
+    text: 'Look for a rune that touches exactly as many hidden stones as its number. This 1 touches only ONE hidden stone, so the horror must be under it.',
+    draw(c, cx, cy, u, t) {
+      const k = loop(t, 7), hi = k > 1, sure = k > 2.4, seal = k > 3.6;
+      tutSfx('seal', seal, 'seal', 0.6);
+      const B = miniBoard(c, cx, cy, 3, 3, 64 * u, i => {
+        if (i === 2) return seal ? { st: 's', slam: (k - 3.6) / 0.2 } : { st: 'h', mark: sure ? '#ff8a70' : null };
+        const n = clueGrid(3, 3, [2])[i];
+        return { st: 'o', n: n || '', mark: hi && i === 1 ? PAL.rune : null };
+      });
+      if (sure && !seal) { const a = B.at(1), b = B.at(2); c.strokeStyle = '#ff8a70'; c.lineWidth = 3 * u; c.beginPath(); c.moveTo(a.x + 14 * u, a.y); c.lineTo(b.x - 18 * u, b.y); c.stroke(); c.beginPath(); c.moveTo(b.x - 18 * u, b.y); c.lineTo(b.x - 28 * u, b.y - 7 * u); c.lineTo(b.x - 28 * u, b.y + 7 * u); c.closePath(); c.fillStyle = '#ff8a70'; c.fill(); }
+      if (seal) { c.textAlign = 'center'; c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.rune; T(c, 'Sealed, without ever guessing.', cx, cy + 122 * u); }
+    } },
+  { title: 'PLACE A SEAL', period: 7,
+    text: 'To seal a stone, switch the toggle at the bottom to SEAL, then tap the stone. Tap it again to lift the seal if you change your mind. Seals are limited, so count them.',
+    draw(c, cx, cy, u, t) {
+      const k = loop(t, 7), sealMode = k > 1.2 && k < 6.2, sealed = k > 2.6 && k < 4.4;
+      tutSfx('on', k > 2.6, 'seal', 0.6); tutSfx('off', k > 4.4, 'unseal', 0.6);
+      const B = miniBoard(c, cx, cy - 40 * u, 3, 1, 70 * u, i => i === 1 && sealed ? { st: 's', slam: (k - 2.6) / 0.2 } : { st: 'h' });
+      // a small copy of the toggle
+      const w = 220 * u, h = 44 * u, x = cx - w / 2, y = cy + 40 * u;
+      rrect(c, x, y, w, h, 7 * u); c.fillStyle = 'rgba(8,14,18,0.9)'; c.fill();
+      rrect(c, x + 3 * u + (sealMode ? w / 2 : 0), y + 3 * u, w / 2 - 6 * u, h - 6 * u, 5 * u); c.fillStyle = lin(c, 0, y, 0, y + h, ['#56666c', '#2c383c']); c.fill();
+      c.strokeStyle = rgba(PAL.rune, 0.85); c.lineWidth = 1.2 * u; c.stroke();
+      c.font = `700 ${13 * u}px ${F_CARVE}`; c.textAlign = 'center';
+      c.fillStyle = sealMode ? 'rgba(207,230,224,0.45)' : '#effffb'; T(c, 'REVEAL', x + w / 4, y + h / 2 + 5 * u);
+      c.fillStyle = sealMode ? '#effffb' : 'rgba(207,230,224,0.45)'; T(c, 'SEAL', x + w * 3 / 4, y + h / 2 + 5 * u);
+      // the finger: toggle, stone, stone again, toggle back
+      const pts = [[0.4, x + w * 3 / 4, y + h / 2, 1.2], [1.9, B.at(1).x, B.at(1).y, 2.6], [3.7, B.at(1).x, B.at(1).y, 4.4], [5.5, x + w / 4, y + h / 2, 6.2]];
+      const cur = pts.find(p => k >= p[0] && k < p[3] + 0.3);
+      if (cur) finger(c, cur[1] + 8 * u, cur[2] + 10 * u, clamp((k - (cur[3] - 0.4)) / 0.4, 0, 1));
+      c.font = `italic ${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.8);
+      T(c, sealed ? 'SEALS left: 2' : 'SEALS left: 3', cx, cy + 112 * u);
+    } },
+  { title: 'DO NOT LET THEM OUT', period: 6,
+    text: 'Tap a horror by mistake and it is RELEASED. It costs you an eye of sanity. Lose every eye and your mind is lost. Every horror you let out is remembered at the very end.',
+    draw(c, cx, cy, u, t) {
+      const k = loop(t, 6), out = k > 1.2;
+      tutSfx('rel', out, 'release', 0.5);
+      if (out && k < 1.3) { FX.flash = 0.5; FX.flashColor = '#ff1020'; }
+      const B = miniBoard(c, cx, cy - 30 * u, 3, 1, 70 * u, i => i === 1 ? (out ? { st: 'r' } : { st: 'h' }) : { st: 'h' });
+      if (!out) { const p = B.at(1); finger(c, p.x + 8 * u, p.y + 10 * u, clamp((k - 0.8) / 0.4, 0, 1)); }
+      if (out && k < 2.6) { // the lunge
+        const s2 = 70 * u + 130 * u * Math.sin(clamp((k - 1.2) / 1.4, 0, 1) * Math.PI);
+        drawDeepOne(c, cx, cy - 30 * u, s2, true, 1.4, S.now);
+      }
+      c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone; c.textAlign = 'center';
+      T(c, 'sanity', cx - 44 * u, cy + 66 * u);
+      for (let e = 0; e < 2; e++) drawEye(c, cx + e * 34 * u, cy + 60 * u, 28 * u, out && e === 1 ? 'lost' : out ? 'strained' : 'open', S.now + e);
+    } },
+  { title: 'WINNING', period: 6,
+    text: 'A level is won when every horror is sealed. You never need to guess: every board can be solved by thinking it through. When stuck, look for the easiest rune.',
+    draw(c, cx, cy, u, t) {
+      const k = loop(t, 6), H = [2, 9, 13];
+      const clues = clueGrid(5, 3, H);
+      miniBoard(c, cx, cy - 10 * u, 5, 3, 52 * u, i => H.includes(i) ? { st: 's' } : { st: 'o', n: clues[i] || '' });
+      if (k > 1) { c.globalAlpha = ease((k - 1) * 2); carvedTitle(c, 'SEALED', cx, cy + 110 * u, 34 * u); c.globalAlpha = 1; }
+      tutSfx('win', k > 1, 'rune', 0.5);
+    } },
+];
+
+function drawTutorial(c) {
+  const u = L.u, cx = L.W / 2, T0 = S.tut, page = TUT_PAGES[T0.page], t = S.now - T0.t0;
+  T0.period = page.period;
+  veil(c, 0.72);
+  const a = ease(t * 3);
+  c.globalAlpha = a; c.textAlign = 'center';
+  c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 5 * u); c.fillStyle = rgba(PAL.rune, 0.8);
+  T(c, 'HOW TO PLAY', cx, Y(52)); spaced(c, '', 0);
+  carvedTitle(c, page.title, cx, Y(98), (page.title.length > 14 ? 26 : 32) * u, F_CARVE);
+  page.draw(c, cx, Y(270), u, t);
+  c.globalAlpha = a;
+  c.font = `${17 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
+  wrapText(c, page.text, cx, Y(450), 312 * u, 24 * u);
+  c.globalAlpha = 1;
+  // page dots
+  TUT_PAGES.forEach((_, k) => {
+    c.fillStyle = k === T0.page ? PAL.rune : k < T0.page ? rgba(PAL.rune, 0.45) : 'rgba(207,230,224,0.18)';
+    c.beginPath(); c.arc(cx + (k - (TUT_PAGES.length - 1) / 2) * 16 * u, Y(590), (k === T0.page ? 4 : 3) * u, 0, TAU); c.fill();
+  });
+  const last = T0.page === TUT_PAGES.length - 1, bw = 150 * u;
+  if (last) {
+    button(c, 'tpractice', [cx - 125 * u, Y(612), 250 * u, 54 * u], 'TRY A PRACTICE BOARD', 15 * u, { hot: true, sub: 'with hints · nothing is remembered' }, () => startLevel(0));
+    button(c, 'tback', [cx - 125 * u, Y(676), 120 * u, 40 * u], 'BACK', 13 * u, {}, () => tutGo(-1));
+    button(c, 'tdone', [cx + 5 * u, Y(676), 120 * u, 40 * u], 'DONE', 13 * u, {}, toTitle);
+  } else {
+    if (T0.page > 0) button(c, 'tback', [cx - bw - 6 * u, Y(624), bw, 50 * u], 'BACK', 15 * u, {}, () => tutGo(-1));
+    button(c, 'tnext', T0.page > 0 ? [cx + 6 * u, Y(624), bw, 50 * u] : [cx - bw / 2, Y(624), bw, 50 * u], 'NEXT', 17 * u, { hot: true }, () => tutGo(1));
+  }
+  button(c, 'tclose', [L.W - 58 * u, Y(14), 44 * u, 44 * u], '✕', 18 * u, {}, toTitle);
+}
+
 function newCampaign() {
   if (hasProgress()) { openOverlay('confirm'); return; }
   resetCampaign(); startStory();
@@ -1371,6 +1561,7 @@ function update(dt) {
   while (S.chimes.length && S.chimes[0].t <= S.now) { const ch = S.chimes.shift(); sfx('rune', ch.g, ch.rate); }
   if (S.screen === 'story') updateStory(dt);
   if (S.screen === 'recap') updateRecap();
+  if (S.screen === 'play' && S.run && S.run.lv.practice && !busy() && !S.hint && S.now - (S.lastAct || 0) > CFG.hintAfter) S.hint = findHint(S.run.board);
   if (S.screen === 'play' && TILES && Math.abs(TILES.size - Math.round(L.ce)) > 1 && S.now - (S.zoomAt || 0) > 0.2 && !S.pinch) {
     const sz = Math.round(L.ce); TILES = makeTiles(sz); TILES.size = sz;
   }
@@ -1420,6 +1611,7 @@ function draw() {
   if (S.screen === 'title') drawTitle(c);
   else if (S.screen === 'story') drawStory(c);
   else if (S.screen === 'recap') drawRecap(c);
+  else if (S.screen === 'tutorial') drawTutorial(c);
   else drawPlay(c);
   drawParticles(c);
   drawPopups(c);
@@ -1452,21 +1644,25 @@ function drawTitle(c) {
     c.font = `italic ${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.75);
     T(c, `Endings seen: ${SAVE.endingsSeen.length} of ${ENDINGS.length}`, cx, Y(y + 20));
     button(c, 'new', [bx, Y(y + 40), bw, 58 * u], 'NEW CAMPAIGN', 20 * u, { hot: true, sub: 'break the seals and begin again' }, newCampaign);
+    y += 112;
   } else if (hasProgress()) {
     const lvl = clamp(SAVE.level, 1, LEVELS.length), ready = lvl <= CFG.playableLevels;
     if (ready) button(c, 'continue', [bx, Y(y), bw, 58 * u], 'CONTINUE', 22 * u, { hot: true, sub: 'LEVEL ' + ROMAN[lvl] + ' · ' + BACKDROPS[LEVELS[lvl - 1].backdrop].name }, continueCampaign);
     else button(c, 'continue', [bx, Y(y), bw, 58 * u], 'THE DEEP AWAITS', 18 * u, { enabled: false, sub: 'the next levels are still being carved' }, () => {});
     y += 74;
     button(c, 'new', [bx, Y(y), bw, 50 * u], 'NEW CAMPAIGN', 17 * u, {}, newCampaign);
+    y += 62;
   } else {
     button(c, 'new', [bx, Y(y), bw, 62 * u], 'BEGIN', 26 * u, { hot: true, sub: 'THE SHORE · 1926' }, newCampaign);
+    y += 76;
   }
+  button(c, 'howto', [bx, Y(y), bw, 42 * u], 'HOW TO PLAY', 15 * u, { sub: null }, startTutorial);
   // settings toggles
   const tw = 118 * u;
-  button(c, 'snd', [cx - tw - 6 * u, Y(628), tw, 40 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.sound }, toggleSound);
-  button(c, 'vib', [cx + 6 * u, Y(628), tw, 40 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.vibe }, toggleVibe);
+  button(c, 'snd', [cx - tw - 6 * u, Y(648), tw, 38 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.sound }, toggleSound);
+  button(c, 'vib', [cx + 6 * u, Y(648), tw, 38 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.vibe }, toggleVibe);
   c.font = `italic ${12 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(207,230,224,0.4)'; c.textAlign = 'center';
-  T(c, 'a ward against what sleeps', cx, Y(708));
+  T(c, 'a ward against what sleeps', cx, Y(714));
   if (S.overlay === 'confirm') drawConfirm(c);
 }
 function toggleSound() { SAVE.sound = !SAVE.sound; saveNow(); droneLevel(S.screen === 'play' ? 0.11 : 0.11, 0.3); }
@@ -1548,6 +1744,7 @@ function drawPlay(c) {
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
   c.restore(); // board clip
+  if (S.run.lv.practice) drawHint(c);
   if (zoomable()) drawZoomButton(c);
   drawModeToggle(c);
   c.restore();
@@ -1666,6 +1863,33 @@ function drawFrameTentacles(c, level) {
 }
 
 // the magnifier: steps the board through 1x, middle and close zoom
+/** A stone the visible runes already decide (assuming the seals so far are right), for practice hints. */
+function findHint(b) {
+  for (let i = 0; i < b.n; i++) {
+    if (b.state[i] !== OPEN || b.clue[i] <= 0) continue;
+    const hidden = b.nb[i].filter(j => b.state[j] === HIDDEN), sealed = b.nb[i].filter(j => b.state[j] === SEALED).length;
+    if (!hidden.length) continue;
+    if (b.clue[i] - sealed === hidden.length) return { cell: hidden[0], rune: i, kind: 'horror' };
+    if (b.clue[i] === sealed) return { cell: hidden[0], rune: i, kind: 'safe' };
+  }
+  if (b.lurking === 0) { const h = [...Array(b.n).keys()].find(i => b.state[i] === HIDDEN); if (h !== undefined) return { cell: h, rune: -1, kind: 'safe' }; }
+  return null;
+}
+function drawHint(c) {
+  const H = S.hint, u = L.u;
+  if (!H || S.run.board.state[H.cell] !== HIDDEN) return;
+  const p = cellXY(H.cell), cs = L.ce, pulse = 0.5 + 0.5 * Math.sin(S.now * 5);
+  const col = H.kind === 'horror' ? '#ff8a70' : '#8cf08a';
+  if (H.rune >= 0) { const r = cellXY(H.rune); c.strokeStyle = rgba(PAL.rune, 0.7); c.lineWidth = 2 * u; rrect(c, r.x + 3 * u, r.y + 3 * u, cs - 6 * u, cs - 6 * u, 6 * u); c.stroke(); }
+  c.strokeStyle = rgba(col, 0.6 + 0.4 * pulse); c.lineWidth = (3 + 2 * pulse) * u; c.shadowColor = col; c.shadowBlur = 12 * u;
+  rrect(c, p.x + 2 * u, p.y + 2 * u, cs - 4 * u, cs - 4 * u, 7 * u); c.stroke(); c.shadowBlur = 0;
+  c.textAlign = 'center'; c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = col;
+  const msg = H.kind === 'horror'
+    ? (H.rune >= 0 ? 'Its rune counts exactly that many hidden stones. A horror hides here: switch to SEAL and tap it.' : 'A horror hides here: seal it.')
+    : (H.rune >= 0 ? 'That rune\'s horrors are all sealed, so this stone is safe. Reveal it.' : 'Every horror is sealed. This stone is safe.');
+  wrapText(c, msg, L.W / 2, Y(612), 320 * u, 19 * u);
+}
+
 function drawZoomButton(c) {
   const u = L.u, r = [L.W - 58 * u, Y(14), 44 * u, 44 * u];
   rrect(c, r[0], r[1], r[2], r[3], 6 * u);
@@ -1697,7 +1921,7 @@ function drawHud(c) {
   c.textAlign = 'center';
   c.font = `700 ${22 * u}px ${F_CARVE}`; c.fillStyle = PAL.bone; spaced(c, '', 3 * u);
   c.shadowColor = PAL.rune; c.shadowBlur = 10 * u;
-  T(c, 'LEVEL  ' + ROMAN[run.lv.n], cx, Y(40));
+  T(c, run.lv.practice ? 'PRACTICE' : 'LEVEL  ' + ROMAN[run.lv.n], cx, Y(40));
   c.shadowBlur = 0; spaced(c, '', 0);
   c.font = `600 ${11 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = rgba(PAL.rune, 0.7);
   T(c, BACKDROPS[run.lv.backdrop].name, cx, Y(58)); spaced(c, '', 0);
@@ -1888,10 +2112,13 @@ function drawIntro(c) {
   halo(c, cx, Y(250), 70 * u, 50 * u, 0.8);
   c.textAlign = 'center';
   c.font = `600 ${13 * u}px ${F_CARVE}`; spaced(c, '', 6 * u); c.fillStyle = rgba(PAL.rune, 0.8);
-  T(c, 'LEVEL', cx, Y(140)); spaced(c, '', 0);
-  carvedTitle(c, ROMAN[lv.n], cx, Y(276), 72 * u, F_CARVE);
+  if (!lv.practice) T(c, 'LEVEL', cx, Y(140));
+  spaced(c, '', 0);
+  if (lv.practice) carvedTitle(c, 'PRACTICE', cx, Y(266), 40 * u, F_CARVE);
+  else carvedTitle(c, ROMAN[lv.n], cx, Y(276), 72 * u, F_CARVE);
   c.font = `700 ${18 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.bone;
-  T(c, BACKDROPS[lv.backdrop].name, cx, Y(348)); spaced(c, '', 0);
+  if (lv.practice) { spaced(c, '', 2 * u); c.font = `700 ${14 * u}px ${F_CARVE}`; }
+  T(c, lv.practice ? 'NOTHING HERE IS REMEMBERED' : BACKDROPS[lv.backdrop].name, cx, Y(348)); spaced(c, '', 0);
   c.font = `${15 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.85);
   T(c, `${lv.size} × ${lv.size}  ·  ${lv.horrors} horrors  ·  ${sealsFor(lv)} seals`, cx, Y(382));
   let yy = 382;
@@ -2005,6 +2232,11 @@ function drawWon(c) {
   c.globalAlpha = 1;
   if (t > 0.6) {
     const bw = 250 * u;
+    if (run.lv.practice) {
+      button(c, 'next', [cx - bw / 2, Y(486), bw, 60 * u], 'PLAY AGAIN', 22 * u, { hot: true, sub: 'a new practice board' }, restartLevel);
+      button(c, 'wmenu', [cx - bw / 2, Y(560), bw, 46 * u], 'I AM READY', 15 * u, {}, toTitle);
+      return;
+    }
     button(c, 'next', [cx - bw / 2, Y(486), bw, 60 * u], 'DESCEND', 24 * u, { hot: true, sub: run.lv.n < LEVELS.length ? 'to level ' + ROMAN[run.lv.n + 1] : 'the last seal closes' }, nextLevel);
     button(c, 'wmenu', [cx - bw / 2, Y(560), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
   }
@@ -2034,7 +2266,7 @@ function drawLost(c) {
   c.globalAlpha = 1;
   if (t > 1.4) {
     const bw = 250 * u;
-    button(c, 'retry', [cx - bw / 2, Y(470), bw, 58 * u], 'TRY AGAIN', 22 * u, { hot: true, sub: 'level ' + ROMAN[S.run.lv.n] + ', a new board' }, restartLevel);
+    button(c, 'retry', [cx - bw / 2, Y(470), bw, 58 * u], 'TRY AGAIN', 22 * u, { hot: true, sub: S.run.lv.practice ? 'a new practice board' : 'level ' + ROMAN[S.run.lv.n] + ', a new board' }, restartLevel);
     button(c, 'lmenu', [cx - bw / 2, Y(544), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
   }
 }
@@ -2148,6 +2380,7 @@ function onUp(x, y) {
   tapCell(P.cell);
 }
 function tapCell(i) {
+  S.lastAct = S.now; S.hint = null;
   const st = S.run.board.state[i];
   if (S.mode === 'seal') { if (st === HIDDEN || st === SEALED) sealCell(i); }
   else revealCell(i);
@@ -2221,5 +2454,5 @@ window.ELDRITCH = {
   tap(x, y) { onDown(x, y); onUp(x, y); },
   cellCenter(i) { const p = cellXY(i); return { x: p.x + L.ce / 2, y: p.y + L.ce / 2 }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
-  startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, toTitle, newCampaign, nextLevel, restartLevel,
+  startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, startTutorial, tutGo, toTitle, newCampaign, nextLevel, restartLevel,
 };

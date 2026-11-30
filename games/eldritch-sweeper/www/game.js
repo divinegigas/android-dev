@@ -14,6 +14,7 @@ const CFG = {
   playableLevels: 20,     // levels open to play
   saveKey: 'eldritch.v1',
   typeSpeed: 38,
+  hintAfter: 5,           // seconds of stillness on the practice board before a hint appears
   zoomFrom: 9,            // boards this wide or wider get the zoom button and pinch zoom
   zoomMax: 2.6,           // closest zoom          // letters per second for story text
 };
@@ -41,6 +42,8 @@ const LEVELS = [
   { n: 19, size: 14, horrors: 41, sanity: 4, seals: 'minus1', backdrop: 'void' },
   { n: 20, size: 14, horrors: 43, sanity: 4, seals: 'minus1', backdrop: 'void' },
 ];
+// The practice board from HOW TO PLAY: small, gentle, and nothing on it is remembered.
+const PRACTICE = { n: 0, size: 5, horrors: 3, sanity: 3, seals: 'plus1', backdrop: 'beach', practice: true };
 const sealsFor = lv => lv.horrors + (lv.seals === 'plus1' ? 1 : lv.seals === 'minus1' ? -1 : 0);
 
 const BACKDROPS = {
@@ -664,10 +667,10 @@ function boardFromSeed(sd, seals, sym = 0) {
 // ---------------------------------------------------------------- campaign run
 /** One attempt at a campaign level: the board, sanity left, and what happened. */
 class Run {
-  constructor(levelNo, seed = newSeed()) {
-    this.lv = LEVELS[levelNo - 1];
+  constructor(levelNo, seed = newSeed(), lv = null) {
+    this.lv = lv || LEVELS[levelNo - 1];
     this.seed = seed;
-    const pool = typeof SEEDS !== 'undefined' && SEEDS[levelNo];
+    const pool = !this.lv.practice && typeof SEEDS !== 'undefined' && SEEDS[levelNo];
     const rng = mulberry32(seed);
     if (pool && pool.length) this.board = boardFromSeed(pool[Math.floor(rng() * pool.length)], sealsFor(this.lv), Math.floor(rng() * 8));
     else this.board = generateBoard(this.lv.size, this.lv.size, mixFor(this.lv), sealsFor(this.lv), seed);
@@ -685,7 +688,7 @@ class Run {
     const r = this.board.reveal(i);
     if (!r) return null;
     if (r.kind === 'release') {
-      recordRelease(r.horror.type);
+      if (!this.lv.practice) recordRelease(r.horror.type); // practice releases are forgotten
       const done = this.board.isWon();
       if (done && this.lv.seals === 'minus1' && this.board.sealsLeft <= 0) { this.result = 'won'; this.sacrifice = true; }
       else {
@@ -739,6 +742,6 @@ function endingSeen(id) { if (!SAVE.endingsSeen.includes(id)) SAVE.endingsSeen.p
 
 if (typeof module !== 'undefined') {
   if (typeof SEEDS === 'undefined') { try { global.SEEDS = require('./seeds.js'); } catch (e) { global.SEEDS = {}; } }
-  module.exports = { ENDINGS, endingFor, endingSeen, HORROR_TYPES, TYPE_IDS, MIX, mixFor, newTypeAt, contrib, partnerOf, boardToSeed, boardFromSeed, placeHorrors, V_NONE, V_DEEP, V_GOO, V_ANG, V_HER, CFG, LEVELS, JOURNAL, STORY_INTRO, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
+  module.exports = { PRACTICE, ENDINGS, endingFor, endingSeen, HORROR_TYPES, TYPE_IDS, MIX, mixFor, newTypeAt, contrib, partnerOf, boardToSeed, boardFromSeed, placeHorrors, V_NONE, V_DEEP, V_GOO, V_ANG, V_HER, CFG, LEVELS, JOURNAL, STORY_INTRO, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
     HIDDEN, OPEN, SEALED, RELEASED, SAVE, saveNow, recordRelease, levelPassed, resetCampaign, hasProgress };
 }

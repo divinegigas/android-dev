@@ -38,6 +38,18 @@ vault in a lightning storm (thunder and a buzz), a tablet whose runes light up o
 out to sea (two eyes on the horizon look back), the ward cracking with red light, an eye opening, the ward blazing.
 SKIP jumps straight to level 1. CONTINUE never replays it.
 
+## How to play (the tutorial)
+**HOW TO PLAY** on the title opens seven short pages for players who have never seen Minesweeper, each with a little
+animated board made of the real tiles (the runes on them are worked out from where the horrors are, so they're
+always right): **The Goal** (horrors under the stones get sealed), **Reveal a Stone** (the number counts horrors on all
+8 sides, corners too), **Empty Stones** (a blank opens its neighbours), **Think It Through** (a 1 touching one hidden
+stone means a horror is there), **Place a Seal** (the toggle, lifting a seal, seals are limited), **Do Not Let Them Out**
+(releases cost an eye of sanity and are remembered), **Winning** (seal them all; you never need to guess).
+NEXT / BACK / ✕. The last page offers a **practice board**: 5×5, 3 Deep Ones, 3 sanity, 4 seals, nothing saved or
+counted. After `CFG.hintAfter` (5) seconds without a move, a hint outlines a stone the runes already decide and
+explains why ("Its rune counts exactly that many hidden stones…" / "…so this stone is safe"). Win: PLAY AGAIN or I AM
+READY. `tools/test/tutorial-smoke.js <folder>` screenshots every page and checks practice releases aren't counted.
+
 ## How it plays (all 20 levels)
 - Tap a tile to reveal it. Safe tiles show a glowing rune: how many horrors touch it (all 8 neighbours).
 - **Seal** a tile you think hides a horror: switch the bottom toggle to **SEAL** and tap it. Tap a seal again (in SEAL
