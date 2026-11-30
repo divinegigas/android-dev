@@ -194,4 +194,29 @@ test('endings by releases: 5 dawn, 6-15 whispers, 16-30 long night, 31+ nothing'
   assert.deepStrictEqual(G.SAVE.endingsSeen, ['dawn']); assert.strictEqual(G.SAVE.complete, false);
 });
 
+test('Free Mode: presets, horror counts, mixes, places, nothing recorded', () => {
+  const f = G.FREE_DEFAULT();
+  assert.strictEqual(G.freeHorrors(f), 15);                       // Scholar 15% of 10x10
+  assert.strictEqual(G.freeHorrors({ ...f, preset: 'madman', w: 20, h: 20 }), 100);
+  assert.strictEqual(G.freeHorrors({ ...f, preset: 'custom', horrors: 999 }), 35);   // capped at 35% of the tiles
+  const m = G.freeMix({ ...f, types: ['deepone', 'goo', 'shoggoth', 'herald'], preset: 'madman', w: 20, h: 20 });
+  assert.strictEqual(Object.values(m).reduce((a, b) => a + b, 0), 100);
+  assert.ok(m.herald <= 2 && m.goo > 0 && m.shoggoth > 0 && m.deepone >= 75);
+  assert.strictEqual(G.freeBackdrop(f), 'water'); assert.strictEqual(G.freeBackdrop({ ...f, preset: 'madman' }), 'void');
+  assert.strictEqual(G.freeSummary({ ...f, w: 12, h: 16, preset: 'custom', horrors: 42 }), '12×16 · 42 horrors · 3 sanity');
+  G.resetCampaign();
+  const run = new G.Run(0, 5, G.freeLevel({ ...f, w: 12, h: 7, seals: 'minus1' }));
+  assert.strictEqual(run.board.w, 12); assert.strictEqual(run.board.h, 7);
+  assert.strictEqual(run.board.sealsMax, G.freeHorrors({ ...f, w: 12, h: 7 }) - 1); // 13 horrors, one seal short
+  run.reveal(run.board.horrors[0].cells[0]);
+  assert.strictEqual(G.SAVE.released, 0);                          // Free Mode never touches the campaign
+  const fair = new G.Run(0, 9, G.freeLevel({ ...f, w: 8, h: 11, noGuess: true }));
+  assert.ok(fair.board.verified);
+});
+
+test('journal entries found and Free Mode settings survive a campaign reset', () => {
+  G.SAVE.journalSeen = 12; G.SAVE.freeLast = { w: 7 }; G.resetCampaign();
+  assert.strictEqual(G.SAVE.journalSeen, 12); assert.deepStrictEqual(G.SAVE.freeLast, { w: 7 });
+});
+
 console.log(`\n${passed} tests passed`);

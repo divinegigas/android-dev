@@ -52,6 +52,33 @@ counted. After `CFG.hintAfter` (5) seconds without a move, a hint outlines a sto
 explains why ("Its rune counts exactly that many hidden stones…" / "…so this stone is safe"). Win: PLAY AGAIN or I AM
 READY. `tools/test/tutorial-smoke.js <folder>` screenshots every page and checks practice releases aren't counted.
 
+## The title screen
+BEGIN / CONTINUE, NEW CAMPAIGN, then **HOW TO PLAY** and **THE JOURNAL** side by side, and the **Free Mode** door
+(chained and locked until the campaign is finished; tapping it says THE DOOR IS SEALED). The **gear** (top right)
+opens SETTINGS: sound, buzz, scares (full / mild / off), flash.
+
+## The Journal (story viewer)
+Three tabs:
+- **OPENING**: a window onto the glowing tablet and **PLAY THE OPENING** (the six intro screens; SKIP comes back here).
+- **ENTRIES**: all 20 journal entries as a scrolling list (drag or mouse wheel), grouped under each place with its
+  line. An entry opens once its level card has been seen (`SAVE.journalSeen`, kept through a campaign reset);
+  the rest are sealed ("Sealed. Reach this level to read it.", places not reached show "? ? ?").
+- **ENDINGS**: four stone tablets, I to IV. Unseen ones are chained ("? ? ?", not yet seen); a seen one is broken open
+  and glowing, with its name, and tapping it replays that ending (skippable, unlike the first time). "N OF 4 SEEN".
+
+## Free Mode (DESIGN.md §4)
+Unlocked by finishing level 20; nothing in it touches the campaign or the endings. Settings (remembered in
+`SAVE.freeLast`): **width** and **height** 5–20 (boards don't have to be square), **difficulty** Initiate 10% /
+Scholar 15% / Archaeologist 20% / Madman 25% / Custom, **horrors** (changing it switches to Custom; 1 to 35% of the
+tiles), **sanity** 1–5, **seals** one spare / exact / one short (one short plays like levels 16–20, sacrifice
+included), **place** (match difficulty, or any of the five), **no guessing** on/off, and which **horrors are in
+play** (Deep Ones always; the chosen special types share about a quarter of the horrors, Heralds at most 2). A
+summary line ("12×16 · 42 horrors · 3 sanity") sits over BEGIN.
+With no guessing on, a "SUMMONING A FAIR BOARD" screen shows while the solver looks for one (up to
+`CFG.freeGenMs`, 4 s); if it runs out of time the level card says "No fair board found in time. This one may need a
+guess." With it off, the card says "A wild board: you may have to guess." Win or lose: PLAY AGAIN (same settings,
+new board), SETTINGS, MENU. `tools/test/extras-smoke.js <folder>` covers the title, settings, Journal and Free Mode.
+
 ## How it plays (all 20 levels)
 - Tap a tile to reveal it. Safe tiles show a glowing rune: how many horrors touch it (all 8 neighbours).
 - **Seal** a tile you think hides a horror: switch the bottom toggle to **SEAL** and tap it. Tap a seal again (in SEAL
@@ -149,5 +176,5 @@ the Void tentacles writhe out from behind it.
 3. ✅ **Story:** the intro screens, the backdrop lines and a journal entry per level. ✅ First phone build.
 4. ✅ **Levels 5–20:** the Deep, the Sky, the Stars, the Prismatic Void; Great Old One, Shoggoth, Thing in the Angles,
    Herald; new-horror screens; zoom and pan; forced release; THE UNSEALED and the four endings.
-5. Endings Seen gallery (replay endings), and Free Mode behind a sealed door on the title.
+5. ✅ The Journal (opening, entries, endings) and Free Mode behind a sealed door on the title.
 8. **Free Mode**, settings (intensity tiers, scare toggles), music layers, then the Android app.

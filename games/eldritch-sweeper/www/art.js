@@ -20,7 +20,6 @@ const rgba = (hex, a) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${Math.max(0, Math.min(1, a))})`;
 };
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const ease = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 const TAU = Math.PI * 2;
@@ -65,7 +64,7 @@ function resize() {
 }
 
 /** Zoom the board view to z (1 = whole board), keeping the point (px, py) on screen still. */
-function setZoom(z, px = L.bx + L.inner / 2, py = L.by + L.inner / 2) {
+function setZoom(z, px = L.bx + L.iw / 2, py = L.by + L.ih / 2) {
   z = clamp(z, 1, CFG.zoomMax);
   const bx = (px - L.bx - L.ox) / L.ce, by = (py - L.by - L.oy) / L.ce; // board position (in cells) under the point
   L.z = z; L.ce = L.cs * z;
@@ -74,34 +73,34 @@ function setZoom(z, px = L.bx + L.inner / 2, py = L.by + L.inner / 2) {
   S.zoomAt = S.now;
 }
 function clampView() {
-  const span = L.inner - L.ce * L.size;
-  L.ox = clamp(L.ox, span, 0); L.oy = clamp(L.oy, span, 0);
+  L.ox = clamp(L.ox, L.iw - L.ce * L.cols, 0); L.oy = clamp(L.oy, L.ih - L.ce * L.rows, 0);
 }
-const zoomable = () => S.run && S.run.board.w >= CFG.zoomFrom;
+const zoomable = () => S.run && Math.max(S.run.board.w, S.run.board.h) >= CFG.zoomFrom;
 
 /** Places the board (square, centred) and pre-renders tiles for its cell size. */
 function layoutBoard() {
-  const u = L.u, size = S.run ? S.run.board.w : 5;
-  L.size = size;
-  const side = Math.min(L.W - 22 * u, 500 * u);
+  const u = L.u, cols = S.run ? S.run.board.w : 5, rows = S.run ? S.run.board.h : 5;
+  L.cols = cols; L.rows = rows; L.size = cols;
+  const maxW = Math.min(L.W - 22 * u, 500 * u), maxH = 500 * u;
   L.frame = Math.round(15 * u);
-  L.cs = Math.floor((side - 2 * L.frame) / size);
-  const inner = L.cs * size;
-  L.inner = inner;
+  L.cs = Math.floor(Math.min((maxW - 2 * L.frame) / cols, (maxH - 2 * L.frame) / rows));
+  L.iw = L.cs * cols; L.ih = L.cs * rows; L.inner = Math.max(L.iw, L.ih);
   L.z = 1; L.ox = 0; L.oy = 0; L.ce = L.cs;
-  L.bx = Math.round((L.W - inner) / 2);
-  L.by = Math.round(Y(118) + (500 * u - inner) / 2 - 6 * u);
+  L.bx = Math.round((L.W - L.iw) / 2);
+  L.by = Math.round(Y(118) + (500 * u - L.ih) / 2 - 6 * u);
   TILES = makeTiles(L.cs);
   TILES.size = L.cs;
-  FRAME = makeFrame(inner, L.frame, S.run ? S.run.lv.n : 1);
+  FRAME = makeFrame(L.iw, L.ih, L.frame, S.run ? frameLevel(S.run.lv) : 1);
   SCARE = null;
 }
-const cellXY = i => ({ x: L.bx + L.ox + (i % L.size) * L.ce, y: L.by + L.oy + ((i / L.size) | 0) * L.ce });
+/** How weathered the frame is: the campaign level, or the place for Free Mode and practice. */
+const frameLevel = lv => lv.n || { beach: 1, water: 6, sky: 10, space: 14, void: 18 }[lv.backdrop] || 1;
+const cellXY = i => ({ x: L.bx + L.ox + (i % L.cols) * L.ce, y: L.by + L.oy + ((i / L.cols) | 0) * L.ce });
 function cellAt(x, y) {
-  if (x < L.bx || y < L.by || x >= L.bx + L.inner || y >= L.by + L.inner) return -1;
+  if (x < L.bx || y < L.by || x >= L.bx + L.iw || y >= L.by + L.ih) return -1;
   const cx = Math.floor((x - L.bx - L.ox) / L.ce), cy = Math.floor((y - L.by - L.oy) / L.ce);
-  if (cx < 0 || cy < 0 || cx >= L.size || cy >= L.size) return -1;
-  return cy * L.size + cx;
+  if (cx < 0 || cy < 0 || cx >= L.cols || cy >= L.rows) return -1;
+  return cy * L.cols + cx;
 }
 
 // ================================================================== drawing helpers
@@ -795,53 +794,53 @@ function runeArt(T, label) {
   return c;
 }
 
-function makeFrame(inner, F, level = 1) {
+function makeFrame(iw, ih, F, level = 1) {
   const age = (level - 1) / 19; // 0 = fresh carved stone (level 1), 1 = the Void
-  const pad = F * 2, size = inner + 2 * F + 2 * pad;
-  const c = canvas(size, size), g = c.getContext('2d');
-  const x0 = pad, y0 = pad, s = inner + 2 * F;
+  const pad = F * 2;
+  const c = canvas(iw + 2 * F + 2 * pad, ih + 2 * F + 2 * pad), g = c.getContext('2d');
+  const x0 = pad, y0 = pad, sw = iw + 2 * F, sh = ih + 2 * F, s = Math.max(sw, sh);
   // drop shadow
   g.save(); g.shadowBlur = F * 2; g.shadowColor = 'rgba(0,0,0,0.85)'; g.shadowOffsetY = F * 0.5;
-  rrect(g, x0, y0, s, s, F * 0.6); g.fillStyle = '#000'; g.fill(); g.restore();
+  rrect(g, x0, y0, sw, sh, F * 0.6); g.fillStyle = '#000'; g.fill(); g.restore();
   // carved stone
-  rrect(g, x0, y0, s, s, F * 0.6);
+  rrect(g, x0, y0, sw, sh, F * 0.6);
   const tint = level >= 17 ? ['#4a4258', '#2a2236', '#140e1c', '#241c2e'] : level >= 13 ? ['#4a5468', '#2e3648', '#161c28', '#262e3c']
     : level >= 9 ? ['#5e5866', '#3e3846', '#24202a', '#34303a'] : level >= 5 ? ['#5a6e6c', '#3a4e4c', '#1e2c2c', '#2e3c3c'] : ['#6c767a', '#4a5458', '#2c3438', '#3c4448'];
-  g.fillStyle = lin(g, x0, y0, x0 + s, y0 + s, tint); g.fill();
+  g.fillStyle = lin(g, x0, y0, x0 + sw, y0 + sh, tint); g.fill();
   g.save(); g.clip();
-  speckle(g, x0, y0, s, s, Math.round(s * s / 30), 0.1, 0.2);
+  speckle(g, x0, y0, sw, sh, Math.round(sw * sh / 30), 0.1, 0.2);
   // cracks
   // cracks: a few hairlines at first, splitting wider and glowing as the campaign goes on
   const cracks = 6 + Math.round(age * 40);
   for (let k = 0; k < cracks; k++) {
-    const side = k % 4, along = Math.random() * s, deep = Math.random() * F;
-    let x = side < 2 ? x0 + along : side === 2 ? x0 + deep : x0 + s - deep;
-    let y = side < 2 ? (side === 0 ? y0 + deep : y0 + s - deep) : y0 + along;
+    const side = k % 4, along = Math.random() * (side < 2 ? sw : sh), deep = Math.random() * F;
+    let x = side < 2 ? x0 + along : side === 2 ? x0 + deep : x0 + sw - deep;
+    let y = side < 2 ? (side === 0 ? y0 + deep : y0 + sh - deep) : y0 + along;
     g.beginPath(); g.moveTo(x, y);
     for (let q = 0; q < 4 + Math.round(age * 4); q++) { x += (Math.random() - 0.5) * F * 1.4; y += (Math.random() - 0.5) * F * 1.4; g.lineTo(x, y); }
     g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = Math.max(1, F * (0.06 + age * 0.12)); g.stroke();
     if (age > 0.3 && k % 3 === 0) { g.strokeStyle = level >= 17 ? 'rgba(210,120,255,0.35)' : 'rgba(127,240,220,0.3)'; g.lineWidth = Math.max(1, F * 0.04); g.stroke(); }
   }
   if (age > 0.4) for (let k = 0; k < Math.round(age * 16); k++) { // chips knocked out of the edge
-    const along = Math.random() * s, side = k % 4, r = F * (0.2 + Math.random() * 0.3);
-    const x = side === 0 || side === 1 ? x0 + along : side === 2 ? x0 : x0 + s, y = side === 2 || side === 3 ? y0 + along : side === 0 ? y0 : y0 + s;
+    const side = k % 4, along = Math.random() * (side < 2 ? sw : sh), r = F * (0.2 + Math.random() * 0.3);
+    const x = side === 0 || side === 1 ? x0 + along : side === 2 ? x0 : x0 + sw, y = side === 2 || side === 3 ? y0 + along : side === 0 ? y0 : y0 + sh;
     g.fillStyle = 'rgba(0,0,0,0.7)'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
   }
   g.restore();
   // bevels
   g.lineWidth = Math.max(1, F * 0.12);
-  g.strokeStyle = 'rgba(255,255,255,0.2)'; rrect(g, x0 + F * 0.12, y0 + F * 0.12, s - F * 0.24, s - F * 0.24, F * 0.5); g.stroke();
-  g.strokeStyle = 'rgba(0,0,0,0.65)'; rrect(g, x0, y0, s, s, F * 0.6); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,0.2)'; rrect(g, x0 + F * 0.12, y0 + F * 0.12, sw - F * 0.24, sh - F * 0.24, F * 0.5); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,0.65)'; rrect(g, x0, y0, sw, sh, F * 0.6); g.stroke();
   // carved groove with faint runes
   const gi = F * 0.5;
   g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = Math.max(1, F * 0.08);
-  g.strokeRect(x0 + gi, y0 + gi, s - 2 * gi, s - 2 * gi);
+  g.strokeRect(x0 + gi, y0 + gi, sw - 2 * gi, sh - 2 * gi);
   // the hollow the tiles sit in
-  g.fillStyle = '#06090b'; g.fillRect(x0 + F - 2, y0 + F - 2, inner + 4, inner + 4);
-  g.strokeStyle = 'rgba(0,0,0,0.9)'; g.lineWidth = 2; g.strokeRect(x0 + F - 2, y0 + F - 2, inner + 4, inner + 4);
-  g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1; g.strokeRect(x0 + F + 1, y0 + F + 1, inner - 2, inner - 2);
+  g.fillStyle = '#06090b'; g.fillRect(x0 + F - 2, y0 + F - 2, iw + 4, ih + 4);
+  g.strokeStyle = 'rgba(0,0,0,0.9)'; g.lineWidth = 2; g.strokeRect(x0 + F - 2, y0 + F - 2, iw + 4, ih + 4);
+  g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1; g.strokeRect(x0 + F + 1, y0 + F + 1, iw - 2, ih - 2);
   // corner medallions
-  for (const [cx, cy] of [[x0 + F * 0.5, y0 + F * 0.5], [x0 + s - F * 0.5, y0 + F * 0.5], [x0 + F * 0.5, y0 + s - F * 0.5], [x0 + s - F * 0.5, y0 + s - F * 0.5]]) {
+  for (const [cx, cy] of [[x0 + F * 0.5, y0 + F * 0.5], [x0 + sw - F * 0.5, y0 + F * 0.5], [x0 + F * 0.5, y0 + sh - F * 0.5], [x0 + sw - F * 0.5, y0 + sh - F * 0.5]]) {
     g.fillStyle = radial(g, cx - F * 0.2, cy - F * 0.2, 0, F, ['#7a8488', '#3a4448', '#1a2024']);
     g.beginPath(); g.arc(cx, cy, F * 0.95, 0, TAU); g.fill();
     g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = Math.max(1, F * 0.1); g.stroke();
@@ -853,10 +852,10 @@ function makeFrame(inner, F, level = 1) {
   g.fillStyle = 'rgba(127,240,220,0.35)'; g.shadowColor = PAL.rune; g.shadowBlur = F * 0.4;
   for (let k = 1; k <= 3; k++) {
     const t = k / 4;
-    g.fillText(glyphs[k % 8], x0 + s * t, y0 + F * 0.52);
-    g.fillText(glyphs[(k + 3) % 8], x0 + s * t, y0 + s - F * 0.48);
-    g.fillText(glyphs[(k + 5) % 8], x0 + F * 0.5, y0 + s * t);
-    g.fillText(glyphs[(k + 1) % 8], x0 + s - F * 0.5, y0 + s * t);
+    g.fillText(glyphs[k % 8], x0 + sw * t, y0 + F * 0.52);
+    g.fillText(glyphs[(k + 3) % 8], x0 + sw * t, y0 + sh - F * 0.48);
+    g.fillText(glyphs[(k + 5) % 8], x0 + F * 0.5, y0 + sh * t);
+    g.fillText(glyphs[(k + 1) % 8], x0 + sw - F * 0.5, y0 + sh * t);
   }
   g.shadowBlur = 0;
   c.pad = pad + F;
@@ -953,9 +952,10 @@ function drawMotes(c, boost = 1) {
 }
 
 // ================================================================== flow
-function startLevel(n) {
+function startLevel(n, lvDesc = null) {
   clearScreenFx();
-  S.run = n === 0 ? new Run(0, undefined, PRACTICE) : new Run(n);
+  S.run = n === 0 ? new Run(0, undefined, lvDesc || PRACTICE) : new Run(n);
+  if (n > 0 && SAVE.journalSeen < n) { SAVE.journalSeen = n; saveNow(); } // this level's journal entry is now in the Journal
   S.lastAct = S.now; S.hint = null;
   const N = S.run.board.n;
   S.openAt = new Float32Array(N).fill(-1); S.sealAt = new Float32Array(N).fill(-10); S.wiggleAt = new Float32Array(N).fill(-10);
@@ -963,7 +963,7 @@ function startLevel(n) {
   layoutBoard();
   S.screen = 'play';
   const lv = S.run.lv, prev = LEVELS[n - 2];
-  S.intro = { line: !lv.practice && (!prev || prev.backdrop !== lv.backdrop) };
+  S.intro = { line: !lv.practice && !lv.free && (!prev || prev.backdrop !== lv.backdrop) };
   S.newType = newTypeAt(n);
   S.forcedShown = false;
   openOverlay(S.newType ? 'newtype' : 'intro');
@@ -1115,15 +1115,15 @@ function nextLevel() {
   if (n >= CFG.playableLevels) { openOverlay('tbc'); sfx('whoosh', 0.6); return; }
   startLevel(n + 1);
 }
-function restartLevel() { startLevel(S.run.lv.n); }
+function restartLevel() { if (S.run.lv.free) startFree(S.free); else startLevel(S.run.lv.n); }
 function toTitle() {
   clearScreenFx(); S.screen = 'title'; S.overlay = null; S.run = null; layoutBoard(); droneLevel(0.11); }
 function continueCampaign() { startLevel(clamp(SAVE.level, 1, CFG.playableLevels)); }
 // ================================================================== the intro story
-function startStory(lines = STORY_INTRO, onEnd = null, title = null) {
+function startStory(lines = STORY_INTRO, onEnd = null, title = null, replay = false) {
   clearScreenFx();
   S.screen = 'story'; S.overlay = null; S.run = null;
-  S.story = { lines, onEnd, title, i: 0, t0: S.now, typed: 0, bolt: null, nextBolt: S.now + 0.4 };
+  S.story = { lines, onEnd, title, replay, i: 0, t0: S.now, typed: 0, bolt: null, nextBolt: S.now + 0.4 };
   sfx('whoosh', 0.6); droneLevel(0.14);
 }
 const storyLine = () => S.story.lines[S.story.i].text;
@@ -1188,7 +1188,7 @@ function drawStory(c) {
     c.globalAlpha = 1;
   }
   S.buttons.push({ id: 'story', r: [0, 0, W, H], fn: storyTap });
-  if (!st.title) button(c, 'skip', [W - 96 * u, Y(14), 82 * u, 36 * u], 'SKIP', 13 * u, {}, endStory);
+  if (!st.title || st.replay) button(c, 'skip', [W - 96 * u, Y(14), 82 * u, 36 * u], 'SKIP', 13 * u, {}, endStory);
 }
 function wrapLines(c, text, maxW) {
   const out = []; let line = '';
@@ -1625,6 +1625,233 @@ function drawTutorial(c) {
   button(c, 'tclose', [L.W - 58 * u, Y(14), 44 * u, 44 * u], '✕', 18 * u, {}, toTitle);
 }
 
+// ================================================================== THE JOURNAL (story viewer)
+function openJournal(tab = 'opening') { clearScreenFx(); S.screen = 'journal'; S.overlay = null; S.run = null; S.jv = { tab, scroll: 0, t0: S.now }; sfx('whoosh', 0.4); }
+function replayStory(lines, title, tab) { startStory(lines, () => openJournal(tab), title, true); }
+function drawJournal(c) {
+  const u = L.u, cx = L.W / 2, J = S.jv, t = S.now - J.t0;
+  veil(c, 0.74);
+  c.textAlign = 'center';
+  carvedTitle(c, 'THE JOURNAL', cx - 14 * u, Y(62), 27 * u);
+  button(c, 'jclose', [L.W - 58 * u, Y(14), 44 * u, 44 * u], '✕', 18 * u, {}, toTitle);
+  // tabs
+  const tabs = [['opening', 'OPENING'], ['entries', 'ENTRIES'], ['endings', 'ENDINGS']], tw = (L.W - 40 * u) / 3;
+  tabs.forEach(([id, label], k) => {
+    const r = [20 * u + k * tw + 3 * u, Y(84), tw - 6 * u, 38 * u], on = J.tab === id;
+    rrect(c, r[0], r[1], r[2], r[3], 6 * u);
+    c.fillStyle = on ? lin(c, 0, r[1], 0, r[1] + r[3], ['#56666c', '#2c383c']) : 'rgba(8,14,18,0.8)'; c.fill();
+    c.strokeStyle = on ? rgba(PAL.rune, 0.9) : 'rgba(127,240,220,0.25)'; c.lineWidth = 1.2 * u; c.stroke();
+    c.font = `700 ${13 * u}px ${F_CARVE}`; spaced(c, '', 2 * u); c.fillStyle = on ? '#effffb' : 'rgba(207,230,224,0.55)'; c.textBaseline = 'middle';
+    T(c, label, r[0] + r[2] / 2, r[1] + r[3] / 2 + u); spaced(c, '', 0); c.textBaseline = 'alphabetic';
+    S.buttons.push({ id: 'tab_' + id, r, fn: () => { if (J.tab !== id) { J.tab = id; J.scroll = 0; J.t0 = S.now; sfx('click'); } } });
+  });
+  if (J.tab === 'opening') drawJournalOpening(c, u, cx, t);
+  else if (J.tab === 'entries') drawJournalEntries(c, u, cx);
+  else drawJournalEndings(c, u, cx, t);
+}
+function drawJournalOpening(c, u, cx, t) {
+  // a window onto the tablet scene
+  const r = [cx - 150 * u, Y(140), 300 * u, 260 * u];
+  c.save(); rrect(c, r[0], r[1], r[2], r[3], 10 * u); c.clip();
+  c.fillStyle = '#05090d'; c.fillRect(r[0], r[1], r[2], r[3]);
+  STORY_SCENES.tablet(c, cx, r[1] + r[3] / 2, u * 0.85, t + 3);
+  c.restore();
+  rrect(c, r[0], r[1], r[2], r[3], 10 * u); c.strokeStyle = 'rgba(127,240,220,0.4)'; c.lineWidth = 1.5 * u; c.stroke();
+  c.textAlign = 'center'; c.font = `italic ${17 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
+  wrapText(c, '“' + STORY_INTRO[0].text + '”', cx, Y(436), 300 * u, 23 * u);
+  c.font = `${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.7);
+  T(c, 'The storm, the vault, the tablets, Professor Hale.', cx, Y(492));
+  button(c, 'jplay', [cx - 125 * u, Y(530), 250 * u, 58 * u], 'PLAY THE OPENING', 17 * u, { hot: true, sub: 'six screens · tap to advance' }, () => replayStory(STORY_INTRO, null, 'opening'));
+}
+// the entries, as a scrolling list grouped by place; ones not reached yet are sealed
+function journalItems() {
+  const out = [];
+  LEVELS.forEach((lv, k) => {
+    const open = lv.n <= SAVE.journalSeen, prev = LEVELS[k - 1];
+    if (!prev || prev.backdrop !== lv.backdrop) out.push({ kind: 'place', lv, open, h: open ? 70 : 44 });
+    out.push({ kind: 'entry', lv, open, h: open ? 104 : 54 });
+  });
+  return out;
+}
+function drawJournalEntries(c, u, cx) {
+  const found = Math.min(SAVE.journalSeen, LEVELS.length);
+  c.textAlign = 'center'; c.font = `italic ${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.75);
+  T(c, `${found} of ${LEVELS.length} entries found`, cx, Y(146));
+  const top = Y(160), bottom = Y(706), items = journalItems();
+  const total = items.reduce((s2, it) => s2 + it.h * u, 0);
+  S.jv.max = Math.max(0, total - (bottom - top) + 20 * u);
+  S.jv.scroll = clamp(S.jv.scroll, 0, S.jv.max);
+  c.save(); c.beginPath(); c.rect(0, top, L.W, bottom - top); c.clip();
+  let y = top - S.jv.scroll;
+  const cw = Math.min(L.W - 32 * u, 330 * u), x0 = cx - cw / 2;
+  for (const it of items) {
+    const h = it.h * u;
+    if (y + h > top - 10 && y < bottom + 10) {
+      if (it.kind === 'place') {
+        c.textAlign = 'center'; c.font = `700 ${15 * u}px ${F_CARVE}`; spaced(c, '', 4 * u);
+        c.fillStyle = it.open ? PAL.rune : 'rgba(207,230,224,0.3)'; T(c, it.open ? BACKDROPS[it.lv.backdrop].name : '? ? ?', cx, y + 26 * u); spaced(c, '', 0);
+        if (it.open) { c.font = `italic ${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.bone, 0.85); T(c, BACKDROPS[it.lv.backdrop].line, cx, y + 50 * u); }
+      } else {
+        const ch = h - 8 * u;
+        rrect(c, x0, y, cw, ch, 8 * u);
+        c.fillStyle = it.open ? lin(c, 0, y, 0, y + ch, ['rgba(40,50,52,0.92)', 'rgba(20,26,28,0.92)']) : 'rgba(12,16,18,0.75)'; c.fill();
+        c.strokeStyle = it.open ? 'rgba(127,240,220,0.3)' : 'rgba(127,240,220,0.1)'; c.lineWidth = u; c.stroke();
+        c.textAlign = 'left'; c.font = `700 ${11 * u}px ${F_CARVE}`; spaced(c, '', 2 * u);
+        c.fillStyle = it.open ? rgba(PAL.rune, 0.85) : 'rgba(207,230,224,0.3)';
+        T(c, 'LEVEL ' + ROMAN[it.lv.n] + (it.open ? '  ·  ' + JOURNAL[it.lv.n - 1].day.toUpperCase() : ''), x0 + 14 * u, y + 20 * u); spaced(c, '', 0);
+        if (it.open) {
+          c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
+          wrapLines(c, JOURNAL[it.lv.n - 1].text, cw - 28 * u).forEach((ln, k) => T(c, ln, x0 + 14 * u, y + 44 * u + k * 20 * u));
+        } else {
+          c.font = `italic ${14 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(207,230,224,0.35)';
+          T(c, 'Sealed. Reach this level to read it.', x0 + 14 * u, y + 40 * u);
+          c.globalAlpha = 0.35; drawWard(c, x0 + cw - 24 * u, y + ch / 2, 12 * u, PAL.runeDeep, 0, 1.2 * u); c.globalAlpha = 1;
+        }
+      }
+    }
+    y += h;
+  }
+  c.restore();
+  if (S.jv.max > 0) { // a thin scroll bar
+    const barH = (bottom - top) * (bottom - top) / (total + 20 * u), by = top + (bottom - top - barH) * (S.jv.scroll / S.jv.max);
+    c.fillStyle = 'rgba(127,240,220,0.3)'; rrect(c, L.W - 8 * u, by, 3 * u, barH, 1.5 * u); c.fill();
+  }
+}
+function drawJournalEndings(c, u, cx, t) {
+  c.textAlign = 'center'; c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
+  wrapText(c, 'There are four endings. What you let loose decides which one you see.', cx, Y(150), 300 * u, 20 * u);
+  c.font = `700 ${12 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = PAL.rune;
+  T(c, `${SAVE.endingsSeen.length} OF ${ENDINGS.length} SEEN`, cx, Y(200)); spaced(c, '', 0);
+  const tw = 150 * u, th = 200 * u, gap = 12 * u;
+  ENDINGS.forEach((e, k) => {
+    const x = cx + (k % 2 ? gap / 2 : -gap / 2 - tw), y = Y(220) + Math.floor(k / 2) * (th + gap), seen = SAVE.endingsSeen.includes(e.id);
+    // a stone tablet; once seen, it is broken open and glowing
+    c.save();
+    c.beginPath(); c.moveTo(x + 10 * u, y); c.lineTo(x + tw - 10 * u, y); c.quadraticCurveTo(x + tw, y, x + tw, y + 14 * u); c.lineTo(x + tw, y + th); c.lineTo(x, y + th); c.lineTo(x, y + 14 * u); c.quadraticCurveTo(x, y, x + 10 * u, y); c.closePath();
+    c.fillStyle = lin(c, x, y, x + tw, y + th, seen ? ['#4a5a5e', '#283236', '#141a1d'] : ['#2e3438', '#1a1e21', '#0c0f11']); c.fill();
+    c.strokeStyle = seen ? 'rgba(127,240,220,0.6)' : 'rgba(0,0,0,0.8)'; c.lineWidth = 1.5 * u; c.stroke();
+    c.clip();
+    if (seen) {
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = radial(c, x + tw / 2, y + th * 0.4, 0, tw * 0.8, [rgba(PAL.rune, 0.25 + 0.1 * Math.sin(S.now * 2 + k)), 'rgba(0,0,0,0)']); c.fillRect(x, y, tw, th);
+      c.globalCompositeOperation = 'source-over';
+      c.strokeStyle = rgba(PAL.rune, 0.7); c.lineWidth = 1.5 * u; // the crack it broke along
+      c.beginPath(); c.moveTo(x + tw * 0.55, y); c.lineTo(x + tw * 0.45, y + th * 0.3); c.lineTo(x + tw * 0.6, y + th * 0.55); c.lineTo(x + tw * 0.4, y + th); c.stroke();
+    } else {
+      c.strokeStyle = '#3e3834'; c.lineWidth = 3 * u; c.setLineDash([6 * u, 3 * u]); // chains
+      c.beginPath(); c.moveTo(x, y + th * 0.2); c.lineTo(x + tw, y + th * 0.8); c.moveTo(x, y + th * 0.8); c.lineTo(x + tw, y + th * 0.2); c.stroke(); c.setLineDash([]);
+    }
+    c.restore();
+    c.textAlign = 'center';
+    carvedTitle(c, e.roman, x + tw / 2, y + 62 * u, 34 * u, F_CARVE);
+    c.font = `700 ${13 * u}px ${F_CARVE}`; c.fillStyle = seen ? PAL.bone : 'rgba(207,230,224,0.35)';
+    if (seen) wrapLines(c, e.name.toUpperCase(), tw - 16 * u).forEach((ln, j) => T(c, ln, x + tw / 2, y + 104 * u + j * 18 * u));
+    else T(c, '? ? ?', x + tw / 2, y + 108 * u);
+    c.font = `italic ${12.5 * u}px ${F_JOURNAL}`; c.fillStyle = seen ? rgba(PAL.rune, 0.85) : 'rgba(207,230,224,0.35)';
+    T(c, seen ? 'tap to replay' : 'not yet seen', x + tw / 2, y + th - 18 * u);
+    if (seen) S.buttons.push({ id: 'end_' + e.id, r: [x, y, tw, th], fn: () => replayStory(e.lines.map(text => ({ scene: e.scene, text })), { roman: e.roman, name: e.name }, 'endings') });
+  });
+}
+
+// ================================================================== FREE MODE setup
+function openFreeSetup() {
+  clearScreenFx(); S.screen = 'freesetup'; S.overlay = null; S.run = null;
+  S.free = Object.assign(FREE_DEFAULT(), SAVE.freeLast || {});
+  sfx('whoosh', 0.4);
+}
+const SEAL_OPTS = [['plus1', 'one spare'], ['exact', 'exact'], ['minus1', 'one short']];
+const PLACE_OPTS = ['match', 'beach', 'water', 'sky', 'space', 'void'];
+function freeStep(key, d) {
+  const f = S.free;
+  if (key === 'w') f.w = clamp(f.w + d, 5, 20);
+  else if (key === 'h') f.h = clamp(f.h + d, 5, 20);
+  else if (key === 'preset') { const k = FREE_PRESETS.findIndex(p => p.id === f.preset); const nk = (k + d + FREE_PRESETS.length) % FREE_PRESETS.length; if (FREE_PRESETS[nk].id === 'custom') f.horrors = freeHorrors(f); f.preset = FREE_PRESETS[nk].id; }
+  else if (key === 'horrors') { f.horrors = clamp(freeHorrors(f) + d, 1, freeMaxHorrors(f)); f.preset = 'custom'; }
+  else if (key === 'sanity') f.sanity = clamp(f.sanity + d, 1, 5);
+  else if (key === 'seals') { const k = SEAL_OPTS.findIndex(o => o[0] === f.seals); f.seals = SEAL_OPTS[clamp(k + d, 0, 2)][0]; }
+  else if (key === 'place') { const k = PLACE_OPTS.indexOf(f.backdrop); f.backdrop = PLACE_OPTS[(k + d + PLACE_OPTS.length) % PLACE_OPTS.length]; }
+  else if (key === 'noguess') f.noGuess = !f.noGuess;
+  if (f.preset === 'custom') f.horrors = clamp(f.horrors, 1, freeMaxHorrors(f));
+  sfx('click', 0.7); buzz(6);
+}
+function toggleFreeType(t) {
+  const f = S.free;
+  if (t === 'deepone') { popup('DEEP ONES ARE ALWAYS HERE', L.W / 2, Y(520), PAL.mist, 13 * L.u, 1.2); return; }
+  f.types = f.types.includes(t) ? f.types.filter(x => x !== t) : [...f.types, t];
+  sfx('click', 0.7);
+}
+function drawFreeSetup(c) {
+  const u = L.u, cx = L.W / 2, f = S.free;
+  veil(c, 0.76);
+  c.textAlign = 'center';
+  carvedTitle(c, 'FREE MODE', cx - 10 * u, Y(62), 29 * u);
+  c.font = `italic ${13.5 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.7);
+  T(c, 'Nothing here touches the campaign.', cx, Y(86));
+  button(c, 'fclose', [L.W - 58 * u, Y(14), 44 * u, 44 * u], '✕', 18 * u, {}, toTitle);
+  const preset = FREE_PRESETS.find(p => p.id === f.preset);
+  const rows = [
+    ['w', 'WIDTH', String(f.w)], ['h', 'HEIGHT', String(f.h)],
+    ['preset', 'DIFFICULTY', preset.name + (preset.density ? ` ${Math.round(preset.density * 100)}%` : '')],
+    ['horrors', 'HORRORS', String(freeHorrors(f))], ['sanity', 'SANITY', String(f.sanity)],
+    ['seals', 'SEALS', SEAL_OPTS.find(o => o[0] === f.seals)[1]],
+    ['place', 'PLACE', f.backdrop === 'match' ? 'match difficulty' : BACKDROPS[f.backdrop].name.toLowerCase()],
+    ['noguess', 'NO GUESSING', f.noGuess ? 'on' : 'off'],
+  ];
+  const lx = 24 * u, sw = 196 * u, sx = L.W - 20 * u - sw;
+  rows.forEach(([key, label, val], k) => {
+    const y = Y(104 + k * 44);
+    c.textAlign = 'left'; c.font = `700 ${12.5 * u}px ${F_CARVE}`; spaced(c, '', 2 * u); c.fillStyle = PAL.mist;
+    T(c, label, lx, y + 25 * u); spaced(c, '', 0);
+    rrect(c, sx, y + 4 * u, sw, 34 * u, 6 * u); c.fillStyle = 'rgba(8,14,18,0.85)'; c.fill();
+    c.strokeStyle = 'rgba(127,240,220,0.3)'; c.lineWidth = u; c.stroke();
+    c.textAlign = 'center'; c.font = `${15 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
+    T(c, val, sx + sw / 2, y + 26 * u);
+    if (key === 'noguess') { S.buttons.push({ id: 'f_noguess', r: [sx, y + 4 * u, sw, 34 * u], fn: () => freeStep('noguess', 1) }); return; }
+    c.font = `700 ${20 * u}px ${F_CARVE}`; c.fillStyle = PAL.rune;
+    T(c, '‹', sx + 18 * u, y + 28 * u); T(c, '›', sx + sw - 18 * u, y + 28 * u);
+    S.buttons.push({ id: 'f_' + key + '_dn', r: [sx, y + 4 * u, 44 * u, 34 * u], fn: () => freeStep(key, -1) });
+    S.buttons.push({ id: 'f_' + key + '_up', r: [sx + sw - 44 * u, y + 4 * u, 44 * u, 34 * u], fn: () => freeStep(key, 1) });
+  });
+  // which horrors are in play
+  c.textAlign = 'center'; c.font = `700 ${12 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = PAL.mist;
+  T(c, 'HORRORS IN PLAY', cx, Y(470)); spaced(c, '', 0);
+  const bw2 = 62 * u, gx0 = cx - bw2 * 2.5;
+  TYPE_IDS.forEach((t, k) => {
+    const on = f.types.includes(t), x = gx0 + k * bw2, y = Y(480);
+    rrect(c, x + 3 * u, y, bw2 - 6 * u, 70 * u, 8 * u);
+    c.fillStyle = on ? 'rgba(40,60,60,0.9)' : 'rgba(8,12,14,0.8)'; c.fill();
+    c.strokeStyle = on ? rgba(PAL.rune, 0.85) : 'rgba(127,240,220,0.15)'; c.lineWidth = 1.3 * u; c.stroke();
+    c.globalAlpha = on ? 1 : 0.35;
+    if (t === 'shoggoth') drawShoggoth(c, x + bw2 / 2, y + 28 * u, 44 * u, 26 * u, false, 0.8, S.now + k);
+    else drawHorror(c, t, x + bw2 / 2, y + 28 * u, 34 * u, false, 0.8, S.now + k);
+    c.font = `700 ${8.5 * u}px ${F_CARVE}`; c.fillStyle = PAL.bone;
+    T(c, { deepone: 'DEEP ONE', goo: 'OLD ONE', shoggoth: 'SHOGGOTH', angles: 'ANGLES', herald: 'HERALD' }[t], x + bw2 / 2, y + 62 * u);
+    c.globalAlpha = 1;
+    S.buttons.push({ id: 'ft_' + t, r: [x, y, bw2, 70 * u], fn: () => toggleFreeType(t) });
+  });
+  // the summary and BEGIN
+  c.font = `italic ${16 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone; c.textAlign = 'center';
+  T(c, freeSummary(f), cx, Y(580));
+  button(c, 'fbegin', [cx - 125 * u, Y(600), 250 * u, 58 * u], 'BEGIN', 24 * u, { hot: true, sub: BACKDROPS[freeBackdrop(f)].name.toLowerCase() + (f.noGuess ? ' · no guessing' : '') }, () => startFree(f));
+}
+function startFree(f) {
+  SAVE.freeLast = JSON.parse(JSON.stringify(f)); saveNow();
+  S.free = f;
+  if (f.noGuess) { // finding a fair board can take a moment: say so, then work
+    clearScreenFx(); S.screen = 'summon'; S.overlay = null; S.run = null; S.summonAt = S.now;
+    later(0.12, () => startLevel(0, freeLevel(f)));
+  } else startLevel(0, freeLevel(f));
+}
+function drawSummon(c) {
+  const u = L.u, cx = L.W / 2;
+  veil(c, 0.8);
+  drawWard(c, cx, Y(300), 90 * u, PAL.rune, 24 * u, 3 * u, S.now * 2);
+  c.textAlign = 'center'; c.font = `700 ${15 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.mist;
+  T(c, 'SUMMONING A FAIR BOARD', cx, Y(440)); spaced(c, '', 0);
+  c.font = `italic ${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.7);
+  T(c, 'one that can be solved without guessing', cx, Y(466));
+}
+
 function newCampaign() {
   if (hasProgress()) { openOverlay('confirm'); return; }
   resetCampaign(); startStory();
@@ -1683,7 +1910,7 @@ function update(dt) {
   if (S.winAt > 0 && S.now >= S.winAt && !S.winShown) { S.winShown = true; beginWinShow(); }
   if (S.winAt > 0 && S.now >= S.winAt + 1.6 && S.overlay !== 'won' && S.overlay !== 'tbc') { openOverlay('won'); sfx('whoosh', 0.5); }
   if (S.winAt > 0 && S.now >= S.winAt) {
-    if (Math.random() < dt * 30) burst(rand(0, L.W), rand(L.by, L.by + L.inner), 1, [PAL.rune, '#ffffff', '#8cf08a'], 30, 1.5, -60, 1.6);
+    if (Math.random() < dt * 30) burst(rand(0, L.W), rand(L.by, L.by + L.ih), 1, [PAL.rune, '#ffffff', '#8cf08a'], 30, 1.5, -60, 1.6);
   }
 }
 
@@ -1700,6 +1927,9 @@ function draw() {
   else if (S.screen === 'story') drawStory(c);
   else if (S.screen === 'recap') drawRecap(c);
   else if (S.screen === 'tutorial') drawTutorial(c);
+  else if (S.screen === 'journal') drawJournal(c);
+  else if (S.screen === 'freesetup') drawFreeSetup(c);
+  else if (S.screen === 'summon') drawSummon(c);
   else drawPlay(c);
   drawParticles(c);
   drawPopups(c);
@@ -1732,32 +1962,75 @@ function drawTitle(c) {
     c.font = `italic ${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.75);
     T(c, `Endings seen: ${SAVE.endingsSeen.length} of ${ENDINGS.length}`, cx, Y(y + 20));
     button(c, 'new', [bx, Y(y + 40), bw, 58 * u], 'NEW CAMPAIGN', 20 * u, { hot: true, sub: 'break the seals and begin again' }, newCampaign);
-    y += 112;
+    y += 104;
   } else if (hasProgress()) {
     const lvl = clamp(SAVE.level, 1, LEVELS.length), ready = lvl <= CFG.playableLevels;
     if (ready) button(c, 'continue', [bx, Y(y), bw, 58 * u], 'CONTINUE', 22 * u, { hot: true, sub: 'LEVEL ' + ROMAN[lvl] + ' · ' + BACKDROPS[LEVELS[lvl - 1].backdrop].name }, continueCampaign);
     else button(c, 'continue', [bx, Y(y), bw, 58 * u], 'THE DEEP AWAITS', 18 * u, { enabled: false, sub: 'the next levels are still being carved' }, () => {});
-    y += 74;
-    button(c, 'new', [bx, Y(y), bw, 50 * u], 'NEW CAMPAIGN', 17 * u, {}, newCampaign);
-    y += 62;
+    y += 70;
+    button(c, 'new', [bx, Y(y), bw, 46 * u], 'NEW CAMPAIGN', 16 * u, {}, newCampaign);
+    y += 58;
   } else {
     button(c, 'new', [bx, Y(y), bw, 62 * u], 'BEGIN', 26 * u, { hot: true, sub: 'THE SHORE · 1926' }, newCampaign);
-    y += 76;
+    y += 74;
   }
-  button(c, 'howto', [bx, Y(y), bw, 38 * u], 'HOW TO PLAY', 15 * u, { sub: null }, startTutorial);
-  // settings toggles
-  const tw = 118 * u;
-  button(c, 'snd', [cx - tw - 6 * u, Y(638), tw, 32 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.sound }, toggleSound);
-  button(c, 'vib', [cx + 6 * u, Y(638), tw, 32 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.vibe }, toggleVibe);
-  button(c, 'scr', [cx - tw - 6 * u, Y(676), tw, 32 * u], 'SCARES ' + SAVE.scares.toUpperCase(), 12 * u, { dim: SAVE.scares !== 'full' }, cycleScares);
-  button(c, 'fls', [cx + 6 * u, Y(676), tw, 32 * u], 'FLASH ' + (SAVE.flash ? 'ON' : 'OFF'), 12 * u, { dim: !SAVE.flash }, toggleFlash);
+  const hw = bw / 2 - 4 * u;
+  button(c, 'howto', [bx, Y(y), hw, 38 * u], 'HOW TO PLAY', 12.5 * u, {}, startTutorial);
+  button(c, 'journal', [bx + bw - hw, Y(y), hw, 38 * u], 'THE JOURNAL', 12.5 * u, {}, () => openJournal());
+  freeDoor(c, [bx, Y(y + 48), bw, 46 * u]);
+  gearButton(c);
   c.font = `italic ${12 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(207,230,224,0.4)'; c.textAlign = 'center';
   T(c, 'a ward against what sleeps', cx, Y(728));
+  if (S.overlay === 'settings') drawSettings(c);
   if (S.overlay === 'confirm') drawConfirm(c);
 }
 function toggleSound() { SAVE.sound = !SAVE.sound; saveNow(); droneLevel(S.screen === 'play' ? 0.11 : 0.11, 0.3); }
 function cycleScares() { const o = ['full', 'mild', 'off']; SAVE.scares = o[(o.indexOf(SAVE.scares) + 1) % 3]; saveNow(); }
 function toggleFlash() { SAVE.flash = !SAVE.flash; saveNow(); }
+// the gear (top right of the title) opens the settings
+function gearButton(c) {
+  const u = L.u, r = [L.W - 58 * u, Y(14), 44 * u, 44 * u], cx = r[0] + 22 * u, cy = r[1] + 22 * u;
+  rrect(c, r[0], r[1], r[2], r[3], 6 * u);
+  c.fillStyle = lin(c, 0, r[1], 0, r[1] + r[3], ['#3a464c', '#1a2226']); c.fill();
+  c.strokeStyle = 'rgba(127,240,220,0.35)'; c.lineWidth = 1.2 * u; c.stroke();
+  c.fillStyle = PAL.mist; c.beginPath();
+  for (let k = 0; k < 16; k++) { const a = k * TAU / 16 + S.now * 0.2, rr = (k % 2 ? 9 : 12) * u; c.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  c.closePath(); c.fill();
+  c.fillStyle = '#1a2226'; c.beginPath(); c.arc(cx, cy, 4.5 * u, 0, TAU); c.fill();
+  if (!S.overlay) S.buttons.push({ id: 'gear', r, fn: () => { openOverlay('settings'); } });
+}
+function drawSettings(c) {
+  const u = L.u, cx = L.W / 2, bw = 260 * u;
+  S.buttons = [];
+  veil(c, 0.95);
+  c.textAlign = 'center'; carvedTitle(c, 'SETTINGS', cx, Y(150), 34 * u);
+  const row = (id, y, text, sub, dim, fn) => button(c, id, [cx - bw / 2, Y(y), bw, 52 * u], text, 15 * u, { dim, sub }, fn);
+  row('snd', 200, 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 'music and sound effects', !SAVE.sound, toggleSound);
+  row('vib', 264, 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 'the phone vibrates on seals and scares', !SAVE.vibe, toggleVibe);
+  row('scr', 328, 'SCARES ' + SAVE.scares.toUpperCase(), { full: 'the full jump scares', mild: 'smaller, gentler scares', off: 'no jump scares at all' }[SAVE.scares], SAVE.scares !== 'full', cycleScares);
+  row('fls', 392, 'FLASH ' + (SAVE.flash ? 'ON' : 'OFF'), 'screen flashes, shakes and flicker', !SAVE.flash, toggleFlash);
+  button(c, 'sdone', [cx - 90 * u, Y(480), 180 * u, 48 * u], 'DONE', 18 * u, { hot: true }, () => { S.overlay = null; });
+}
+
+// the Free Mode door: sealed with chains until the campaign is finished
+function freeDoor(c, r) {
+  const u = L.u, [x, y, w, h] = r, open = SAVE.complete;
+  if (open) { button(c, 'free', r, 'FREE MODE', 17 * u, { sub: 'build your own board' }, openFreeSetup); return; }
+  rrect(c, x, y, w, h, 6 * u);
+  c.fillStyle = lin(c, 0, y, 0, y + h, ['#2a3236', '#141a1d']); c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.8)'; c.lineWidth = 1.5 * u; c.stroke();
+  c.save(); rrect(c, x, y, w, h, 6 * u); c.clip();
+  c.strokeStyle = '#4a4440'; c.lineWidth = 3.5 * u; c.setLineDash([7 * u, 4 * u]); // chains across the door
+  c.beginPath(); c.moveTo(x, y + 6 * u); c.lineTo(x + w, y + h - 6 * u); c.moveTo(x, y + h - 6 * u); c.lineTo(x + w, y + 6 * u); c.stroke();
+  c.setLineDash([]); c.restore();
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${15 * u}px ${F_CARVE}`; spaced(c, '', 2 * u);
+  c.fillStyle = 'rgba(207,230,224,0.45)'; T(c, 'FREE MODE', x + w / 2, y + h * 0.38); spaced(c, '', 0);
+  c.font = `italic ${11 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(255,170,150,0.7)'; T(c, 'sealed · finish the campaign to open it', x + w / 2, y + h * 0.74);
+  c.textBaseline = 'alphabetic';
+  drawWard(c, x + 26 * u, y + h / 2, 13 * u, 'rgba(255,120,100,0.6)', 0, 1.2 * u); drawWard(c, x + w - 26 * u, y + h / 2, 13 * u, 'rgba(255,120,100,0.6)', 0, 1.2 * u); // the locks
+  S.buttons.push({ id: 'free', r, fn: () => { sfx('nope', 0.8); popup('THE DOOR IS SEALED', L.W / 2, y + h + 34 * u, '#ffb0a0', 15 * L.u, 1.4); } });
+}
+
 function toggleVibe() { SAVE.vibe = !SAVE.vibe; saveNow(); buzz(30); }
 
 function carvedTitle(c, s, x, y, size, font = F_TITLE) {
@@ -1819,24 +2092,24 @@ function drawPlay(c) {
   let backK = 1;
   if (ph === 'back') { // fading back in, red, settling
     backK = ease((S.now - S.rel.t0 - S.rel.tBack) / (S.rel.tEnd - S.rel.tBack));
-    const cx0 = L.bx + L.inner / 2, cy0 = L.by + L.inner / 2, sc = 1.08 - 0.08 * backK + Math.sin(backK * 9) * 0.01 * (1 - backK);
+    const cx0 = L.bx + L.iw / 2, cy0 = L.by + L.ih / 2, sc = 1.08 - 0.08 * backK + Math.sin(backK * 9) * 0.01 * (1 - backK);
     c.save(); c.globalAlpha = backK; c.translate(cx0, cy0); c.scale(sc, sc); c.translate(-cx0, -cy0);
   }
   c.drawImage(FRAME, L.bx - FRAME.pad, L.by - FRAME.pad);
-  c.save(); c.beginPath(); c.rect(L.bx, L.by, L.inner, L.inner); c.clip();
+  c.save(); c.beginPath(); c.rect(L.bx, L.by, L.iw, L.ih); c.clip();
   for (let i = 0; i < b.n; i++) drawCell(c, i);
   drawHorrorLayer(c);
   // red after a release
   if (S.redTint > 0 || S.rel) {
     const a = S.rel ? (ph === 'back' ? 0.65 : 0.5) : S.redTint * 0.5;
-    c.fillStyle = `rgba(150,0,10,${a})`; c.fillRect(L.bx, L.by, inner, inner);
+    c.fillStyle = `rgba(150,0,10,${a})`; c.fillRect(L.bx, L.by, L.iw, L.ih);
   }
   // the win wave of light across the board
   if (S.winAt > 0 && S.now >= S.winAt) {
     c.globalCompositeOperation = 'lighter';
-    const fx = S.winFrom >= 0 ? S.winFrom % L.size : L.size / 2, fy = S.winFrom >= 0 ? (S.winFrom / L.size) | 0 : L.size / 2;
+    const fx = S.winFrom >= 0 ? S.winFrom % L.cols : L.cols / 2, fy = S.winFrom >= 0 ? (S.winFrom / L.cols) | 0 : L.rows / 2;
     for (let i = 0; i < b.n; i++) {
-      const d = Math.hypot(i % L.size - fx, ((i / L.size) | 0) - fy), t = S.now - S.winAt - d * 0.06;
+      const d = Math.hypot(i % L.cols - fx, ((i / L.cols) | 0) - fy), t = S.now - S.winAt - d * 0.06;
       if (t < 0 || t > 1.2) continue;
       const a = Math.sin(t / 1.2 * Math.PI), p = cellXY(i);
       c.globalAlpha = a; c.drawImage(TILES.glow, p.x - L.ce / 2, p.y - L.ce / 2, L.ce * 2, L.ce * 2);
@@ -1863,7 +2136,7 @@ function drawPlay(c) {
 function drawCell(c, i) {
   const run = S.run, b = run.board, T = TILES, cs = L.ce;
   const { x, y } = cellXY(i);
-  if (x + cs < L.bx || y + cs < L.by || x > L.bx + L.inner || y > L.by + L.inner) return; // off screen when zoomed
+  if (x + cs < L.bx || y + cs < L.by || x > L.bx + L.iw || y > L.by + L.ih) return; // off screen when zoomed
   if (S.dissolveAt && S.now - S.lostAt > S.dissolveAt[i]) return; // crumbled into maggots
   const st = b.state[i];
   let dx = 0;
@@ -1945,13 +2218,13 @@ function drawHorrorLayer(c) {
 // the Void's frame: tentacles reach out from behind the stone, more of them each level
 const TENT = Array.from({ length: 22 }, (_, k) => ({ side: k % 4, at: ((k * 0.618) % 0.9) + 0.05, len: 0.6 + ((k * 0.37) % 1) * 0.8, ph: k * 1.7, w: 0.7 + (k % 3) * 0.25 }));
 function drawFrameTentacles(c, level) {
-  const u = L.u, F = L.frame, s = L.inner + 2 * F, x0 = L.bx - F, y0 = L.by - F;
+  const u = L.u, F = L.frame, sw = L.iw + 2 * F, sh = L.ih + 2 * F, x0 = L.bx - F, y0 = L.by - F;
   const count = 8 + (level - 17) * 4;
   c.lineCap = 'round';
   TENT.slice(0, count).forEach(t => {
     const nx = t.side === 2 ? -1 : t.side === 3 ? 1 : 0, ny = t.side === 0 ? -1 : t.side === 1 ? 1 : 0;
-    let x = t.side < 2 ? x0 + s * t.at : t.side === 2 ? x0 + F * 0.5 : x0 + s - F * 0.5;
-    let y = t.side >= 2 ? y0 + s * t.at : t.side === 0 ? y0 + F * 0.5 : y0 + s - F * 0.5;
+    let x = t.side < 2 ? x0 + sw * t.at : t.side === 2 ? x0 + F * 0.5 : x0 + sw - F * 0.5;
+    let y = t.side >= 2 ? y0 + sh * t.at : t.side === 0 ? y0 + F * 0.5 : y0 + sh - F * 0.5;
     const L2 = 34 * u * t.len, segs = 10;
     let wdt = 9 * u * t.w;
     for (let k = 0; k < segs; k++) {
@@ -2024,7 +2297,7 @@ function drawHud(c) {
   c.textAlign = 'center';
   c.font = `700 ${22 * u}px ${F_CARVE}`; c.fillStyle = PAL.bone; spaced(c, '', 3 * u);
   c.shadowColor = PAL.rune; c.shadowBlur = 10 * u;
-  T(c, run.lv.practice ? 'PRACTICE' : 'LEVEL  ' + ROMAN[run.lv.n], cx, Y(40));
+  T(c, run.lv.practice ? 'PRACTICE' : run.lv.free ? 'FREE MODE' : 'LEVEL  ' + ROMAN[run.lv.n], cx, Y(40));
   c.shadowBlur = 0; spaced(c, '', 0);
   c.font = `600 ${11 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = rgba(PAL.rune, 0.7);
   T(c, BACKDROPS[run.lv.backdrop].name, cx, Y(58)); spaced(c, '', 0);
@@ -2133,13 +2406,13 @@ function scareSprites(type) {
 }
 /** The board as a picture (frame and tiles), for the portal to tear apart. */
 function snapshotBoard() {
-  const pad = FRAME.pad, sz = L.inner + 2 * pad, c2 = canvas(sz, sz), g = c2.getContext('2d');
+  const pad = FRAME.pad, c2 = canvas(L.iw + 2 * pad, L.ih + 2 * pad), g = c2.getContext('2d');
   g.translate(-(L.bx - pad), -(L.by - pad));
   g.drawImage(FRAME, L.bx - pad, L.by - pad);
-  g.save(); g.beginPath(); g.rect(L.bx, L.by, L.inner, L.inner); g.clip();
+  g.save(); g.beginPath(); g.rect(L.bx, L.by, L.iw, L.ih); g.clip();
   for (let i = 0; i < S.run.board.n; i++) drawCell(g, i);
   drawHorrorLayer(g);
-  g.fillStyle = 'rgba(150,0,10,0.35)'; g.fillRect(L.bx, L.by, L.inner, L.inner);
+  g.fillStyle = 'rgba(150,0,10,0.35)'; g.fillRect(L.bx, L.by, L.iw, L.ih);
   g.restore();
   c2.ox = L.bx - pad; c2.oy = L.by - pad;
   return c2;
@@ -2150,11 +2423,11 @@ function drawSwallow(c, ph) {
   const r = S.rel, u = L.u, p = cellXY(r.cell), px = p.x + L.ce / 2, py = p.y + L.ce / 2;
   if (!r.snap) r.snap = snapshotBoard();
   const snap = r.snap, k = clamp((S.now - r.t0 - r.tPortal) / (r.tGone - r.tPortal), 0, 1);
-  const maxR = L.inner * 0.42;
+  const maxR = Math.max(L.iw, L.ih) * 0.42;
   if (ph === 'portal') {
-    const G = 12, pw = snap.width / G, maxD = Math.hypot(snap.width, snap.height);
+    const G = 12, pw = snap.width / G, phh = snap.height / G, maxD = Math.hypot(snap.width, snap.height);
     for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++) {
-      const x = snap.ox + (gx + 0.5) * pw, y = snap.oy + (gy + 0.5) * pw;
+      const x = snap.ox + (gx + 0.5) * pw, y = snap.oy + (gy + 0.5) * phh;
       const d = Math.hypot(x - px, y - py) / maxD, start = d * 0.55;
       const q = clamp((k - start) / 0.45, 0, 1);
       if (q >= 1) continue;
@@ -2163,7 +2436,7 @@ function drawSwallow(c, ph) {
       const nx = px + (dx * ca - dy * sa) * (1 - qe), ny = py + (dx * sa + dy * ca) * (1 - qe);
       const sc = 1 - qe;
       c.save(); c.translate(nx, ny); c.rotate(ang * qe); c.scale(sc, sc);
-      c.drawImage(snap, gx * pw, gy * pw, pw + 1, pw + 1, -pw / 2, -pw / 2, pw + 1, pw + 1);
+      c.drawImage(snap, gx * pw, gy * phh, pw + 1, phh + 1, -pw / 2, -phh / 2, pw + 1, phh + 1);
       c.restore();
     }
   }
@@ -2338,22 +2611,28 @@ function drawIntro(c) {
   halo(c, cx, Y(250), 70 * u, 50 * u, 0.8);
   c.textAlign = 'center';
   c.font = `600 ${13 * u}px ${F_CARVE}`; spaced(c, '', 6 * u); c.fillStyle = rgba(PAL.rune, 0.8);
-  if (!lv.practice) T(c, 'LEVEL', cx, Y(140));
+  if (!lv.practice && !lv.free) T(c, 'LEVEL', cx, Y(140));
   spaced(c, '', 0);
   if (lv.practice) carvedTitle(c, 'PRACTICE', cx, Y(266), 40 * u, F_CARVE);
+  else if (lv.free) carvedTitle(c, 'FREE', cx, Y(270), 54 * u, F_CARVE);
   else carvedTitle(c, ROMAN[lv.n], cx, Y(276), 72 * u, F_CARVE);
   c.font = `700 ${18 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.bone;
   if (lv.practice) { spaced(c, '', 2 * u); c.font = `700 ${14 * u}px ${F_CARVE}`; }
   T(c, lv.practice ? 'NOTHING HERE IS REMEMBERED' : BACKDROPS[lv.backdrop].name, cx, Y(348)); spaced(c, '', 0);
   c.font = `${15 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.85);
-  T(c, `${lv.size} × ${lv.size}  ·  ${lv.horrors} horrors  ·  ${sealsFor(lv)} seals`, cx, Y(382));
+  T(c, `${run.board.w} × ${run.board.h}  ·  ${lv.horrors} horrors  ·  ${sealsFor(lv)} seals`, cx, Y(382));
   let yy = 382;
   if (lv.seals === 'minus1') { // the forced sacrifice
     yy += 24; c.font = `700 ${11.5 * u}px ${F_CARVE}`; spaced(c, '', 2 * u); c.fillStyle = '#ff7a70';
     T(c, 'ONE SEAL SHORT · ONE MUST GO FREE', cx, Y(yy)); spaced(c, '', 0);
   }
   // which horrors wait here
-  const mix = Object.entries(mixFor(lv)).filter(([, k]) => k > 0);
+  if (lv.free) { // Free Mode: say whether the board promises no guessing
+    yy += 22; c.font = `italic ${13.5 * u}px ${F_JOURNAL}`;
+    c.fillStyle = lv.noGuess && run.board.verified ? PAL.rune : '#ffb0a0';
+    T(c, lv.noGuess ? (run.board.verified ? 'A fair board: no guessing needed.' : 'No fair board found in time. This one may need a guess.') : 'A wild board: you may have to guess.', cx, Y(yy));
+  }
+  const mix = Object.entries(lv.mix || mixFor(lv)).filter(([, k]) => k > 0);
   if (mix.length > 1) {
     yy += 42;
     const step = 62 * u, x0 = cx - (mix.length - 1) * step / 2;
@@ -2395,7 +2674,7 @@ function drawIntro(c) {
 }
 
 function drawCount(c) {
-  const u = L.u, cx = L.W / 2, cy = L.by + L.inner / 2, t = S.now - S.overlayAt;
+  const u = L.u, cx = L.W / 2, cy = L.by + L.ih / 2, t = S.now - S.overlayAt;
   const beat = Math.min(2, Math.floor(t / COUNT_BEAT)), k = (t - beat * COUNT_BEAT) / COUNT_BEAT;
   veil(c, 0.55 * (1 - clamp((t - 1.5) / 0.3, 0, 1)));
   const sc = k < 0.15 ? 2.2 - 1.2 * ease(k / 0.15) : 1 - 0.08 * (k - 0.15);
@@ -2409,7 +2688,7 @@ function drawCount(c) {
   c.restore();
   c.globalAlpha = 1;
   c.textAlign = 'center'; c.font = `600 ${13 * u}px ${F_CARVE}`; spaced(c, '', 6 * u); c.fillStyle = PAL.mist;
-  T(c, 'STEADY YOUR HAND', cx, L.by + L.inner + 46 * u); spaced(c, '', 0);
+  T(c, 'STEADY YOUR HAND', cx, L.by + L.ih + 46 * u); spaced(c, '', 0);
 }
 
 function wrapText(c, text, x, y, maxW, lh) {
@@ -2458,6 +2737,12 @@ function drawWon(c) {
   c.globalAlpha = 1;
   if (t > 0.6) {
     const bw = 250 * u;
+    if (run.lv.free) {
+      button(c, 'next', [cx - bw / 2, Y(486), bw, 60 * u], 'PLAY AGAIN', 22 * u, { hot: true, sub: freeSummary(S.free) }, restartLevel);
+      button(c, 'wmenu', [cx - bw / 2, Y(560), bw / 2 - 4 * u, 46 * u], 'SETTINGS', 14 * u, {}, openFreeSetup);
+      button(c, 'wmenu2', [cx + 4 * u, Y(560), bw / 2 - 4 * u, 46 * u], 'MENU', 14 * u, {}, toTitle);
+      return;
+    }
     if (run.lv.practice) {
       button(c, 'next', [cx - bw / 2, Y(486), bw, 60 * u], 'PLAY AGAIN', 22 * u, { hot: true, sub: 'a new practice board' }, restartLevel);
       button(c, 'wmenu', [cx - bw / 2, Y(560), bw, 46 * u], 'I AM READY', 15 * u, {}, toTitle);
@@ -2500,13 +2785,15 @@ function drawLost(c) {
     c.fillStyle = '#d01020'; c.shadowColor = '#ff0010'; c.shadowBlur = 16 * u; c.fillText(line, cx + rand(-j, j) * 0.4, Y(yy)); c.shadowBlur = 0;
   }
   c.font = `italic ${17 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
-  T(c, S.run.lv.practice ? 'Only practice. Nothing was remembered.' : 'What you released still walks.', cx, Y(346));
-  if (!S.run.lv.practice) T(c, 'It will be counted.', cx, Y(370));
+  const free = S.run.lv.practice || S.run.lv.free;
+  T(c, S.run.lv.practice ? 'Only practice. Nothing was remembered.' : S.run.lv.free ? 'Free Mode. Nothing was remembered.' : 'What you released still walks.', cx, Y(346));
+  if (!free) T(c, 'It will be counted.', cx, Y(370));
   c.globalAlpha = 1;
   if (t > LOST.buttons) {
     const bw = 250 * u;
-    button(c, 'retry', [cx - bw / 2, Y(470), bw, 58 * u], 'TRY AGAIN', 22 * u, { hot: true, sub: S.run.lv.practice ? 'a new practice board' : 'level ' + ROMAN[S.run.lv.n] + ', a new board' }, restartLevel);
-    button(c, 'lmenu', [cx - bw / 2, Y(544), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
+    button(c, 'retry', [cx - bw / 2, Y(470), bw, 58 * u], 'TRY AGAIN', 22 * u, { hot: true, sub: S.run.lv.practice ? 'a new practice board' : S.run.lv.free ? freeSummary(S.free) : 'level ' + ROMAN[S.run.lv.n] + ', a new board' }, restartLevel);
+    if (S.run.lv.free) { button(c, 'lmenu', [cx - bw / 2, Y(544), bw / 2 - 4 * u, 46 * u], 'SETTINGS', 14 * u, {}, openFreeSetup); button(c, 'lmenu2', [cx + 4 * u, Y(544), bw / 2 - 4 * u, 46 * u], 'MENU', 14 * u, {}, toTitle); }
+    else button(c, 'lmenu', [cx - bw / 2, Y(544), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
   }
 }
 function drawMenu(c) {
@@ -2590,6 +2877,11 @@ function onMove(x, y) {
   const px = T.x, py = T.y;
   T.x = x; T.y = y;
   const dist = Math.hypot(x - T.downX, y - T.downY);
+  if (S.screen === 'journal' && S.jv.tab === 'entries' && (S.panning || dist > 10 * L.u)) {
+    S.panning = true; S.pressed = null;
+    S.jv.scroll = clamp(S.jv.scroll - (y - py), 0, S.jv.max || 0);
+    return;
+  }
   // a drag across a zoomed board pans it (and is never a tap)
   if (S.screen === 'play' && !S.pressed && L.z > 1.01 && (S.panning || dist > 12 * L.u)) {
     S.panning = true; S.press = null;
@@ -2660,7 +2952,8 @@ const ptrEnd = e => {
 };
 cv.addEventListener('pointerup', ptrEnd);
 cv.addEventListener('pointercancel', ptrEnd);
-cv.addEventListener('wheel', e => { // desktop: scroll to zoom
+cv.addEventListener('wheel', e => { // desktop: scroll to zoom (or scroll the journal)
+  if (S.screen === 'journal' && S.jv.tab === 'entries') { e.preventDefault(); S.jv.scroll = clamp(S.jv.scroll + e.deltaY, 0, S.jv.max || 0); return; }
   if (S.screen !== 'play' || !zoomable()) return;
   e.preventDefault(); const [x, y] = pt(e);
   setZoom(L.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), x, y);
@@ -2694,5 +2987,5 @@ window.ELDRITCH = {
   tap(x, y) { onDown(x, y); onUp(x, y); },
   cellCenter(i) { const p = cellXY(i); return { x: p.x + L.ce / 2, y: p.y + L.ce / 2 }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
-  startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, startTutorial, tutGo, startRelease, relPhase, toTitle, newCampaign, nextLevel, restartLevel,
+  startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, startTutorial, tutGo, startRelease, relPhase, openJournal, openFreeSetup, startFree, freeStep, toTitle, newCampaign, nextLevel, restartLevel,
 };

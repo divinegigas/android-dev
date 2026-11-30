@@ -14,6 +14,7 @@ const CFG = {
   playableLevels: 20,     // levels open to play
   saveKey: 'eldritch.v1',
   typeSpeed: 38,
+  freeGenMs: 4000,        // Free Mode: how long to look for a no-guess board before dealing one that may need a guess
   hintAfter: 5,           // seconds of stillness on the practice board before a hint appears
   zoomFrom: 9,            // boards this wide or wider get the zoom button and pinch zoom
   zoomMax: 2.6,           // closest zoom          // letters per second for story text
@@ -44,6 +45,49 @@ const LEVELS = [
 ];
 // The practice board from HOW TO PLAY: small, gentle, and nothing on it is remembered.
 const PRACTICE = { n: 0, size: 5, horrors: 3, sanity: 3, seals: 'plus1', backdrop: 'beach', practice: true };
+// ---------------------------------------------------------------- Free Mode (DESIGN.md §4)
+// Unlocked by finishing the campaign. Nothing here touches the campaign or the endings.
+const FREE_PRESETS = [
+  { id: 'initiate', name: 'Initiate', density: 0.10 },
+  { id: 'scholar', name: 'Scholar', density: 0.15 },
+  { id: 'archaeologist', name: 'Archaeologist', density: 0.20 },
+  { id: 'madman', name: 'Madman', density: 0.25 },
+  { id: 'custom', name: 'Custom', density: null },
+];
+const FREE_DEFAULT = () => ({ w: 10, h: 10, preset: 'scholar', horrors: 15, sanity: 3, seals: 'exact', types: ['deepone'], backdrop: 'match', noGuess: false });
+const freeMaxHorrors = f => Math.max(1, Math.floor(f.w * f.h * 0.35));
+/** How many horrors the settings ask for (presets work it out from the board size). */
+function freeHorrors(f) {
+  const p = FREE_PRESETS.find(x => x.id === f.preset);
+  const n = p && p.density ? Math.round(f.w * f.h * p.density) : f.horrors;
+  return clamp(n, 1, freeMaxHorrors(f));
+}
+/** The place to play in: chosen, or matched to how dense the board is. */
+function freeBackdrop(f) {
+  if (f.backdrop !== 'match') return f.backdrop;
+  const d = freeHorrors(f) / (f.w * f.h);
+  return d < 0.12 ? 'beach' : d < 0.17 ? 'water' : d < 0.21 ? 'sky' : d < 0.24 ? 'space' : 'void';
+}
+/** Deep Ones plus the chosen special types, which share about a quarter of the horrors (Heralds at most 2). */
+function freeMix(f) {
+  const n = freeHorrors(f), specials = f.types.filter(t => t !== 'deepone');
+  const m = { deepone: n };
+  if (!specials.length || n < 2) return m;
+  let share = Math.max(specials.length, Math.round(n * 0.25));
+  share = Math.min(share, n - 1);
+  specials.forEach((t, k) => { m[t] = Math.floor(share / specials.length) + (k < share % specials.length ? 1 : 0); });
+  if (m.herald > 2) m.herald = 2;
+  m.deepone = n - specials.reduce((a, t) => a + m[t], 0);
+  return m;
+}
+/** A level description the rest of the game can play (like LEVELS entries). */
+function freeLevel(f) {
+  return { n: 0, free: true, w: f.w, h: f.h, size: Math.max(f.w, f.h), horrors: freeHorrors(f), sanity: f.sanity,
+    seals: f.seals === 'plus1' ? 'plus1' : f.seals === 'minus1' ? 'minus1' : 'exact', backdrop: freeBackdrop(f), mix: freeMix(f), noGuess: f.noGuess };
+}
+const freeSummary = f => `${f.w}×${f.h} · ${freeHorrors(f)} horrors · ${f.sanity} sanity`;
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
 const sealsFor = lv => lv.horrors + (lv.seals === 'plus1' ? 1 : lv.seals === 'minus1' ? -1 : 0);
 
 const BACKDROPS = {
@@ -591,7 +635,7 @@ function placeHorrors(w, h, mix, rng) {
   }
   return { specs, start };
 }
-function generateBoard(w, h, mix, seals, seed, attempts = CFG.genAttempts) {
+function generateBoard(w, h, mix, seals, seed, attempts = CFG.genAttempts, deadline = Infinity) {
   if (typeof mix === 'number') mix = { deepone: mix };
   const rng = mulberry32(seed);
   const types = Object.keys(mix).filter(t => mix[t] > 0);
@@ -604,6 +648,7 @@ function generateBoard(w, h, mix, seals, seed, attempts = CFG.genAttempts) {
   };
   let last = null, solves = 0;
   for (let a = 1; a <= attempts; a++) {
+    if (Date.now() > deadline && last) break; // out of time: hand back the last board, unverified
     const { specs, start } = placeHorrors(w, h, mix, rng);
     const rangeOff = {};
     for (let i = 0; i < n; i++) rangeOff[i] = rng() < 0.5 ? 0 : 1;
@@ -616,6 +661,7 @@ function generateBoard(w, h, mix, seals, seed, attempts = CFG.genAttempts) {
       last = b;
       const r = Solver.solve(b, start, types);
       solves++;
+      if (Date.now() > deadline) break;
       if (r.solved) { b.verified = true; b.attempts = a; b.solves = solves; b.stats = r.stats; return b; }
       const doubt = r.edge.length + r.deep.length;
       if (doubt <= best) { best = doubt; saved = specs.map(sp => sp.cells.slice()); }
@@ -672,8 +718,14 @@ class Run {
     this.seed = seed;
     const pool = !this.lv.practice && typeof SEEDS !== 'undefined' && SEEDS[levelNo];
     const rng = mulberry32(seed);
+    const w = this.lv.w || this.lv.size, h = this.lv.h || this.lv.size, mix = this.lv.mix || mixFor(this.lv);
     if (pool && pool.length) this.board = boardFromSeed(pool[Math.floor(rng() * pool.length)], sealsFor(this.lv), Math.floor(rng() * 8));
-    else this.board = generateBoard(this.lv.size, this.lv.size, mixFor(this.lv), sealsFor(this.lv), seed);
+    else if (this.lv.free && !this.lv.noGuess) { // Free Mode without the no-guess promise: any random board
+      const { specs, start } = placeHorrors(w, h, mix, rng);
+      const ro = {}; for (let i = 0; i < w * h; i++) ro[i] = rng() < 0.5 ? 0 : 1;
+      this.board = new Board(w, h, specs, sealsFor(this.lv), start, ro);
+      this.board.verified = false;
+    } else this.board = generateBoard(w, h, mix, sealsFor(this.lv), seed, CFG.genAttempts, this.lv.free ? Date.now() + CFG.freeGenMs : Infinity);
     this.sanity = this.lv.sanity;
     this.result = null; // null while playing, 'won' or 'lost'
     this.sacrifice = false;
@@ -688,7 +740,7 @@ class Run {
     const r = this.board.reveal(i);
     if (!r) return null;
     if (r.kind === 'release') {
-      if (!this.lv.practice) recordRelease(r.horror.type); // practice releases are forgotten
+      if (!this.lv.practice && !this.lv.free) recordRelease(r.horror.type); // practice and Free Mode releases are forgotten
       const done = this.board.isWon();
       if (done && this.lv.seals === 'minus1' && this.board.sealsLeft <= 0) { this.result = 'won'; this.sacrifice = true; }
       else {
@@ -717,12 +769,16 @@ const SAVE_DEFAULT = () => ({
   endingsSeen: [],     // survives a campaign reset
   sound: true, vibe: true, // settings survive a reset too
   scares: 'full',      // jump scares: 'full', 'mild' or 'off'
+  journalSeen: 0,      // the furthest level whose journal entry has been read (kept through a reset)
+  freeLast: null,      // last Free Mode settings
   flash: true,         // screen flashes and shakes
 });
 const SAVE = (() => {
   let d = {};
   try { d = JSON.parse(localStorage.getItem(CFG.saveKey)) || {}; } catch (e) { d = {}; }
-  return Object.assign(SAVE_DEFAULT(), d);
+  const out = Object.assign(SAVE_DEFAULT(), d);
+  out.journalSeen = Math.max(out.journalSeen || 0, out.complete ? LEVELS.length : (out.maxLevel || 1));
+  return out;
 })();
 function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE)); } catch (e) { /* private mode */ } }
 function recordRelease(type) { SAVE.released++; SAVE.unsealedLog.push(type); saveNow(); }
@@ -734,7 +790,7 @@ function levelPassed(n) {
 }
 /** Reset Campaign: clears progress, keeps settings and the endings gallery. */
 function resetCampaign() {
-  const keep = { endingsSeen: SAVE.endingsSeen, sound: SAVE.sound, vibe: SAVE.vibe, scares: SAVE.scares, flash: SAVE.flash };
+  const keep = { endingsSeen: SAVE.endingsSeen, sound: SAVE.sound, vibe: SAVE.vibe, scares: SAVE.scares, flash: SAVE.flash, journalSeen: SAVE.journalSeen, freeLast: SAVE.freeLast };
   Object.assign(SAVE, SAVE_DEFAULT(), keep);
   saveNow();
 }
@@ -744,6 +800,6 @@ function endingSeen(id) { if (!SAVE.endingsSeen.includes(id)) SAVE.endingsSeen.p
 
 if (typeof module !== 'undefined') {
   if (typeof SEEDS === 'undefined') { try { global.SEEDS = require('./seeds.js'); } catch (e) { global.SEEDS = {}; } }
-  module.exports = { PRACTICE, ENDINGS, endingFor, endingSeen, HORROR_TYPES, TYPE_IDS, MIX, mixFor, newTypeAt, contrib, partnerOf, boardToSeed, boardFromSeed, placeHorrors, V_NONE, V_DEEP, V_GOO, V_ANG, V_HER, CFG, LEVELS, JOURNAL, STORY_INTRO, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
+  module.exports = { FREE_PRESETS, FREE_DEFAULT, freeHorrors, freeMix, freeLevel, freeBackdrop, freeSummary, freeMaxHorrors, PRACTICE, ENDINGS, endingFor, endingSeen, HORROR_TYPES, TYPE_IDS, MIX, mixFor, newTypeAt, contrib, partnerOf, boardToSeed, boardFromSeed, placeHorrors, V_NONE, V_DEEP, V_GOO, V_ANG, V_HER, CFG, LEVELS, JOURNAL, STORY_INTRO, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
     HIDDEN, OPEN, SEALED, RELEASED, SAVE, saveNow, recordRelease, levelPassed, resetCampaign, hasProgress };
 }
