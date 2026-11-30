@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Eldritch Sweeper</string>
+    <string name="title_activity_main">Eldritch Sweeper</string>
+    <string name="package_name">com.divinegigas.eldritchsweeper</string>
+    <string name="custom_url_scheme">com.divinegigas.eldritchsweeper</string>
+</resources>

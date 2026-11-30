@@ -185,6 +185,17 @@ function buildSounds() {
   });
 
   // a low whoosh for level cards
+  // thunder: a crack, then a long rolling rumble
+  B.thunder = make(3.2, (d, r) => {
+    let lp = 0, lp2 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, n = rnd();
+      lp += lpCoef(120 + 600 * Math.exp(-t * 3), r) * (n - lp); lp2 += lpCoef(60, r) * (lp - lp2);
+      const roll = 0.6 + 0.4 * Math.sin(t * 7 + Math.sin(t * 2.3) * 3);
+      d[i] = n * 0.5 * Math.exp(-t * 30) + lp * 1.6 * Math.exp(-t * 1.1) * roll + lp2 * 3 * Math.exp(-t * 0.8);
+    }
+  });
+
   B.whoosh = make(1.2, (d, r) => {
     let lp = 0;
     for (let i = 0; i < d.length; i++) {

@@ -10,7 +10,8 @@ Everything (tiles, runes, the Deep One, the beach, every sound) is drawn or synt
 - **Full design:** [DESIGN.md](DESIGN.md) (the owner's design doc). Where it differs from the repo rules in
   `CLAUDE.md` (engine, `shared/` folder, `game.json`), the repo rules win: this is a plain HTML5 canvas game like
   the others, fully self-contained.
-- Save key `eldritch.v1`. Phone app (Capacitor wrapper + APK) comes when the owner asks for it.
+- **Phone app:** GitHub → Releases → **Eldritch Sweeper (latest build)** → `eldritch-sweeper.apk`
+- App id `com.divinegigas.eldritchsweeper`, save key `eldritch.v1`.
 
 ## Try it on a computer
 Open `www/index.html` in a browser. Click to reveal; switch the bottom toggle to SEAL to place seals. Keys: `S`
@@ -23,11 +24,20 @@ switches reveal/seal mode, `Esc` pauses.
   HUD, the release scare, win and game-over screens, input, the main loop. Test hook: `window.ELDRITCH`.
 - `www/audio.js`: every sound, synthesized (stone tick, rune chimes, the chunky seal, the release roar, the
   game-over drone, the win chord) plus a low ambient drone.
+- `tools/make-icon.js`: draws the launcher icon (a slate tile with the glowing ward) at every Android density.
+- `android/`: the Capacitor Android project (full screen, screen kept awake, portrait, vibration, own signing key).
 - `tools/test/rules-test.js`: rules, solver and generator tests (Node).
 - `tools/test/flow-smoke.js <folder>`: plays title → level 1 (sealed perfectly) → level 2 (two releases, mind lost)
   → pause menu → reset confirm → level 4 → "to be continued", in headless Chromium, saving screenshots.
 
-## How it plays (so far: step 1, the Shore, levels 1–4)
+## The intro
+A new campaign opens with six story screens (`STORY_INTRO` in `game.js`), SNES style: one idea per screen, the text
+types itself out with a soft pen scratch, tap to finish the line, tap again for the next. Each has a drawn scene: the
+vault in a lightning storm (thunder and a buzz), a tablet whose runes light up one by one, Hale from behind staring
+out to sea (two eyes on the horizon look back), the ward cracking with red light, an eye opening, the ward blazing.
+SKIP jumps straight to level 1. CONTINUE never replays it.
+
+## How it plays (so far: the Shore, levels 1–4)
 - Tap a tile to reveal it. Safe tiles show a glowing rune: how many horrors touch it (all 8 neighbours).
 - **Seal** a tile you think hides a horror: switch the bottom toggle to **SEAL** and tap it. Tap a seal again (in SEAL
   mode) to lift it. Seals are limited (shown top right). (Hold-to-seal was tried and dropped: the owner prefers the toggle.)
@@ -64,7 +74,7 @@ switches reveal/seal mode, `Esc` pauses.
 1. ✅ **The Shore:** board, runes, seals, sanity, release, win/lose, levels 1–4, beach backdrop.
 2. The full **release sequence** (jump scare with Shaken / Near Madness variants, the portal swallowing the board)
    and the **game over** (mind shredding, the board dissolving into maggots).
-3. **Story:** the intro screens and the backdrop transition cards (SNES-style, tap to advance, text in one place).
+3. ✅ **Story:** the intro screens, the backdrop lines and a journal entry per level. ✅ First phone build.
 4. **The Deep (levels 5–8):** water backdrop, the **Great Old One** (counts as 2), the type intro screen, sanity 3.
 5. **Pinch-zoom and pan** for big boards, then **The Sky** (9–12) with the **Shoggoth**.
 6. **The Stars** (13–16): **Thing in the Angles**, forced release from level 16.

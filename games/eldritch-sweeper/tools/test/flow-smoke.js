@@ -17,7 +17,14 @@ const path = require('path');
   const step = (n = 30) => E(n => ELDRITCH.step(1 / 60, n), n);
   await shot('01_title');
 
-  await E(() => ELDRITCH.tapButton('new')); await step(40); await shot('02_intro');
+  // the intro story: six screens, tap to finish typing, tap again to advance
+  await E(() => ELDRITCH.tapButton('new')); await step(30); await shot('s1_storm');
+  for (let k = 2; k <= 6; k++) {
+    await E(() => { ELDRITCH.tapButton('story'); ELDRITCH.tapButton('story'); }); await step(130); await shot('s' + k);
+  }
+  await E(() => ELDRITCH.tapButton('story')); await step(40); await shot('02_intro');
+  const after = await E(() => ({ screen: ELDRITCH.S.screen, seen: SAVE.introSeen }));
+  console.log('story', JSON.stringify(after));
   await E(() => ELDRITCH.tapButton('intro')); await step(10); await shot('03a_count3');
   await step(72); await shot('03b_count1');
   await step(40); await shot('03_opening');

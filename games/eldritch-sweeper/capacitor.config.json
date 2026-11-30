@@ -1,0 +1,8 @@
+{
+  "appId": "com.divinegigas.eldritchsweeper",
+  "appName": "Eldritch Sweeper",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#05090d"
+  }
+}

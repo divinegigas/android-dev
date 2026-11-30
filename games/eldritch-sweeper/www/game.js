@@ -11,6 +11,7 @@ const CFG = {
   genAttempts: 4000,      // random boards to try before giving up on a no-guess board
   playableLevels: 4,      // levels built so far (the Beach); the rest of the campaign comes in later steps
   saveKey: 'eldritch.v1',
+  typeSpeed: 38,          // letters per second for story text
 };
 
 // The campaign (DESIGN.md §3). seals: 'plus1' = horrors + 1, 'exact' = horrors, 'minus1' = horrors − 1 (forced release).
@@ -45,6 +46,16 @@ const BACKDROPS = {
   space: { name: 'THE STARS',      line: 'The stars are not where they should be.' },
   void:  { name: 'PRISMATIC VOID', line: 'There is no "where" anymore. Only the seal.' },
 };
+
+// The intro (DESIGN.md §6): one idea per screen, tap to advance. `scene` picks the picture drawn behind it.
+const STORY_INTRO = [
+  { scene: 'storm',  text: '1926. A storm uncovers a stone vault on a forgotten shore.' },
+  { scene: 'tablet', text: 'Your expedition breaks the outer door. Inside: tablets, carved with runes that glow in the dark.' },
+  { scene: 'hale',   text: 'Professor Hale read them aloud. He has not spoken since.' },
+  { scene: 'prison', text: 'The tablets describe a prison. Its seals are failing.' },
+  { scene: 'eye',    text: 'You are the only one left who can read them.' },
+  { scene: 'ward',   text: 'Find what hides beneath. Seal it away. Do not look too long.' },
+];
 
 // The archaeologist's journal: one short entry per level, shown on the level card before play.
 // Short lines, one idea each (DESIGN.md §6). Edit freely: nothing else depends on the wording.
@@ -330,6 +341,6 @@ function resetCampaign() {
 const hasProgress = () => SAVE.level > 1 || SAVE.released > 0;
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, LEVELS, JOURNAL, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
+  module.exports = { CFG, LEVELS, JOURNAL, STORY_INTRO, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
     HIDDEN, OPEN, SEALED, RELEASED, SAVE, saveNow, recordRelease, levelPassed, resetCampaign, hasProgress };
 }

@@ -682,9 +682,215 @@ function nextLevel() {
 function restartLevel() { startLevel(S.run.lv.n); }
 function toTitle() { S.screen = 'title'; S.overlay = null; S.run = null; layoutBoard(); droneLevel(0.11); }
 function continueCampaign() { startLevel(clamp(SAVE.level, 1, CFG.playableLevels)); }
+// ================================================================== the intro story
+function startStory() {
+  S.screen = 'story'; S.overlay = null; S.run = null;
+  S.story = { i: 0, t0: S.now, typed: 0, bolt: null, nextBolt: S.now + 0.4 };
+  sfx('whoosh', 0.6); droneLevel(0.14);
+}
+const storyLine = () => STORY_INTRO[S.story.i].text;
+const storyShown = () => Math.floor(Math.max(0, S.now - S.story.t0 - 0.45) * CFG.typeSpeed);
+function storyTap() {
+  const st = S.story, line = storyLine();
+  if (storyShown() < line.length) { st.t0 = S.now - 0.45 - line.length / CFG.typeSpeed; return; } // finish the line
+  if (st.i + 1 < STORY_INTRO.length) { st.i++; st.t0 = S.now; st.typed = 0; sfx('whoosh', 0.45); buzz(10); }
+  else endStory();
+}
+function endStory() { SAVE.introSeen = true; saveNow(); startLevel(1); }
+function updateStory(dt) {
+  const st = S.story, n = Math.min(storyShown(), storyLine().length);
+  if (n > st.typed) { // a soft scratch of the pen for every few letters
+    if (Math.floor(n / 2) > Math.floor(st.typed / 2) && storyLine()[n - 1] !== ' ') sfx('click', 0.18, rand(0.8, 1.3));
+    st.typed = n;
+  }
+  const sc = STORY_INTRO[st.i].scene;
+  if (sc === 'storm' && S.now >= st.nextBolt) { // lightning
+    st.bolt = { t: S.now, x: rand(0.15, 0.85), seed: Math.random() * 1000 };
+    st.nextBolt = S.now + rand(2.2, 4);
+    FX.flash = 0.9; FX.flashColor = '#e8fff8';
+    setTimeout(() => sfx('thunder', 0.9), 250); buzz([30, 40, 60]);
+  }
+  if (sc === 'prison' && Math.random() < dt * 1.5) FX.shake = Math.max(FX.shake, 0.25);
+}
+
+function drawStory(c) {
+  const u = L.u, W = L.W, H = L.H, cx = W / 2, st = S.story, sc = STORY_INTRO[st.i].scene;
+  const t = S.now - st.t0, fade = ease(t * 2.2);
+  const sh = FX.shake * FX.shake * 8 * u;
+  c.save(); c.translate(rand(-sh, sh), rand(-sh, sh));
+  c.fillStyle = 'rgba(2,5,8,0.55)'; c.fillRect(0, 0, W, H);
+  c.globalAlpha = fade;
+  STORY_SCENES[sc](c, cx, Y(280), u, t);
+  c.globalAlpha = 1;
+  c.restore();
+  // a dark band for the words
+  c.fillStyle = lin(c, 0, Y(470), 0, Y(740), ['rgba(2,5,8,0)', 'rgba(2,5,8,0.88)', 'rgba(2,5,8,0.95)']);
+  c.fillRect(0, Y(470), W, H - Y(470));
+  // the line, typed out
+  const line = storyLine(), n = Math.min(storyShown(), line.length);
+  c.textAlign = 'center'; c.font = `italic ${22 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
+  const lines = wrapLines(c, line, 300 * u);
+  let shown = n;
+  lines.forEach((l, k) => { const part = l.slice(0, Math.max(0, shown)); shown -= l.length + 1; if (part) T(c, part, cx, Y(560) + k * 30 * u); });
+  if (n >= line.length) { // waiting for a tap: a pulsing rune
+    c.globalAlpha = 0.5 + 0.5 * Math.sin(S.now * 4);
+    drawWard(c, cx, Y(560) + lines.length * 30 * u + 14 * u, 7 * u, PAL.rune, 6 * u, 1.4 * u, S.now);
+    c.globalAlpha = 1;
+  }
+  // progress: one notch per screen
+  for (let k = 0; k < STORY_INTRO.length; k++) {
+    c.fillStyle = k === st.i ? PAL.rune : k < st.i ? rgba(PAL.rune, 0.45) : 'rgba(207,230,224,0.15)';
+    c.beginPath(); c.arc(cx + (k - (STORY_INTRO.length - 1) / 2) * 16 * u, Y(706), (k === st.i ? 4 : 3) * u, 0, TAU); c.fill();
+  }
+  S.buttons.push({ id: 'story', r: [0, 0, W, H], fn: storyTap });
+  button(c, 'skip', [W - 96 * u, Y(14), 82 * u, 36 * u], 'SKIP', 13 * u, {}, endStory);
+}
+function wrapLines(c, text, maxW) {
+  const out = []; let line = '';
+  for (const w of text.split(' ')) { const tst = line ? line + ' ' + w : w; if (c.measureText(tst).width > maxW && line) { out.push(line); line = w; } else line = tst; }
+  out.push(line); return out;
+}
+
+// the picture behind each line of the intro (cx, cy = centre of the picture area)
+const STORY_SCENES = {
+  storm(c, cx, cy, u, t) {
+    // storm clouds swallow the moon
+    c.fillStyle = lin(c, 0, 0, 0, Y(330), ['rgba(3,6,8,0.97)', 'rgba(6,10,12,0.85)', 'rgba(6,10,12,0)']); c.fillRect(0, 0, L.W, Y(330));
+    for (let k = 0; k < 6; k++) {
+      const x = ((k * 0.23 + S.now * 0.01 * (1 + k % 3)) % 1.4 - 0.2) * L.W;
+      c.fillStyle = 'rgba(14,22,26,0.9)'; c.beginPath(); c.ellipse(x, Y(60 + k * 30), 160 * u, 26 * u, 0, 0, TAU); c.fill();
+    }
+    // rain
+    c.strokeStyle = 'rgba(180,220,210,0.25)'; c.lineWidth = 1.2 * u;
+    c.beginPath();
+    for (let k = 0; k < 90; k++) {
+      const x = ((k * 97.3 + S.now * 260 * u * (0.8 + (k % 5) * 0.1)) % (L.W + 80 * u)) - 40 * u;
+      const y = ((k * 53.1 + S.now * 900 * u) % (L.H + 40 * u)) - 20 * u;
+      c.moveTo(x, y); c.lineTo(x - 6 * u, y + 22 * u);
+    }
+    c.stroke();
+    // the vault: a stone doorway half buried in the sand
+    const bolt = S.story.bolt, lit = bolt ? Math.max(0, 1 - (S.now - bolt.t) * 3) : 0;
+    const vy = cy + 90 * u;
+    c.fillStyle = lin(c, 0, vy - 150 * u, 0, vy, [lit > 0.1 ? '#6a7a7e' : '#2a3438', '#10161a']);
+    c.beginPath(); c.moveTo(cx - 95 * u, vy); c.lineTo(cx - 70 * u, vy - 150 * u); c.lineTo(cx + 70 * u, vy - 150 * u); c.lineTo(cx + 95 * u, vy); c.closePath(); c.fill();
+    c.fillStyle = '#010203';
+    c.beginPath(); c.moveTo(cx - 40 * u, vy); c.lineTo(cx - 30 * u, vy - 105 * u); c.lineTo(cx + 30 * u, vy - 105 * u); c.lineTo(cx + 40 * u, vy); c.closePath(); c.fill();
+    c.globalAlpha *= 0.5 + 0.3 * Math.sin(S.now * 2);
+    drawWard(c, cx, vy - 128 * u, 14 * u, PAL.runeDeep, 10 * u, 1.6 * u);
+    c.globalAlpha = 1;
+    c.fillStyle = lin(c, 0, vy - 14 * u, 0, vy + 10 * u, ['rgba(10,13,12,0)', '#0a0d0c', 'rgba(10,13,12,0)']); // drifted sand
+    c.beginPath(); c.ellipse(cx, vy, 160 * u, 16 * u, 0, 0, TAU); c.fill();
+    // the bolt
+    if (lit > 0) {
+      const r = mulberry32(bolt.seed | 0);
+      c.strokeStyle = `rgba(230,255,250,${lit})`; c.lineWidth = 3 * u; c.shadowColor = '#bffff0'; c.shadowBlur = 20 * u;
+      c.beginPath(); let x = bolt.x * L.W, y = 0; c.moveTo(x, y);
+      while (y < vy - 160 * u) { x += (r() - 0.5) * 60 * u; y += (20 + r() * 30) * u; c.lineTo(x, y); }
+      c.stroke(); c.shadowBlur = 0;
+    }
+  },
+  tablet(c, cx, cy, u, t) {
+    c.fillStyle = radial(c, cx, cy, 0, 220 * u, [rgba(PAL.rune, 0.18), 'rgba(0,0,0,0)']); c.fillRect(0, 0, L.W, L.H);
+    const w = 170 * u, h = 230 * u, x = cx - w / 2, y = cy - h / 2;
+    c.save(); c.translate(cx, cy); c.rotate(-0.04); c.translate(-cx, -cy);
+    rrect(c, x, y, w, h, 18 * u);
+    c.fillStyle = lin(c, x, y, x + w, y + h, ['#5a6468', '#2e373b', '#161c1f']); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.7)'; c.lineWidth = 3 * u; c.stroke();
+    const glyphs = 'ᚠᛉᚦᛟᛞᚱᛇᛝᚷᛒᛗᛚᚹᛏᛃ';
+    c.font = `${22 * u}px ${F_CARVE}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let row = 0; row < 6; row++) for (let col = 0; col < 5; col++) {
+      const k = row * 5 + col, on = clamp((t * 14 - k) / 3, 0, 1); // the runes light up one by one
+      if (!on) continue;
+      const g = glyphs[(k * 7) % glyphs.length], flick = 0.75 + 0.25 * Math.sin(S.now * 3 + k);
+      c.fillStyle = rgba(PAL.rune, on * flick); c.shadowColor = PAL.rune; c.shadowBlur = 12 * u;
+      c.fillText(g, x + 30 * u + col * 27.5 * u, y + 35 * u + row * 32 * u);
+    }
+    c.shadowBlur = 0; c.textBaseline = 'alphabetic';
+    c.restore();
+  },
+  hale(c, cx, cy, u, t) {
+    // a seated figure seen from behind, facing a sea of black, lit only by a dying lantern
+    const hy = cy + 40 * u, flick = 0.6 + 0.4 * Math.sin(S.now * 9) * Math.sin(S.now * 3.3);
+    c.fillStyle = radial(c, cx + 60 * u, hy + 60 * u, 0, 200 * u, [`rgba(230,200,120,${0.22 * flick})`, 'rgba(0,0,0,0)']); c.fillRect(0, 0, L.W, L.H);
+    c.strokeStyle = 'rgba(200,240,230,0.18)'; c.lineWidth = u; // the horizon
+    c.beginPath(); c.moveTo(0, cy - 40 * u); c.lineTo(L.W, cy - 40 * u); c.stroke();
+    // a rock to sit on
+    c.fillStyle = '#05080a';
+    c.beginPath(); c.moveTo(cx - 120 * u, hy + 130 * u); c.quadraticCurveTo(cx - 100 * u, hy + 60 * u, cx - 30 * u, hy + 58 * u);
+    c.quadraticCurveTo(cx + 60 * u, hy + 54 * u, cx + 120 * u, hy + 130 * u); c.closePath(); c.fill();
+    // Hale from behind: hunched, head bowed a little, a bowler hat, coat collar up
+    c.fillStyle = '#010203';
+    const fig = new Path2D();
+    fig.moveTo(cx - 62 * u, hy + 64 * u);
+    fig.bezierCurveTo(cx - 64 * u, hy + 10 * u, cx - 52 * u, hy - 22 * u, cx - 30 * u, hy - 30 * u); // left shoulder
+    fig.lineTo(cx - 16 * u, hy - 44 * u); fig.lineTo(cx - 9 * u, hy - 52 * u);                       // collar, neck
+    fig.lineTo(cx + 9 * u, hy - 52 * u); fig.lineTo(cx + 18 * u, hy - 42 * u);
+    fig.lineTo(cx + 32 * u, hy - 28 * u);
+    fig.bezierCurveTo(cx + 54 * u, hy - 20 * u, cx + 62 * u, hy + 14 * u, cx + 58 * u, hy + 64 * u); // right shoulder, a slump
+    fig.closePath();
+    c.fill(fig);
+    c.beginPath(); c.ellipse(cx + 2 * u, hy - 66 * u, 17 * u, 19 * u, 0.12, 0, TAU); c.fill();  // head, tilted
+    c.beginPath(); c.ellipse(cx + 3 * u, hy - 78 * u, 27 * u, 5 * u, 0.12, 0, TAU); c.fill();   // hat brim
+    c.beginPath(); c.ellipse(cx + 3 * u, hy - 88 * u, 16 * u, 13 * u, 0.12, Math.PI, TAU); c.fill(); // hat crown
+    c.fillRect(cx - 13 * u, hy - 89 * u, 32 * u, 11 * u);
+    c.strokeStyle = `rgba(230,200,120,${0.45 * flick})`; c.lineWidth = 1.5 * u; // lantern light on his right side
+    c.stroke(fig);
+    c.save(); c.clip(fig); c.fillStyle = 'rgba(0,0,0,1)'; c.fillRect(cx - 70 * u, hy - 60 * u, 110 * u, 130 * u); c.restore();
+    // the lantern
+    c.fillStyle = `rgba(255,220,140,${0.8 * flick})`; c.shadowColor = '#ffd080'; c.shadowBlur = 20 * u;
+    c.beginPath(); c.arc(cx + 92 * u, hy + 70 * u, 6 * u, 0, TAU); c.fill(); c.shadowBlur = 0;
+    // something far out on the water, watching back
+    if (t > 1.5) {
+      c.globalAlpha *= clamp((t - 1.5) / 1.5, 0, 1) * (0.6 + 0.4 * Math.sin(S.now * 1.3));
+      for (const dx of [-5, 5]) { c.fillStyle = PAL.sick; c.beginPath(); c.arc(cx - 110 * u + dx * u, cy - 44 * u, 1.8 * u, 0, TAU); c.fill(); }
+      c.globalAlpha = 1;
+    }
+  },
+  prison(c, cx, cy, u, t) {
+    c.fillStyle = radial(c, cx, cy, 0, 200 * u, ['rgba(150,0,10,0.22)', 'rgba(0,0,0,0)']); c.fillRect(0, 0, L.W, L.H);
+    drawWard(c, cx, cy, 120 * u, PAL.runeDeep, 18 * u, 3 * u, S.now * 0.05);
+    // cracks spread through the ward and red light leaks out
+    const grow = clamp(t / 2.5, 0, 1), r = mulberry32(7);
+    c.lineCap = 'round';
+    for (let k = 0; k < 7; k++) {
+      let a = r() * TAU, x = cx + Math.cos(a) * 30 * u, y = cy + Math.sin(a) * 30 * u;
+      const pts = [[x, y]];
+      for (let s = 0; s < 6; s++) { a += (r() - 0.5) * 1.2; x += Math.cos(a) * 22 * u; y += Math.sin(a) * 22 * u; pts.push([x, y]); }
+      const upto = Math.floor(grow * pts.length);
+      if (upto < 2) continue;
+      c.strokeStyle = 'rgba(255,40,30,0.9)'; c.lineWidth = 3 * u; c.shadowColor = '#ff1010'; c.shadowBlur = 14 * u;
+      c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let s = 1; s < upto; s++) c.lineTo(pts[s][0], pts[s][1]); c.stroke();
+      c.strokeStyle = '#000'; c.lineWidth = 1.2 * u; c.shadowBlur = 0; c.stroke();
+    }
+  },
+  eye(c, cx, cy, u, t) {
+    c.fillStyle = radial(c, cx, cy, 0, 230 * u, [rgba(PAL.rune, 0.12), 'rgba(0,0,0,0)']); c.fillRect(0, 0, L.W, L.H);
+    const open = ease(t * 0.8);
+    c.save(); c.translate(cx, cy); c.scale(1, Math.max(0.05, open));
+    drawEye(c, 0, 0, 230 * u, 'open', S.now * 0.6);
+    c.restore();
+    // runes reflected across the eye
+    c.globalAlpha *= 0.35 * open;
+    c.font = `${16 * u}px ${F_CARVE}`; c.fillStyle = PAL.rune; c.textAlign = 'center';
+    for (let k = 0; k < 5; k++) c.fillText('ᚠᛉᚦᛟᛞ'[k], cx - 40 * u + k * 20 * u, cy + 4 * u);
+    c.globalAlpha = 1;
+  },
+  ward(c, cx, cy, u, t) {
+    const p = 0.5 + 0.5 * Math.sin(S.now * 2);
+    c.fillStyle = radial(c, cx, cy, 0, 260 * u, [rgba(PAL.rune, 0.22 + 0.1 * p), 'rgba(0,0,0,0)']); c.fillRect(0, 0, L.W, L.H);
+    c.save(); c.translate(cx, cy); c.rotate(S.now * 0.12);
+    c.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 10; k++) { c.rotate(TAU / 10); c.fillStyle = 'rgba(127,240,220,0.05)'; c.beginPath(); c.moveTo(0, 0); c.lineTo(-20 * u, -300 * u); c.lineTo(20 * u, -300 * u); c.fill(); }
+    c.restore(); c.globalCompositeOperation = 'source-over';
+    const s = 1 + 0.25 * (1 - ease(t * 1.5));
+    drawWard(c, cx, cy, 120 * u * s, PAL.rune, 26 * u, 3.5 * u, -S.now * 0.15);
+  },
+};
+
 function newCampaign() {
   if (hasProgress()) { openOverlay('confirm'); return; }
-  resetCampaign(); startLevel(1);
+  resetCampaign(); startStory();
 }
 
 // ================================================================== update
@@ -693,6 +899,7 @@ function update(dt) {
   updateFx(dt);
   for (const f of FOG) f.x += f.v * dt;
   while (S.chimes.length && S.chimes[0].t <= S.now) { const ch = S.chimes.shift(); sfx('rune', ch.g, ch.rate); }
+  if (S.screen === 'story') updateStory(dt);
   if (S.screen !== 'play') return;
   const run = S.run;
   if (S.overlay === 'count') { // 3 · 2 · 1 · then the stone opens
@@ -736,6 +943,7 @@ function draw() {
   drawTide(c);
   drawFog(c);
   if (S.screen === 'title') drawTitle(c);
+  else if (S.screen === 'story') drawStory(c);
   else drawPlay(c);
   drawParticles(c);
   drawPopups(c);
@@ -1274,7 +1482,7 @@ function drawConfirm(c) {
   c.font = `700 ${17 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = '#fff0ee'; c.textBaseline = 'middle';
   T(c, S.hold ? 'KEEP HOLDING…' : 'HOLD TO BREAK', cx, r[1] + r[3] / 2); spaced(c, '', 0); c.textBaseline = 'alphabetic';
   S.buttons.push({ id: 'hold', r, fn: () => {}, hold: true });
-  if (k >= 1 && S.hold && !S.hold.done) { S.hold.done = true; sfx('release', 0.6); buzz([60, 40, 120]); S.overlay = null; resetCampaign(); startLevel(1); return; }
+  if (k >= 1 && S.hold && !S.hold.done) { S.hold.done = true; sfx('release', 0.6); buzz([60, 40, 120]); S.overlay = null; resetCampaign(); startStory(); return; }
   button(c, 'cancel', [cx - bw / 2, Y(440), bw, 46 * u], 'KEEP MY PROGRESS', 15 * u, {}, () => { S.overlay = null; sfx('click'); });
 }
 
@@ -1376,5 +1584,5 @@ window.ELDRITCH = {
   tap(x, y) { onDown(x, y); onUp(x, y); },
   cellCenter(i) { const p = cellXY(i); return { x: p.x + L.cs / 2, y: p.y + L.cs / 2 }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
-  startLevel, dismissIntro, toTitle, newCampaign, nextLevel, restartLevel,
+  startLevel, dismissIntro, startStory, storyTap, toTitle, newCampaign, nextLevel, restartLevel,
 };
