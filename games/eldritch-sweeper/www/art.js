@@ -919,6 +919,7 @@ function drawMotes(c, boost = 1) {
 
 // ================================================================== flow
 function startLevel(n) {
+  clearScreenFx();
   S.run = new Run(n);
   const N = S.run.board.n;
   S.openAt = new Float32Array(N).fill(-1); S.sealAt = new Float32Array(N).fill(-10); S.wiggleAt = new Float32Array(N).fill(-10);
@@ -985,12 +986,16 @@ function sealCell(i) {
   }
 }
 
+const LATER = [];
+function later(sec, fn) { LATER.push({ t: S.now + sec, fn }); }
+function clearScreenFx() { LATER.length = 0; FX.pops.length = 0; }
+
 function forcedCheck() {
   const run = S.run, b = run.board;
   if (run.lv.seals !== 'minus1' || S.forcedShown || b.sealsLeft > 0 || b.lurking !== 1) return;
   S.forcedShown = true;
   popup('THE SEALS ARE SPENT', L.W / 2, Y(600), '#ff8a80', 18 * L.u, 2.6);
-  setTimeout(() => popup('ONE MUST GO FREE', L.W / 2, Y(630), '#ffd0c8', 15 * L.u, 2.4), 500);
+  later(0.5, () => popup('ONE MUST GO FREE', L.W / 2, Y(630), '#ffd0c8', 15 * L.u, 2.4));
   sfx('drum', 0.8, 0.7); buzz([60, 80, 60]);
 }
 
@@ -1032,10 +1037,12 @@ function nextLevel() {
   startLevel(n + 1);
 }
 function restartLevel() { startLevel(S.run.lv.n); }
-function toTitle() { S.screen = 'title'; S.overlay = null; S.run = null; layoutBoard(); droneLevel(0.11); }
+function toTitle() {
+  clearScreenFx(); S.screen = 'title'; S.overlay = null; S.run = null; layoutBoard(); droneLevel(0.11); }
 function continueCampaign() { startLevel(clamp(SAVE.level, 1, CFG.playableLevels)); }
 // ================================================================== the intro story
 function startStory(lines = STORY_INTRO, onEnd = null, title = null) {
+  clearScreenFx();
   S.screen = 'story'; S.overlay = null; S.run = null;
   S.story = { lines, onEnd, title, i: 0, t0: S.now, typed: 0, bolt: null, nextBolt: S.now + 0.4 };
   sfx('whoosh', 0.6); droneLevel(0.14);
@@ -1060,7 +1067,7 @@ function updateStory(dt) {
     st.bolt = { t: S.now, x: rand(0.15, 0.85), seed: Math.random() * 1000 };
     st.nextBolt = S.now + rand(2.2, 4);
     FX.flash = 0.9; FX.flashColor = '#e8fff8';
-    setTimeout(() => sfx('thunder', 0.9), 250); buzz([30, 40, 60]);
+    later(0.25, () => sfx('thunder', 0.9)); buzz([30, 40, 60]);
   }
   if (sc === 'prison' && Math.random() < dt * 1.5) FX.shake = Math.max(FX.shake, 0.25);
 }
@@ -1289,6 +1296,7 @@ const STORY_SCENES = {
 
 // ---- THE UNSEALED: every horror released this campaign, called out one by one
 function startRecap() {
+  clearScreenFx();
   S.screen = 'recap'; S.overlay = null; S.run = null;
   const log = SAVE.unsealedLog.slice(), groups = {};
   log.forEach(t => { groups[t] = (groups[t] || 0) + 1; });
@@ -1342,7 +1350,7 @@ function drawRecap(c) {
     c.font = `italic ${17 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
     T(c, R.log.length === 5 ? 'Five. The price, and not one more.' : R.log.length < 5 ? 'Fewer than the price. The tablets were wrong.' : 'released into the world', cx, Y(Math.max(y + 92, 592)));
     c.globalAlpha = (0.5 + 0.5 * Math.sin(S.now * 3)) * k;
-    c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.mist;
+    c.font = `600 ${11 * u}px ${F_CARVE}`; spaced(c, '', 2 * u); c.fillStyle = PAL.mist;
     T(c, 'TAP TO SEE WHAT BECAME OF THE WORLD', cx, Y(680)); spaced(c, '', 0);
     c.globalAlpha = 1;
   }
@@ -1357,6 +1365,7 @@ function newCampaign() {
 // ================================================================== update
 function update(dt) {
   S.now += dt;
+  for (let k = LATER.length - 1; k >= 0; k--) if (LATER[k].t <= S.now) LATER.splice(k, 1)[0].fn();
   updateFx(dt);
   for (const f of FOG) f.x += f.v * dt;
   while (S.chimes.length && S.chimes[0].t <= S.now) { const ch = S.chimes.shift(); sfx('rune', ch.g, ch.rate); }
@@ -1439,10 +1448,10 @@ function drawTitle(c) {
   let y = 452;
   if (SAVE.complete) {
     c.font = `700 ${13 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.rune; c.textAlign = 'center';
-    T(c, 'THE CAMPAIGN IS OVER', cx, Y(y - 20)); spaced(c, '', 0);
+    T(c, 'THE CAMPAIGN IS OVER', cx, Y(y - 2)); spaced(c, '', 0);
     c.font = `italic ${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.75);
-    T(c, `Endings seen: ${SAVE.endingsSeen.length} of ${ENDINGS.length}`, cx, Y(y + 2));
-    button(c, 'new', [bx, Y(y + 22), bw, 58 * u], 'NEW CAMPAIGN', 20 * u, { hot: true, sub: 'break the seals and begin again' }, newCampaign);
+    T(c, `Endings seen: ${SAVE.endingsSeen.length} of ${ENDINGS.length}`, cx, Y(y + 20));
+    button(c, 'new', [bx, Y(y + 40), bw, 58 * u], 'NEW CAMPAIGN', 20 * u, { hot: true, sub: 'break the seals and begin again' }, newCampaign);
   } else if (hasProgress()) {
     const lvl = clamp(SAVE.level, 1, LEVELS.length), ready = lvl <= CFG.playableLevels;
     if (ready) button(c, 'continue', [bx, Y(y), bw, 58 * u], 'CONTINUE', 22 * u, { hot: true, sub: 'LEVEL ' + ROMAN[lvl] + ' · ' + BACKDROPS[LEVELS[lvl - 1].backdrop].name }, continueCampaign);
@@ -1887,8 +1896,8 @@ function drawIntro(c) {
   T(c, `${lv.size} × ${lv.size}  ·  ${lv.horrors} horrors  ·  ${sealsFor(lv)} seals`, cx, Y(382));
   let yy = 382;
   if (lv.seals === 'minus1') { // the forced sacrifice
-    yy += 24; c.font = `700 ${12 * u}px ${F_CARVE}`; spaced(c, '', 2.5 * u); c.fillStyle = '#ff7a70';
-    T(c, 'THE SEALS FALL ONE SHORT · ONE MUST GO FREE', cx, Y(yy)); spaced(c, '', 0);
+    yy += 24; c.font = `700 ${11.5 * u}px ${F_CARVE}`; spaced(c, '', 2 * u); c.fillStyle = '#ff7a70';
+    T(c, 'ONE SEAL SHORT · ONE MUST GO FREE', cx, Y(yy)); spaced(c, '', 0);
   }
   // which horrors wait here
   const mix = Object.entries(mixFor(lv)).filter(([, k]) => k > 0);
@@ -1923,11 +1932,11 @@ function drawIntro(c) {
     c.font = `600 ${10.5 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = rgba(PAL.rune, 0.85);
     T(c, entry.day.toUpperCase(), cx, Y(jy - 18)); spaced(c, '', 0);
     c.font = `italic ${16 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.92);
-    wrapText(c, entry.text, cx, Y(jy + 6), 290 * u, 22 * u);
+    jy += 6 + 22 * wrapText(c, entry.text, cx, Y(jy + 6), 290 * u, 22 * u);
   }
   c.globalAlpha = a * (0.5 + 0.5 * Math.sin(S.now * 3));
   c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.mist;
-  T(c, 'TAP TO BEGIN', cx, Y(640)); spaced(c, '', 0);
+  T(c, 'TAP TO BEGIN', cx, Y(Math.max(640, jy + 20))); spaced(c, '', 0);
   c.globalAlpha = 1;
   if (t > 0.35) S.buttons.push({ id: 'intro', r: [0, 0, L.W, L.H], fn: dismissIntro });
 }

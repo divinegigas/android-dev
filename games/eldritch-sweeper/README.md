@@ -6,7 +6,7 @@ sanity, and every release is counted toward the ending. Slate, stone, glowing ru
 Everything (tiles, runes, the Deep One, the beach, every sound) is drawn or synthesized in code.
 
 - **Web playtest link:** https://claude.ai/artifact/QX4JidhKAKRisHnz9AmRGA (publish `artifact.html` with `files`
-  mapping `game.js`, `audio.js`, `art.js` from `www/`; read it first in a new session, then publish with its `url`)
+  mapping `seeds.js`, `game.js`, `audio.js`, `art.js` from `www/`; read it first in a new session, then publish with its `url`)
 - **Full design:** [DESIGN.md](DESIGN.md) (the owner's design doc). Where it differs from the repo rules in
   `CLAUDE.md` (engine, `shared/` folder, `game.json`), the repo rules win: this is a plain HTML5 canvas game like
   the others, fully self-contained.
