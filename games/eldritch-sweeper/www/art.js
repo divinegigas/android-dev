@@ -129,6 +129,14 @@ function T(c, s, x, y) {
   c.restore();
 }
 
+/** A soft dark pool behind text, so it reads cleanly over sigils and glows. */
+function halo(c, x, y, rw, rh, a = 0.75) {
+  c.save(); c.translate(x, y); c.scale(1, rh / rw);
+  c.fillStyle = radial(c, 0, 0, 0, rw, [[0, `rgba(2,5,8,${a})`], [0.55, `rgba(2,5,8,${a * 0.7})`], [1, 'rgba(2,5,8,0)']]);
+  c.beginPath(); c.arc(0, 0, rw, 0, TAU); c.fill();
+  c.restore();
+}
+
 /** The ward: an original sigil (rings, eight ticks and five forked branches). */
 function wardPath(c, r) {
   c.beginPath(); c.arc(0, 0, r, 0, TAU);
@@ -740,18 +748,20 @@ function drawTitle(c) {
   drawMotes(c);
   // the ward behind the title, slowly turning
   const pulse = 0.5 + 0.5 * Math.sin(S.now * 1.3);
-  c.globalAlpha = 0.28 + 0.12 * pulse;
-  drawWard(c, cx, Y(205), 150 * u, PAL.runeDeep, 30 * u, 3 * u, S.now * 0.05);
+  c.globalAlpha = 0.16 + 0.07 * pulse;
+  drawWard(c, cx, Y(205), 150 * u, PAL.runeDeep, 10 * u, 2.5 * u, S.now * 0.05);
   c.globalAlpha = 1;
   c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  c.globalAlpha = 1;
+  halo(c, cx, Y(212), 190 * u, 82 * u, 0.7);
   carvedTitle(c, 'ELDRITCH', cx, Y(196), 44 * u);
   carvedTitle(c, 'SWEEPER', cx, Y(252), 44 * u);
   c.font = `italic ${16 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.8);
-  T(c, 'Find what hides beneath. Seal it away.', cx, Y(300));
-  T(c, 'Do not look too long.', cx, Y(322));
+  T(c, 'Find what hides beneath. Seal it away.', cx, Y(388));
+  T(c, 'Do not look too long.', cx, Y(410));
 
   const bw = 250 * u, bx = cx - bw / 2;
-  let y = 400;
+  let y = 452;
   if (hasProgress()) {
     const lvl = clamp(SAVE.level, 1, LEVELS.length), ready = lvl <= CFG.playableLevels;
     if (ready) button(c, 'continue', [bx, Y(y), bw, 58 * u], 'CONTINUE', 22 * u, { hot: true, sub: 'LEVEL ' + ROMAN[lvl] + ' · ' + BACKDROPS[LEVELS[lvl - 1].backdrop].name }, continueCampaign);
@@ -763,10 +773,10 @@ function drawTitle(c) {
   }
   // settings toggles
   const tw = 118 * u;
-  button(c, 'snd', [cx - tw - 6 * u, Y(600), tw, 40 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.sound }, toggleSound);
-  button(c, 'vib', [cx + 6 * u, Y(600), tw, 40 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.vibe }, toggleVibe);
+  button(c, 'snd', [cx - tw - 6 * u, Y(628), tw, 40 * u], 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.sound }, toggleSound);
+  button(c, 'vib', [cx + 6 * u, Y(628), tw, 40 * u], 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 13 * u, { dim: !SAVE.vibe }, toggleVibe);
   c.font = `italic ${12 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(207,230,224,0.4)'; c.textAlign = 'center';
-  T(c, 'a ward against what sleeps', cx, Y(700));
+  T(c, 'a ward against what sleeps', cx, Y(708));
   if (S.overlay === 'confirm') drawConfirm(c);
 }
 function toggleSound() { SAVE.sound = !SAVE.sound; saveNow(); droneLevel(S.screen === 'play' ? 0.11 : 0.11, 0.3); }
@@ -1090,23 +1100,26 @@ function drawIntro(c) {
   veil(c, 0.82 * ease(t * 3));
   const a = ease((t - 0.1) * 2.5);
   c.globalAlpha = a;
-  drawWard(c, cx, Y(250), 120 * u, PAL.runeDeep, 20 * u, 2 * u, S.now * 0.1);
+  c.globalAlpha = a * 0.35;
+  drawWard(c, cx, Y(232), 74 * u, PAL.runeDeep, 8 * u, 2 * u, S.now * 0.1);
+  c.globalAlpha = a;
+  halo(c, cx, Y(250), 70 * u, 50 * u, 0.8);
   c.textAlign = 'center';
   c.font = `600 ${13 * u}px ${F_CARVE}`; spaced(c, '', 6 * u); c.fillStyle = rgba(PAL.rune, 0.8);
-  T(c, 'LEVEL', cx, Y(196)); spaced(c, '', 0);
+  T(c, 'LEVEL', cx, Y(140)); spaced(c, '', 0);
   carvedTitle(c, ROMAN[lv.n], cx, Y(276), 72 * u, F_CARVE);
   c.font = `700 ${18 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.bone;
-  T(c, BACKDROPS[lv.backdrop].name, cx, Y(330)); spaced(c, '', 0);
+  T(c, BACKDROPS[lv.backdrop].name, cx, Y(348)); spaced(c, '', 0);
   c.font = `${15 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.85);
-  T(c, `${lv.size} × ${lv.size}  ·  ${lv.horrors} horrors  ·  ${sealsFor(lv)} seals`, cx, Y(362));
+  T(c, `${lv.size} × ${lv.size}  ·  ${lv.horrors} horrors  ·  ${sealsFor(lv)} seals`, cx, Y(382));
   // sanity line with eyes
-  T(c, 'sanity', cx - 30 * u, Y(392));
-  for (let k = 0; k < lv.sanity; k++) drawEye(c, cx + 14 * u + k * 26 * u, Y(387), 22 * u, 'open', S.now + k);
+  T(c, 'sanity', cx - 30 * u, Y(412));
+  for (let k = 0; k < lv.sanity; k++) drawEye(c, cx + 14 * u + k * 26 * u, Y(407), 22 * u, 'open', S.now + k);
   if (S.intro.line) {
     const la = ease((t - 0.8) * 1.5);
     c.globalAlpha = a * la;
     c.font = `italic ${19 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
-    wrapText(c, BACKDROPS[lv.backdrop].line, cx, Y(460), 300 * u, 26 * u);
+    wrapText(c, BACKDROPS[lv.backdrop].line, cx, Y(474), 300 * u, 26 * u);
   }
   c.globalAlpha = a * (0.5 + 0.5 * Math.sin(S.now * 3));
   c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.mist;
@@ -1156,28 +1169,31 @@ function drawWon(c) {
   c.restore(); c.globalCompositeOperation = 'source-over';
   const sc = t < 0.25 ? 1.6 - 0.6 * ease(t / 0.25) : 1;
   c.save(); c.translate(cx, Y(250)); c.scale(sc, sc); c.globalAlpha = ease(t * 4);
-  drawWard(c, 0, -22 * u, 92 * u, PAL.rune, 30 * u, 3 * u, -S.now * 0.2);
+  c.globalAlpha *= 0.4;
+  drawWard(c, 0, -22 * u, 100 * u, PAL.rune, 12 * u, 2.5 * u, -S.now * 0.2);
+  c.globalAlpha = ease(t * 4);
+  halo(c, 0, -20 * u, 175 * u, 58 * u, 0.8);
   carvedTitle(c, 'SEALED', 0, 0, 58 * u);
   c.restore(); c.globalAlpha = 1;
   const a = ease((t - 0.35) * 3);
   c.globalAlpha = a; c.textAlign = 'center';
   const released = run.board.released;
   c.font = `italic ${18 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
-  T(c, released ? 'The seals hold. But something got out.' : 'Nothing escaped. The stone is quiet.', cx, Y(330));
+  T(c, released ? 'The seals hold. But something got out.' : 'Nothing escaped. The stone is quiet.', cx, Y(372));
   if (!released) {
     c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.rune;
-    c.shadowColor = PAL.rune; c.shadowBlur = 10 * u; T(c, '✦ FLAWLESS WARD ✦', cx, Y(364)); c.shadowBlur = 0; spaced(c, '', 0);
+    c.shadowColor = PAL.rune; c.shadowBlur = 10 * u; T(c, '✦ FLAWLESS WARD ✦', cx, Y(404)); c.shadowBlur = 0; spaced(c, '', 0);
   } else {
     c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = '#ff7a70';
-    T(c, released + (released === 1 ? ' HORROR RELEASED' : ' HORRORS RELEASED'), cx, Y(364)); spaced(c, '', 0);
+    T(c, released + (released === 1 ? ' HORROR RELEASED' : ' HORRORS RELEASED'), cx, Y(404)); spaced(c, '', 0);
   }
   c.font = `${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.7);
-  T(c, `sanity ${run.sanity} / ${run.lv.sanity}`, cx, Y(392));
+  T(c, `sanity ${run.sanity} / ${run.lv.sanity}`, cx, Y(430));
   c.globalAlpha = 1;
   if (t > 0.6) {
     const bw = 250 * u;
-    button(c, 'next', [cx - bw / 2, Y(470), bw, 60 * u], 'DESCEND', 24 * u, { hot: true, sub: run.lv.n < CFG.playableLevels ? 'to level ' + ROMAN[run.lv.n + 1] : 'beyond the shore' }, nextLevel);
-    button(c, 'wmenu', [cx - bw / 2, Y(546), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
+    button(c, 'next', [cx - bw / 2, Y(486), bw, 60 * u], 'DESCEND', 24 * u, { hot: true, sub: run.lv.n < CFG.playableLevels ? 'to level ' + ROMAN[run.lv.n + 1] : 'beyond the shore' }, nextLevel);
+    button(c, 'wmenu', [cx - bw / 2, Y(560), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
   }
 }
 
