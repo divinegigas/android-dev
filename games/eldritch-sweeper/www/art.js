@@ -1081,6 +1081,17 @@ const relPhase = () => {
   return 'back';
 };
 
+function startWin(lastCell, delay = 0) {
+  S.winAt = S.now + delay; S.winFrom = lastCell;
+  if (!S.run.lv.practice) levelPassed(S.run.lv.n);
+}
+function beginWinShow() {
+  const b = S.run.board;
+  for (const [c, ring] of b.openRest(S.winFrom)) S.openAt[c] = S.now + 0.1 + ring * 0.05;
+  sfx('win', 0.9); buzz([40, 60, 40, 60, 120]);
+  FX.flash = 0.6; FX.flashColor = PAL.rune;
+  droneLevel(0.05, 2);
+}
 // Game over (DESIGN.md §7): the Near Madness scare has played; now the mind shreds (claw tears, torn slices),
 // the hidden horrors show for a moment, then the board dissolves into maggots, then YOUR MIND IS LOST.
 const LOST = { show: 0.6, dissolve: 1.3, dissolveLen: 1.5, text: 2.6, buttons: 3.5 };
