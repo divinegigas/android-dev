@@ -14,6 +14,7 @@ const CFG = {
   playableLevels: 20,     // levels open to play
   saveKey: 'eldritch.v1',
   typeSpeed: 38,
+  freeUnlockAt: 5,        // Free Mode opens when the campaign reaches this level
   freeGenMs: 4000,        // Free Mode: how long to look for a no-guess board before dealing one that may need a guess
   hintAfter: 5,           // seconds of stillness on the practice board before a hint appears
   zoomFrom: 9,            // boards this wide or wider get the zoom button and pinch zoom
@@ -63,14 +64,22 @@ function freeHorrors(f) {
   return clamp(n, 1, freeMaxHorrors(f));
 }
 /** The place to play in: chosen, or matched to how dense the board is. */
+/** The furthest the campaign has reached (everything is open once it's finished). */
+const freeReached = () => SAVE.complete ? LEVELS.length : Math.max(1, SAVE.maxLevel || 1);
+const freeOpen = () => freeReached() >= CFG.freeUnlockAt;
+/** Free Mode only offers horrors and places already met in the campaign. */
+const freeTypeOpen = t => HORROR_TYPES[t].level <= freeReached();
+const freePlaceOpen = id => LEVELS.find(lv => lv.backdrop === id).n <= freeReached();
 function freeBackdrop(f) {
-  if (f.backdrop !== 'match') return f.backdrop;
-  const d = freeHorrors(f) / (f.w * f.h);
-  return d < 0.12 ? 'beach' : d < 0.17 ? 'water' : d < 0.21 ? 'sky' : d < 0.24 ? 'space' : 'void';
+  if (f.backdrop !== 'match') return freePlaceOpen(f.backdrop) ? f.backdrop : 'beach';
+  const d = freeHorrors(f) / (f.w * f.h), order = ['beach', 'water', 'sky', 'space', 'void'];
+  let k = d < 0.12 ? 0 : d < 0.17 ? 1 : d < 0.21 ? 2 : d < 0.24 ? 3 : 4;
+  while (k > 0 && !freePlaceOpen(order[k])) k--; // the closest place already reached
+  return order[k];
 }
 /** Deep Ones plus the chosen special types, which share about a quarter of the horrors (Heralds at most 2). */
 function freeMix(f) {
-  const n = freeHorrors(f), specials = f.types.filter(t => t !== 'deepone');
+  const n = freeHorrors(f), specials = f.types.filter(t => t !== 'deepone' && freeTypeOpen(t));
   const m = { deepone: n };
   if (!specials.length || n < 2) return m;
   let share = Math.max(specials.length, Math.round(n * 0.25));
@@ -800,6 +809,6 @@ function endingSeen(id) { if (!SAVE.endingsSeen.includes(id)) SAVE.endingsSeen.p
 
 if (typeof module !== 'undefined') {
   if (typeof SEEDS === 'undefined') { try { global.SEEDS = require('./seeds.js'); } catch (e) { global.SEEDS = {}; } }
-  module.exports = { FREE_PRESETS, FREE_DEFAULT, freeHorrors, freeMix, freeLevel, freeBackdrop, freeSummary, freeMaxHorrors, PRACTICE, ENDINGS, endingFor, endingSeen, HORROR_TYPES, TYPE_IDS, MIX, mixFor, newTypeAt, contrib, partnerOf, boardToSeed, boardFromSeed, placeHorrors, V_NONE, V_DEEP, V_GOO, V_ANG, V_HER, CFG, LEVELS, JOURNAL, STORY_INTRO, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
+  module.exports = { freeReached, freeOpen, freeTypeOpen, freePlaceOpen, FREE_PRESETS, FREE_DEFAULT, freeHorrors, freeMix, freeLevel, freeBackdrop, freeSummary, freeMaxHorrors, PRACTICE, ENDINGS, endingFor, endingSeen, HORROR_TYPES, TYPE_IDS, MIX, mixFor, newTypeAt, contrib, partnerOf, boardToSeed, boardFromSeed, placeHorrors, V_NONE, V_DEEP, V_GOO, V_ANG, V_HER, CFG, LEVELS, JOURNAL, STORY_INTRO, BACKDROPS, HORROR_TYPES, ROMAN, sealsFor, mulberry32, neighbors, Board, Solver, generateBoard, Run,
     HIDDEN, OPEN, SEALED, RELEASED, SAVE, saveNow, recordRelease, levelPassed, resetCampaign, hasProgress };
 }

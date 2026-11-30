@@ -199,6 +199,7 @@ test('Free Mode: presets, horror counts, mixes, places, nothing recorded', () =>
   assert.strictEqual(G.freeHorrors(f), 15);                       // Scholar 15% of 10x10
   assert.strictEqual(G.freeHorrors({ ...f, preset: 'madman', w: 20, h: 20 }), 100);
   assert.strictEqual(G.freeHorrors({ ...f, preset: 'custom', horrors: 999 }), 35);   // capped at 35% of the tiles
+  G.SAVE.complete = true; // every horror met
   const m = G.freeMix({ ...f, types: ['deepone', 'goo', 'shoggoth', 'herald'], preset: 'madman', w: 20, h: 20 });
   assert.strictEqual(Object.values(m).reduce((a, b) => a + b, 0), 100);
   assert.ok(m.herald <= 2 && m.goo > 0 && m.shoggoth > 0 && m.deepone >= 75);
@@ -217,6 +218,22 @@ test('Free Mode: presets, horror counts, mixes, places, nothing recorded', () =>
 test('journal entries found and Free Mode settings survive a campaign reset', () => {
   G.SAVE.journalSeen = 12; G.SAVE.freeLast = { w: 7 }; G.resetCampaign();
   assert.strictEqual(G.SAVE.journalSeen, 12); assert.deepStrictEqual(G.SAVE.freeLast, { w: 7 });
+});
+
+test('Free Mode opens on reaching level 5, offering only horrors and places already met', () => {
+  G.resetCampaign();
+  assert.strictEqual(G.freeOpen(), false);
+  G.levelPassed(4);                                   // now on level 5
+  assert.strictEqual(G.freeOpen(), true);
+  assert.ok(G.freeTypeOpen('goo') && !G.freeTypeOpen('shoggoth'));
+  assert.ok(G.freePlaceOpen('water') && !G.freePlaceOpen('sky'));
+  const f = { ...G.FREE_DEFAULT(), preset: 'madman', types: ['deepone', 'goo', 'herald'] };
+  assert.strictEqual(G.freeBackdrop(f), 'water');     // matched place falls back to the furthest reached
+  assert.strictEqual(G.freeMix(f).herald, undefined); // a Herald not met yet stays out
+  G.SAVE.complete = true;
+  assert.ok(G.freeTypeOpen('herald') && G.freePlaceOpen('void'));
+  G.resetCampaign();
+  assert.strictEqual(G.freeOpen(), false);            // a campaign reset seals the door again
 });
 
 console.log(`\n${passed} tests passed`);

@@ -35,7 +35,16 @@ const path = require('path');
   await tap('tab_opening'); await tap('jplay'); await step(60); await shot('x10_opening_replay');
   await tap('skip'); await step(); ok.push(await E(() => ELDRITCH.S.screen === 'journal'));
   await tap('jclose'); await step(); await shot('x11_title_progress');
-  // finish the campaign: the door opens
+  // win level 4: Free Mode opens, with only the Deep One and the Great Old One on offer
+  await E(() => { SAVE.level = 4; SAVE.maxLevel = 4; ELDRITCH.startLevel(4); ELDRITCH.dismissIntro(); ELDRITCH.step(1 / 60, 170); ELDRITCH.S.mode = 'seal';
+    const b = ELDRITCH.S.run.board; b.horrors.forEach(h => { const p = ELDRITCH.cellCenter(h.cells[0]); ELDRITCH.tap(p.x, p.y); }); ELDRITCH.step(1 / 60, 200); });
+  await shot('x11b_free_opened');
+  ok.push(await E(() => ELDRITCH.S.freeOpened === true));
+  await E(() => { ELDRITCH.toTitle(); ELDRITCH.step(1 / 60, 10); }); await shot('x11c_title_door_open');
+  await tap('free'); await step(); await shot('x11d_free_setup_early');
+  ok.push(await E(() => ELDRITCH.S.screen === 'freesetup'));
+  await E(() => ELDRITCH.toTitle());
+  // finish the campaign: everything is open
   await E(() => { SAVE.complete = true; }); await step(); await shot('x12_title_complete');
   await tap('free'); await step(); await shot('x13_free_setup');
   // a wide board, Madman, every horror

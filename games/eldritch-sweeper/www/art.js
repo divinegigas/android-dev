@@ -1083,7 +1083,9 @@ const relPhase = () => {
 
 function startWin(lastCell, delay = 0) {
   S.winAt = S.now + delay; S.winFrom = lastCell;
-  if (!S.run.lv.practice) levelPassed(S.run.lv.n);
+  const wasOpen = freeOpen();
+  if (!S.run.lv.practice && !S.run.lv.free) levelPassed(S.run.lv.n);
+  S.freeOpened = !wasOpen && freeOpen();
 }
 function beginWinShow() {
   const b = S.run.board;
@@ -1757,6 +1759,8 @@ function drawJournalEndings(c, u, cx, t) {
 function openFreeSetup() {
   clearScreenFx(); S.screen = 'freesetup'; S.overlay = null; S.run = null;
   S.free = Object.assign(FREE_DEFAULT(), SAVE.freeLast || {});
+  S.free.types = S.free.types.filter(freeTypeOpen);
+  if (S.free.backdrop !== 'match' && !freePlaceOpen(S.free.backdrop)) S.free.backdrop = 'match';
   sfx('whoosh', 0.4);
 }
 const SEAL_OPTS = [['plus1', 'one spare'], ['exact', 'exact'], ['minus1', 'one short']];
@@ -1769,13 +1773,14 @@ function freeStep(key, d) {
   else if (key === 'horrors') { f.horrors = clamp(freeHorrors(f) + d, 1, freeMaxHorrors(f)); f.preset = 'custom'; }
   else if (key === 'sanity') f.sanity = clamp(f.sanity + d, 1, 5);
   else if (key === 'seals') { const k = SEAL_OPTS.findIndex(o => o[0] === f.seals); f.seals = SEAL_OPTS[clamp(k + d, 0, 2)][0]; }
-  else if (key === 'place') { const k = PLACE_OPTS.indexOf(f.backdrop); f.backdrop = PLACE_OPTS[(k + d + PLACE_OPTS.length) % PLACE_OPTS.length]; }
+  else if (key === 'place') { const opts = PLACE_OPTS.filter(o => o === 'match' || freePlaceOpen(o)), k = opts.indexOf(f.backdrop); f.backdrop = opts[(k + d + opts.length) % opts.length]; }
   else if (key === 'noguess') f.noGuess = !f.noGuess;
   if (f.preset === 'custom') f.horrors = clamp(f.horrors, 1, freeMaxHorrors(f));
   sfx('click', 0.7); buzz(6);
 }
 function toggleFreeType(t) {
   const f = S.free;
+  if (!freeTypeOpen(t)) { sfx('nope', 0.7); popup('NOT YET MET · LEVEL ' + ROMAN[HORROR_TYPES[t].level], L.W / 2, Y(570), '#ffb0a0', 13 * L.u, 1.4); return; }
   if (t === 'deepone') { popup('DEEP ONES ARE ALWAYS HERE', L.W / 2, Y(520), PAL.mist, 13 * L.u, 1.2); return; }
   f.types = f.types.includes(t) ? f.types.filter(x => x !== t) : [...f.types, t];
   sfx('click', 0.7);
@@ -1817,7 +1822,7 @@ function drawFreeSetup(c) {
   T(c, 'HORRORS IN PLAY', cx, Y(470)); spaced(c, '', 0);
   const bw2 = 62 * u, gx0 = cx - bw2 * 2.5;
   TYPE_IDS.forEach((t, k) => {
-    const on = f.types.includes(t), x = gx0 + k * bw2, y = Y(480);
+    const met = freeTypeOpen(t), on = met && f.types.includes(t), x = gx0 + k * bw2, y = Y(480);
     rrect(c, x + 3 * u, y, bw2 - 6 * u, 70 * u, 8 * u);
     c.fillStyle = on ? 'rgba(40,60,60,0.9)' : 'rgba(8,12,14,0.8)'; c.fill();
     c.strokeStyle = on ? rgba(PAL.rune, 0.85) : 'rgba(127,240,220,0.15)'; c.lineWidth = 1.3 * u; c.stroke();
@@ -1827,6 +1832,11 @@ function drawFreeSetup(c) {
     c.font = `700 ${8.5 * u}px ${F_CARVE}`; c.fillStyle = PAL.bone;
     T(c, { deepone: 'DEEP ONE', goo: 'OLD ONE', shoggoth: 'SHOGGOTH', angles: 'ANGLES', herald: 'HERALD' }[t], x + bw2 / 2, y + 62 * u);
     c.globalAlpha = 1;
+    if (!met) { // a horror not met yet: a sealed slot
+      c.fillStyle = 'rgba(4,6,8,0.75)'; rrect(c, x + 3 * u, y, bw2 - 6 * u, 70 * u, 8 * u); c.fill();
+      drawWard(c, x + bw2 / 2, y + 28 * u, 12 * u, 'rgba(255,120,100,0.5)', 0, 1.2 * u);
+      c.font = `700 ${8.5 * u}px ${F_CARVE}`; c.fillStyle = 'rgba(207,230,224,0.4)'; T(c, 'LEVEL ' + ROMAN[HORROR_TYPES[t].level], x + bw2 / 2, y + 62 * u);
+    }
     S.buttons.push({ id: 'ft_' + t, r: [x, y, bw2, 70 * u], fn: () => toggleFreeType(t) });
   });
   // the summary and BEGIN
@@ -2012,9 +2022,9 @@ function drawSettings(c) {
   button(c, 'sdone', [cx - 90 * u, Y(480), 180 * u, 48 * u], 'DONE', 18 * u, { hot: true }, () => { S.overlay = null; });
 }
 
-// the Free Mode door: sealed with chains until the campaign is finished
+// the Free Mode door: sealed with chains until the campaign reaches level V
 function freeDoor(c, r) {
-  const u = L.u, [x, y, w, h] = r, open = SAVE.complete;
+  const u = L.u, [x, y, w, h] = r, open = freeOpen();
   if (open) { button(c, 'free', r, 'FREE MODE', 17 * u, { sub: 'build your own board' }, openFreeSetup); return; }
   rrect(c, x, y, w, h, 6 * u);
   c.fillStyle = lin(c, 0, y, 0, y + h, ['#2a3236', '#141a1d']); c.fill();
@@ -2025,7 +2035,7 @@ function freeDoor(c, r) {
   c.setLineDash([]); c.restore();
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${15 * u}px ${F_CARVE}`; spaced(c, '', 2 * u);
   c.fillStyle = 'rgba(207,230,224,0.45)'; T(c, 'FREE MODE', x + w / 2, y + h * 0.38); spaced(c, '', 0);
-  c.font = `italic ${11 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(255,170,150,0.7)'; T(c, 'sealed · finish the campaign to open it', x + w / 2, y + h * 0.74);
+  c.font = `italic ${11 * u}px ${F_JOURNAL}`; c.fillStyle = 'rgba(255,170,150,0.7)'; T(c, 'sealed · reach level ' + ROMAN[CFG.freeUnlockAt] + ' to open it', x + w / 2, y + h * 0.74);
   c.textBaseline = 'alphabetic';
   drawWard(c, x + 26 * u, y + h / 2, 13 * u, 'rgba(255,120,100,0.6)', 0, 1.2 * u); drawWard(c, x + w - 26 * u, y + h / 2, 13 * u, 'rgba(255,120,100,0.6)', 0, 1.2 * u); // the locks
   S.buttons.push({ id: 'free', r, fn: () => { sfx('nope', 0.8); popup('THE DOOR IS SEALED', L.W / 2, y + h + 34 * u, '#ffb0a0', 15 * L.u, 1.4); } });
@@ -2734,6 +2744,11 @@ function drawWon(c) {
   }
   c.font = `${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.7);
   T(c, `sanity ${run.sanity} / ${run.lv.sanity}`, cx, Y(430));
+  if (S.freeOpened) { // a door opens on the title screen
+    const p = 0.6 + 0.4 * Math.sin(S.now * 4);
+    c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = '#ffe0a0';
+    c.shadowColor = '#ffb040'; c.shadowBlur = 14 * u * p; T(c, '✦ FREE MODE IS NOW OPEN ✦', cx, Y(460)); c.shadowBlur = 0; spaced(c, '', 0);
+  }
   c.globalAlpha = 1;
   if (t > 0.6) {
     const bw = 250 * u;
