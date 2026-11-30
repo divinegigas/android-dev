@@ -8,6 +8,7 @@ How this repo works (for people and for Claude): see [CLAUDE.md](CLAUDE.md).
 | Game | What it is | Folder |
 |---|---|---|
 | **Hellfire Klondike** | Klondike solitaire with a gothic rock style, style ranks and an over-the-top victory | [games/hellfire-klondike](games/hellfire-klondike) |
+| **Eldritch Sweeper** | Minesweeper-style cosmic horror: seal the horrors under the stone before your mind goes (in progress, web playtest only) | [games/eldritch-sweeper](games/eldritch-sweeper) |
 
 ## Install a game on your Android phone
 

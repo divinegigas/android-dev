@@ -1,0 +1,116 @@
+// Rules + solver tests. Run: node tools/test/rules-test.js (from the game folder)
+const assert = require('assert');
+const G = require('../../www/game.js');
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('ok', name); };
+
+test('clues count neighbouring horrors', () => {
+  // 3x3, horrors in two corners
+  const b = new G.Board(3, 3, [0, 8], 2);
+  assert.deepStrictEqual(Array.from(b.clue), [-1, 1, 0, 1, 2, 1, 0, 1, -1]);
+});
+
+test('revealing a zero floods open, stops at runes, never opens a horror', () => {
+  const b = new G.Board(4, 4, [15], 1);
+  const r = b.reveal(0);
+  assert.strictEqual(r.kind, 'open');
+  assert.strictEqual(r.cells.length, 15);
+  assert.strictEqual(b.state[15], G.HIDDEN);
+  assert.strictEqual(r.cells[0][1], 0); // the tapped cell is ring 0
+});
+
+test('revealing a horror releases it', () => {
+  const b = new G.Board(3, 3, [4], 1);
+  assert.deepStrictEqual(b.reveal(4), { kind: 'release', cell: 4 });
+  assert.strictEqual(b.state[4], G.RELEASED);
+  assert.strictEqual(b.reveal(4), null);
+});
+
+test('seals: limited, lift off again, win only when every horror is sealed or released', () => {
+  const b = new G.Board(3, 3, [0, 8], 2);
+  assert.strictEqual(b.toggleSeal(1), 'sealed');   // wrong seal
+  assert.strictEqual(b.toggleSeal(0), 'sealed');
+  assert.strictEqual(b.toggleSeal(8), 'empty');    // out of seals
+  assert.strictEqual(b.isWon(), false);
+  assert.strictEqual(b.toggleSeal(1), 'lifted');
+  assert.strictEqual(b.toggleSeal(8), 'sealed');
+  assert.strictEqual(b.isWon(), true);
+  // revealing every safe cell is not enough
+  const c = new G.Board(3, 3, [0], 1);
+  for (let i = 1; i < 9; i++) c.reveal(i);
+  assert.strictEqual(c.isWon(), false);
+  c.reveal(0); // release counts as dealt with
+  assert.strictEqual(c.isWon(), true);
+});
+
+test('lurking counter', () => {
+  const b = new G.Board(3, 3, [0, 8], 3);
+  assert.strictEqual(b.lurking, 2);
+  b.toggleSeal(4); b.reveal(0);
+  assert.strictEqual(b.lurking, 0);
+});
+
+test('solver needs no guesses and never touches a horror', () => {
+  // a classic 50/50: two hidden cells, one horror, no way to tell -> not solvable
+  const fifty = new G.Board(2, 1, [1], 1); // 2x1, start at 0 shows "1", then the global count solves it
+  assert.strictEqual(G.Solver.solve(fifty, 0).solved, true);
+  // 3x2, start at 0 opens 0,1,3,4; both runes see "1" and the horror could be at 2 or 5: a coin flip
+  const coin = new G.Board(3, 2, [2], 1, 0);
+  assert.strictEqual(G.Solver.solve(coin, 0).solved, false);
+  const guess = new G.Board(2, 2, [1], 1); // reveal 0 shows 1: cells 1,2,3 all candidates
+  assert.strictEqual(G.Solver.solve(guess, 0).solved, false);
+});
+
+test('generated campaign boards are no-guess and start in a clearing', () => {
+  for (const lv of G.LEVELS) {
+    for (let k = 0; k < 6; k++) {
+      const b = G.generateBoard(lv.size, lv.size, lv.horrors, G.sealsFor(lv), 1000 * lv.n + k);
+      assert.ok(b.verified, 'level ' + lv.n + ' seed ' + k);
+      assert.strictEqual(b.horrors.length, lv.horrors);
+      assert.strictEqual(b.clue[b.start], 0);
+      assert.ok(G.Solver.solve(b, b.start).solved);
+    }
+  }
+});
+
+test('same seed, same board', () => {
+  const a = G.generateBoard(6, 6, 5, 6, 42), b = G.generateBoard(6, 6, 5, 6, 42);
+  assert.deepStrictEqual(a.horrors, b.horrors); assert.strictEqual(a.start, b.start);
+});
+
+test('campaign table matches the design', () => {
+  assert.strictEqual(G.LEVELS.length, 20);
+  assert.strictEqual(G.LEVELS[19].horrors, 43);
+  const total = G.LEVELS.reduce((s, l) => s + l.sanity, 0);
+  assert.strictEqual(total, 59);
+  assert.strictEqual(G.LEVELS.filter(l => l.seals === 'minus1').length, 5);
+  assert.strictEqual(G.sealsFor(G.LEVELS[0]), 3);
+});
+
+test('a run: releases cost sanity, are saved at once, and 0 sanity loses', () => {
+  G.resetCampaign();
+  const run = new G.Run(1, 7);
+  const h = run.board.horrors.map(x => x.cell);
+  run.reveal(h[0]);
+  assert.strictEqual(run.sanity, 1);
+  assert.strictEqual(G.SAVE.released, 1);
+  assert.strictEqual(run.result, null);
+  run.reveal(h[1]);
+  assert.strictEqual(run.result, 'lost');
+  assert.strictEqual(G.SAVE.released, 2);
+  assert.deepStrictEqual(G.SAVE.unsealedLog, ['deepone', 'deepone']);
+});
+
+test('a run: sealing every horror wins; reset keeps settings and endings', () => {
+  const run = new G.Run(2, 9);
+  for (const hr of run.board.horrors) run.toggleSeal(hr.cell);
+  assert.strictEqual(run.result, 'won');
+  G.levelPassed(2);
+  assert.strictEqual(G.SAVE.level, 3);
+  G.SAVE.sound = false; G.SAVE.endingsSeen = ['dawn'];
+  G.resetCampaign();
+  assert.strictEqual(G.SAVE.level, 1); assert.strictEqual(G.SAVE.released, 0);
+  assert.strictEqual(G.SAVE.sound, false); assert.deepStrictEqual(G.SAVE.endingsSeen, ['dawn']);
+});
+
+console.log(`\n${passed} tests passed`);

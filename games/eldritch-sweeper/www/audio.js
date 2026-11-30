@@ -1,0 +1,192 @@
+'use strict';
+// Eldritch Sweeper: every sound, synthesized in code (no audio files).
+// Sounds are rendered once into buffers when audio starts (on the first tap: browsers only allow sound after a gesture).
+
+const AUDIO = { ctx: null, master: null, bufs: {}, ready: false, drone: null };
+
+function audioUnlock() {
+  if (AUDIO.ctx) { if (AUDIO.ctx.state === 'suspended') AUDIO.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ctx = new AC();
+  AUDIO.ctx = ctx;
+  AUDIO.master = ctx.createGain();
+  AUDIO.master.gain.value = 0.8;
+  const comp = ctx.createDynamicsCompressor(); // stacked sounds never clip harshly
+  comp.threshold.value = -12; comp.knee.value = 8; comp.ratio.value = 6;
+  AUDIO.master.connect(comp); comp.connect(ctx.destination);
+  buildSounds();
+  droneStart();
+}
+
+function sfx(name, gain = 1, rate = 1) {
+  if (!SAVE.sound || !AUDIO.ready) return;
+  const buf = AUDIO.bufs[name];
+  if (!buf) return;
+  const src = AUDIO.ctx.createBufferSource();
+  src.buffer = buf; src.playbackRate.value = rate;
+  const g = AUDIO.ctx.createGain();
+  g.gain.value = gain;
+  src.connect(g); g.connect(AUDIO.master);
+  src.start();
+}
+
+function buzz(pattern) {
+  if (!SAVE.vibe || !navigator.vibrate) return;
+  try { navigator.vibrate(pattern); } catch (e) { /* not supported */ }
+}
+
+// A low, slow ambient bed under everything: two detuned bass tones breathing through a filter.
+function droneStart() {
+  const ctx = AUDIO.ctx;
+  const out = ctx.createGain(); out.gain.value = SAVE.sound ? 0.11 : 0;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; lp.Q.value = 4;
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
+  const lfoG = ctx.createGain(); lfoG.gain.value = 120;
+  lfo.connect(lfoG); lfoG.connect(lp.frequency); lfo.start();
+  [[41.2, 'sawtooth', 0.5], [41.6, 'sawtooth', 0.5], [61.7, 'triangle', 0.35], [82.4, 'sine', 0.2]].forEach(([f, type, g]) => {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+    const og = ctx.createGain(); og.gain.value = g;
+    o.connect(og); og.connect(lp); o.start();
+  });
+  lp.connect(out); out.connect(AUDIO.master);
+  AUDIO.drone = out;
+}
+function droneLevel(v, sec = 1.5) {
+  if (!AUDIO.drone) return;
+  const t = AUDIO.ctx.currentTime, g = AUDIO.drone.gain;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(SAVE.sound ? v : 0, t + sec);
+}
+
+// ---------------------------------------------------------------- sound design
+function buildSounds() {
+  const R = AUDIO.ctx.sampleRate;
+  const make = (sec, fn) => {
+    const n = Math.floor(sec * R), b = AUDIO.ctx.createBuffer(1, n, R);
+    fn(b.getChannelData(0), R);
+    return b;
+  };
+  const rnd = () => Math.random() * 2 - 1;
+  const B = AUDIO.bufs, TAU = Math.PI * 2;
+  const lpCoef = (f, r) => Math.min(1, TAU * f / r);
+
+  // reveal: a dry stone tick with a soft low knock
+  B.tick = make(0.12, (d, r) => {
+    let lp = 0; const a = lpCoef(2400, r);
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      lp += a * (rnd() - lp);
+      d[i] = lp * 0.9 * Math.exp(-t * 70) + Math.sin(TAU * 140 * t) * 0.35 * Math.exp(-t * 40);
+    }
+  });
+
+  // a rune lighting up: a glassy chime, played at different pitches in a cascade
+  B.rune = make(0.9, (d, r) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, e = Math.exp(-t * 5) * Math.min(1, t * 200);
+      d[i] = e * 0.22 * (Math.sin(TAU * 660 * t) + 0.5 * Math.sin(TAU * 990.7 * t + 0.3) + 0.25 * Math.sin(TAU * 1981 * t));
+    }
+  });
+
+  // seal: grinding stone, a rattle of chains, then a deep lock thud. Beefy.
+  B.seal = make(1.1, (d, r) => {
+    let lp = 0, bp1 = 0, bp2 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      // stone grind (0 - 0.22 s): low-passed noise with a ragged amplitude
+      lp += lpCoef(500 + 300 * Math.sin(t * 90), r) * (rnd() - lp);
+      const grind = lp * 1.6 * (t < 0.22 ? (0.6 + 0.4 * Math.sin(t * 160)) * Math.min(1, t * 30) : Math.exp(-(t - 0.22) * 30));
+      // chains (0.05 - 0.3 s): bright metallic clinks
+      const n = rnd(); bp1 += 0.5 * (n - bp1); bp2 += 0.5 * (bp1 - bp2);
+      const clinkEnv = [0.06, 0.11, 0.15, 0.2, 0.26].reduce((s, c) => s + (t > c ? Math.exp(-(t - c) * 60) : 0), 0);
+      const chain = (n - bp2) * 0.25 * clinkEnv + Math.sin(TAU * 2900 * t) * 0.05 * clinkEnv;
+      // lock thud (0.24 s): a falling sine boom
+      const tt = t - 0.24;
+      const thud = tt > 0 ? Math.sin(TAU * (38 + 70 * Math.exp(-tt * 18)) * tt) * 1.1 * Math.exp(-tt * 5.5) : 0;
+      const knock = tt > 0 ? rnd() * 0.5 * Math.exp(-tt * 90) : 0;
+      d[i] = grind * 0.55 + chain + thud + knock;
+    }
+  });
+
+  // lifting a seal: a short stone scrape upward
+  B.unseal = make(0.25, (d, r) => {
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      lp += lpCoef(400 + t * 6000, r) * (rnd() - lp);
+      d[i] = lp * 0.9 * Math.sin(Math.PI * t / 0.25);
+    }
+  });
+
+  // no seals left: a dull thunk
+  B.nope = make(0.2, (d, r) => {
+    for (let i = 0; i < d.length; i++) { const t = i / r; d[i] = Math.sin(TAU * 90 * t) * 0.5 * Math.exp(-t * 25); }
+  });
+
+  // release: a scream of noise sweeping down, a suction roar and a sub drop
+  B.release = make(2.2, (d, r) => {
+    let lp = 0, ph1 = 0, ph2 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      lp += lpCoef(5000 * Math.exp(-t * 2.2) + 120, r) * (rnd() - lp);
+      const f = 70 * Math.exp(-t * 0.8) + 30;
+      ph1 += TAU * f / r; ph2 += TAU * f * 1.51 / r;
+      const saw = ((ph1 / TAU) % 1) * 2 - 1, saw2 = ((ph2 / TAU) % 1) * 2 - 1;
+      const env = Math.min(1, t * 40) * Math.exp(-t * 1.6);
+      const shriek = Math.sin(TAU * (1800 - 1300 * t) * t) * 0.12 * Math.exp(-t * 3);
+      d[i] = (lp * 1.2 + (saw + saw2) * 0.3) * env + shriek + Math.sin(TAU * 32 * t) * 0.6 * Math.exp(-t * 1.2);
+    }
+  });
+
+  // game over: a collapsing drone with a wet crawling texture
+  B.lost = make(3.5, (d, r) => {
+    let lp = 0, ph = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      const f = 110 * Math.exp(-t * 0.6);
+      ph += TAU * f / r;
+      lp += lpCoef(900, r) * (rnd() - lp);
+      const crawl = lp * (0.5 + 0.5 * Math.sin(t * 47 + Math.sin(t * 13) * 3)) * 0.6;
+      d[i] = (Math.sin(ph) * 0.5 + Math.sin(ph * 1.02) * 0.4 + crawl) * Math.min(1, t * 4) * Math.exp(-t * 0.7);
+    }
+  });
+
+  // win: a dark choir chord that blooms open (minor, then the third lifts), with a deep bell
+  B.win = make(4.5, (d, r) => {
+    const notes = [55, 110, 164.8, 220, 329.6];
+    const ph = notes.map(() => 0);
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      const env = Math.min(1, t * 1.2) * Math.exp(-Math.max(0, t - 1.8) * 1.1);
+      let s = 0;
+      notes.forEach((f, k) => {
+        const third = k === 2 ? (t < 1.2 ? 130.8 : 138.6) : f; // C -> C# (A minor -> A major)
+        ph[k] += TAU * third / r;
+        s += Math.sin(ph[k] + 0.3 * Math.sin(ph[k] * 2.01)) * (k ? 0.16 : 0.3);
+      });
+      const bell = Math.sin(TAU * 220 * t) * 0.3 * Math.exp(-t * 1.5) + Math.sin(TAU * 553 * t) * 0.12 * Math.exp(-t * 2.5);
+      d[i] = s * env + bell;
+    }
+  });
+
+  // menu tap
+  B.click = make(0.06, (d, r) => {
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) { const t = i / r; lp += lpCoef(1800, r) * (rnd() - lp); d[i] = lp * 0.6 * Math.exp(-t * 80); }
+  });
+
+  // a low whoosh for level cards
+  B.whoosh = make(1.2, (d, r) => {
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      lp += lpCoef(200 + 900 * Math.sin(Math.PI * t / 1.2), r) * (rnd() - lp);
+      d[i] = lp * 1.2 * Math.sin(Math.PI * t / 1.2);
+    }
+  });
+
+  AUDIO.ready = true;
+}
+
+if (typeof module !== 'undefined') module.exports = {};
