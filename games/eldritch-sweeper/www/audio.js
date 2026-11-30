@@ -252,6 +252,22 @@ function buildSounds() {
     }
   });
 
+  // unlock fanfare: chains snap, a sub boom, then bells climbing a bright arpeggio over a shimmering chord
+  B.unlock = make(3.2, (d, r) => {
+    const bells = [220, 277.2, 329.6, 440, 554.4, 659.3, 880], chord = [110, 164.8, 220, 277.2];
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      lp += lpCoef(3000 * Math.exp(-t * 8) + 200, r) * (rnd() - lp);
+      let v = lp * 0.8 * Math.exp(-t * 14);                                    // the snap
+      v += Math.sin(TAU * (40 + 60 * Math.exp(-t * 10)) * t) * 0.8 * Math.exp(-t * 3); // the boom
+      bells.forEach((f, k) => { const t0 = 0.12 + k * 0.09; if (t > t0) { const tt = t - t0; v += (Math.sin(TAU * f * tt) + 0.4 * Math.sin(TAU * f * 2.76 * tt)) * 0.12 * Math.exp(-tt * 2.6); } });
+      const sw = Math.min(1, Math.max(0, t - 0.6) * 1.5) * Math.exp(-Math.max(0, t - 1.6) * 1.4);
+      chord.forEach((f, k) => { v += Math.sin(TAU * f * t + 0.3 * Math.sin(TAU * 5 * t + k)) * 0.07 * sw; });
+      d[i] = v;
+    }
+  });
+
   B.whoosh = make(1.2, (d, r) => {
     let lp = 0;
     for (let i = 0; i < d.length; i++) {

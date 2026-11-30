@@ -67,7 +67,18 @@ Three tabs:
   and glowing, with its name, and tapping it replays that ending (skippable, unlike the first time). "N OF 4 SEEN".
 
 ## Free Mode (DESIGN.md §4)
-Unlocked by finishing level 20; nothing in it touches the campaign or the endings. Settings (remembered in
+**Opens when the campaign reaches level V** (after the Shore; `CFG.freeUnlockAt`); a campaign reset seals it again.
+It offers only what the campaign has shown you: horror types from the level they're introduced (the rest are sealed
+slots marked with their level), places once reached ("match difficulty" falls back to the furthest place reached).
+Everything is open once the campaign is finished. Nothing in it touches the campaign or the endings.
+
+**UNLOCKED!** Every time a win opens something new for Free Mode, the win screen teases it ("✦ FREE MODE IS NOW OPEN ✦"
+/ "✦ NEW IN FREE MODE ✦") and leaving it plays one card per unlock (Free Mode itself, each horror type, each place):
+a chained tablet shakes and cracks with light, the chains snap (flash, shake, stone shards and sparks, a fanfare of
+bells over a boom), then the thing rises in turning gold and rune-light rays under a punching gold **UNLOCKED**
+(the Free Mode door swings open; a horror writhes; a place appears in a gold frame), with "TAP TO CONTINUE · 1 OF 3".
+Level IV → V unlocks Free Mode, the Great Old One and the Deep; VIII → IX the Shoggoth and the Sky; XII → XIII the
+Thing in the Angles and the Stars; XVI → XVII the Herald and the Void. Settings (remembered in
 `SAVE.freeLast`): **width** and **height** 5–20 (boards don't have to be square), **difficulty** Initiate 10% /
 Scholar 15% / Archaeologist 20% / Madman 25% / Custom, **horrors** (changing it switches to Custom; 1 to 35% of the
 tiles), **sanity** 1–5, **seals** one spare / exact / one short (one short plays like levels 16–20, sacrifice

@@ -959,7 +959,7 @@ function startLevel(n, lvDesc = null) {
   S.lastAct = S.now; S.hint = null;
   const N = S.run.board.n;
   S.openAt = new Float32Array(N).fill(-1); S.sealAt = new Float32Array(N).fill(-10); S.wiggleAt = new Float32Array(N).fill(-10);
-  S.chimes = []; S.rel = null; S.redTint = 0; S.dissolveAt = null; MAGGOTS.length = 0; S.winAt = -10; S.winShown = false; S.lostAt = -10; S.press = null; S.mode = 'reveal';
+  S.chimes = []; S.rel = null; S.redTint = 0; S.dissolveAt = null; MAGGOTS.length = 0; S.winAt = -10; S.winShown = false; S.wonOpened = false; S.unlockQueue = []; S.lostAt = -10; S.press = null; S.mode = 'reveal';
   layoutBoard();
   S.screen = 'play';
   const lv = S.run.lv, prev = LEVELS[n - 2];
@@ -1083,9 +1083,11 @@ const relPhase = () => {
 
 function startWin(lastCell, delay = 0) {
   S.winAt = S.now + delay; S.winFrom = lastCell;
-  const wasOpen = freeOpen();
+  const before = freeUnlocks();
   if (!S.run.lv.practice && !S.run.lv.free) levelPassed(S.run.lv.n);
-  S.freeOpened = !wasOpen && freeOpen();
+  const after = freeUnlocks();
+  S.unlockQueue = after.filter(k => !before.includes(k));
+  S.freeOpened = S.unlockQueue.length > 0;
 }
 function beginWinShow() {
   const b = S.run.board;
@@ -1862,6 +1864,119 @@ function drawSummon(c) {
   T(c, 'one that can be solved without guessing', cx, Y(466));
 }
 
+// ================================================================== UNLOCKED! (new things for Free Mode)
+/** Everything Free Mode currently offers, as keys: 'mode', 'type:goo', 'place:water'... */
+function freeUnlocks() {
+  if (!freeOpen()) return [];
+  return ['mode', ...TYPE_IDS.filter(t => t !== 'deepone' && freeTypeOpen(t)).map(t => 'type:' + t),
+    ...['water', 'sky', 'space', 'void'].filter(freePlaceOpen).map(p => 'place:' + p)];
+}
+/** Leaving a win screen: show any unlock cards first, then carry on. */
+function afterUnlocks(then) {
+  if (!S.unlockQueue || !S.unlockQueue.length) { then(); return; }
+  S.afterUnlock = then; S.unlockIdx = 0; startUnlockCard();
+}
+function startUnlockCard() {
+  openOverlay('unlock'); S.unlockSnapped = false;
+  sfx('drum', 0.6, 0.7); buzz(30);
+}
+function updateUnlock() { // the chains break
+  if (S.overlay !== 'unlock' || S.unlockSnapped || S.now - S.overlayAt < UNLOCK_SNAP) return;
+  S.unlockSnapped = true;
+  const cx = L.W / 2, cy = Y(270);
+  sfx('unlock', 1); buzz([40, 30, 80, 30, 160]);
+  flashIt(0.9, '#fff4d0'); FX.shake = 1;
+  burst(cx, cy, 40, ['#8a9498', '#5a6468', '#c8d0cc'], 320, 3, 500, 1.2, 'dust');
+  burst(cx, cy, 50, ['#ffe0a0', '#ffffff', PAL.rune, '#ffb040'], 260, 2.2, -40, 1.8);
+}
+function unlockTap() {
+  if (S.now - S.overlayAt < 1.1) { S.overlayAt = S.now - 1.1; return; } // hurry the reveal along
+  S.unlockIdx++;
+  if (S.unlockIdx < S.unlockQueue.length) { startUnlockCard(); return; }
+  S.unlockQueue = []; S.overlay = null; const then = S.afterUnlock; S.afterUnlock = null; then();
+}
+const UNLOCK_SNAP = 0.75;
+function unlockInfo(key) {
+  if (key === 'mode') return { kicker: 'A DOOR OPENS', name: 'FREE MODE', line: 'Build your own boards: any size, any difficulty, any horrors you have met. Find it on the title screen.' };
+  const [kind, id] = key.split(':');
+  if (kind === 'type') return { kicker: 'NEW IN FREE MODE', name: HORROR_TYPES[id].name.toUpperCase(), line: 'This horror can now walk your Free Mode boards.', type: id };
+  return { kicker: 'NEW IN FREE MODE', name: BACKDROPS[id].name, line: 'You can now play Free Mode in this place.', place: id };
+}
+function drawUnlock(c) {
+  const u = L.u, cx = L.W / 2, cy = Y(270), t = S.now - S.overlayAt, key = S.unlockQueue[S.unlockIdx], info = unlockInfo(key);
+  const snapped = t >= UNLOCK_SNAP;
+  veil(c, 0.9);
+  // rays of gold and rune light, turning
+  if (snapped) {
+    const k = ease((t - UNLOCK_SNAP) * 2);
+    c.save(); c.translate(cx, cy); c.rotate(S.now * 0.25); c.globalCompositeOperation = 'lighter';
+    for (let r = 0; r < 16; r++) { c.rotate(TAU / 16); c.fillStyle = r % 2 ? `rgba(255,200,110,${0.09 * k})` : `rgba(127,240,220,${0.07 * k})`; c.beginPath(); c.moveTo(0, 0); c.lineTo(-30 * u, -420 * u); c.lineTo(30 * u, -420 * u); c.fill(); }
+    c.restore(); c.globalCompositeOperation = 'source-over';
+    c.fillStyle = radial(c, cx, cy, 0, 180 * u, [`rgba(255,220,150,${0.35 * k})`, 'rgba(0,0,0,0)']); c.fillRect(0, 0, L.W, L.H);
+    drawMotes(c, 3);
+  }
+  if (!snapped) { // a chained tablet, straining
+    const shake = (t / UNLOCK_SNAP) * 6 * u, jx = rand(-shake, shake), jy = rand(-shake, shake);
+    c.save(); c.translate(cx + jx, cy + jy);
+    rrect(c, -85 * u, -110 * u, 170 * u, 220 * u, 16 * u);
+    c.fillStyle = lin(c, 0, -110 * u, 0, 110 * u, ['#4a5458', '#262e32', '#12171a']); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.8)'; c.lineWidth = 2 * u; c.stroke();
+    c.globalAlpha = 0.5 + 0.5 * (t / UNLOCK_SNAP); drawWard(c, 0, 0, 50 * u, '#ffd080', 20 * u * (t / UNLOCK_SNAP), 2.5 * u, t * 2); c.globalAlpha = 1;
+    c.strokeStyle = '#5a524c'; c.lineWidth = 7 * u; c.setLineDash([12 * u, 6 * u]);
+    c.beginPath(); c.moveTo(-130 * u, -90 * u); c.lineTo(130 * u, 90 * u); c.moveTo(-130 * u, 90 * u); c.lineTo(130 * u, -90 * u); c.stroke(); c.setLineDash([]);
+    c.restore();
+    for (let k = 0; k < 4; k++) { // cracks of light spreading through it
+      if (t < k * 0.15) continue;
+      c.strokeStyle = 'rgba(255,230,170,0.9)'; c.lineWidth = 2 * u;
+      const a = k * 1.7 + 0.4; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * 60 * u, cy + Math.sin(a) * 80 * u); c.lineTo(cx + Math.cos(a + 0.4) * 90 * u, cy + Math.sin(a + 0.4) * 100 * u); c.stroke();
+    }
+  } else {
+    // what was behind the seal rises into the light
+    const k = ease((t - UNLOCK_SNAP) * 1.8), bob = Math.sin(S.now * 2) * 4 * u, y = cy + (1 - k) * 40 * u + bob;
+    c.globalAlpha = k;
+    if (info.type === 'shoggoth') drawShoggoth(c, cx, y, 250 * u, 150 * u, false, 1.3, S.now);
+    else if (info.type) drawHorror(c, info.type, cx, y, 200 * u, false, 1.3, S.now);
+    else if (info.place) { // a window onto the place, in a gold frame
+      const w = 250 * u, h = 170 * u, bg = backdrop(info.place);
+      c.save(); rrect(c, cx - w / 2, y - h / 2, w, h, 12 * u); c.clip();
+      c.drawImage(bg, bg.width * 0.1, bg.height * 0.05, bg.width * 0.8, bg.height * 0.55, cx - w / 2, y - h / 2, w, h);
+      c.restore();
+      rrect(c, cx - w / 2, y - h / 2, w, h, 12 * u); c.strokeStyle = '#e8c070'; c.lineWidth = 4 * u; c.shadowColor = '#ffb040'; c.shadowBlur = 16 * u; c.stroke(); c.shadowBlur = 0;
+    } else { // Free Mode: the stone door swings open, light pouring out
+      const open = ease((t - UNLOCK_SNAP) * 1.2), dw = 70 * u, dh = 180 * u;
+      c.fillStyle = radial(c, cx, y, 0, 120 * u, ['#fff4d0', '#ffd080', 'rgba(255,180,80,0)']); c.fillRect(cx - dw, y - dh / 2, dw * 2, dh);
+      for (const sd of [-1, 1]) { // two stone halves sliding apart, evenly
+        const wd = dw * (1 - open * 0.6), x0 = sd < 0 ? cx - open * dw * 0.9 - wd : cx + open * dw * 0.9;
+        c.fillStyle = lin(c, 0, y - dh / 2, 0, y + dh / 2, ['#56666c', '#2c383c']);
+        c.fillRect(x0, y - dh / 2, wd, dh);
+      }
+      c.strokeStyle = '#e8c070'; c.lineWidth = 4 * u; c.strokeRect(cx - dw - 6 * u, y - dh / 2 - 6 * u, dw * 2 + 12 * u, dh + 12 * u);
+    }
+    c.globalAlpha = 1;
+  }
+  // the words: UNLOCKED punches in, gold
+  const tk = clamp((t - UNLOCK_SNAP) / 0.25, 0, 1);
+  if (tk > 0) {
+    const sc = 2.2 - 1.2 * ease(tk);
+    c.save(); c.translate(cx, Y(470)); c.scale(sc, sc); c.globalAlpha = tk;
+    c.textAlign = 'center'; c.font = `700 ${46 * u}px ${F_TITLE}`;
+    c.lineJoin = 'round'; c.lineWidth = 8 * u; c.strokeStyle = '#1a0e04'; c.strokeText('UNLOCKED', 0, 0);
+    c.fillStyle = lin(c, 0, -40 * u, 0, 0, ['#fff4c8', '#ffd070', '#b07010']); c.shadowColor = '#ffb040'; c.shadowBlur = 24 * u; c.fillText('UNLOCKED', 0, 0); c.shadowBlur = 0;
+    c.restore(); c.globalAlpha = 1;
+    const a2 = ease((t - UNLOCK_SNAP - 0.3) * 2.5);
+    c.globalAlpha = a2; c.textAlign = 'center';
+    c.font = `700 ${12 * u}px ${F_CARVE}`; spaced(c, '', 5 * u); c.fillStyle = rgba(PAL.rune, 0.9); T(c, info.kicker, cx, Y(500)); spaced(c, '', 0);
+    carvedTitle(c, info.name, cx, Y(542), (info.name.length > 14 ? 24 : 32) * u, F_CARVE);
+    c.font = `italic ${16 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
+    wrapText(c, info.line, cx, Y(578), 300 * u, 21 * u);
+    c.globalAlpha = a2 * (0.5 + 0.5 * Math.sin(S.now * 3));
+    c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.mist;
+    T(c, S.unlockQueue.length > 1 ? `TAP TO CONTINUE · ${S.unlockIdx + 1} OF ${S.unlockQueue.length}` : 'TAP TO CONTINUE', cx, Y(680)); spaced(c, '', 0);
+    c.globalAlpha = 1;
+  }
+  S.buttons.push({ id: 'unlock', r: [0, 0, L.W, L.H], fn: unlockTap });
+}
+
 function newCampaign() {
   if (hasProgress()) { openOverlay('confirm'); return; }
   resetCampaign(); startStory();
@@ -1876,6 +1991,7 @@ function update(dt) {
   while (S.chimes.length && S.chimes[0].t <= S.now) { const ch = S.chimes.shift(); sfx('rune', ch.g, ch.rate); }
   if (S.screen === 'story') updateStory(dt);
   if (S.screen === 'recap') updateRecap();
+  updateUnlock();
   if (S.screen === 'play' && S.run && S.run.lv.practice && !busy() && !S.hint && S.now - (S.lastAct || 0) > CFG.hintAfter) S.hint = findHint(S.run.board);
   if (S.screen === 'play' && TILES && Math.abs(TILES.size - Math.round(L.ce)) > 1 && S.now - (S.zoomAt || 0) > 0.2 && !S.pinch) {
     const sz = Math.round(L.ce); TILES = makeTiles(sz); TILES.size = sz;
@@ -1918,7 +2034,7 @@ function update(dt) {
   }
   updateMaggots(dt);
   if (S.winAt > 0 && S.now >= S.winAt && !S.winShown) { S.winShown = true; beginWinShow(); }
-  if (S.winAt > 0 && S.now >= S.winAt + 1.6 && S.overlay !== 'won' && S.overlay !== 'tbc') { openOverlay('won'); sfx('whoosh', 0.5); }
+  if (S.winAt > 0 && S.now >= S.winAt + 1.6 && !S.wonOpened) { S.wonOpened = true; openOverlay('won'); sfx('whoosh', 0.5); }
   if (S.winAt > 0 && S.now >= S.winAt) {
     if (Math.random() < dt * 30) burst(rand(0, L.W), rand(L.by, L.by + L.ih), 1, [PAL.rune, '#ffffff', '#8cf08a'], 30, 1.5, -60, 1.6);
   }
@@ -2141,6 +2257,7 @@ function drawPlay(c) {
   else if (S.overlay === 'lost') drawLost(c);
   else if (S.overlay === 'menu') drawMenu(c);
   else if (S.overlay === 'tbc') drawTbc(c);
+  else if (S.overlay === 'unlock') drawUnlock(c);
 }
 
 function drawCell(c, i) {
@@ -2744,10 +2861,11 @@ function drawWon(c) {
   }
   c.font = `${14 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.7);
   T(c, `sanity ${run.sanity} / ${run.lv.sanity}`, cx, Y(430));
-  if (S.freeOpened) { // a door opens on the title screen
+  if (S.freeOpened) { // something new waits behind the next button
     const p = 0.6 + 0.4 * Math.sin(S.now * 4);
     c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = '#ffe0a0';
-    c.shadowColor = '#ffb040'; c.shadowBlur = 14 * u * p; T(c, '✦ FREE MODE IS NOW OPEN ✦', cx, Y(460)); c.shadowBlur = 0; spaced(c, '', 0);
+    c.shadowColor = '#ffb040'; c.shadowBlur = 14 * u * p;
+    T(c, S.unlockQueue.includes('mode') ? '✦ FREE MODE IS NOW OPEN ✦' : '✦ NEW IN FREE MODE ✦', cx, Y(460)); c.shadowBlur = 0; spaced(c, '', 0);
   }
   c.globalAlpha = 1;
   if (t > 0.6) {
@@ -2763,8 +2881,8 @@ function drawWon(c) {
       button(c, 'wmenu', [cx - bw / 2, Y(560), bw, 46 * u], 'I AM READY', 15 * u, {}, toTitle);
       return;
     }
-    button(c, 'next', [cx - bw / 2, Y(486), bw, 60 * u], 'DESCEND', 24 * u, { hot: true, sub: run.lv.n < LEVELS.length ? 'to level ' + ROMAN[run.lv.n + 1] : 'the last seal closes' }, nextLevel);
-    button(c, 'wmenu', [cx - bw / 2, Y(560), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
+    button(c, 'next', [cx - bw / 2, Y(486), bw, 60 * u], 'DESCEND', 24 * u, { hot: true, sub: run.lv.n < LEVELS.length ? 'to level ' + ROMAN[run.lv.n + 1] : 'the last seal closes' }, () => afterUnlocks(nextLevel));
+    button(c, 'wmenu', [cx - bw / 2, Y(560), bw, 46 * u], 'MAIN MENU', 15 * u, {}, () => afterUnlocks(toTitle));
   }
 }
 
@@ -3002,5 +3120,5 @@ window.ELDRITCH = {
   tap(x, y) { onDown(x, y); onUp(x, y); },
   cellCenter(i) { const p = cellXY(i); return { x: p.x + L.ce / 2, y: p.y + L.ce / 2 }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
-  startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, startTutorial, tutGo, startRelease, relPhase, openJournal, openFreeSetup, startFree, freeStep, toTitle, newCampaign, nextLevel, restartLevel,
+  unlockTap, afterUnlocks, startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, startTutorial, tutGo, startRelease, relPhase, openJournal, openFreeSetup, startFree, freeStep, toTitle, newCampaign, nextLevel, restartLevel,
 };

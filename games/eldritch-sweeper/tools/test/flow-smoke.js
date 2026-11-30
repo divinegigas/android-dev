@@ -12,6 +12,7 @@ const path = require('path');
   await pg.addInitScript(() => localStorage.clear());
   await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html'));
   await pg.waitForTimeout(900);
+  const passUnlocks = () => pg.evaluate(() => { let n = 0; while (ELDRITCH.S.overlay === 'unlock' && n++ < 20) { ELDRITCH.step(1 / 60, 80); ELDRITCH.tapButton('unlock'); } ELDRITCH.step(1 / 60, 30); return n; });
   const shot = async name => { await pg.screenshot({ path: path.join(out, name + '.png') }); console.log('shot', name); };
   const E = (fn, arg) => pg.evaluate(fn, arg);
   const step = (n = 30) => E(n => ELDRITCH.step(1 / 60, n), n);
@@ -70,7 +71,8 @@ const path = require('path');
 
   // win level 4: on to the Deep (level 5) and its new horror
   await E(() => { ELDRITCH.startLevel(4); ELDRITCH.dismissIntro(); ELDRITCH.step(1 / 60, 170); });
-  await E(() => { ELDRITCH.S.mode = 'seal'; const b = ELDRITCH.S.run.board; for (const hr of b.horrors) { const p = ELDRITCH.cellCenter(hr.cells[0]); ELDRITCH.tap(p.x, p.y); } ELDRITCH.step(1 / 60, 200); ELDRITCH.tapButton('next'); ELDRITCH.step(1 / 60, 90); });
+  await E(() => { ELDRITCH.S.mode = 'seal'; const b = ELDRITCH.S.run.board; for (const hr of b.horrors) { const p = ELDRITCH.cellCenter(hr.cells[0]); ELDRITCH.tap(p.x, p.y); } ELDRITCH.step(1 / 60, 200); ELDRITCH.tapButton('next'); ELDRITCH.step(1 / 60, 20); });
+  console.log('unlock cards after level 4:', await passUnlocks()); await E(() => ELDRITCH.step(1 / 60, 60));
   await shot('16_newtype_goo');
   const l5 = await E(() => ({ overlay: ELDRITCH.S.overlay, level: ELDRITCH.S.run.lv.n }));
   console.log('level 5', JSON.stringify(l5));
@@ -109,7 +111,9 @@ const path = require('path');
   });
   console.log('level 20', JSON.stringify(fin));
   await shot('24_won_20');
-  await E(() => { ELDRITCH.tapButton('next'); ELDRITCH.step(1 / 60, 30); }); await shot('25_recap_start');
+  await E(() => { ELDRITCH.tapButton('next'); ELDRITCH.step(1 / 60, 10); });
+  console.log('unlock cards after level 20:', await passUnlocks());
+  await shot('25_recap_start');
   await E(() => ELDRITCH.step(1 / 60, 400)); await shot('26_recap');
   await E(() => { ELDRITCH.tapButton('recap'); ELDRITCH.step(1 / 60, 200); }); await shot('27_ending');
   for (let k = 0; k < 6; k++) await E(() => { ELDRITCH.tapButton('story'); ELDRITCH.tapButton('story'); ELDRITCH.step(1 / 60, 10); });
