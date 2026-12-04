@@ -1,0 +1,8 @@
+{
+  "appId": "com.divinegigas.jingle",
+  "appName": "Jingle Klondike",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#04100a"
+  }
+}
