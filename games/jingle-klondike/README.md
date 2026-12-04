@@ -225,6 +225,10 @@ The Christmas version:
 
 1. ~~Copy the game as Jingle Klondike, Christmas music (9 tracks), Christmas colours, falling snow, title, Christmas
    Eve table, record sleeves, Christmas names (difficulties, Nice List, style rank MIRACULOUS)~~ (done)
-2. Christmas card backs and the other four tables
-3. The win celebration and sound effects (sleigh bells, chimes), Christmas results panel
-4. Launcher icon, then the APK (when the owner is happy)
+2. ~~More reindeer and no pentagrams: the dealing screen spins a holly wreath with a red bow; Santa's sleigh and four
+   galloping reindeer fly across the sky (every 10-20 s on the title and record screens, softly behind the title;
+   at the start of every deal and every win); a frosty herd grazes among the pines on the Christmas Eve table; the
+   Gilded Star card back has a real star~~ (done)
+3. Christmas card backs and the other four tables
+4. The win celebration and sound effects (sleigh bells, chimes), Christmas results panel
+5. Launcher icon, then the APK (when the owner is happy)

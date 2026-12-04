@@ -320,13 +320,7 @@ function backGilded(c, w, h) {
   }
   c.strokeStyle = PAL.gold; c.lineWidth = w * 0.02;
   const rr = w * 0.2;
-  c.beginPath();
-  for (let k = 0; k < 5; k++) {
-    const a = -Math.PI / 2 + k * 4 * Math.PI / 5;
-    const x = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a);
-    k ? c.lineTo(x, y) : c.moveTo(x, y);
-  }
-  c.closePath(); c.stroke();
+  starPath(c, cx, cy, rr, 5, 0.42); c.stroke();
   c.beginPath(); c.arc(cx, cy, rr * 1.08, 0, Math.PI * 2); c.stroke();
   c.fillStyle = PAL.gold;
   for (const [x, y] of [[0.18, 0.14], [0.82, 0.14], [0.18, 0.86], [0.82, 0.86]]) { c.beginPath(); c.arc(w * x, h * y, w * 0.035, 0, Math.PI * 2); c.fill(); }
@@ -447,12 +441,100 @@ function drawEmbers(c) {
   }
 }
 
+// ================================================================== reindeer
+// A reindeer seen from the side, facing right, centred on its body; s = body length.
+// pose: 'stand', 'graze' (head down) or a number (gallop phase, for flying).
+function reindeer(c, x, y, s, color, pose = 'stand') {
+  c.save(); c.translate(x, y);
+  c.fillStyle = color; c.strokeStyle = color; c.lineCap = 'round'; c.lineJoin = 'round';
+  const graze = pose === 'graze', run = typeof pose === 'number' ? pose : null;
+  c.beginPath(); c.ellipse(0, 0, s * 0.5, s * 0.2, 0, 0, Math.PI * 2); c.fill();         // body
+  c.beginPath(); c.ellipse(s * 0.32, -s * 0.06, s * 0.2, s * 0.17, 0, 0, Math.PI * 2); c.fill(); // chest
+  // neck and head
+  const hx = graze ? s * 0.62 : s * 0.6, hy = graze ? s * 0.35 : -s * 0.46;
+  c.lineWidth = s * 0.16; c.beginPath(); c.moveTo(s * 0.36, -s * 0.08); c.lineTo(hx - s * 0.04, hy); c.stroke();
+  c.save(); c.translate(hx, hy); c.rotate(graze ? 1.2 : 0.35);
+  c.beginPath(); c.ellipse(s * 0.06, 0, s * 0.15, s * 0.075, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.moveTo(-s * 0.06, -s * 0.04); c.lineTo(-s * 0.16, -s * 0.12); c.lineTo(-s * 0.03, -s * 0.08); c.fill(); // ear
+  // antlers: two branching beams sweeping back
+  c.lineWidth = s * 0.035;
+  for (const [ox, sc] of [[0, 1], [s * 0.05, 0.85]]) {
+    c.save(); c.translate(-s * 0.02 + ox, -s * 0.06); c.scale(sc, sc);
+    c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-s * 0.12, -s * 0.2, -s * 0.06, -s * 0.42);
+    c.moveTo(-s * 0.07, -s * 0.14); c.lineTo(s * 0.06, -s * 0.24);
+    c.moveTo(-s * 0.08, -s * 0.26); c.lineTo(-s * 0.2, -s * 0.36);
+    c.moveTo(-s * 0.07, -s * 0.32); c.lineTo(s * 0.04, -s * 0.44);
+    c.stroke(); c.restore();
+  }
+  c.restore();
+  c.beginPath(); c.moveTo(-s * 0.48, -s * 0.08); c.lineTo(-s * 0.62, -s * 0.16); c.lineTo(-s * 0.5, 0); c.fill(); // tail
+  // legs
+  c.lineWidth = s * 0.07;
+  const leg = (x0, a, knee) => {
+    const l = s * 0.28, kx = x0 + Math.sin(a) * l, ky = s * 0.12 + Math.cos(a) * l;
+    c.beginPath(); c.moveTo(x0, s * 0.1); c.lineTo(kx, ky); c.lineTo(kx + Math.sin(a + knee) * l, ky + Math.cos(a + knee) * l); c.stroke();
+  };
+  if (run === null) { for (const lx of [-0.34, -0.24, 0.26, 0.36]) leg(lx * s, 0, 0); }
+  else {
+    const sw = Math.sin(run) * 0.5;
+    leg(-s * 0.32, -0.9 - sw, 0.9); leg(-s * 0.22, -0.7 - sw, 1.1); // back legs kick out behind
+    leg(s * 0.3, 1.2 + sw, -1.6); leg(s * 0.4, 1.0 + sw, -1.3);     // front legs tucked forward
+  }
+  c.restore();
+}
+
+// Santa's sleigh and a team of reindeer gliding across the sky, glowing gold, leaving a sparkle trail.
+const FLY = { start: -99, dur: 7, next: 4, dir: 1, y: 0.2 };
+function flyStart(now) {
+  if (now && S.now - FLY.start < FLY.dur) return;
+  FLY.start = S.now; FLY.dir = Math.random() < 0.5 ? 1 : -1; FLY.y = 0.07 + Math.random() * 0.06;
+  FLY.next = S.now + FLY.dur + 9 + Math.random() * 8;
+}
+function drawFlyover(c) {
+  if ((S.screen === 'title' || S.screen === 'records') && S.now > FLY.next) flyStart();
+  const p = (S.now - FLY.start) / FLY.dur;
+  if (p < 0 || p > 1) return;
+  const { W, H, u } = L, s = 30 * u, d = FLY.dir;
+  const headX = d > 0 ? -60 * u + p * (W + 260 * u) : W + 60 * u - p * (W + 260 * u);
+  const pathY = x => H * FLY.y + Math.sin((x / W) * Math.PI * 1.2 + 0.4) * 16 * u;
+  const col = '#ffd98a';
+  c.save(); if (S.screen === 'title' || S.screen === 'records') c.globalAlpha = 0.6;
+  // sparkle trail
+  for (let k = 0; k < 26; k++) {
+    const tx = headX - d * (200 * u + k * 9 * u), ty = pathY(tx) + 10 * u + Math.sin(S.now * 9 + k) * 4 * u;
+    const a = (1 - k / 26) * 0.8;
+    starPath(c, tx, ty, (1 + (k % 3)) * 1.4 * u, 4, 0.3); c.fillStyle = rgba(k % 2 ? '#ffffff' : col, a); c.fill();
+  }
+  // sleigh
+  const sx = headX - d * 180 * u, sy = pathY(sx);
+  c.save(); c.translate(sx, sy); c.scale(d, 1); c.rotate(Math.cos((sx / W) * Math.PI * 1.2 + 0.4) * 0.15);
+  c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 2 * u;
+  c.beginPath(); c.moveTo(-24 * u, -4 * u); c.lineTo(14 * u, -4 * u); c.quadraticCurveTo(26 * u, -6 * u, 24 * u, -16 * u);
+  c.lineTo(18 * u, -14 * u); c.lineTo(16 * u, 6 * u); c.lineTo(-20 * u, 6 * u); c.quadraticCurveTo(-28 * u, 4 * u, -24 * u, -4 * u); c.fill();
+  c.beginPath(); c.moveTo(-26 * u, 12 * u); c.lineTo(22 * u, 12 * u); c.quadraticCurveTo(30 * u, 12 * u, 28 * u, 4 * u); c.stroke(); // runner
+  c.beginPath(); c.arc(-12 * u, -12 * u, 9 * u, 0, Math.PI * 2); c.fill();   // sack
+  c.beginPath(); c.arc(4 * u, -12 * u, 6 * u, 0, Math.PI * 2); c.fill();     // driver
+  c.beginPath(); c.moveTo(0, -17 * u); c.lineTo(8 * u, -17 * u); c.lineTo(2 * u, -27 * u); c.fill(); // hat
+  c.restore();
+  // reins and four reindeer, two by two
+  c.strokeStyle = rgba(col, 0.6); c.lineWidth = u;
+  c.beginPath(); c.moveTo(sx + d * 20 * u, sy - 8 * u); c.lineTo(headX, pathY(headX) - 4 * u); c.stroke();
+  for (let k = 3; k >= 0; k--) {
+    const rx = headX - d * (k * 38 * u + (k % 2) * 4 * u), ry = pathY(rx) - (k % 2) * 8 * u;
+    c.save(); c.translate(rx, ry); c.scale(d, 1);
+    c.rotate(Math.cos((rx / W) * Math.PI * 1.2 + 0.4) * 0.15 * d);
+    reindeer(c, 0, 0, s, k % 2 ? 'rgba(255,217,138,0.75)' : col, S.now * 10 + k * 1.3);
+    c.restore();
+  }
+  c.restore();
+}
+
 // ================================================================== game flow
 function startDealing() {
   const g = S.game;
   if (g && !S.win && !g.isWon && g.moves > 0) recordLoss(S.gameDiff);
   S.screen = 'dealing';
-  S.dealingSince = S.now;
+  S.dealingSince = S.now; flyStart(true);
   S.dealer = new Dealer(S.diff);
   sfx('rank', 0.8);
 }
@@ -719,6 +801,7 @@ function draw() {
   c.setTransform(1, 0, 0, 1, 0, 0);
   if (BG) c.drawImage(BG, 0, 0); else { c.fillStyle = PAL.night; c.fillRect(0, 0, L.W, L.H); }
   drawEmbers(c);
+  drawFlyover(c);
   if (S.screen === 'title') drawTitle(c);
   else if (S.screen === 'board') drawBoard(c);
   else if (S.screen === 'name') drawNameEntry(c);
@@ -1205,10 +1288,28 @@ function drawDealing(c) {
     const rr = r * (1 - k * 0.22), rot = t * (1 + k * 0.7) * (k % 2 ? -1 : 1);
     c.beginPath(); c.arc(cx, cy, rr, rot, rot + Math.PI * 1.4); c.stroke();
   }
-  c.save(); c.translate(cx, cy); c.rotate(t * 1.6);
-  c.strokeStyle = PAL.gold; c.beginPath();
-  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 4 * Math.PI / 5; const x = r * 0.55 * Math.cos(a), y = r * 0.55 * Math.sin(a); k ? c.lineTo(x, y) : c.moveTo(x, y); }
-  c.closePath(); c.stroke(); c.restore();
+  // a spinning holly wreath with a red bow
+  c.save(); c.translate(cx, cy); c.rotate(t * 0.9);
+  for (let k = 0; k < 14; k++) {
+    const a = k * Math.PI * 2 / 14;
+    hollyLeaf(c, r * 0.5 * Math.cos(a), r * 0.5 * Math.sin(a), r * 0.32, a + 1.9, k % 2 ? '#1d8a3c' : '#14702c');
+  }
+  for (let k = 0; k < 7; k++) {
+    const a = (k + 0.5) * Math.PI * 2 / 7, x = r * 0.52 * Math.cos(a), y = r * 0.52 * Math.sin(a);
+    for (const [dx, dy] of [[0, 0], [0.07, 0.04], [-0.02, 0.08]]) {
+      c.fillStyle = '#e0142a'; c.beginPath(); c.arc(x + dx * r, y + dy * r, r * 0.05, 0, Math.PI * 2); c.fill();
+    }
+  }
+  c.restore();
+  // the bow stays upright at the bottom
+  c.save(); c.translate(cx, cy + r * 0.62); c.fillStyle = '#d4102a';
+  for (const sg of [-1, 1]) {
+    c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(sg * r * 0.3, -r * 0.22, sg * r * 0.26, r * 0.06); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(sg * r * 0.1, r * 0.3); c.lineTo(sg * r * 0.18, r * 0.26); c.closePath(); c.fill();
+  }
+  c.fillStyle = PAL.gold; c.beginPath(); c.arc(0, 0, r * 0.06, 0, Math.PI * 2); c.fill();
+  c.restore();
+  holly(c, cx, cy, r * 0.3);
   for (let k = 0; k < 5; k++) {
     c.save(); c.translate(cx, cy + r * 2.6);
     c.rotate(((k - 2) * 12 + Math.sin(t * 6 + k) * 6) * Math.PI / 180);
@@ -1460,6 +1561,12 @@ TABLES.altar.draw = (c, W, H, u) => {
   for (let x = -20 * u; x < W + 20 * u; x += (26 + R() * 22) * u) {
     const h = (50 + R() * 60) * u, w = h * 0.42;
     c.beginPath(); c.moveTo(x - w, H); c.lineTo(x, H - h); c.lineTo(x + w, H); c.closePath(); c.fill();
+  }
+  // a little herd of reindeer grazing among them
+  for (const [x, sz, flip, pose] of [[0.14, 40, 1, 'stand'], [0.3, 32, 1, 'graze'], [0.7, 42, -1, 'stand'], [0.87, 30, -1, 'graze']]) {
+    c.save(); c.translate(W * x, H - sz * 0.62 * u); c.scale(flip, 1);
+    reindeer(c, 0, 0, sz * u, 'rgba(200,230,210,0.2)', pose);
+    c.restore();
   }
   c.strokeStyle = 'rgba(255,255,255,0.04)'; c.lineWidth = 18 * u;
   c.beginPath(); c.moveTo(-W * 0.2, H * 0.35); c.lineTo(W * 1.2, H * 0.12); c.stroke();
@@ -2205,7 +2312,7 @@ function startWin() {
   const secs = Math.floor(S.elapsed);
   const isBest = recordWin(S.gameDiff, secs);
   S.win = new WinShow(secs, S.game.moves, isBest);
-  emberBoost = 5;
+  emberBoost = 5; flyStart(true);
   sfx('win', 1);
   musicDuck(5);
   buzz([60, 50, 60, 50, 60, 120, 260, 90, 120, 60, 420]);
