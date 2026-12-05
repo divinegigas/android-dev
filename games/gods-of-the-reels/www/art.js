@@ -48,6 +48,12 @@ const S = {
   sel: -1, drag: null, lastAct: 0, hint: null,
   particles: [], floaters: [], fx: [], banner: null, chainText: null,
   shake: 0, hype: 0, reelFx: new Array(NREELS).fill(-10), hitFx: new Array(NREELS).fill(-10),
+  splash: null,                          // a line win's big picture { sym, count, lines, pay, t0, dur }
+  big: null, bigThen: null,              // the BIG WIN / REEL FRENZY takeover { r, t0, dur }
+  jp: { val: 0, target: 1 }, jpFx: -10,  // the Treasure of Ra as shown (catches up as specials fly into it)
+  flyers: [],                            // specials flying into the Treasure of Ra
+  jpShow: null,                          // the jackpot opening { ph, t0, bolts }
+  moveRespins: 0, frenzyUntil: 0, coinT: 0,
   build: null,                           // lines building up as a spin's reels land { runs: [{line, n}], upto }
   buttons: [], pressed: null,
   // the slot layer, as shown on screen
@@ -639,12 +645,14 @@ function startPhase(ph) {
     if (ph.stuck) banner('NO MOVES', 'SHUFFLING THE MACHINE');
   } else if (ph.kind === 'spin') beginSpin(ph);
   else if (ph.kind === 'reels') beginReels(ph);
+  else if (ph.kind === 'jackpot') beginJackpot(ph);
 }
 /** A full spin: columns stop left to right; a column that could finish a line (or a scatter run) stops slowly. */
 function beginSpin(ph) {
   const stops = []; let extra = 0;
-  for (let c = 0; c < REELS_X; c++) { if (ph.tease[c]) extra += 0.95; stops.push(0.6 + c * 0.28 + extra); }
-  ph.stops = stops; ph.dur = stops[REELS_X - 1] + 0.6; ph.nextTick = 0;
+  for (let c = 0; c < REELS_X; c++) { if (ph.tease[c]) extra += 1.4; stops.push(1.1 + c * 0.42 + extra); }
+  ph.stops = stops; ph.dur = stops[REELS_X - 1] + 0.7; ph.nextTick = 0;
+  S.hype = Math.max(S.hype, S.now + ph.dur); // the cabinet lights chase the whole spin
   S.rv = ph.reelsAfter; S.winShow = null;
   S.spinA = ph.reels.map(r => r.held ? null : { t0: S.now + 0.12, dur: stops[r.k % REELS_X] - 0.12, from: r.from, to: r.to });
   sfx('lever', 0.7); buzz(25);
@@ -689,6 +697,7 @@ function lineRuns(rv) {
   });
   return out;
 }
+const MINI_DUR = 1.0, MINI_GAP = 0.22; // a mini re-spin's length, and the gap between several starting
 /** What a clear did to the reels: pips, wild reels, locks, mini re-spins, then any payline wins and free spins. */
 function beginReels(ph) {
   let t = 0;
@@ -702,19 +711,27 @@ function beginReels(ph) {
     ph.locks.forEach(k => { S.lockFx[k] = S.now; S.reelFx[k] = S.now; floater('LOCKED!', reelCX(k), reelCY(k), '#ffe27a', 13, 1.3); sparkle(reelCX(k), reelCY(k), '#ffd34a', 20); });
   }
   ph.respins.forEach((r, n) => {
-    const d = t + n * 0.14;
-    S.spinA[r.k] = { t0: S.now + d, dur: 0.6, from: r.from, to: r.to, mini: true };
-    later(d, () => sfx('mini', 0.5, 1 + n * 0.06));
-    later(d + 0.6, () => {
+    const d = t + n * MINI_GAP;
+    S.spinA[r.k] = { t0: S.now + d, dur: MINI_DUR, from: r.from, to: r.to, mini: true };
+    const count = ++S.moveRespins;
+    later(d, () => {
+      sfx('mini', 0.5 + Math.min(0.4, count * 0.05), 1 + Math.min(12, count - 1) * 0.06);
+      if (count === CFG.frenzyAt) { // lots of reels re-spinning in one move: REEL FRENZY
+        banner('REEL FRENZY!', 'EVERY RE-SPUN REEL PAYS ' + CFG.frenzyPerReel + ' × CASCADE');
+        sfx('bell', 0.7); buzz([40, 30, 40, 30, 120]); S.frenzyUntil = S.now + 6; S.hype = Math.max(S.hype, S.now + 6);
+        S.shake = Math.max(S.shake, 8 * L.u); coinShower(60);
+      } else if (count > CFG.frenzyAt) { floater('FRENZY ×' + count, reelCX(r.k), reelCY(r.k) - L.cs, '#ff9ad0', 13, 1.0); }
+    });
+    later(d + MINI_DUR, () => {
       buzz(12); S.reelFx[r.k] = S.now;
       const w = ph.wins.filter(w => w.reels.includes(r.k)).reduce((m, w) => Math.max(m, w.count), 0);
       if (w) { sfx('dun' + Math.min(4, w - 1), 0.9); S.hitFx[r.k] = S.now; S.shake = Math.max(S.shake, (2 + w) * L.u); sparkle(reelCX(r.k), reelCY(r.k), '#ffe27a', 24); buzz([30, 20, 60]); }
       else if (r.to === SCATTER) { sfx('chime', 0.6); S.hitFx[r.k] = S.now; }
     });
   });
-  if (ph.respins.length) t += 0.6 + (ph.respins.length - 1) * 0.14 + 0.12;
+  if (ph.respins.length) t += MINI_DUR + (ph.respins.length - 1) * MINI_GAP + 0.15;
   S.rv = ph.after;
-  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points)); t += 1.8; }
+  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points)); t += 3.1; }
   if (ph.scatter) { const sc = ph.scatter; later(t, () => showScatter(sc)); t += 1.9; }
   ph.dur = t;
 }
@@ -725,8 +742,48 @@ function showWins(wins, points) {
   coinShower(big ? 90 : 40); S.hype = Math.max(S.hype, S.now + (big ? 3 : 2)); S.shake = Math.max(S.shake, (big ? 8 : 4) * L.u);
   wins.forEach(w => w.reels.forEach(k => { S.reelFx[k] = S.now; }));
   MUSIC.duck(big ? 2.4 : 1.4);
-  floater((wins.length > 1 ? wins.length + ' LINES! ' : 'LINE WIN! ') + '+' + points.toLocaleString('en-US'), L.W / 2, L.by + L.bh * 0.5, '#ffe27a', big ? 24 : 19, 1.8);
+  // then the big picture: the winning symbol fills the machine, the bell rings and the coins pour out
+  const top = wins.reduce((a, b) => b.pay > a.pay ? b : a);
+  later(0.45, () => {
+    S.splash = { sym: top.sym, count: top.count, lines: wins.length, pay: points, t0: S.now, dur: 2.5 };
+    sfx('bell', 0.55); buzz([30, 20, 30, 20, 30]);
+  });
 }
+/** The big picture for a line win: rays, the symbol huge, how many in a row, the pay counting up. */
+function drawSplash() {
+  const sp = S.splash; if (!sp) return;
+  const u = L.u, a = S.now - sp.t0;
+  if (a > sp.dur) { S.splash = null; return; }
+  const fade = a > sp.dur - 0.35 ? (sp.dur - a) / 0.35 : 1, ap = clamp(a / 0.35, 0, 1);
+  const cxs = L.W / 2, cys = L.by + L.bh * 0.45;
+  ctx.save(); ctx.globalAlpha = fade;
+  ctx.fillStyle = 'rgba(6,3,16,0.62)'; ctx.fillRect(L.bx, L.by, L.bw, L.bh);
+  sunburst(cxs, cys, 200 * u * ease(ap), S.now * 0.7, THEME.sym[sp.sym][0]);
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7 * fade;
+  ctx.drawImage(SPR.aura, cxs - 130 * u, cys - 130 * u, 260 * u, 260 * u);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = fade;
+  const n = 150 * u * easeBack(ap) * (1 + 0.035 * Math.sin(S.now * 7));
+  ctx.drawImage(hugeSprite(sp.sym), cxs - n / 2, cys - n / 2, n, n);
+  const head = sp.lines > 1 ? sp.lines + ' LINES!' : sp.count + ' IN A ROW!';
+  ctx.save(); ctx.translate(cxs, cys - 102 * u); const k = 0.6 + 0.4 * ease(clamp((a - 0.1) / 0.3, 0, 1)); ctx.scale(k, k);
+  text(ctx, head, 0, 0, 26 * u, { font: F_TITLE, fill: goldGrad(ctx, -14 * u, 14 * u), stroke: '#2a0a00', strokeW: 4 * u });
+  ctx.restore();
+  text(ctx, THEME.symNames[sp.sym].replace(/ \(.*\)/, '').toUpperCase(), cxs, cys + 84 * u, 12 * u, { weight: 900, fill: '#fff6d0', stroke: '#2a0a00' });
+  const shown = Math.round(sp.pay * ease(clamp((a - 0.3) / 1.2, 0, 1)));
+  text(ctx, '+' + shown.toLocaleString('en-US'), cxs, cys + 114 * u, 30 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 4 * u });
+  ctx.restore();
+}
+/** Rotating rays behind a big moment. */
+function sunburst(x, y, r, rot, col) {
+  if (r <= 1) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r); g.addColorStop(0, 'rgba(255,240,180,0.55)'); g.addColorStop(0.5, rgba(col, 0.28)); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  for (let k = 0; k < 16; k++) { const a0 = k * TAU / 16; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, a0, a0 + TAU / 32); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+}
+const HUGE = {};
+function hugeSprite(s) { const n = Math.round(150 * L.u); if (!HUGE[s] || HUGE[s].width !== n) HUGE[s] = symbolSprite(s, n, 'big'); return HUGE[s]; }
 function showScatter(sc) {
   MUSIC.duck(2.6);
   banner('FREE SPINS!', '+' + sc.award + ' FREE SPINS · LINE WINS ×' + CFG.freeSpinMult);
@@ -734,6 +791,139 @@ function showScatter(sc) {
   sc.reels.forEach(k => { S.reelFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff6ab0', 24); });
   coinShower(120); S.hype = Math.max(S.hype, S.now + 3.5); S.shake = Math.max(S.shake, 10 * L.u);
 }
+// ---------------------------------------------------------------- the Treasure of Ra
+const jpPos = () => ({ x: L.W / 2, y: L.by + L.bh + 114 * L.u, w: 300 * L.u, h: 22 * L.u });
+function updateFlyers() {
+  const P = jpPos();
+  S.flyers = S.flyers.filter(f => {
+    if (S.now < f.t0 + f.dur) return true;
+    S.jp.val += f.worth; S.jpFx = S.now; sfx('charge', 0.55, 1.2 + Math.min(1, S.jp.val / S.jp.target) * 0.6); buzz(15);
+    sparkle(P.x - P.w / 2 + P.w * clamp(S.jp.val / S.jp.target, 0, 1), P.y, '#ffd34a', 14);
+    if (S.jp.val >= S.jp.target) { S.jp.val = S.jp.target; floater('TREASURE FULL!', P.x, P.y - 26 * L.u, '#ffe27a', 15, 1.2); }
+    return false;
+  });
+}
+function drawFlyers() {
+  const P = jpPos(), n = L.cs * 0.8;
+  for (const f of S.flyers) {
+    const t = (S.now - f.t0) / f.dur; if (t < 0) continue;
+    const e = easeIO(t), x = lerp(f.x, P.x, e) + Math.sin(e * Math.PI) * 60 * L.u * (f.x < P.x ? -1 : 1), y = lerp(f.y, P.y, e) - Math.sin(e * Math.PI) * 50 * L.u;
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8; ctx.drawImage(SPR.aura, x - n, y - n, n * 2, n * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    drawPiece(f.p, x, y, 1 - 0.35 * e);
+    if (Math.random() < 0.5) S.particles.push({ x, y, vx: rand(-40, 40) * L.u, vy: rand(-40, 40) * L.u, life: 0.4, age: 0, col: '#ffd34a', size: rand(1.5, 3) * L.u });
+  }
+}
+/** The meter under the SPIN button: gold fills it as specials fly in. */
+function drawJackpotMeter() {
+  const u = L.u, P = jpPos(), x = P.x - P.w / 2, y = P.y - P.h / 2, f = clamp(S.jp.val / S.jp.target, 0, 1);
+  const pf = S.now - S.jpFx, pop = pf >= 0 && pf < 0.3 ? 1 + 0.05 * (1 - pf / 0.3) : 1, full = f >= 1;
+  ctx.save(); ctx.translate(P.x, P.y); ctx.scale(pop, pop); ctx.translate(-P.x, -P.y);
+  if (full || S.jpShow) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 + 0.3 * Math.sin(S.now * 10); ctx.drawImage(SPR.aura, P.x - P.w * 0.6, P.y - 60 * u, P.w * 1.2, 120 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+  rrect(ctx, x, y, P.w, P.h, P.h / 2); ctx.fillStyle = goldGrad(ctx, y, y + P.h); ctx.fill();
+  rrect(ctx, x + 2 * u, y + 2 * u, P.w - 4 * u, P.h - 4 * u, P.h / 2 - 2 * u); ctx.fillStyle = '#140a20'; ctx.fill();
+  if (f > 0) {
+    ctx.save(); rrect(ctx, x + 2 * u, y + 2 * u, P.w - 4 * u, P.h - 4 * u, P.h / 2 - 2 * u); ctx.clip();
+    ctx.fillStyle = lin(ctx, x, 0, x + P.w, 0, ['#7a3a08', '#e0901a', '#ffd34a', '#fff3b0']); ctx.fillRect(x, y, (P.w) * f, P.h);
+    const sh = ((S.now * 0.6) % 1.4 - 0.2) * P.w; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = lin(ctx, x + sh - 30 * u, 0, x + sh + 30 * u, 0, ['rgba(255,255,255,0)', 'rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']); ctx.fillRect(x, y, P.w * f, P.h);
+    ctx.restore();
+  }
+  for (let k = 1; k < S.jp.target; k++) { const tx = x + P.w * k / S.jp.target; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(tx - 0.5 * u, y + 4 * u, 1 * u, P.h - 8 * u); }
+  ctx.drawImage(SPR.plain[WILD], x - 12 * u, P.y - 16 * u, 32 * u, 32 * u);
+  text(ctx, 'TREASURE OF RA  ·  ' + Math.min(S.jp.val, S.jp.target) + ' / ' + S.jp.target, P.x + 8 * u, P.y + 0.5 * u, 9 * u, { weight: 900, fill: f > 0.55 ? '#2a0a00' : '#ffe9a0' });
+  ctx.restore();
+}
+/** The jackpot opens: the board darkens, Ra rises, and lightning turns pieces into specials one by one. */
+function beginJackpot(ph) {
+  S.jp.val = S.jp.target;
+  const start = 1.3, gap = 0.32;
+  ph.dur = start + ph.transforms.length * gap + 1.4;
+  ph.hitAt = ph.transforms.map((_, k) => start + k * gap);
+  S.jpShow = { ph, t0: S.now };
+  sfx('jackpot', 0.9); MUSIC.duck(ph.dur); buzz([80, 40, 80, 40, 200]);
+  S.hype = Math.max(S.hype, S.now + ph.dur); S.shake = Math.max(S.shake, 10 * L.u);
+  ph.transforms.forEach((tr, k) => later(ph.hitAt[k], () => {
+    sfx('thunder', 0.75, rand(0.9, 1.15)); buzz([30, 20, 60]);
+    S.shake = Math.max(S.shake, 9 * L.u); sparkle(cellX(tr.i), cellY(tr.i), '#fff3b0', 22); burst(cellX(tr.i), cellY(tr.i), tr.p);
+    floater(['', 'POWER!', 'WILD ORB!', 'CROSS!'][tr.p.sp], cellX(tr.i), cellY(tr.i) - L.cs * 0.7, '#ffffff', 13, 0.9);
+  }));
+  later(start + ph.transforms.length * gap + 0.2, () => {
+    floater('+' + ph.points.toLocaleString('en-US'), L.W / 2, L.by + L.bh * 0.62, '#ffe27a', 30, 1.6);
+    coinShower(120); sfx('bigwin', 0.7);
+    S.jp = { val: S.game.jackpot, target: ph.next };
+  });
+}
+function drawJackpotShow() {
+  const J = S.jpShow; if (!J) return;
+  const ph = J.ph, a = S.now - J.t0, u = L.u;
+  if (a > ph.dur) { S.jpShow = null; return; }
+  const fade = a > ph.dur - 0.5 ? (ph.dur - a) / 0.5 : 1, sx = L.W / 2, sy = L.by - 6 * u;
+  ctx.save(); ctx.globalAlpha = fade;
+  ctx.fillStyle = `rgba(4,2,12,${0.45 * clamp(a / 0.4, 0, 1)})`; ctx.fillRect(L.bx, L.by, L.bw, L.bh);
+  // Ra rises over the top of the machine
+  const rise = ease(clamp(a / 0.9, 0, 1)), n = 96 * u * (1 + 0.05 * Math.sin(S.now * 6));
+  sunburst(sx, sy, 170 * u * rise, S.now * 0.9, '#ffb020');
+  ctx.drawImage(hugeSprite(WILD), sx - n / 2, sy - n / 2 + (1 - rise) * 60 * u, n, n);
+  ctx.save(); ctx.translate(sx, L.by + L.bh * 0.3); const k = 0.5 + 0.5 * ease(clamp((a - 0.3) / 0.4, 0, 1)); ctx.scale(k, k);
+  text(ctx, 'TREASURE OF RA!', 0, 0, 28 * u, { font: F_TITLE, fill: goldGrad(ctx, -16 * u, 16 * u), stroke: '#2a0a00', strokeW: 4 * u });
+  text(ctx, 'LEVEL ' + ph.level + ' · THE GODS GRANT ' + ph.transforms.length + ' SPECIALS', 0, 24 * u, 10 * u, { weight: 900, fill: '#fff6d0', stroke: '#2a0a00' });
+  ctx.restore();
+  // lightning to each piece as it turns
+  ph.transforms.forEach((tr, k2) => {
+    const bt = a - ph.hitAt[k2]; if (bt < -0.05 || bt > 0.3) return;
+    const x1 = cellX(tr.i), y1 = cellY(tr.i), seg = 9;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [w, col] of [[9 * u, 'rgba(255,200,80,0.35)'], [3.5 * u, '#fff3b0'], [1.5 * u, '#ffffff']]) {
+      ctx.beginPath(); ctx.moveTo(sx, sy);
+      for (let j = 1; j < seg; j++) { const f = j / seg, jit = (Math.sin(j * 12.9 + k2 * 7.3 + Math.floor(S.now * 30)) * 14) * u; ctx.lineTo(lerp(sx, x1, f) + jit, lerp(sy, y1, f)); }
+      ctx.lineTo(x1, y1); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+    }
+    ctx.globalAlpha = Math.max(0, 0.3 - bt) * 2.5 * fade; ctx.fillStyle = '#fff6d0'; ctx.fillRect(x1 - L.cs / 2, y1 - L.cs / 2, L.cs, L.cs);
+    ctx.globalAlpha = fade; ctx.globalCompositeOperation = 'source-over';
+  });
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- BIG WIN / REEL FRENZY takeover
+const TIER_NAMES = ['', 'BIG WIN', 'MEGA WIN', 'EPIC WIN'], TIER_COLS = ['#ffe27a', '#ffe27a', '#ff9ad0', '#9ae8ff'];
+function startBigWin(r, then) {
+  const tier = r.winTier || 0;
+  S.big = { r, tier, t0: S.now, dur: 3.6 + tier * 0.6 + (r.frenzy ? 0.6 : 0) };
+  S.bigThen = then; S.overlay = 'bigwin'; S.sel = -1;
+  sfx('bell', 0.8); later(0.25, () => sfx(tier >= 2 ? 'bigwin' : 'win', 0.8)); buzz([60, 40, 60, 40, 200]);
+  MUSIC.duck(S.big.dur); coinShower(80 + tier * 50); S.hype = S.now + S.big.dur; S.shake = Math.max(S.shake, (6 + tier * 3) * L.u);
+}
+function endBigWin() {
+  const then = S.bigThen; S.big = null; S.bigThen = null; if (S.overlay === 'bigwin') S.overlay = null;
+  if (then) then();
+}
+function drawBigWin() {
+  const B = S.big; if (!B) return;
+  const u = L.u, a = S.now - B.t0, r = B.r, cxw = L.W / 2, cyw = Y(300);
+  const fade = a > B.dur - 0.4 ? (B.dur - a) / 0.4 : 1, ap = clamp(a / 0.4, 0, 1), col = TIER_COLS[B.tier];
+  ctx.save(); ctx.globalAlpha = fade;
+  ctx.fillStyle = 'rgba(4,2,14,0.78)'; ctx.fillRect(0, 0, L.W, L.H);
+  sunburst(cxw, cyw, 330 * u * ease(ap), S.now * 0.5, col);
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6 * fade; ctx.drawImage(SPR.aura, cxw - 170 * u, cyw - 170 * u, 340 * u, 340 * u); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = fade;
+  let y = cyw - 70 * u;
+  if (r.frenzy) {
+    ctx.save(); ctx.translate(cxw, y); const k = easeBack(ap) * (1 + 0.04 * Math.sin(S.now * 9)); ctx.scale(k, k); ctx.rotate(Math.sin(S.now * 3) * 0.03);
+    text(ctx, 'REEL FRENZY!', 0, 0, 38 * u, { font: F_TITLE, fill: lin(ctx, 0, -20 * u, 0, 20 * u, ['#fff0f8', '#ff6ac8', '#a01870']), stroke: '#2a0010', strokeW: 5 * u });
+    ctx.restore();
+    text(ctx, r.frenzy.reels + ' REELS RE-SPUN  ·  +' + r.frenzy.bonus.toLocaleString('en-US') + ' BONUS', cxw, y + 30 * u, 11 * u, { weight: 900, fill: '#ffe0f0', stroke: '#2a0010' });
+    y += 76 * u;
+  }
+  if (B.tier) {
+    const ta = clamp((a - (r.frenzy ? 0.5 : 0)) / 0.4, 0, 1);
+    ctx.save(); ctx.translate(cxw, y); const k = easeBack(ta) * (1 + 0.05 * Math.sin(S.now * 8)); ctx.scale(k, k);
+    text(ctx, TIER_NAMES[B.tier], 0, 0, (40 + B.tier * 6) * u, { font: F_TITLE, fill: goldGrad(ctx, -24 * u, 24 * u), stroke: '#2a0a00', strokeW: 5 * u });
+    ctx.restore(); y += 64 * u;
+  } else y += 20 * u;
+  const shown = Math.round(r.total * ease(clamp((a - 0.4) / Math.min(2.6, B.dur - 1.2), 0, 1)));
+  text(ctx, shown.toLocaleString('en-US'), cxw, y, 44 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 5 * u });
+  if (a > 1) text(ctx, 'TAP TO CONTINUE', cxw, y + 48 * u, 9 * u, { weight: 900, fill: `rgba(232,220,192,${0.5 + 0.4 * Math.sin(S.now * 4)})` });
+  ctx.restore();
+}
+
 function sparkle(x, y, col, n) {
   for (let k = 0; k < n; k++) { const a = rand(0, TAU), v = rand(60, 260) * L.u; S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80 * L.u, life: rand(0.5, 1), age: 0, col: k % 3 ? col : '#fff6d0', size: rand(2, 4.5) * L.u }); }
 }
@@ -777,6 +967,7 @@ function beginClear(ph) {
     floater(name, cellX(c.i), cellY(c.i) - L.cs * 0.8, '#ffffff', 15, 1.0);
   }
   if (ph.created.length) setTimeout(() => sfx('special', 0.6), 120);
+  ph.created.forEach((c, n) => S.flyers.push({ p: c.p, x: cellX(c.i), y: cellY(c.i), t0: S.now + 0.35 + n * 0.12, dur: 0.75, worth: CFG.jackpotWorth[c.p.sp] || 0 }));
   // the reels this clear touched glow (in step 3 they will mini re-spin)
   ph.reels.forEach(k => { S.reelFx[k] = S.now + 0.05; });
   // points float up from the middle of the clear
@@ -791,7 +982,7 @@ function endPhase() {
   if (S.queue.length) startPhase(S.queue.shift());
   else { S.lastAct = S.now; S.hint = null; settled(); }
 }
-const busy = () => !!S.ph || S.queue.length > 0;
+const busy = () => !!S.ph || S.queue.length > 0 || S.overlay === 'bigwin';
 
 /** Where a falling piece is at time t (seconds into the fall). */
 function fallPos(m, t) {
@@ -825,6 +1016,15 @@ function drawPieces() {
     return;
   }
   if (ph.kind === 'reels') { for (let i = 0; i < N; i++) if (ph.before[i]) drawPiece(ph.before[i], cellX(i), cellY(i), 1, dim(i)); return; }
+  if (ph.kind === 'jackpot') {
+    const turned = new Map(); ph.transforms.forEach((tr, k) => turned.set(tr.i, [tr, ph.hitAt[k]]));
+    for (let i = 0; i < N; i++) {
+      const tt = turned.get(i), p = ph.before[i]; if (!p) continue;
+      if (!tt || S.phT < tt[1]) drawPiece(p, cellX(i), cellY(i), tt ? 1 + 0.08 * Math.sin(S.now * 20) : 1);
+      else { const f = S.phT - tt[1]; drawPiece(tt[0].p, cellX(i), cellY(i), 1 + 0.5 * Math.max(0, 1 - f / 0.35) * Math.sin(Math.min(1, f / 0.35) * Math.PI) + (f > 0.35 ? 0 : 0.1)); }
+    }
+    return;
+  }
   const t = S.phT, base = ph.before;
   if (ph.kind === 'swap') {
     const f = ph.ok ? easeIO(t / ph.dur) : (t < ph.dur / 2 ? easeIO(t / (ph.dur / 2)) : 1 - easeIO((t - ph.dur / 2) / (ph.dur / 2)));
@@ -1063,14 +1263,14 @@ function drawHud() {
   const pf = S.now - S.promptFx, wob = pf < 0.4 ? Math.sin(pf * 50) * 4 * u * (1 - pf / 0.4) : 0;
   text(ctx, prompt, L.W / 2 + wob, L.by + L.bh + 26 * u, (loud ? 11 : 9) * u, { weight: loud ? 900 : 600, fill: loud ? `rgba(255,226,122,${0.75 + 0.25 * Math.sin(S.now * 6)})` : '#f0e0c0', stroke: loud ? '#2a0a00' : undefined });
   // how the reels work, in four lines
-  const ry0 = sy2 + 46 * u, rules = [
+  const ry0 = sy2 + 86 * u, rules = [
     ['meter', 'Clear ' + CFG.respinMeter + ' symbols in a reel: it RE-SPINS'],
     ['pips', 'Match a reel\'s own symbol in it ' + CFG.lockCharge + '×: it LOCKS'],
     ['wild', 'Match a Ra sun disk: its reel turns WILD'],
     ['scatter', '3+ sarcophagus reels: FREE SPINS'],
   ];
   rules.forEach(([icon, s2], k) => {
-    const y = ry0 + k * 19 * u, ix = L.W / 2 - 128 * u;
+    const y = ry0 + k * 17 * u, ix = L.W / 2 - 128 * u;
     if (icon === 'meter') { for (let j = 0; j < 6; j++) { ctx.fillStyle = j < 4 ? '#ffd34a' : 'rgba(0,0,20,0.6)'; ctx.fillRect(ix - 13 * u + j * 4.5 * u, y - 2 * u, 3.5 * u, 4 * u); } }
     else if (icon === 'pips') { for (let j = 0; j < 3; j++) { ctx.beginPath(); ctx.arc(ix - 8 * u + j * 8 * u, y, 2.8 * u, 0, TAU); ctx.fillStyle = j < 2 ? THEME.sym[4][1] : 'rgba(0,0,20,0.6)'; ctx.fill(); ctx.lineWidth = u; ctx.strokeStyle = '#fff'; ctx.stroke(); } }
     else ctx.drawImage(SPR.plain[icon === 'wild' ? WILD : SCATTER], ix - 9 * u, y - 9 * u, 18 * u, 18 * u);
@@ -1227,10 +1427,15 @@ function draw() {
   drawHint(); drawSelection();
   drawReelOverlays();
   ctx.restore();
-  if (S.overlay !== 'over') drawFx();
+  if (S.overlay !== 'over' && S.overlay !== 'bigwin') drawFx();
   ctx.restore();
   drawHud();
+  drawJackpotMeter();
+  drawJackpotShow();
+  drawSplash();
   drawText();
+  drawFlyers();
+  if (S.overlay === 'bigwin') { S.buttons = [{ id: 'skipbig', r: [0, 0, L.W, L.H] }]; drawBigWin(); drawFx(); }
   if (S.overlay === 'pays') { S.buttons = [{ id: 'closepays', r: [0, 0, L.W, L.H] }]; drawPays(); }
   if (S.overlay === 'over') { S.buttons = []; drawGameOver(); drawFx(); }
 }
@@ -1244,7 +1449,12 @@ function update(dt) {
     if (S.phT >= S.ph.dur) endPhase();
   }
   const target = S.game.score;
-  MUSIC.setMode(S.game.freeSpins > 0 || S.game.spinFree ? 'free' : 'normal');
+  MUSIC.setMode(S.game.freeSpins > 0 || S.game.spinFree || S.frenzyUntil > S.now ? 'free' : 'normal');
+  updateFlyers();
+  if (S.big && S.now - S.big.t0 > S.big.dur) endBigWin();
+  // coins pour out while a win counts up
+  const counting = (S.splash && S.now - S.splash.t0 > 0.3 && S.now - S.splash.t0 < 1.5) || (S.big && S.now - S.big.t0 > 0.4 && S.now - S.big.t0 < Math.min(3, S.big.dur - 0.8));
+  if (counting && S.now > S.coinT) { sfx('coin', 0.3, rand(0.85, 1.3)); S.coinT = S.now + 0.055; }
   const mt = S.hud.meter; S.meterDisp += (mt - S.meterDisp) * Math.min(1, dt * 6);
   if (S.confirm && S.now - S.confirm.t0 > 3) S.confirm = null;
   if (S.disp < target) S.disp = Math.min(target, S.disp + Math.max(dt * 60, (target - S.disp) * Math.min(1, dt * 5)));
@@ -1257,10 +1467,11 @@ function update(dt) {
 }
 
 // ================================================================== actions
-function syncHud() { const g = S.game; S.hud = { moves: g.movesLeft, spins: g.spinsLeft, meter: g.meter / g.meterTarget }; }
+function syncHud() { const g = S.game; S.hud = { moves: g.movesLeft, spins: g.spinsLeft, meter: g.meter / g.meterTarget }; S.jp = { val: g.jackpot, target: g.jackpotTarget }; }
 function newGame(seed, test) {
   S.game = new Game(seed); S.disp = 0; S.ph = null; S.queue = []; S.sel = -1; S.hint = null; S.lastAct = S.now;
   S.particles = []; S.fx = []; S.floaters = []; S.timers = []; S.spinA = []; S.winShow = null; S.confirm = null; S.overlay = null;
+  S.splash = null; S.big = null; S.bigThen = null; S.flyers = []; S.jpShow = null; S.moveRespins = 0; S.lastMove = null; S.lastSpin = null;
   if (test) Object.assign(S.game, test); // tests: e.g. { spinsLeft: 99, movesLeft: 999 }
   S.rv = S.game.reelsSnapshot(); S.meterShown.fill(0); syncHud(); S.meterDisp = 0;
   saveGame();
@@ -1284,7 +1495,14 @@ function recordBest() {
 }
 /** A move (or spin) has finished playing: catch the HUD up, celebrate bonuses, save, and nag about what's next. */
 function settled() {
-  const g = S.game, r = S.lastMove; S.lastMove = null;
+  const r = S.lastMove || S.lastSpin; S.lastMove = null; S.lastSpin = null; S.moveRespins = 0;
+  saveGame();
+  if (r && (r.frenzy || r.winTier)) { startBigWin(r, () => afterSettle(r)); return; }
+  afterSettle(r);
+}
+function afterSettle(r) {
+  const g = S.game;
+  S.jp = { val: g.jackpot, target: g.jackpotTarget };
   if (r && r.ok) {
     if (r.bonusMoves > 0) { S.movesFx = S.now; floater('+' + r.bonusMoves + (r.bonusMoves > 1 ? ' MOVES' : ' MOVE'), L.W / 2 + 132 * L.u, Y(128), '#8affc0', 12, 1.0); sfx('charge', 0.5, 1.3); }
     if (r.spinsEarned > 0) {
@@ -1342,6 +1560,7 @@ function doSpin(force) {
   const r = g.spin();
   S.sel = -1; S.hint = null; S.lastAct = S.now; S.winShow = null; S.lastMove = null;
   syncHud();
+  S.lastSpin = r;
   S.queue = r.phases.slice(1); startPhase(r.phases[0]);
   saveGame();
   return true;
@@ -1397,6 +1616,7 @@ function pressButton(id) {
   else if (id === 'again') { if (S.overlay === 'over') newGame(); }
   else if (id === 'pays') S.overlay = 'pays';
   else if (id === 'closepays') S.overlay = null;
+  else if (id === 'skipbig') { if (S.big && S.now - S.big.t0 > 0.8) endBigWin(); }
   else if (id === 'new') {
     if (busy()) return;
     const g = S.game, started = g.spins > 0 && !g.over;

@@ -55,6 +55,19 @@ const CFG = {
   bonusCombo: 1,         // extra moves for swapping two specials together
   bonusChain: [0, 0, 0, 0, 1, 1, 2], // extra moves for a cascade of 1, 2, 3, ... (last repeats)
   fillTries: 400,        // attempts to deal a starting board with no matches and at least one move
+
+  // ---- the Treasure of Ra (jackpot): every special you make adds to it; when it fills, pieces turn into specials
+  jackpotWorth: [0, 1, 3, 2],  // what making a special adds: none, POWER, ORB, CROSS
+  jackpotStart: 8,             // to fill it the first time
+  jackpotGrow: 1.25,           // each payout makes the next one bigger
+  jackpotGives: [1, 1, 1, 3, 3, 2], // the specials it creates: 3 POWER (1), 2 CROSS (3), 1 WILD ORB (2)
+  jackpotPoints: 1500,         // points for filling it (x the number of times it has filled)
+
+  // ---- REEL FRENZY: one move whose clears re-spin this many reels is a frenzy; each re-spun reel pays a bonus
+  frenzyAt: 4,
+  frenzyPerReel: 250,
+  // big-win celebrations by the points one move (or spin) won: BIG WIN, MEGA WIN, EPIC WIN
+  bigWinAt: [2500, 6000, 15000],
 };
 
 // ---------------------------------------------------------------- the machine's shape
@@ -464,6 +477,8 @@ class Game {
     this.movesLeft = 0;               // moves left from the last spin (0 at the start: SPIN first)
     this.meter = 0; this.meterTarget = CFG.meterStart; this.meterFills = 0;
     this.stuck = false;               // no move left on the board: spin to deal a new one
+    this.jackpot = 0; this.jackpotTarget = CFG.jackpotStart; this.jackpots = 0;
+    this.frenzies = 0;
     this.over = false;
     this.paid = {};        // line -> 'symbol:count' already paid since the last full spin
     this.lastScatter = 0;  // scatter reels already rewarded since the last full spin
@@ -566,7 +581,7 @@ class Game {
     const points = wins.reduce((t, w) => t + w.pay, 0);
     if (wins.length || scatter) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, after: this.reelsSnapshot() });
     this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
-    return { phases, points, free };
+    return { phases, points, free, total: points, winTier: CFG.bigWinAt.filter(v => points >= v).length };
   }
 
   // ---------------------------------------------------------------- what a clear does to the reels
@@ -638,9 +653,43 @@ class Game {
       this.meter -= this.meterTarget; this.meterFills++; this.spinsLeft++; r.spinsEarned++;
       this.meterTarget = Math.round(CFG.meterStart * Math.pow(CFG.meterGrow, this.meterFills) / 50) * 50;
     }
+    // REEL FRENZY: lots of reels re-spun by one move
+    const respun = r.phases.reduce((n, ph) => n + (ph.kind === 'reels' ? ph.respins.length : 0), 0);
+    r.respun = respun;
+    if (respun >= CFG.frenzyAt) {
+      const bonus = respun * CFG.frenzyPerReel * Math.max(1, r.chain);
+      r.frenzy = { reels: respun, bonus }; this.score += bonus; this.frenzies++;
+    }
+    // the Treasure of Ra
+    r.jackpotFrom = this.jackpot;
+    for (const ph of r.phases) if (ph.created) for (const c of ph.created) this.jackpot += CFG.jackpotWorth[c.p.sp] || 0;
+    if (this.jackpot >= this.jackpotTarget) { const jp = this.payJackpot(); r.phases.push(jp); r.jackpot = jp; }
+    r.total = r.points + (r.frenzy ? r.frenzy.bonus : 0) + (r.jackpot ? r.jackpot.points : 0);
+    r.winTier = CFG.bigWinAt.filter(v => r.total >= v).length;
+    this.biggestWin = Math.max(this.biggestWin, r.total);
     if (!this.board.findMove()) this.stuck = true;
     this.checkOver();
     return r;
+  }
+  /** The jackpot fills: points, and pieces on the board turn into specials. Returns a 'jackpot' phase. */
+  payJackpot() {
+    const b = this.board, before = b.cells.slice();
+    this.jackpot -= this.jackpotTarget; this.jackpots++;
+    const points = CFG.jackpotPoints * this.jackpots;
+    this.jackpotTarget = Math.round(CFG.jackpotStart * Math.pow(CFG.jackpotGrow, this.jackpots));
+    this.jackpot = Math.min(this.jackpot, this.jackpotTarget - 1);
+    // spread out: shuffle the plain cells, skip ones next to an already chosen cell
+    const plain = []; for (let i = 0; i < N; i++) { const p = b.cells[i]; if (p && !p.sp && p.s !== WILD) plain.push(i); }
+    for (let k = plain.length - 1; k > 0; k--) { const j = (this.rng() * (k + 1)) | 0; [plain[k], plain[j]] = [plain[j], plain[k]]; }
+    const chosen = [];
+    for (const i of plain) { if (chosen.length >= CFG.jackpotGives.length) break; if (!chosen.some(c => Math.abs(cx(c) - cx(i)) <= 1 && Math.abs(cy(c) - cy(i)) <= 1)) chosen.push(i); }
+    for (const i of plain) { if (chosen.length >= CFG.jackpotGives.length) break; if (!chosen.includes(i)) chosen.push(i); }
+    const transforms = chosen.map((i, k) => {
+      const sp = CFG.jackpotGives[k], p = sp === ORB ? b.piece(-1, ORB) : b.piece(b.cells[i].s, sp);
+      b.cells[i] = p; return { i, p, from: before[i] };
+    });
+    this.score += points;
+    return { kind: 'jackpot', before, transforms, points, level: this.jackpots, next: this.jackpotTarget };
   }
   /** Moves you can still make before you must spin. */
   canMove() { return !this.over && !this.stuck && this.movesLeft > 0; }
@@ -649,7 +698,8 @@ class Game {
   // ---------------------------------------------------------------- saving a game in progress
   toSave() {
     const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
-      'paid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over'];
+      'paid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
+      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies'];
     const o = {}; for (const k of keys) o[k] = this[k];
     o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);
     o.reels = this.reelsSnapshot();

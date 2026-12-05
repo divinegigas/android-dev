@@ -468,13 +468,54 @@ test('a game in progress saves and loads exactly', () => {
   for (let k = 0; k < 5; k++) { const m = g.board.findMove(); if (!m || !g.canMove()) break; g.move(m[0], m[1]); }
   g.board.reels[3].locked = true; g.freeSpins = 2;
   const o = JSON.parse(JSON.stringify(g.toSave())), h = G.Game.load(o);
-  for (const k of ['score', 'moves', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'freeSpins', 'biggestWin', 'stuck', 'over'])
+  for (const k of ['score', 'moves', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'freeSpins', 'biggestWin', 'stuck', 'over', 'jackpot', 'jackpotTarget', 'jackpots'])
     assert.deepStrictEqual(h[k], g[k], k);
   assert.deepStrictEqual(h.board.cells.map(p => [p.s, p.sp]), g.board.cells.map(p => [p.s, p.sp]));
   assert.deepStrictEqual(h.board.reels, g.board.reels);
   assert.deepStrictEqual(h.paid, g.paid);
   assert.strictEqual(G.Game.load({ cells: [1] }), null);
   const m = h.board.findMove(); assert.ok(h.move(m[0], m[1]).ok, 'the loaded game plays on');
+});
+
+// ---------------------------------------------------------------- the Treasure of Ra, REEL FRENZY, big wins
+test('specials you make fill the Treasure of Ra; when it fills, pieces on the board turn into specials', () => {
+  const g = new G.Game(31); g.spin();
+  const jp = g.payJackpot.call(Object.assign(g, { jackpot: g.jackpotTarget }));
+  assert.strictEqual(jp.kind, 'jackpot');
+  assert.strictEqual(jp.transforms.length, G.CFG.jackpotGives.length);
+  jp.transforms.forEach((t, k) => { assert.strictEqual(g.board.cells[t.i], t.p); assert.strictEqual(t.p.sp, G.CFG.jackpotGives[k]); assert.ok(!t.from.sp); });
+  assert.strictEqual(new Set(jp.transforms.map(t => t.i)).size, jp.transforms.length);
+  assert.strictEqual(g.board.findRuns().length, 0, 'turning pieces into specials makes no lines');
+  assert.ok(g.jackpotTarget > G.CFG.jackpotStart); assert.strictEqual(jp.points, G.CFG.jackpotPoints);
+  // through real moves: a move that makes a special adds its worth; a full jackpot comes back as the last phase
+  let seen = false;
+  for (let s = 1; s < 80 && !seen; s++) {
+    const h = new G.Game(s); h.spin(); h.jackpot = h.jackpotTarget - 1;
+    for (let k = 0; k < 40 && !seen && h.canMove(); k++) {
+      const m = h.board.findMove(), from = h.jackpot, r = h.move(m[0], m[1]);
+      const made = r.phases.reduce((n, ph) => n + (ph.created ? ph.created.length : 0), 0);
+      if (made) { assert.ok(r.jackpot, 'filled'); assert.strictEqual(r.phases[r.phases.length - 1].kind, 'jackpot'); seen = true; }
+      else assert.strictEqual(h.jackpot, from);
+      h.movesLeft = 15;
+    }
+  }
+  assert.ok(seen);
+});
+
+test('one move that re-spins ' + G.CFG.frenzyAt + '+ reels is a REEL FRENZY with a bonus; big moves get a win tier', () => {
+  let seen = false;
+  for (let s = 1; s < 300 && !seen; s++) {
+    const g = new G.Game(s); g.spin();
+    g.board.reels.forEach(r => { r.meter = G.CFG.respinMeter - 1; });
+    const m = g.board.findMove(), before = g.score, r = g.move(m[0], m[1]);
+    if (r.respun >= G.CFG.frenzyAt) {
+      assert.ok(r.frenzy); assert.strictEqual(r.frenzy.reels, r.respun);
+      assert.strictEqual(g.score - before, r.total);
+      assert.strictEqual(r.winTier, G.CFG.bigWinAt.filter(v => r.total >= v).length);
+      seen = true;
+    } else assert.ok(!r.frenzy);
+  }
+  assert.ok(seen);
 });
 
 console.log(`\n${passed} tests passed`);

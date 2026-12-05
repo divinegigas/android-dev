@@ -139,6 +139,9 @@ const path = require('path');
   console.log('re-spin win', JSON.stringify(won));
   await step(20); await shot('25_mini_respin');
   await step(30); await shot('26_line_win');
+  await E(() => { for (let k = 0; k < 400 && !GODS.S.splash; k++) GODS.step(1 / 60, 1); GODS.step(1 / 60, 50); });
+  const splash = await E(() => !!GODS.S.splash);
+  await shot('26b_win_splash');
   await settle();
   // a lock: third match of the reel's own symbol inside it
   await E(() => {
@@ -182,6 +185,52 @@ const path = require('path');
   await E(() => { GODS.tapButton('closepays'); GODS.step(1 / 60, 2); });
   const endState = await E(() => ({ overlay: GODS.S.overlay, free: GODS.S.game.freeSpins, score: GODS.S.game.score }));
   console.log('end', JSON.stringify(endState));
+
+  // ---------------------------------------------------------------- the Treasure of Ra
+  const jp = await E(() => {
+    for (let s = 1; s < 200; s++) {
+      GODS.newGame(500 + s, { spinsLeft: 99, movesLeft: 99 }); GODS.step(1 / 60, 3);
+      const g = GODS.game, mv = g.board.allMoves().find(m => { const c = new Board(mulberry32(1), { empty: true }); c.cells = g.board.cells.slice(); return c.swap(m[0], m[1]).phases.some(p => p.created && p.created.length); });
+      if (!mv) continue;
+      g.jackpot = g.jackpotTarget - 1; GODS.S.jp = { val: g.jackpot, target: g.jackpotTarget };
+      GODS.trySwap(mv[0], mv[1]);
+      for (let k = 0; k < 600 && !GODS.S.flyers.some(f => GODS.S.now > f.t0 + 0.3); k++) GODS.step(1 / 60, 1);
+      return { seed: 500 + s, queued: GODS.S.queue.map(p => p.kind).concat([GODS.S.ph && GODS.S.ph.kind]) };
+    }
+    return null;
+  });
+  console.log('jackpot move', JSON.stringify(jp));
+  await shot('34_special_flies_to_treasure');
+  await E(() => { for (let k = 0; k < 3000 && !(GODS.S.ph && GODS.S.ph.kind === 'jackpot' && GODS.S.phT > 2.1); k++) GODS.step(1 / 60, 1); });
+  const jpShown = await E(() => !!GODS.S.jpShow);
+  await shot('35_jackpot_lightning');
+  await E(() => { while (GODS.S.ph && GODS.S.ph.kind === 'jackpot' && GODS.S.phT < GODS.S.ph.dur - 0.6) GODS.step(1 / 60, 1); });
+  await shot('36_jackpot_specials');
+  await settle();
+
+  // ---------------------------------------------------------------- REEL FRENZY big win
+  const fr = await E(() => {
+    for (let s = 1; s < 300; s++) {
+      GODS.newGame(900 + s, { spinsLeft: 99, movesLeft: 99 }); GODS.step(1 / 60, 3);
+      const g = GODS.game; g.board.reels.forEach(r => { r.meter = CFG.respinMeter - 1; }); GODS.S.rv = g.reelsSnapshot();
+      const snap = JSON.stringify(g.toSave()), m = g.board.findMove();
+      const r = g.move(m[0], m[1]);
+      if (!r.frenzy) continue;
+      // replay it for real from the same state
+      GODS.S.game = Game.load(JSON.parse(snap)); GODS.S.game.board.reels.forEach((rr, k) => Object.assign(rr, g.board.reels[k]));
+      const h = GODS.S.game; h.board.reels.forEach(rr => { rr.meter = CFG.respinMeter - 1; }); GODS.S.rv = h.reelsSnapshot();
+      GODS.trySwap(m[0], m[1]);
+      for (let k = 0; k < 4000 && GODS.S.overlay !== 'bigwin'; k++) GODS.step(1 / 60, 1);
+      GODS.step(1 / 60, 110);
+      return { seed: 900 + s, overlay: GODS.S.overlay, big: GODS.S.big && { tier: GODS.S.big.tier, frenzy: !!GODS.S.big.r.frenzy, total: GODS.S.big.r.total } };
+    }
+    return null;
+  });
+  console.log('frenzy', JSON.stringify(fr));
+  await shot('37_reel_frenzy_big_win');
+  await E(() => { GODS.tapButton('skipbig'); GODS.step(1 / 60, 5); });
+  const afterBig = await E(() => GODS.S.overlay);
+  await settle();
 
   // ---------------------------------------------------------------- the game loop
   await E(() => { GODS.newGame(11); GODS.step(1 / 60, 90); });
@@ -240,5 +289,5 @@ const path = require('path');
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');
   await b.close();
-  if (errs.length || !built || !loopOk || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay) process.exit(1);
+  if (errs.length || !built || !splash || !jp || !jpShown || !fr || !fr.big || afterBig || !loopOk || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay) process.exit(1);
 })();

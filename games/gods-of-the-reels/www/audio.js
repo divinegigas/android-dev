@@ -4,7 +4,7 @@
 //
 // SWAPPING IN REAL SOUNDS LATER: every effect is a named buffer in AUDIO.bufs (swap, bad, pop, land, power, cross,
 // orb, special, shuffle, block, nova, lever, tick, stop, tease, mini, lock, charge, wildconv, win, bigwin, scatter,
-// dun1-dun4, chime). Background music is music.js. To use a real file instead, decode it into AUDIO.bufs[name] after
+// dun1-dun4, chime, bell, coin, thunder, jackpot). Background music is music.js. To use a real file instead, decode it into AUDIO.bufs[name] after
 // buildSounds() (see loadFile below). Nothing else in the game needs to change.
 
 const AUDIO = { ctx: null, master: null, bufs: {}, ready: false, last: {} };
@@ -284,6 +284,44 @@ function buildSounds() {
   B.dun4 = brassHit(293.66, 1.6, 1.0, true);
   // chime: a scatter landing (rate rises with each one)
   B.chime = make(0.9, (d, r) => { for (let i = 0; i < d.length; i++) { const t = i / r; let v = 0; for (const [m, a, dk] of [[1, 0.35, 4], [2.76, 0.18, 7], [5.4, 0.1, 11]]) v += Math.sin(TAU * 880 * m * t) * a * Math.exp(-t * dk); d[i] = v * Math.min(1, t / 0.003); } });
+  // bell: the slot machine's ringing alarm bell (a clapper hitting a bell 22 times a second)
+  B.bell = make(1.6, (d, r) => {
+    const parts = [[1, 0.35], [2.32, 0.22], [4.25, 0.14], [6.63, 0.08]];
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, strike = 0.55 + 0.45 * Math.exp(-((t * 22) % 1) * 5);
+      let v = 0; for (const [m, a] of parts) v += Math.sin(TAU * 1180 * m * t) * a;
+      d[i] = v * strike * Math.min(1, t / 0.005) * (t > 1.2 ? Math.exp(-(t - 1.2) * 9) : 1) * 0.8;
+    }
+  });
+  // coin: one coin dropping into the tray (played over and over, at random pitches, while a win counts up)
+  B.coin = make(0.16, (d, r) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r; let v = 0;
+      for (const [m, a] of [[1, 0.3], [1.47, 0.22], [2.09, 0.16], [2.56, 0.1]]) v += Math.sin(TAU * 3100 * m * t) * a;
+      d[i] = v * Math.exp(-t * 28) + rnd() * 0.25 * Math.exp(-t * 300);
+    }
+  });
+  // thunder: a lightning strike (the jackpot turning a piece into a special): crack, then rumble
+  B.thunder = make(1.3, (d, r) => {
+    let lp = 0, lp2 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, n = rnd();
+      lp += lpCoef(140 + 200 * Math.exp(-t * 3), r) * (n - lp); lp2 += lpCoef(4000, r) * (n - lp2);
+      d[i] = lp * 3.2 * Math.exp(-t * 2.6) * (1 + 0.4 * Math.sin(TAU * 7 * t)) + lp2 * 0.9 * Math.exp(-t * 35) + Math.sin(TAU * 52 * t) * 0.4 * Math.exp(-t * 5);
+    }
+  });
+  // jackpot: the Treasure of Ra opens: a deep gong, a swelling choir-like chord and a shimmering run up
+  B.jackpot = make(3.4, (d, r) => {
+    const chord = [146.8, 220, 293.7, 370, 440, 587.3];
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r; let v = 0;
+      for (const [f, a] of [[73.4, 0.45], [110, 0.25], [164.8, 0.18], [233, 0.1]]) v += Math.sin(TAU * f * t * (1 + 0.003 * Math.sin(TAU * 2.5 * t))) * a * Math.exp(-t * 0.9);
+      const sw = Math.min(1, t / 0.6) * Math.exp(-Math.max(0, t - 1.2) * 1.4);
+      chord.forEach((f, k) => { v += (Math.sin(TAU * f * t + Math.sin(TAU * 5 * t + k) * 0.3) + 0.3 * Math.sin(TAU * f * 2 * t)) * 0.07 * sw; });
+      for (let k = 0; k < 16; k++) { const s2 = t - 0.3 - k * 0.06, f = 587.3 * Math.pow(2, k / 8); if (s2 > 0) v += Math.sin(TAU * f * s2) * 0.06 * Math.exp(-s2 * 5); }
+      d[i] = v * Math.min(1, t / 0.01);
+    }
+  });
   AUDIO.ready = true;
   const queue = Object.keys(B).filter(k => B[k].lazy);
   const next = () => { const k = queue.shift(); if (!k) return; if (B[k].lazy) B[k] = B[k].lazy(); setTimeout(next, 0); };

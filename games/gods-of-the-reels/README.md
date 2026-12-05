@@ -24,7 +24,8 @@ synthesized in code.
 4. **The game loop**: spins and a move budget, the spin meter, bonus moves, game over, per-machine best, the game
    in progress saved. ← **done**. Then (owner's feedback): reels cut to 2 x 3 (board 10 x 9, bigger cells), a 7th
    symbol (the Sacred Lotus) so there are fewer possible moves, the corner badge removed, louder
-   "dun… duun… duuun" stabs as matching reels land, and background music. ← **done (this step)**
+   "dun… duun… duuun" stabs as matching reels land, and background music. ← **done**. Then: slower, bigger reels,
+   the line-win splash, the Treasure of Ra jackpot, REEL FRENZY and BIG / MEGA / EPIC WIN. ← **done (this step)**
 5. Egypt fully polished with all the juice (win tiers, coin showers, music, settings, main menu).
 6. Viking and Chinese machines.
 
@@ -49,9 +50,10 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 
 ## How the reels work (step 3)
 - Each of the 15 reels shows one slot symbol, big behind its cells (no corner badge: it covered a symbol).
-  **SPIN** spins all 15: the columns stop left to right with a thunk;
+  **SPIN** spins all 15 (the cabinet lights chase the whole time): the first column stops after 1.1 s, then one
+  every 0.42 s, left to right, with a thunk;
   a column that could finish a line (a line already running into it) or a free-spins trigger (2+ sarcophagi before
-  it) stops slowly, framed in gold, with a rising whine. While a reel turns, its picture spins **in front**, over
+  it) stops slowly (1.4 s more), framed in gold, with a rising whine. While a reel turns, its picture spins **in front**, over
   a dark veil, with the symbols faded behind it; when it lands it bounces and fades back behind the symbols, and
   that column's new symbols drop in. Mini re-spins turn in front the same way.
 - **The build-up:** as each column lands, if a payline is still matching through it, a brass-and-timpani stab
@@ -62,10 +64,13 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - **Paylines:** 10 lines across the 5 reels (see **PAYS**). A line pays for 3, 4 or 5 in a row from the left reel.
   WILD reels (Ra) count as anything; 3+ WILDs pay as WILD. Wins draw the line across the reels in its colour,
   frame the winning reels and show the pay, with a fanfare (a bigger one for 4-5 in a row or several lines), coin
-  shower, flashing cabinet lights and a shake. A line is paid once; it pays again if it breaks and forms again,
+  shower, flashing cabinet lights and a shake. Then the **big picture**: the machine darkens, rays spin behind the
+  winning symbol drawn huge, "3 IN A ROW!" (or "2 LINES!"), its name, and the pay counting up while the slot
+  bell rings and coins clink into the tray (2.5 s). A line is paid once; it pays again if it breaks and forms again,
   or grows longer.
 - **Re-spin meter:** every symbol you clear inside a reel fills its meter (gold segments along the reel's bottom).
-  At **5** the reel mini re-spins on its own (its own ratchet-and-ding sound; the symbols over it dim while it
+  At **5** the reel mini re-spins on its own for 1 s (several start 0.22 s apart, each one in a move sounding
+  higher than the last; its own ratchet-and-ding sound; the symbols over it dim while it
   turns), then the lines are checked again. Cascades and specials fill meters too.
 - **Near misses:** when a line has 2 in a row from the left, it shows as a faint dashed line, and the 3rd reel
   (the one to chase) gets a pulsing dashed frame.
@@ -101,6 +106,18 @@ neighbour). A swap must make a line of 3+ or it bounces back.
   "EGYPT · BEST ..." under the title).
 - Balance (simulated, random moves): about 8 spins and 135 moves a game, the meter filling about 3 times.
 
+## The Treasure of Ra (jackpot), REEL FRENZY and big wins
+- **Treasure of Ra:** the gold bar under SPIN. Every special you make flies into it (POWER adds 1, CROSS 2,
+  WILD ORB 3). When it fills: the board darkens, Ra rises over the machine with rays and a gong and choir,
+  "TREASURE OF RA!", and lightning strikes 6 pieces one by one with thunder, turning them into 3 POWER, 2 CROSS
+  and a WILD ORB. It pays 1,500 × how many times it has filled, and the next one needs more (8, then 10, 13, ...).
+- **REEL FRENZY:** when one move's matches and cascades re-spin **4 or more reels**. As the 4th re-spin starts:
+  "REEL FRENZY!" banner, the bell, coins, the music speeds up. Every re-spun reel pays 250 × the cascade length.
+- **BIG WIN / MEGA WIN / EPIC WIN:** when a move (or a spin) wins 2,500 / 6,000 / 15,000+ in all (matches, lines,
+  frenzy bonus, jackpot). After the move settles, a full-screen takeover: spinning rays, "REEL FRENZY!" and/or
+  the tier name bouncing in, the total counting up with the bell and pouring coins. Tap to skip after 0.8 s.
+- Balance (simulated, random moves): about 1.6 jackpots, 3.5 frenzies and 7 big wins (2.3 MEGA, 0.3 EPIC) a game.
+
 ## Music (`www/music.js`)
 - Played live by a small synth: a desert drone (D and A), an oud-like plucked bass, darbuka drums in the maqsum
   rhythm (DUM tek - tek DUM - tek -) with ghost notes and a soft tambourine, and a reedy lead with vibrato playing a
@@ -129,6 +146,10 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 | Moves per spin (`movesPerSpin`) | 15 |
 | Spin meter: points for the first fill / growth per fill (`meterStart`, `meterGrow`) | 2,500 / ×1.5 |
 | Bonus moves: special made / two specials swapped / cascade 1, 2, 3, ... (`bonusSpecial`, `bonusCombo`, `bonusChain`) | 1 / 1 / 0, 0, 0, 0, 1, 1, 2 |
+| Treasure of Ra: worth of POWER / ORB / CROSS (`jackpotWorth`); first fill, growth (`jackpotStart`, `jackpotGrow`) | 1 / 3 / 2; 8, ×1.25 |
+| Treasure of Ra: what it creates (`jackpotGives`), points (`jackpotPoints`, × level) | 3 POWER, 2 CROSS, 1 ORB; 1,500 |
+| REEL FRENZY: re-spins in one move (`frenzyAt`), bonus per reel (`frenzyPerReel`, × cascade) | 4; 250 |
+| BIG / MEGA / EPIC WIN at (`bigWinAt`) | 2,500 / 6,000 / 15,000 |
 | The 10 paylines (`lines`, row per reel column: 0 top, 1 middle, 2 bottom) | 11111, 00000, 22222, 01210, 21012, 10001, 12221, 00122, 22100, 12101 |
 
 SCATTER (the sarcophagus) doesn't appear on match-3 cells (odds 0): it only lands on reels.
@@ -158,11 +179,12 @@ SCATTER (the sarcophagus) doesn't appear on match-3 cells (odds 0): it only land
 - `www/audio.js`: every sound, synthesized (swap, pop with rising pitch per cascade, power boom, cross zap, orb
   chord, supernova, shuffle rattle, bell, bad-swap knock, lever, reel clicks, reel stop, tease whine, mini re-spin,
   lock clank, pip ding, wild shimmer, line-win and big-win fanfares, free-spins gong, the four rising brass stabs
-  dun1-dun4, scatter chime). Each sound is a named buffer: `loadFile(name, url)`
+  dun1-dun4, scatter chime, slot bell, coin, thunder, jackpot). Each sound is a named buffer: `loadFile(name, url)`
   swaps in a real recording later.
 - `tools/test/rules-test.js`: engine tests (Node). `tools/test/flow-smoke.js <folder>`: plays the real game in
   headless Chromium (move, power, cross, orb, combo, cascade, shuffle, hint, full spin with a teasing column, near
   miss, mini re-spin line win, lock, wild reel, free spins, the paytable, then the loop: tap SPIN to start, +1 SPIN,
-  SURE?, out of moves, leaving and coming back, game over, play again) and saves screenshots.
+  SURE?, out of moves, leaving and coming back, game over, play again; the win splash, a special flying into the
+  Treasure of Ra, the jackpot lightning, a REEL FRENZY big win) and saves screenshots.
 - `tools/make-icon.js`: draws the launcher icon (a gold reel window with the Ra sun disk) at every Android density.
 - `android/`: the Capacitor Android project (full screen, screen kept awake, portrait, vibration, own signing key).
