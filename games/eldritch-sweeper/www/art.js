@@ -906,37 +906,54 @@ function drawPopups(c) {
   }
   c.globalAlpha = 1;
 }
-// maggots for the game over: pale, segmented, wriggling as they crawl
-const MAGGOTS = [];
-function spawnMaggots(x, y, n, cs) {
-  for (let k = 0; k < n && MAGGOTS.length < 700; k++) {
-    MAGGOTS.push({ x: x + rand(-0.4, 0.4) * cs, y: y + rand(-0.4, 0.4) * cs, a: Math.random() * TAU, v: rand(10, 30), len: rand(5, 9), ph: Math.random() * 6, t: 0, life: rand(2.2, 4), fall: 0 });
+// maggots for the game over: pale, segmented, wriggling as they crawl. A swarm of them.
+// Each is stamped from a few pre-drawn wriggle poses (thousands of them have to stay fast on a phone).
+const MAGGOTS = [], MAGGOT_MAX = 2600;
+let MAGGOT_SPR = null;
+function maggotSprites() {
+  const u = L.u, len = 18 * u, frames = [];
+  for (let f = 0; f < 8; f++) {
+    const c2 = canvas(len * 1.5, len * 0.9), g = c2.getContext('2d'), wig = Math.sin(f / 8 * TAU) * 0.55;
+    g.translate(c2.width / 2, c2.height / 2); g.lineCap = 'round';
+    const x0 = -len / 2, x1 = len / 2, my = wig * len * 0.35;
+    g.strokeStyle = '#2a2014'; g.lineWidth = len * 0.42; g.beginPath(); g.moveTo(x0, 0); g.quadraticCurveTo(0, my, x1, 0); g.stroke();
+    const body = g.createLinearGradient(0, -len * 0.2, 0, len * 0.2); body.addColorStop(0, '#fff6e0'); body.addColorStop(0.5, '#e8dcc0'); body.addColorStop(1, '#b8a888');
+    g.strokeStyle = body; g.lineWidth = len * 0.32; g.stroke();
+    g.strokeStyle = 'rgba(110,80,50,0.55)'; g.lineWidth = Math.max(1, len * 0.04); // segments
+    for (let q = 1; q < 6; q++) { const t = q / 6, sx = x0 + (x1 - x0) * t, sy = my * 2 * t * (1 - t); g.beginPath(); g.moveTo(sx, sy - len * 0.15); g.lineTo(sx, sy + len * 0.15); g.stroke(); }
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(0, my * 0.5 - len * 0.07, len * 0.3, len * 0.04, 0, 0, TAU); g.fill(); // wet sheen
+    g.fillStyle = '#3a2a1a'; g.beginPath(); g.arc(x1, 0, len * 0.08, 0, TAU); g.fill(); // head
+    frames.push(c2);
+  }
+  return frames;
+}
+function spawnMaggots(x, y, n, spread, inward = null) {
+  for (let k = 0; k < n && MAGGOTS.length < MAGGOT_MAX; k++) {
+    const a = inward == null ? Math.random() * TAU : inward + rand(-0.6, 0.6);
+    MAGGOTS.push({ x: x + rand(-0.5, 0.5) * spread, y: y + rand(-0.5, 0.5) * spread, a, v: rand(10, 34), sz: rand(0.8, 1.45), ph: Math.random() * 8, t: 0, life: rand(3, 5.5), fall: inward == null ? 0 : -1 });
   }
 }
 function updateMaggots(dt) {
   const u = L.u;
   for (const m of MAGGOTS) {
     m.t += dt; m.a += Math.sin(m.t * 3 + m.ph) * dt * 1.5;
-    m.fall += dt * 30;
-    m.x += Math.cos(m.a) * m.v * u * dt; m.y += (Math.sin(m.a) * m.v + m.fall * 0.3) * u * dt;
+    if (m.fall >= 0) m.fall += dt * 26;
+    m.x += Math.cos(m.a) * m.v * u * dt; m.y += (Math.sin(m.a) * m.v + Math.max(0, m.fall) * 0.3) * u * dt;
   }
   for (let k = MAGGOTS.length - 1; k >= 0; k--) if (MAGGOTS[k].t > MAGGOTS[k].life) MAGGOTS.splice(k, 1);
 }
 function drawMaggots(c) {
-  const u = L.u;
-  c.lineCap = 'round';
+  if (!MAGGOTS.length) return;
+  if (!MAGGOT_SPR || MAGGOT_SPR.u !== L.u) { MAGGOT_SPR = maggotSprites(); MAGGOT_SPR.u = L.u; }
+  const w = MAGGOT_SPR[0].width, h = MAGGOT_SPR[0].height;
   for (const m of MAGGOTS) {
-    const a = Math.min(1, (m.life - m.t) * 1.5), wig = Math.sin(m.t * 14 + m.ph) * 0.5, L2 = m.len * u * (1 + 0.15 * Math.sin(m.t * 10 + m.ph));
-    const hx = Math.cos(m.a), hy = Math.sin(m.a), nx = -hy, ny = hx;
-    const x0 = m.x - hx * L2 / 2, y0 = m.y - hy * L2 / 2, x1 = m.x + hx * L2 / 2, y1 = m.y + hy * L2 / 2;
-    const mx = m.x + nx * wig * L2 * 0.4, my = m.y + ny * wig * L2 * 0.4;
-    c.globalAlpha = a;
-    c.strokeStyle = '#2a2014'; c.lineWidth = L2 * 0.5; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(mx, my, x1, y1); c.stroke();
-    c.strokeStyle = '#e8dcc0'; c.lineWidth = L2 * 0.36; c.stroke();
-    c.strokeStyle = 'rgba(120,90,60,0.6)'; c.lineWidth = Math.max(1, u * 0.6); // segments
-    for (let q = 1; q < 4; q++) { const f = q / 4, sx = x0 + (x1 - x0) * f + nx * wig * L2 * 0.4 * Math.sin(f * Math.PI), sy = y0 + (y1 - y0) * f + ny * wig * L2 * 0.4 * Math.sin(f * Math.PI); c.beginPath(); c.moveTo(sx - nx * L2 * 0.17, sy - ny * L2 * 0.17); c.lineTo(sx + nx * L2 * 0.17, sy + ny * L2 * 0.17); c.stroke(); }
-    c.fillStyle = '#3a2a1a'; c.beginPath(); c.arc(x1, y1, L2 * 0.12, 0, TAU); c.fill(); // head
+    const f = MAGGOT_SPR[((m.t * 14 + m.ph) | 0) % 8], s2 = m.sz * (1 + 0.12 * Math.sin(m.t * 10 + m.ph));
+    const ca = Math.cos(m.a) * s2, sa = Math.sin(m.a) * s2;
+    c.globalAlpha = Math.min(1, (m.life - m.t) * 1.5, m.t * 6);
+    c.setTransform(ca, sa, -sa, ca, m.x, m.y);
+    c.drawImage(f, -w / 2, -h / 2);
   }
+  c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalAlpha = 1;
 }
 
@@ -2294,8 +2311,16 @@ function update(dt) {
     for (let i = 0; i < run.board.n; i++) if (!S.maggotSpawned[i] && lt > S.dissolveAt[i]) {
       S.maggotSpawned[i] = 1;
       const p = cellXY(i);
-      spawnMaggots(p.x + cs / 2, p.y + cs / 2, Math.max(1, Math.round(5 * Math.min(1, cs / (40 * L.u)))), cs);
+      spawnMaggots(p.x + cs / 2, p.y + cs / 2, Math.max(4, Math.round(16 * Math.min(1, cs / (44 * L.u)))), cs);
       if (Math.random() < 0.3) burst(p.x + cs / 2, p.y + cs / 2, 3, ['#3a2a1a', '#1a1008'], 40, 1.4, 200, 0.6, 'dust');
+    }
+  }
+  if (S.dissolveAt && S.now - S.lostAt > LOST.dissolve && S.now - S.lostAt < LOST.dissolve + 3.5) { // the swarm closes in from the edges
+    const W = L.W, H = L.H;
+    for (let k = 0; k < 6; k++) {
+      const side = (Math.random() * 4) | 0, along = Math.random();
+      const x = side === 0 ? along * W : side === 1 ? W + 10 : side === 2 ? along * W : -10, y = side === 0 ? -10 : side === 1 ? along * H : side === 2 ? H + 10 : along * H;
+      spawnMaggots(x, y, 1, 0, Math.atan2(H * 0.45 - y, W / 2 - x));
     }
   }
   updateMaggots(dt);

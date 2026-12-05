@@ -147,7 +147,8 @@ new board), SETTINGS, MENU. `tools/test/extras-smoke.js <folder>` covers the tit
   About 3.3 s in all (3.7 s for Near Madness). The scare art uses the type that was released.
 - **Game over**: the Near Madness scare, then the mind **shreds** (three claw rips, torn slices), the hidden horrors
   show for a moment, then the board **dissolves into maggots** tile by tile from the released horror outward (pale,
-  segmented, wriggling, crawling off; a wet crawling sound), then **YOUR MIND IS LOST**. (`LOST` timings in `art.js`.)
+  segmented, wriggling, crawling off; a wet crawling sound): up to 16 large maggots per tile while a swarm crawls in
+  from every edge of the screen (up to 2,600 at once, stamped from pre-drawn wriggle poses so phones keep up), then **YOUR MIND IS LOST**. (`LOST` timings in `art.js`.)
 - **Content settings** (title and pause menu, saved, kept through a reset): **SCARES FULL / MILD / OFF** (mild: a
   smaller, steadier horror, no screech, shorter; off: no scare, just the portal) and **FLASH ON / OFF** (screen
   flashes, shakes and flicker). The faces are code-drawn **stand-ins** for the owner's art later.
