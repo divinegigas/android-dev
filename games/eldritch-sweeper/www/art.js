@@ -1442,11 +1442,18 @@ function drawRecap(c) {
 
 // ================================================================== HOW TO PLAY
 // Seven short pages, each with a little animated board made of the real tiles, then a practice board.
+/** Leave the walkthrough: HOW TO PLAY goes back to the title; a lesson goes wherever it was opened from. */
+function tutDone() { const T0 = S.tut; if (T0 && T0.kind === 'lesson') { S.overlay = null; T0.onDone && T0.onDone(); } else toTitle(); }
+/** A horror's lesson: what it does and how to beat it. Plays over whatever screen opened it. */
+function startLesson(type, onDone) {
+  S.tut = { page: 0, t0: S.now, pages: HORROR_LESSONS[type], kind: 'lesson', type, onDone, fired: {} };
+  openOverlay('lesson'); sfx('whoosh', 0.5);
+}
 function startTutorial() { clearScreenFx(); S.screen = 'tutorial'; S.overlay = null; S.run = null; S.tut = { page: 0, t0: S.now }; sfx('whoosh', 0.5); }
 function tutGo(d) {
-  const p = S.tut.page + d;
+  const p = S.tut.page + d, pages = S.tut.pages || TUT_PAGES;
   if (p < 0) return;
-  if (p >= TUT_PAGES.length) { toTitle(); return; }
+  if (p >= pages.length) { tutDone(); return; }
   S.tut.page = p; S.tut.t0 = S.now; S.tut.fired = {}; sfx('whoosh', 0.35); buzz(8);
 }
 let TUT_TILES = null;
@@ -1465,10 +1472,10 @@ function miniBoard(c, cx, cy, cols, rows, cs, cell) {
     const x = x0 + (i % cols) * cs, y = y0 + Math.floor(i / cols) * cs, d = cell(i) || {};
     const st = d.st || 'h';
     if (st === 'o') { c.drawImage(T.open, x, y, cs, cs); if (d.n) { c.globalAlpha = d.na == null ? 1 : d.na; c.drawImage(runeArt(T, String(d.n)), x, y, cs, cs); c.globalAlpha = 1; } }
-    else if (st === 'r') { c.drawImage(T.released, x, y, cs, cs); drawDeepOne(c, x + cs / 2, y + cs / 2, cs * 0.66, true, 1, S.now); }
+    else if (st === 'r') { c.drawImage(T.released, x, y, cs, cs); drawHorror(c, d.gt || 'deepone', x + cs / 2, y + cs / 2, cs * 0.66, true, 1, S.now); }
     else {
       c.drawImage(T.hidden[(i * 7 + (i >> 2)) % 4], x, y, cs, cs);
-      if (d.ghost) { c.globalAlpha = d.ghost * (0.6 + 0.4 * Math.sin(S.now * 3 + i)); drawDeepOne(c, x + cs / 2, y + cs / 2, cs * 0.6, false, 1, S.now); c.globalAlpha = 1; }
+      if (d.ghost) { c.globalAlpha = d.ghost * (0.6 + 0.4 * Math.sin(S.now * 3 + i)); drawHorror(c, d.gt || 'deepone', x + cs / 2, y + cs / 2, cs * 0.6, false, 1, S.now); c.globalAlpha = 1; }
       if (st === 's') {
         const k = d.slam == null ? 1 : clamp(d.slam, 0, 1), s2 = cs * (1.7 - 0.7 * ease(k));
         c.globalAlpha = k; c.drawImage(T.seal, x + (cs - s2) / 2, y + (cs - s2) / 2, s2, s2); c.globalAlpha = 1;
@@ -1492,8 +1499,8 @@ function clueGrid(W, H, horrors) {
 }
 /** fire a sound once per loop of a page's animation */
 function tutSfx(key, cond, name, g = 0.6) {
-  const loopN = Math.floor((S.now - S.tut.t0) / (S.tut.period || 1e9));
-  const f = S.tut.fired || (S.tut.fired = {}), id = key + ':' + loopN;
+  const loopN = Math.floor((S.now - S.tut.t0) / (S.tut.period || 1e9)); // per page loop
+  const f = S.tut.fired || (S.tut.fired = {}), id = S.tut.page + key + ':' + loopN;
   if (cond && !f[id]) { f[id] = 1; sfx(name, g); }
 }
 
@@ -1598,27 +1605,177 @@ const TUT_PAGES = [
     } },
 ];
 
+/** A little board laid out by the real rules, so the lesson's runes are always right. */
+const LESSON_BOARDS = new Map();
+function lessonBoard(W, H, specs, ro = {}) {
+  const key = W + 'x' + H + JSON.stringify(specs) + JSON.stringify(ro);
+  if (!LESSON_BOARDS.has(key)) LESSON_BOARDS.set(key, new Board(W, H, specs, 0, -1, ro));
+  return LESSON_BOARDS.get(key);
+}
+const runeOf = (b, i) => b.isHorror(i) ? '' : (b.clue[i] > 0 || b.range[i]) ? b.label(i) : '';
+function caption(c, text, x, y, col = PAL.sick) { c.textAlign = 'center'; c.font = `italic ${15 * L.u}px ${F_JOURNAL}`; c.fillStyle = col; T(c, text, x, y); }
+function arrow(c, a, b, col) {
+  const u = L.u, ang = Math.atan2(b.y - a.y, b.x - a.x), x1 = b.x - Math.cos(ang) * 20 * u, y1 = b.y - Math.sin(ang) * 20 * u;
+  c.strokeStyle = col; c.lineWidth = 3 * u; c.beginPath(); c.moveTo(a.x + Math.cos(ang) * 16 * u, a.y + Math.sin(ang) * 16 * u); c.lineTo(x1, y1); c.stroke();
+  c.fillStyle = col; c.beginPath(); c.moveTo(x1 + Math.cos(ang) * 10 * u, y1 + Math.sin(ang) * 10 * u); c.lineTo(x1 + Math.cos(ang + 2.4) * 10 * u, y1 + Math.sin(ang + 2.4) * 10 * u); c.lineTo(x1 + Math.cos(ang - 2.4) * 10 * u, y1 + Math.sin(ang - 2.4) * 10 * u); c.fill();
+}
+function crossOut(c, p, u) { c.strokeStyle = 'rgba(255,90,80,0.8)'; c.lineWidth = 3 * u; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x - 12 * u, p.y - 12 * u); c.lineTo(p.x + 12 * u, p.y + 12 * u); c.moveTo(p.x + 12 * u, p.y - 12 * u); c.lineTo(p.x - 12 * u, p.y + 12 * u); c.stroke(); }
+const RED = '#ff8a70';
+
+// Each horror: what it does, then how to beat it. Three pages each, animated like HOW TO PLAY.
+const HORROR_LESSONS = {
+  goo: [
+    { title: 'IT COUNTS TWICE', period: 6,
+      text: 'A Great Old One weighs 2 on every rune around it. So a 2 can mean two Deep Ones, or just one Great Old One.',
+      draw(c, cx, cy, u, t) {
+        const b = lessonBoard(3, 3, [{ type: 'goo', cells: [0] }]), k = loop(t, 6);
+        miniBoard(c, cx, cy, 3, 3, 64 * u, i => i === 0 ? { st: 'h', gt: 'goo', ghost: 0.9 } : { st: 'o', n: runeOf(b, i), mark: k > 1.5 && i === 4 ? PAL.rune : null });
+        if (k > 1.5) caption(c, 'one horror, but the rune says 2', cx, cy + 124 * u);
+      } },
+    { title: 'A NUMBER TOO BIG', period: 7,
+      text: 'This 2 touches only ONE hidden stone. A Deep One there would make it a 1, so it must be a Great Old One. Seal it like any other horror.',
+      draw(c, cx, cy, u, t) {
+        const b = lessonBoard(3, 3, [{ type: 'goo', cells: [2] }]), k = loop(t, 7), sure = k > 2.4, seal = k > 3.8;
+        tutSfx('seal', seal, 'seal', 0.6);
+        const B = miniBoard(c, cx, cy, 3, 3, 64 * u, i => i === 2 ? (seal ? { st: 's', slam: (k - 3.8) / 0.2 } : { st: 'h', mark: sure ? RED : null }) : { st: 'o', n: runeOf(b, i), mark: k > 1 && i === 5 ? PAL.rune : null });
+        if (sure && !seal) arrow(c, B.at(5), B.at(2), RED);
+        if (seal) caption(c, 'a Great Old One, sealed', cx, cy + 124 * u, PAL.rune);
+      } },
+    { title: 'KEEP COUNT', period: 6,
+      text: 'The level card shows how many Great Old Ones are waiting. Once you have sealed them all, every horror left counts as 1 again.',
+      draw(c, cx, cy, u, t) {
+        const k = loop(t, 6), done = k > 2;
+        drawHorror(c, 'deepone', cx - 70 * u, cy - 20 * u, 70 * u, false, 1, S.now);
+        drawHorror(c, 'goo', cx + 60 * u, cy - 20 * u, 80 * u, false, 1, S.now);
+        c.font = `700 ${22 * u}px ${F_CARVE}`; c.fillStyle = PAL.bone; c.textAlign = 'left';
+        T(c, '×5', cx - 40 * u, cy + 30 * u); T(c, '×1', cx + 96 * u, cy + 30 * u);
+        if (done) {
+          const g = ease((k - 2) * 3);
+          c.globalAlpha = g; drawWard(c, cx + 60 * u, cy - 20 * u, 48 * u, PAL.rune, 14 * u, 3 * u, S.now); c.globalAlpha = 1;
+          tutSfx('done', true, 'seal', 0.5);
+          caption(c, 'all found: the rest count 1', cx, cy + 90 * u, PAL.rune);
+        }
+      } },
+  ],
+  shoggoth: [
+    { title: 'TWO TILES, ONE HORROR', period: 6,
+      text: 'A Shoggoth fills two stones side by side. A rune touching it counts it only once, even if it touches both halves.',
+      draw(c, cx, cy, u, t) {
+        const b = lessonBoard(4, 3, [{ type: 'shoggoth', cells: [5, 6] }]), k = loop(t, 6);
+        const B = miniBoard(c, cx, cy, 4, 3, 58 * u, i => (i === 5 || i === 6) ? { st: 'h' } : { st: 'o', n: runeOf(b, i), mark: k > 1.5 && i === 1 ? PAL.rune : null });
+        const a = B.at(5), z = B.at(6);
+        c.globalAlpha = 0.85; drawShoggoth(c, (a.x + z.x) / 2, a.y, 110 * u, 50 * u, false, 1, S.now); c.globalAlpha = 1;
+        if (k > 1.5) caption(c, 'it touches both halves, but counts 1', cx, cy + 116 * u);
+      } },
+    { title: 'ONE SEAL BINDS BOTH', period: 7,
+      text: 'Seal either half and the whole Shoggoth is bound, for just one seal. But tap either half by mistake and all of it gets out.',
+      draw(c, cx, cy, u, t) {
+        const k = loop(t, 7), sealed = k > 1.6;
+        tutSfx('seal', sealed, 'seal', 0.6);
+        const B = miniBoard(c, cx, cy - 20 * u, 4, 1, 64 * u, i => (i === 1 || i === 2) ? (sealed ? { st: 's', slam: (k - 1.6) / 0.2 } : { st: 'h' }) : { st: 'h' });
+        if (sealed) { const a = B.at(1), z = B.at(2); c.strokeStyle = rgba(PAL.rune, 0.8); c.lineWidth = 5 * u; c.setLineDash([6 * u, 5 * u]); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(z.x, z.y); c.stroke(); c.setLineDash([]); }
+        else { const p = B.at(1); finger(c, p.x + 8 * u, p.y + 10 * u, clamp((k - 1.2) / 0.4, 0, 1)); }
+        caption(c, sealed ? 'both halves bound · seals used: 1' : 'tap one half…', cx, cy + 70 * u, sealed ? PAL.rune : PAL.sick);
+      } },
+    { title: 'HOW TO BEAT IT', period: 6,
+      text: 'Its halves always sit straight beside each other, never corner to corner. Find one half and the other is right next to it: above, below, left or right.',
+      draw(c, cx, cy, u, t) {
+        const k = loop(t, 6);
+        const B = miniBoard(c, cx, cy, 3, 3, 64 * u, i => i === 4 ? { st: 'h', mark: RED } : { st: 'h', mark: k > 1.2 && i % 2 === 1 ? PAL.rune : null });
+        if (k > 2.2) [0, 2, 6, 8].forEach(i => crossOut(c, B.at(i), u));
+        if (k > 1.2) caption(c, 'the other half is in a glowing stone', cx, cy + 124 * u);
+      } },
+  ],
+  angles: [
+    { title: 'ONLY STRAIGHT LINES', period: 6,
+      text: 'A Thing in the Angles is sensed only by the runes straight above, below, left and right of it. The runes on its corners count it as nothing.',
+      draw(c, cx, cy, u, t) {
+        const b = lessonBoard(3, 3, [{ type: 'angles', cells: [4] }]), k = loop(t, 6);
+        const B = miniBoard(c, cx, cy, 3, 3, 64 * u, i => i === 4 ? { st: 'h', gt: 'angles', ghost: 0.9 } : { st: 'o', n: runeOf(b, i), mark: k > 1.2 && i % 2 === 1 ? PAL.rune : null });
+        if (k > 2.2) [0, 2, 6, 8].forEach(i => crossOut(c, B.at(i), u));
+        if (k > 2.2) caption(c, 'the corners say 0', cx, cy + 124 * u);
+      } },
+    { title: 'THE STONE LEFT SHUT', period: 7,
+      text: 'A blank stone opens every safe stone around it. If one corner stays shut beside a blank, it can only be a Thing in the Angles.',
+      draw(c, cx, cy, u, t) {
+        const b = lessonBoard(3, 3, [{ type: 'angles', cells: [8] }]), k = loop(t, 7), tap = 0.9, sure = 3, seal = 4.2;
+        tutSfx('tap', k > tap, 'tick', 0.8); tutSfx('seal', k > seal, 'seal', 0.6);
+        const B = miniBoard(c, cx, cy, 3, 3, 64 * u, i => {
+          if (i === 8) return k > seal ? { st: 's', slam: (k - seal) / 0.2 } : { st: 'h', mark: k > sure ? RED : null };
+          const d = Math.max(i % 3, (i / 3) | 0), at = tap + d * 0.25;
+          return k > at ? { st: 'o', n: runeOf(b, i), mark: k > sure && i === 4 ? PAL.rune : null } : { st: 'h' };
+        });
+        if (k < tap + 0.3) finger(c, B.at(0).x + 8 * u, B.at(0).y + 10 * u, clamp((k - 0.5) / 0.4, 0, 1));
+        if (k > sure && k < seal) arrow(c, B.at(4), B.at(8), RED);
+      } },
+    { title: 'HOW TO BEAT IT', period: 6,
+      text: 'When a rune is trying to find a Thing in the Angles, look straight out from it in four lines. Never along the corners.',
+      draw(c, cx, cy, u, t) {
+        const k = loop(t, 6);
+        const B = miniBoard(c, cx, cy, 5, 5, 46 * u, i => i === 12 ? { st: 'o', n: 1, mark: PAL.rune } : { st: 'h', mark: k > 1 && (i % 5 === 2 || ((i / 5) | 0) === 2) && Math.abs(i % 5 - 2) + Math.abs(((i / 5) | 0) - 2) === 1 ? PAL.rune : null });
+        if (k > 2) [6, 8, 16, 18].forEach(i => crossOut(c, B.at(i), u));
+      } },
+  ],
+  herald: [
+    { title: 'IT BLURS THE RUNES', period: 6,
+      text: 'Every rune touching a Herald shows two numbers instead of one, like 1–2. One of the two is true. The Herald itself counts as 1.',
+      draw(c, cx, cy, u, t) {
+        const b = lessonBoard(3, 3, [{ type: 'herald', cells: [4] }], { 0: 0, 1: 1, 2: 0, 3: 1, 5: 0, 6: 1, 7: 0, 8: 1 }), k = loop(t, 6);
+        miniBoard(c, cx, cy, 3, 3, 64 * u, i => i === 4 ? { st: 'h', gt: 'herald', ghost: 0.9 } : { st: 'o', n: runeOf(b, i), mark: k > 1.5 ? 'rgba(200,168,255,0.8)' : null });
+        if (k > 1.5) caption(c, 'the truth is 1 in every one of them', cx, cy + 124 * u, '#c8a8ff');
+      } },
+    { title: 'FOLLOW THE BLUR', period: 8,
+      text: 'A blurred rune always has a Herald beside it, and a plain number never does. The Herald hides where all the blurred runes meet.',
+      draw(c, cx, cy, u, t) {
+        const b = lessonBoard(5, 3, [{ type: 'herald', cells: [7] }], { 1: 0, 2: 1, 3: 0, 6: 1, 8: 0, 11: 1, 12: 0, 13: 1 }), k = loop(t, 8), sure = 3.2, seal = 4.6;
+        tutSfx('seal', k > seal, 'seal', 0.6);
+        miniBoard(c, cx, cy, 5, 3, 54 * u, i => {
+          if (i === 7) return k > seal ? { st: 's', slam: (k - seal) / 0.2 } : { st: 'h', mark: k > sure ? RED : null };
+          const blurred = !!b.range[i];
+          return { st: 'o', n: runeOf(b, i), mark: k > 1 && blurred ? 'rgba(200,168,255,0.8)' : k > 2 && !blurred ? 'rgba(127,240,220,0.35)' : null };
+        });
+        caption(c, k > sure ? 'where the blur meets' : k > 2 ? 'plain runes: no Herald beside them' : k > 1 ? 'the blurred runes' : '', cx, cy + 112 * u, '#c8a8ff');
+      } },
+    { title: 'READ IT TRUE', period: 6,
+      text: 'Use the plain runes nearby to find out what is really there, then pick the true number from each blurred pair. Count the Herald as 1.',
+      draw(c, cx, cy, u, t) {
+        const k = loop(t, 6), pick = k > 2;
+        c.textAlign = 'center'; c.font = `900 ${70 * u}px ${F_CARVE}`;
+        c.fillStyle = '#c8a8ff'; c.globalAlpha = pick ? 0.3 : 1; T(c, '2', cx - 50 * u, cy + 20 * u); c.globalAlpha = 1;
+        c.fillStyle = 'rgba(200,168,255,0.6)'; T(c, '–', cx, cy + 20 * u);
+        c.fillStyle = pick ? '#ffffff' : '#c8a8ff'; if (pick) { c.shadowColor = '#c8a8ff'; c.shadowBlur = 20 * u; } T(c, '3', cx + 50 * u, cy + 20 * u); c.shadowBlur = 0;
+        if (pick) { crossOut(c, { x: cx - 50 * u, y: cy - 4 * u }, u); caption(c, 'the plain runes say it must be 3', cx, cy + 90 * u, '#c8a8ff'); }
+      } },
+  ],
+};
+
 function drawTutorial(c) {
-  const u = L.u, cx = L.W / 2, T0 = S.tut, page = TUT_PAGES[T0.page], t = S.now - T0.t0;
+  const u = L.u, cx = L.W / 2, T0 = S.tut, pages = T0.pages || TUT_PAGES, page = pages[T0.page], t = S.now - T0.t0, lesson = T0.kind === 'lesson';
   T0.period = page.period;
-  veil(c, 0.72);
+  if (lesson) S.buttons = []; // nothing underneath can be tapped
+  veil(c, lesson ? 0.95 : 0.72);
   const a = ease(t * 3);
   c.globalAlpha = a; c.textAlign = 'center';
-  c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 5 * u); c.fillStyle = rgba(PAL.rune, 0.8);
-  T(c, 'HOW TO PLAY', cx, Y(52)); spaced(c, '', 0);
-  carvedTitle(c, page.title, cx, Y(98), (page.title.length > 14 ? 26 : 32) * u, F_CARVE);
+  c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 5 * u); c.fillStyle = lesson ? '#ff9a8a' : rgba(PAL.rune, 0.8);
+  T(c, lesson ? 'KNOW YOUR ENEMY' : 'HOW TO PLAY', cx, Y(52)); spaced(c, '', 0);
+  c.font = `700 ${32 * u}px ${F_CARVE}`; // shrink long titles to fit
+  const tsz = 32 * u * Math.min(1, (L.W - 40 * u) / (c.measureText(page.title).width * 1.08));
+  carvedTitle(c, page.title, cx, Y(98), tsz, F_CARVE);
   page.draw(c, cx, Y(270), u, t);
   c.globalAlpha = a;
   c.font = `${17 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
   wrapText(c, page.text, cx, Y(450), 312 * u, 24 * u);
   c.globalAlpha = 1;
   // page dots
-  TUT_PAGES.forEach((_, k) => {
+  pages.forEach((_, k) => {
     c.fillStyle = k === T0.page ? PAL.rune : k < T0.page ? rgba(PAL.rune, 0.45) : 'rgba(207,230,224,0.18)';
-    c.beginPath(); c.arc(cx + (k - (TUT_PAGES.length - 1) / 2) * 16 * u, Y(590), (k === T0.page ? 4 : 3) * u, 0, TAU); c.fill();
+    c.beginPath(); c.arc(cx + (k - (pages.length - 1) / 2) * 16 * u, Y(590), (k === T0.page ? 4 : 3) * u, 0, TAU); c.fill();
   });
-  const last = T0.page === TUT_PAGES.length - 1, bw = 150 * u;
-  if (last) {
+  const last = T0.page === pages.length - 1, bw = 150 * u;
+  if (last && lesson) {
+    button(c, 'tback', [cx - bw - 6 * u, Y(624), bw, 50 * u], 'BACK', 15 * u, {}, () => tutGo(-1));
+    button(c, 'tdone', [cx + 6 * u, Y(624), bw, 50 * u], 'GOT IT', 17 * u, { hot: true }, tutDone);
+  } else if (last) {
     button(c, 'tpractice', [cx - 125 * u, Y(612), 250 * u, 54 * u], 'TRY A PRACTICE BOARD', 15 * u, { hot: true, sub: 'with hints · nothing is remembered' }, () => startLevel(0));
     button(c, 'tback', [cx - 125 * u, Y(676), 120 * u, 40 * u], 'BACK', 13 * u, {}, () => tutGo(-1));
     button(c, 'tdone', [cx + 5 * u, Y(676), 120 * u, 40 * u], 'DONE', 13 * u, {}, toTitle);
@@ -1626,7 +1783,7 @@ function drawTutorial(c) {
     if (T0.page > 0) button(c, 'tback', [cx - bw - 6 * u, Y(624), bw, 50 * u], 'BACK', 15 * u, {}, () => tutGo(-1));
     button(c, 'tnext', T0.page > 0 ? [cx + 6 * u, Y(624), bw, 50 * u] : [cx - bw / 2, Y(624), bw, 50 * u], 'NEXT', 17 * u, { hot: true }, () => tutGo(1));
   }
-  button(c, 'tclose', [L.W - 58 * u, Y(14), 44 * u, 44 * u], '✕', 18 * u, {}, toTitle);
+  button(c, 'tclose', [L.W - 58 * u, Y(14), 44 * u, 44 * u], '✕', 18 * u, {}, tutDone);
 }
 
 // ================================================================== THE JOURNAL (story viewer)
@@ -1639,19 +1796,21 @@ function drawJournal(c) {
   carvedTitle(c, 'THE JOURNAL', cx - 14 * u, Y(62), 27 * u);
   button(c, 'jclose', [L.W - 58 * u, Y(14), 44 * u, 44 * u], '✕', 18 * u, {}, toTitle);
   // tabs
-  const tabs = [['opening', 'OPENING'], ['entries', 'ENTRIES'], ['endings', 'ENDINGS']], tw = (L.W - 40 * u) / 3;
+  const tabs = [['opening', 'OPENING'], ['entries', 'ENTRIES'], ['horrors', 'HORRORS'], ['endings', 'ENDINGS']], tw = (L.W - 32 * u) / 4;
   tabs.forEach(([id, label], k) => {
-    const r = [20 * u + k * tw + 3 * u, Y(84), tw - 6 * u, 38 * u], on = J.tab === id;
+    const r = [16 * u + k * tw + 2 * u, Y(84), tw - 4 * u, 38 * u], on = J.tab === id;
     rrect(c, r[0], r[1], r[2], r[3], 6 * u);
     c.fillStyle = on ? lin(c, 0, r[1], 0, r[1] + r[3], ['#56666c', '#2c383c']) : 'rgba(8,14,18,0.8)'; c.fill();
     c.strokeStyle = on ? rgba(PAL.rune, 0.9) : 'rgba(127,240,220,0.25)'; c.lineWidth = 1.2 * u; c.stroke();
-    c.font = `700 ${13 * u}px ${F_CARVE}`; spaced(c, '', 2 * u); c.fillStyle = on ? '#effffb' : 'rgba(207,230,224,0.55)'; c.textBaseline = 'middle';
+    c.font = `700 ${11 * u}px ${F_CARVE}`; spaced(c, '', 1 * u); c.fillStyle = on ? '#effffb' : 'rgba(207,230,224,0.55)'; c.textBaseline = 'middle';
     T(c, label, r[0] + r[2] / 2, r[1] + r[3] / 2 + u); spaced(c, '', 0); c.textBaseline = 'alphabetic';
     S.buttons.push({ id: 'tab_' + id, r, fn: () => { if (J.tab !== id) { J.tab = id; J.scroll = 0; J.t0 = S.now; sfx('click'); } } });
   });
   if (J.tab === 'opening') drawJournalOpening(c, u, cx, t);
   else if (J.tab === 'entries') drawJournalEntries(c, u, cx);
+  else if (J.tab === 'horrors') drawJournalHorrors(c, u, cx);
   else drawJournalEndings(c, u, cx, t);
+  if (S.overlay === 'lesson') drawTutorial(c);
 }
 function drawJournalOpening(c, u, cx, t) {
   // a window onto the tablet scene
@@ -1721,6 +1880,35 @@ function drawJournalEntries(c, u, cx) {
     c.fillStyle = 'rgba(127,240,220,0.3)'; rrect(c, L.W - 8 * u, by, 3 * u, barH, 1.5 * u); c.fill();
   }
 }
+// every horror met so far, with its rule; tap one for its lesson
+function drawJournalHorrors(c, u, cx) {
+  c.textAlign = 'center'; c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
+  T(c, 'Tap a horror to learn how to beat it.', cx, Y(150));
+  const cw = Math.min(L.W - 32 * u, 330 * u), x0 = cx - cw / 2, ch = 96 * u;
+  TYPE_IDS.forEach((t, k) => {
+    const ty = HORROR_TYPES[t], met = ty.level <= Math.max(1, SAVE.journalSeen), y = Y(166) + k * (ch + 8 * u);
+    rrect(c, x0, y, cw, ch, 8 * u);
+    c.fillStyle = met ? lin(c, 0, y, 0, y + ch, ['rgba(40,50,52,0.92)', 'rgba(20,26,28,0.92)']) : 'rgba(12,16,18,0.75)'; c.fill();
+    c.strokeStyle = met ? 'rgba(127,240,220,0.35)' : 'rgba(127,240,220,0.1)'; c.lineWidth = u; c.stroke();
+    if (met) {
+      if (t === 'shoggoth') drawShoggoth(c, x0 + 46 * u, y + ch / 2, 70 * u, 44 * u, false, 1, S.now + k);
+      else drawHorror(c, t, x0 + 46 * u, y + ch / 2, 58 * u, false, 1, S.now + k);
+      c.textAlign = 'left'; c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 1.5 * u); c.fillStyle = PAL.bone;
+      T(c, ty.name.toUpperCase(), x0 + 90 * u, y + 26 * u); spaced(c, '', 0);
+      c.font = `italic ${13 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.85);
+      wrapLines(c, ty.rule, cw - 100 * u).slice(0, 3).forEach((ln, j) => T(c, ln, x0 + 90 * u, y + 44 * u + j * 15 * u));
+      c.textAlign = 'right'; c.font = `700 ${10 * u}px ${F_CARVE}`; spaced(c, '', 1.5 * u); c.fillStyle = rgba(PAL.rune, 0.8);
+      T(c, t === 'deepone' ? 'HOW TO PLAY ›' : 'LESSON ›', x0 + cw - 12 * u, y + ch - 10 * u); spaced(c, '', 0);
+      S.buttons.push({ id: 'h_' + t, r: [x0, y, cw, ch], fn: () => t === 'deepone' ? startTutorial() : startLesson(t, () => {}) });
+    } else {
+      c.globalAlpha = 0.35; drawWard(c, x0 + 46 * u, y + ch / 2, 22 * u, PAL.runeDeep, 0, 1.4 * u); c.globalAlpha = 1;
+      c.textAlign = 'left'; c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = 'rgba(207,230,224,0.3)';
+      T(c, '? ? ?', x0 + 90 * u, y + 40 * u); spaced(c, '', 0);
+      c.font = `italic ${13 * u}px ${F_JOURNAL}`; T(c, 'You will meet it on level ' + ROMAN[ty.level] + '.', x0 + 90 * u, y + 62 * u);
+    }
+  });
+}
+
 function drawJournalEndings(c, u, cx, t) {
   c.textAlign = 'center'; c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = PAL.bone;
   wrapText(c, 'There are four endings. What you let loose decides which one you see.', cx, Y(150), 300 * u, 20 * u);
@@ -2258,6 +2446,7 @@ function drawPlay(c) {
   else if (S.overlay === 'menu') drawMenu(c);
   else if (S.overlay === 'tbc') drawTbc(c);
   else if (S.overlay === 'unlock') drawUnlock(c);
+  else if (S.overlay === 'lesson') drawTutorial(c);
 }
 
 function drawCell(c, i) {
@@ -2375,6 +2564,19 @@ function findHint(b) {
     if (b.clue[i] - sealed === hidden.length) return { cell: hidden[0], rune: i, kind: 'horror' };
     if (b.clue[i] === sealed) return { cell: hidden[0], rune: i, kind: 'safe' };
   }
+  // two runes together: if one rune's hidden stones all sit inside another's, the leftover stones are decided
+  const info = [];
+  for (let i = 0; i < b.n; i++) {
+    if (b.state[i] !== OPEN || b.clue[i] <= 0) continue;
+    const hidden = b.nb[i].filter(j => b.state[j] === HIDDEN);
+    if (hidden.length) info.push({ i, hidden, rem: b.clue[i] - b.nb[i].filter(j => b.state[j] === SEALED).length });
+  }
+  for (const A of info) for (const B of info) {
+    if (A === B || A.hidden.length >= B.hidden.length || !A.hidden.every(j => B.hidden.includes(j))) continue;
+    const rest = B.hidden.filter(j => !A.hidden.includes(j)), d = B.rem - A.rem;
+    if (d === 0) return { cell: rest[0], rune: B.i, rune2: A.i, kind: 'safe' };
+    if (d === rest.length) return { cell: rest[0], rune: B.i, rune2: A.i, kind: 'horror' };
+  }
   if (b.lurking === 0) { const h = [...Array(b.n).keys()].find(i => b.state[i] === HIDDEN); if (h !== undefined) return { cell: h, rune: -1, kind: 'safe' }; }
   return null;
 }
@@ -2383,11 +2585,14 @@ function drawHint(c) {
   if (!H || S.run.board.state[H.cell] !== HIDDEN) return;
   const p = cellXY(H.cell), cs = L.ce, pulse = 0.5 + 0.5 * Math.sin(S.now * 5);
   const col = H.kind === 'horror' ? '#ff8a70' : '#8cf08a';
-  if (H.rune >= 0) { const r = cellXY(H.rune); c.strokeStyle = rgba(PAL.rune, 0.7); c.lineWidth = 2 * u; rrect(c, r.x + 3 * u, r.y + 3 * u, cs - 6 * u, cs - 6 * u, 6 * u); c.stroke(); }
+  for (const ri of [H.rune, H.rune2]) { if (ri == null || ri < 0) continue; const r = cellXY(ri); c.strokeStyle = rgba(PAL.rune, 0.7); c.lineWidth = 2 * u; rrect(c, r.x + 3 * u, r.y + 3 * u, cs - 6 * u, cs - 6 * u, 6 * u); c.stroke(); }
   c.strokeStyle = rgba(col, 0.6 + 0.4 * pulse); c.lineWidth = (3 + 2 * pulse) * u; c.shadowColor = col; c.shadowBlur = 12 * u;
   rrect(c, p.x + 2 * u, p.y + 2 * u, cs - 4 * u, cs - 4 * u, 7 * u); c.stroke(); c.shadowBlur = 0;
   c.textAlign = 'center'; c.font = `italic ${15 * u}px ${F_JOURNAL}`; c.fillStyle = col;
-  const msg = H.kind === 'horror'
+  const msg = H.rune2 != null ? (H.kind === 'horror'
+      ? 'Compare the two lit runes: together they leave only this stone for a horror. Switch to SEAL and tap it.'
+      : 'Compare the two lit runes: together they show this stone is safe. Reveal it.')
+    : H.kind === 'horror'
     ? (H.rune >= 0 ? 'Its rune counts exactly that many hidden stones. A horror hides here: switch to SEAL and tap it.' : 'A horror hides here: seal it.')
     : (H.rune >= 0 ? 'That rune\'s horrors are all sealed, so this stone is safe. Reveal it.' : 'Every horror is sealed. This stone is safe.');
   wrapText(c, msg, L.W / 2, Y(612), 320 * u, 19 * u);
@@ -2720,11 +2925,12 @@ function drawNewType(c) {
   c.globalAlpha = a * ease((t - 1) * 1.5);
   c.font = `italic ${16 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.85);
   wrapText(c, '“' + ty.flavour + '”', cx, Y(552), 290 * u, 22 * u);
-  c.globalAlpha = a * (0.5 + 0.5 * Math.sin(S.now * 3));
-  c.font = `600 ${12 * u}px ${F_CARVE}`; spaced(c, '', 4 * u); c.fillStyle = PAL.mist;
-  T(c, 'TAP TO CONTINUE', cx, Y(640)); spaced(c, '', 0);
   c.globalAlpha = 1;
-  if (t > 0.6) S.buttons.push({ id: 'newtype', r: [0, 0, L.W, L.H], fn: () => { openOverlay('intro'); sfx('whoosh', 0.5); } });
+  if (t > 0.6) {
+    const bw = 150 * u;
+    button(c, 'lesson', [cx - bw - 6 * u, Y(624), bw, 54 * u], 'SHOW ME HOW', 14 * u, { hot: true, sub: 'a short lesson' }, () => startLesson(S.newType, () => openOverlay('intro')));
+    button(c, 'newtype', [cx + 6 * u, Y(624), bw, 54 * u], "I'LL MANAGE", 14 * u, { sub: 'straight to the level' }, () => { openOverlay('intro'); sfx('whoosh', 0.5); });
+  }
 }
 
 function drawIntro(c) {

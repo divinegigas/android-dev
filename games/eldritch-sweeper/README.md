@@ -58,11 +58,12 @@ BEGIN / CONTINUE, NEW CAMPAIGN, then **HOW TO PLAY** and **THE JOURNAL** side by
 opens SETTINGS: sound, buzz, scares (full / mild / off), flash.
 
 ## The Journal (story viewer)
-Three tabs:
+Four tabs:
 - **OPENING**: a window onto the glowing tablet and **PLAY THE OPENING** (the six intro screens; SKIP comes back here).
 - **ENTRIES**: all 20 journal entries as a scrolling list (drag or mouse wheel), grouped under each place with its
   line. An entry opens once its level card has been seen (`SAVE.journalSeen`, kept through a campaign reset);
   the rest are sealed ("Sealed. Reach this level to read it.", places not reached show "? ? ?").
+- **HORRORS**: every horror met so far with its rule; tap one for its lesson.
 - **ENDINGS**: four stone tablets, I to IV. Unseen ones are chained ("? ? ?", not yet seen); a seen one is broken open
   and glowing, with its name, and tapping it replays that ending (skippable, unlike the first time). "N OF 4 SEEN".
 
@@ -133,7 +134,22 @@ new board), SETTINGS, MENU. `tools/test/extras-smoke.js <folder>` covers the tit
 | Shoggoth | 9 | Fills **two side-by-side tiles**. Each rune touching it counts it once. One seal binds both (a dashed chain shows it), one tap releases both. |
 | Thing in the Angles | 13 | Only the 4 runes **straight** above/below/left/right sense it, never diagonals. (A tile a "0" leaves shut is one of these.) |
 | Herald | 17 | Counts 1, but every rune beside it shows a **range** like "2–3" (one of the two is true), in violet with a dashed ring. |
-Each new type gets an introduction screen (name, picture, rule, a line from the journal) the first time it appears.
+Each new type gets an introduction screen (name, picture, rule, a line from the journal) the first time it appears,
+with two buttons: **SHOW ME HOW** (an optional lesson) or **I'LL MANAGE** (straight to the level card).
+
+**Lessons** (`HORROR_LESSONS` in `art.js`, "KNOW YOUR ENEMY"): three animated pages per horror, played like HOW TO
+PLAY, with little boards laid out by the real rules (`lessonBoard`) so every rune shown is correct:
+- Great Old One: *It counts twice* · *A number too big* (a 2 touching one hidden stone must be one) · *Keep count*.
+- Shoggoth: *Two tiles, one horror* · *One seal binds both* · *How to beat it* (the other half is straight beside it).
+- Thing in the Angles: *Only straight lines* · *The stone left shut* (a blank leaves a corner shut: that's it) ·
+  *How to beat it* (look out from a rune in four straight lines).
+- Herald: *It blurs the runes* · *Follow the blur* (it hides where the blurred runes meet; plain runes never touch it)
+  · *Read it true*.
+GOT IT carries on to the level card. Every lesson can be replayed from the Journal's **HORRORS** tab, which lists the
+horrors met so far (the Deep One opens HOW TO PLAY; ones not met yet say which level they appear on).
+`tools/test/lesson-smoke.js <folder>` screenshots every lesson page.
+
+The practice board's hints also compare two runes when one rune alone doesn't decide anything.
 The level card shows which horrors wait on that board (`×2` each) from level 5 on.
 Special horrors stay at or under about a quarter of each board; Heralds: 1 on levels 17–18, 2 on 19–20.
 
