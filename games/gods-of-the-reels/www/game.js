@@ -1,10 +1,10 @@
 'use strict';
 // Gods of the Reels: the rules. No drawing here (that's art.js) and no sound (audio.js).
 //
-// The machine is an 18 x 18 board, cell index i = y * 18 + x. It is cut into a 3 x 3 grid of 6 x 6 "windows".
-// The centre 2 x 2 of every window is a SLOT BLOCK (one big slot symbol, not part of match-3).
-// The other 288 cells are match-3 cells. Window frames are only drawn: matching, swapping and gravity
-// ignore them. Slot blocks are solid: they break lines, and falling symbols slide diagonally around them.
+// The machine is a classic 5-reel slot, 3 rows of reels: 15 REELS (windows), each 3 cells wide and 4 tall,
+// making one 15 x 12 match-3 board (cell index i = y * 15 + x). Every cell is a match-3 cell.
+// Each reel has one big slot symbol, drawn as the picture behind its cells. Reel frames are only drawn:
+// matching, swapping and gravity all work across them.
 //
 // The engine resolves a whole move instantly and returns a list of PHASES (swap, clear, fall, shuffle)
 // that art.js replays as animation. Each phase carries a snapshot of the board from before it.
@@ -15,8 +15,8 @@ const CFG = {
   // Odds of each symbol appearing on a new match-3 cell (weights, not percentages):
   //            6 regular symbols, low -> high value       WILD  SCATTER
   cellOdds:   [20, 20, 18, 17, 15, 13,                     2,    0],
-  // Odds of each symbol on a big slot block (used by the slot layer in step 3; for now blocks just show one)
-  blockOdds:  [22, 20, 17, 14, 11, 8,                      4,    4],
+  // Odds of each symbol on a reel (the big picture behind each reel; the slot layer spins them in step 3)
+  reelOdds:   [22, 20, 17, 14, 11, 8,                      4,    4],
   // Points for clearing one cell of each symbol (orb pieces score orbPoints)
   cellPoints: [10, 12, 15, 20, 25, 30,                     40,   40],
   orbPoints: 60,
@@ -27,24 +27,23 @@ const CFG = {
 };
 
 // ---------------------------------------------------------------- the machine's shape
-const W = 18, H = 18, N = W * H, WIN = 6;
+const W = 15, H = 12, N = W * H;
+const REEL_W = 3, REEL_H = 4, REELS_X = 5, REELS_Y = 3, NREELS = REELS_X * REELS_Y;
 const NSYM = 8, WILD = 6, SCATTER = 7;              // symbols 0-5 are the regular ones, low -> high value
 const SP_NONE = 0, POWER = 1, ORB = 2, CROSS = 3;   // special pieces
 const SP_NAMES = ['', 'power', 'orb', 'cross'];
 
-/** For each cell: which slot block (0-8, row by row) covers it, or -1 for a match-3 cell. */
-const BLOCK_AT = new Int8Array(N).fill(-1);
-/** The 4 cells of each block, and the top-left cell. */
-const BLOCK_CELLS = [];
-for (let k = 0; k < 9; k++) {
-  const bx = (k % 3) * WIN + 2, by = ((k / 3) | 0) * WIN + 2, cells = [];
-  for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const i = (by + dy) * W + bx + dx; BLOCK_AT[i] = k; cells.push(i); }
-  BLOCK_CELLS.push(cells);
-}
-const isBlock = i => BLOCK_AT[i] >= 0;
 const cx = i => i % W, cy = i => (i / W) | 0;
 const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? -1 : y * W + x;
-const windowOf = i => ((cy(i) / WIN) | 0) * 3 + ((cx(i) / WIN) | 0);
+/** Which reel (0-14, row by row) a cell belongs to. */
+const reelOf = i => ((cy(i) / REEL_H) | 0) * REELS_X + ((cx(i) / REEL_W) | 0);
+/** The cells of each reel. */
+const REEL_CELLS = [];
+for (let k = 0; k < NREELS; k++) {
+  const cells = [], x0 = (k % REELS_X) * REEL_W, y0 = ((k / REELS_X) | 0) * REEL_H;
+  for (let y = y0; y < y0 + REEL_H; y++) for (let x = x0; x < x0 + REEL_W; x++) cells.push(y * W + x);
+  REEL_CELLS.push(cells);
+}
 const adjacent = (a, b) => Math.abs(cx(a) - cx(b)) + Math.abs(cy(a) - cy(b)) === 1;
 /** Orthogonal neighbours of a cell, inside the board. */
 function around(i) {
@@ -82,7 +81,7 @@ class Board {
     this.rng = rng;
     this.nid = 1;
     this.cells = new Array(N).fill(null);
-    this.blocks = BLOCK_CELLS.map(() => ({ sym: pickWeighted(CFG.blockOdds, rng) }));
+    this.reels = REEL_CELLS.map(() => ({ sym: pickWeighted(CFG.reelOdds, rng) }));
     if (!opts.empty) this.deal();
   }
   piece(s, sp = SP_NONE) { return { id: this.nid++, s, sp }; }
@@ -91,7 +90,7 @@ class Board {
   /** Fills every match-3 cell: no ready-made matches, at least one move. */
   deal() {
     for (let tries = 0; tries < CFG.fillTries; tries++) {
-      for (let i = 0; i < N; i++) this.cells[i] = isBlock(i) ? null : this.piece(this.randomSym());
+      for (let i = 0; i < N; i++) this.cells[i] = this.piece(this.randomSym());
       for (let k = 0; k < 60; k++) {
         const runs = this.findRuns();
         if (!runs.length) break;
@@ -106,7 +105,8 @@ class Board {
   findRuns() {
     const runs = [];
     for (let dir = 0; dir < 2; dir++) {
-      for (let line = 0; line < 18; line++) {
+      const lines = dir === 0 ? H : W, len = dir === 0 ? W : H;
+      for (let line = 0; line < lines; line++) {
         const cellAt = k => dir === 0 ? line * W + k : k * W + line;
         for (const t of LINE_TYPES.concat([WILD])) {
           let seg = [];
@@ -114,9 +114,9 @@ class Board {
             if (seg.length >= 3 && (t === WILD || seg.some(i => this.cells[i].s === t))) runs.push({ t, dir: dir ? 'v' : 'h', cells: seg });
             seg = [];
           };
-          for (let k = 0; k < 18; k++) {
+          for (let k = 0; k < len; k++) {
             const i = cellAt(k), p = this.cells[i];
-            if (!isBlock(i) && (t === WILD ? isWildP(p) : fits(p, t))) seg.push(i); else flush();
+            if (t === WILD ? isWildP(p) : fits(p, t)) seg.push(i); else flush();
           }
           flush();
         }
@@ -149,7 +149,7 @@ class Board {
   /** Is the piece at i part of a line right now? (fast local check used for move finding) */
   matchAt(i) {
     const p = this.cells[i];
-    if (!p || p.sp === ORB || isBlock(i)) return false;
+    if (!p || p.sp === ORB) return false;
     const types = p.s === WILD ? LINE_TYPES.concat([WILD]) : [p.s];
     for (const t of types) {
       for (const [dx, dy] of [[1, 0], [0, 1]]) {
@@ -158,7 +158,7 @@ class Board {
           let x = cx(i) + dx * sg, y = cy(i) + dy * sg;
           for (;;) {
             const j = at(x, y);
-            if (j < 0 || isBlock(j)) break;
+            if (j < 0) break;
             const q = this.cells[j];
             if (!(t === WILD ? isWildP(q) : fits(q, t))) break;
             if (q.s === t) hasT = true;
@@ -171,9 +171,9 @@ class Board {
     return false;
   }
 
-  /** Could these two cells be swapped (adjacent match-3 cells with pieces)? */
+  /** Could these two cells be swapped (neighbours, both holding a piece)? */
   swappable(a, b) {
-    return a >= 0 && b >= 0 && a < N && b < N && adjacent(a, b) && !isBlock(a) && !isBlock(b) && !!this.cells[a] && !!this.cells[b];
+    return a >= 0 && b >= 0 && a < N && b < N && adjacent(a, b) && !!this.cells[a] && !!this.cells[b];
   }
   /** Would swapping a and b do something? (make a line, or set off an orb / two specials) */
   swapWorks(a, b) {
@@ -188,7 +188,7 @@ class Board {
   /** The first move that works ([a, b]), or null when the board is stuck. */
   findMove() {
     for (let i = 0; i < N; i++) {
-      if (isBlock(i) || !this.cells[i]) continue;
+      if (!this.cells[i]) continue;
       if (cx(i) < W - 1 && this.swapWorks(i, i + 1)) return [i, i + 1];
       if (cy(i) < H - 1 && this.swapWorks(i, i + W)) return [i, i + W];
     }
@@ -198,7 +198,7 @@ class Board {
   allMoves() {
     const out = [];
     for (let i = 0; i < N; i++) {
-      if (isBlock(i) || !this.cells[i]) continue;
+      if (!this.cells[i]) continue;
       if (cx(i) < W - 1 && this.swapWorks(i, i + 1)) out.push([i, i + 1]);
       if (cy(i) < H - 1 && this.swapWorks(i, i + W)) out.push([i, i + W]);
     }
@@ -206,13 +206,14 @@ class Board {
   }
 
   // ---------------------------------------------------------------- what specials hit
-  /** Cells a special covers when it goes off at cell i (block cells included: they get "touched"). */
+  /** Cells a special covers when it goes off at cell i. */
   areaOf(sp, i, size = 1) {
     const out = [], x = cx(i), y = cy(i);
     if (sp === POWER) {
       for (let dy = -size; dy <= size; dy++) for (let dx = -size; dx <= size; dx++) { const j = at(x + dx, y + dy); if (j >= 0) out.push(j); }
     } else if (sp === CROSS) {
-      for (let k = 0; k < 18; k++) { out.push(y * W + k); if (k !== y) out.push(k * W + x); }
+      for (let k = 0; k < W; k++) out.push(y * W + k);
+      for (let k = 0; k < H; k++) if (k !== y) out.push(k * W + x);
     }
     return out;
   }
@@ -232,20 +233,20 @@ class Board {
 
   /**
    * Clears cells, setting off any specials among them (chain reactions), and records what was hit.
-   * start: cells to clear; effects: visual records already made (pushed into); keep: cells not to clear.
+   * start: cells to clear; keep: cells not to clear. Records every reel a cleared cell sits in (ph.reels):
+   * the slot layer (step 3) decides what touching a reel does.
    */
   blast(start, ph, keep = new Set()) {
     const queue = start.slice(), done = new Set(ph.cleared.map(c => c.i));
-    const touch = new Set(ph.blocks);
+    const touch = new Set(ph.reels);
     while (queue.length) {
       const i = queue.shift();
-      if (isBlock(i)) { touch.add(BLOCK_AT[i]); continue; }
       if (done.has(i) || keep.has(i)) continue;
       const p = this.cells[i];
       if (!p) continue;
       done.add(i);
       ph.cleared.push({ i, p });
-      for (const j of around(i)) if (isBlock(j)) touch.add(BLOCK_AT[j]);
+      touch.add(reelOf(i));
       if (p.sp === POWER) { ph.effects.push({ kind: 'power', at: i, s: p.s, size: 1 }); queue.push(...this.areaOf(POWER, i)); }
       else if (p.sp === CROSS) { ph.effects.push({ kind: 'cross', at: i, s: p.s }); queue.push(...this.areaOf(CROSS, i)); }
       else if (p.sp === ORB) {
@@ -255,7 +256,7 @@ class Board {
         queue.push(...hit);
       }
     }
-    ph.blocks = [...touch].sort((a, b) => a - b);
+    ph.reels = [...touch].sort((a, b) => a - b);
   }
 
   /** Points for a clear phase (chain multiplier included). */
@@ -271,7 +272,7 @@ class Board {
   clearPhase(chain, prefer = []) {
     const groups = this.findGroups();
     if (!groups.length) return null;
-    const ph = { kind: 'clear', chain, before: this.cells.slice(), cleared: [], created: [], effects: [], blocks: [], groups: [] };
+    const ph = { kind: 'clear', chain, before: this.cells.slice(), cleared: [], created: [], effects: [], reels: [], groups: [] };
     const keep = new Set(), make = [];
     for (const g of groups) {
       const cells = [...g.cells];
@@ -311,12 +312,12 @@ class Board {
   /** The first clear of a move that swaps an orb or two specials together. */
   comboPhase(a, b) {
     const pa = this.cells[a], pb = this.cells[b]; // already swapped: pa is now at a, pb at b
-    const ph = { kind: 'clear', chain: 1, combo: null, before: this.cells.slice(), cleared: [], created: [], effects: [], blocks: [], groups: [] };
+    const ph = { kind: 'clear', chain: 1, combo: null, before: this.cells.slice(), cleared: [], created: [], effects: [], reels: [], groups: [] };
     const both = [a, b];
     const orbP = pa.sp === ORB ? pa : pb.sp === ORB ? pb : null;
     if (pa.sp === ORB && pb.sp === ORB) {
       ph.combo = 'orb+orb';
-      const all = []; for (let i = 0; i < N; i++) if (!isBlock(i) && this.cells[i]) all.push(i);
+      const all = []; for (let i = 0; i < N; i++) if (this.cells[i]) all.push(i);
       ph.effects.push({ kind: 'nova', at: b });
       this.blast(both.concat(all), ph);
     } else if (orbP) {
@@ -333,8 +334,7 @@ class Board {
       // the orb itself is used up without going off again
       ph.cleared.push({ i: orbAt, p: orbP });
       this.blast([otherAt].concat(hit), ph, new Set([orbAt]));
-      const touch = new Set(ph.blocks); for (const j of around(orbAt)) if (isBlock(j)) touch.add(BLOCK_AT[j]);
-      ph.blocks = [...touch].sort((x, y) => x - y);
+      ph.reels = [...new Set(ph.reels.concat([reelOf(orbAt)]))].sort((x, y) => x - y);
     } else {
       // two specials together: a bigger blast centred where the moved piece landed
       const kinds = [pa.sp, pb.sp].sort().join('+'), x = cx(b), y = cy(b);
@@ -344,8 +344,7 @@ class Board {
       else if (kinds === CROSS + '+' + CROSS) { ph.combo = 'cross+cross'; area = this.linesOf([cx(a), x], [cy(a), y]); ph.effects.push({ kind: 'cross', at: a, s: pa.s }, { kind: 'cross', at: b, s: pb.s }); }
       else { ph.combo = 'power+cross'; area = this.linesOf([x - 1, x, x + 1], [y - 1, y, y + 1]); ph.effects.push({ kind: 'bigcross', at: b, s: pb.s }); }
       this.blast(area, ph, new Set(both));
-      const touch = new Set(ph.blocks); for (const i of both) for (const j of around(i)) if (isBlock(j)) touch.add(BLOCK_AT[j]);
-      ph.blocks = [...touch].sort((x, y) => x - y);
+      ph.reels = [...new Set(ph.reels.concat(both.map(reelOf)))].sort((x, y) => x - y);
     }
     for (const c of ph.cleared) this.cells[c.i] = null;
     ph.points = this.score(ph);
@@ -354,50 +353,28 @@ class Board {
 
   // ---------------------------------------------------------------- gravity
   /**
-   * Symbols fall straight down, through window borders. A cell right under a slot block is filled
-   * diagonally from the cell beside the block (only once that one has come to rest).
-   * New symbols enter at the top of the machine. Returns a 'fall' phase: each moving piece with its
-   * path as [tick, x, y] samples (y = -1 is just above the board).
+   * Symbols fall straight down, through the reel frames; new symbols enter at the top of the machine.
+   * Returns a 'fall' phase: each moving piece with its path as [tick, x, y] samples (y = -1 is just above
+   * the board). One tick = one cell of falling.
    */
   gravity() {
     const ph = { kind: 'fall', before: this.cells.slice(), moves: [], ticks: 0 };
-    const track = new Map(); // piece id -> move record
-    const note = (p, tick, fromI, toI, spawn) => {
-      let m = track.get(p.id);
-      if (!m) { m = { p, path: spawn ? [[tick, cx(toI), -1]] : [[tick, cx(fromI), cy(fromI)]] }; track.set(p.id, m); ph.moves.push(m); }
-      const lastS = m.path[m.path.length - 1];
-      if (lastS[0] !== tick) m.path.push([tick, lastS[1], lastS[2]]); // waited, then moves again
-      m.path.push([tick + 1, cx(toI), cy(toI)]);
-    };
-    let tick = 0;
-    for (; tick < 400; tick++) {
-      let moved = false;
-      const leftFirst = tick % 2 === 0;
+    for (let x = 0; x < W; x++) {
+      let dest = H - 1, spawned = 0;
       for (let y = H - 1; y >= 0; y--) {
-        for (let k = 0; k < W; k++) {
-          const x = leftFirst ? k : W - 1 - k, i = y * W + x;
-          if (isBlock(i) || this.cells[i]) continue;
-          if (y === 0) { const p = this.piece(this.randomSym()); this.cells[i] = p; note(p, tick, -1, i, true); moved = true; continue; }
-          const up = i - W;
-          if (!isBlock(up)) {
-            const p = this.cells[up];
-            if (p) { this.cells[i] = p; this.cells[up] = null; note(p, tick, up, i); moved = true; }
-            continue;
-          }
-          // under a slot block: slide in diagonally from beside it
-          const srcs = leftFirst ? [at(x - 1, y - 1), at(x + 1, y - 1)] : [at(x + 1, y - 1), at(x - 1, y - 1)];
-          for (const s of srcs) {
-            if (s < 0 || isBlock(s) || !this.cells[s]) continue;
-            const below = s + W;
-            if (!isBlock(below) && !this.cells[below]) continue; // it will fall straight first
-            const p = this.cells[s]; this.cells[i] = p; this.cells[s] = null; note(p, tick, s, i); moved = true;
-            break;
-          }
-        }
+        const i = y * W + x, p = this.cells[i];
+        if (!p) continue;
+        if (y !== dest) { this.cells[dest * W + x] = p; this.cells[i] = null; ph.moves.push({ p, path: [[0, x, y], [dest - y, x, dest]] }); }
+        dest--;
       }
-      if (!moved) break;
+      // new symbols queue up above the board and fall in together
+      for (; dest >= 0; dest--) {
+        const p = this.piece(this.randomSym()), from = -1 - spawned++;
+        this.cells[dest * W + x] = p;
+        ph.moves.push({ p, path: [[0, x, from], [dest - from, x, dest]] });
+      }
     }
-    ph.ticks = tick;
+    ph.ticks = ph.moves.reduce((m, mv) => Math.max(m, mv.path[1][0]), 0);
     return ph;
   }
 
@@ -471,6 +448,6 @@ const SAVE = (() => {
 function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE)); } catch (e) { /* private mode or Node */ } }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CFG, W, H, N, WIN, NSYM, WILD, SCATTER, SP_NONE, POWER, ORB, CROSS, SP_NAMES, BLOCK_AT, BLOCK_CELLS,
-    isBlock, cx, cy, at, windowOf, adjacent, around, mulberry32, pickWeighted, fits, Board, Game, SAVE, saveNow };
+  module.exports = { CFG, W, H, N, REEL_W, REEL_H, REELS_X, REELS_Y, NREELS, REEL_CELLS, NSYM, WILD, SCATTER, SP_NONE, POWER, ORB, CROSS, SP_NAMES,
+    cx, cy, at, reelOf, adjacent, around, mulberry32, pickWeighted, fits, Board, Game, SAVE, saveNow };
 }

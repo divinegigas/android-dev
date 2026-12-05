@@ -1,7 +1,7 @@
 'use strict';
 // Gods of the Reels: everything you see, plus input and the main loop.
 // Layout works in device pixels; `u` is one design unit (the design is 360 x 740 units).
-// Step 1: the match-3 engine on the whole 18 x 18 machine (camera, slot layer and the game loop come next).
+// Step 1: the match-3 engine on the whole machine: 5 x 3 reels, a 15 x 12 board (camera, slot layer and game loop come next).
 
 const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
@@ -44,14 +44,14 @@ const S = {
   disp: 0,                               // the rolling score on screen
   sel: -1, drag: null, lastAct: 0, hint: null,
   particles: [], floaters: [], fx: [], banner: null, chainText: null,
-  shake: 0, hype: 0, blockFx: new Array(9).fill(-10),
+  shake: 0, hype: 0, reelFx: new Array(NREELS).fill(-10),
   buttons: [], pressed: null,
 };
 
 // ================================================================== layout
-const L = { W: 1, H: 1, u: 1, dpr: 1, top: 0, cs: 18, bx: 0, by: 0, bw: 0 };
+const L = { W: 1, H: 1, u: 1, dpr: 1, top: 0, cs: 18, bx: 0, by: 0, bw: 0, bh: 0 };
 const Y = v => L.top + v * L.u;
-let BG = null, CAB = null, BOARDBG = null, SPR = null, BULB = null;
+let BG = null, CAB = null, BOARDBG = null, FRAMES = null, SPR = null, BULB = null;
 
 function cssInset(name) { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0; }
 function resize() {
@@ -63,10 +63,10 @@ function resize() {
   const st = cssInset('--sat') * dpr, sb = cssInset('--sab') * dpr, avail = L.H - st - sb;
   L.u = Math.min(L.W / 360, avail / 740);
   L.top = st + Math.max(0, (avail - 740 * L.u) / 2);
-  L.cs = Math.floor(19 * L.u);
-  L.bw = L.cs * W;
+  L.cs = Math.floor(21.6 * L.u);
+  L.bw = L.cs * W; L.bh = L.cs * H;
   L.bx = Math.round((L.W - L.bw) / 2);
-  L.by = Math.round(Y(124));
+  L.by = Math.round(Y(134));
   build();
 }
 const cellX = i => L.bx + (cx(i) + 0.5) * L.cs;
@@ -290,14 +290,16 @@ function orbSprite(n) {
 // ================================================================== pre-rendered scenery
 function build() {
   const cs = L.cs, n = cs;
-  SPR = { plain: [], power: [], cross: [], big: [], orb: orbSprite(n) };
+  SPR = { plain: [], power: [], cross: [], orb: orbSprite(n) };
   for (let s = 0; s < NSYM; s++) {
     SPR.plain.push(symbolSprite(s, n)); SPR.power.push(symbolSprite(s, n, 'power'));
-    SPR.cross.push(symbolSprite(s, n, 'cross')); SPR.big.push(symbolSprite(s, cs * 2, 'big'));
+    SPR.cross.push(symbolSprite(s, n, 'cross'));
   }
   SPR.aura = (() => { const c = canvas(n * 2, n * 2), x = c.getContext('2d'); const g = x.createRadialGradient(n, n, n * 0.3, n, n, n);
     g.addColorStop(0, 'rgba(255,240,180,0.0)'); g.addColorStop(0.55, 'rgba(255,220,120,0.55)'); g.addColorStop(1, 'rgba(255,160,40,0)'); x.fillStyle = g; x.fillRect(0, 0, n * 2, n * 2); return c; })();
-  SPR.blockBg = blockBg(cs * 2);
+  SPR.reel = [];
+  for (let s = 0; s < NSYM; s++) SPR.reel.push(symbolSprite(s, cs * REEL_W, 'big'));
+  FRAMES = reelFrames();
   BG = backdrop(); BOARDBG = boardBg(); CAB = cabinet();
   BULB = [bulb(Math.round(9 * L.u), false), bulb(Math.round(9 * L.u), true)];
 }
@@ -314,63 +316,51 @@ function backdrop() {
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); x.fillStyle = vg; x.fillRect(0, 0, L.W, L.H);
   return c;
 }
-/** The 18 x 18 playfield: 9 lapis windows of cells with gold window frames (frames are only looks). */
+/** The 15 x 12 playfield: 15 lapis reels of 3 x 4 cells, shaded like turning drums. */
 function boardBg() {
-  const cs = L.cs, c = canvas(L.bw, L.bw), x = c.getContext('2d');
-  for (let wy = 0; wy < 3; wy++) for (let wx = 0; wx < 3; wx++) {
-    const ox = wx * 6 * cs, oy = wy * 6 * cs, alt = (wx + wy) % 2;
-    x.fillStyle = lin(x, 0, oy, 0, oy + 6 * cs, alt ? ['#16337a', '#0c1d4c'] : ['#1a2f6a', '#0e1a44']);
-    x.fillRect(ox, oy, 6 * cs, 6 * cs);
-    for (let gy = 0; gy < 6; gy++) for (let gx = 0; gx < 6; gx++) {
-      if ((gx + gy) % 2) { x.fillStyle = 'rgba(255,255,255,0.035)'; x.fillRect(ox + gx * cs, oy + gy * cs, cs, cs); }
-      x.strokeStyle = 'rgba(0,0,20,0.35)'; x.lineWidth = 1; x.strokeRect(ox + gx * cs + 0.5, oy + gy * cs + 0.5, cs - 1, cs - 1);
-    }
-  }
-  // window frames: thin gold lines with a dark edge
-  const lw = Math.max(2, Math.round(cs * 0.1));
-  for (let k = 1; k < 3; k++) {
-    const p = k * 6 * cs;
-    for (const [w, col] of [[lw + 2, 'rgba(0,0,0,0.55)'], [lw, '#e8b440'], [Math.max(1, lw / 3), '#fff2b8']]) {
-      x.fillStyle = col; x.fillRect(p - w / 2, 0, w, L.bw); x.fillRect(0, p - w / 2, L.bw, w);
+  const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), rw = REEL_W * cs, rh = REEL_H * cs;
+  for (let k = 0; k < NREELS; k++) {
+    const ox = (k % REELS_X) * rw, oy = ((k / REELS_X) | 0) * rh;
+    x.fillStyle = lin(x, 0, oy, 0, oy + rh, ['#050c26', '#14317a', '#1a3f92', '#14317a', '#050c26']);
+    x.fillRect(ox, oy, rw, rh);
+    for (let gy = 0; gy < REEL_H; gy++) for (let gx = 0; gx < REEL_W; gx++) {
+      x.strokeStyle = 'rgba(0,0,20,0.3)'; x.lineWidth = 1; x.strokeRect(ox + gx * cs + 0.5, oy + gy * cs + 0.5, cs - 1, cs - 1);
     }
   }
   return c;
 }
-/** A slot block's reel window: a gold bezel around a papyrus-coloured reel. */
-function blockBg(n) {
-  const c = canvas(n, n), x = c.getContext('2d'), b = n * 0.07;
-  x.shadowColor = 'rgba(0,0,0,0.7)'; x.shadowBlur = n * 0.08;
-  rrect(x, b * 0.4, b * 0.4, n - b * 0.8, n - b * 0.8, n * 0.1); x.fillStyle = goldGrad(x, 0, n); x.fill();
-  x.shadowBlur = 0;
-  rrect(x, b * 1.4, b * 1.4, n - b * 2.8, n - b * 2.8, n * 0.06);
-  x.fillStyle = lin(x, 0, b, 0, n - b, ['#5a3a1a', '#e9d6a6', '#fff6dc', '#e9d6a6', '#5a3a1a']); x.fill();
-  x.lineWidth = n * 0.02; x.strokeStyle = '#5a3608'; x.stroke();
+/** Gold reel frames, drawn over the reel pictures and under the symbols (frames are only looks). */
+function reelFrames() {
+  const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), lw = Math.max(2, Math.round(cs * 0.12));
+  for (const [w, col] of [[lw + 2, 'rgba(0,0,0,0.55)'], [lw, '#e8b440'], [Math.max(1, lw / 3), '#fff2b8']]) {
+    x.fillStyle = col;
+    for (let k = 1; k < REELS_X; k++) x.fillRect(k * REEL_W * cs - w / 2, 0, w, L.bh);
+    for (let k = 1; k < REELS_Y; k++) x.fillRect(0, k * REEL_H * cs - w / 2, L.bw, w);
+  }
   return c;
 }
 /** The cabinet: an ornate gold frame around the playfield, with sockets for the chasing lights. */
 function cabinet() {
-  const pad = Math.round(16 * L.u), w = L.bw + pad * 2, c = canvas(w, w), x = c.getContext('2d');
+  const pad = Math.round(16 * L.u), w = L.bw + pad * 2, h = L.bh + pad * 2, c = canvas(w, h), x = c.getContext('2d');
   x.shadowColor = 'rgba(0,0,0,0.8)'; x.shadowBlur = 14 * L.u;
-  rrect(x, 2, 2, w - 4, w - 4, 14 * L.u); x.fillStyle = goldGrad(x, 0, w); x.fill();
+  rrect(x, 2, 2, w - 4, h - 4, 14 * L.u); x.fillStyle = goldGrad(x, 0, h); x.fill();
   x.shadowBlur = 0;
-  rrect(x, pad * 0.3, pad * 0.3, w - pad * 0.6, w - pad * 0.6, 10 * L.u);
-  x.fillStyle = lin(x, 0, 0, 0, w, ['#3a1a08', '#7a2a10', '#3a1a08']); x.fill();
-  rrect(x, pad * 0.75, pad * 0.75, w - pad * 1.5, w - pad * 1.5, 4 * L.u); x.fillStyle = goldGrad(x, 0, w); x.fill();
+  rrect(x, pad * 0.3, pad * 0.3, w - pad * 0.6, h - pad * 0.6, 10 * L.u);
+  x.fillStyle = lin(x, 0, 0, 0, h, ['#3a1a08', '#7a2a10', '#3a1a08']); x.fill();
+  rrect(x, pad * 0.75, pad * 0.75, w - pad * 1.5, h - pad * 1.5, 4 * L.u); x.fillStyle = goldGrad(x, 0, h); x.fill();
   // little lapis-and-gold lozenges in the corners
-  for (const [px, py] of [[pad / 2, pad / 2], [w - pad / 2, pad / 2], [pad / 2, w - pad / 2], [w - pad / 2, w - pad / 2]]) {
+  for (const [px, py] of [[pad / 2, pad / 2], [w - pad / 2, pad / 2], [pad / 2, h - pad / 2], [w - pad / 2, h - pad / 2]]) {
     x.save(); x.translate(px, py); x.rotate(Math.PI / 4);
     x.fillStyle = '#1d3aa8'; x.fillRect(-pad * 0.32, -pad * 0.32, pad * 0.64, pad * 0.64);
     x.strokeStyle = '#ffe9a0'; x.lineWidth = 2; x.strokeRect(-pad * 0.32, -pad * 0.32, pad * 0.64, pad * 0.64);
     x.restore();
   }
   c.pad = pad;
-  // bulb positions along the middle of the red band
-  const m = pad * 0.52, step = 20 * L.u, pts = [], len = w - 2 * m, cnt = Math.round(len / step);
-  for (let k = 0; k < cnt; k++) pts.push([m + len * k / cnt, m]);
-  for (let k = 0; k < cnt; k++) pts.push([w - m, m + len * k / cnt]);
-  for (let k = 0; k < cnt; k++) pts.push([w - m - len * k / cnt, w - m]);
-  for (let k = 0; k < cnt; k++) pts.push([m, w - m - len * k / cnt]);
-  c.bulbs = pts.filter(p => Math.min(Math.abs(p[0] - m), Math.abs(p[0] - (w - m))) > pad * 0.4 || Math.min(Math.abs(p[1] - m), Math.abs(p[1] - (w - m))) > pad * 0.4);
+  // bulb positions along the middle of the red band, clear of the corner lozenges
+  const m = pad * 0.52, step = 20 * L.u, pts = [];
+  const side = (x0, y0, x1, y1) => { const len = Math.hypot(x1 - x0, y1 - y0), cnt = Math.round(len / step); for (let k = 0; k < cnt; k++) pts.push([lerp(x0, x1, k / cnt), lerp(y0, y1, k / cnt)]); };
+  side(m, m, w - m, m); side(w - m, m, w - m, h - m); side(w - m, h - m, m, h - m); side(m, h - m, m, m);
+  c.bulbs = pts.filter(p => Math.hypot(Math.min(p[0], w - p[0]) - m, Math.min(p[1], h - p[1]) - m) > pad * 0.6);
   return c;
 }
 function bulb(n, on) {
@@ -402,22 +392,18 @@ function drawPiece(p, x, y, scale = 1, alpha = 1, rot = 0) {
   } else ctx.drawImage(SPR.plain[p.s], x - n / 2, y - n / 2, n, n);
   ctx.globalAlpha = 1;
 }
-function drawBlocks() {
-  const b = S.game.board;
-  for (let k = 0; k < 9; k++) {
-    const i = BLOCK_CELLS[k][0], x = L.bx + cx(i) * L.cs, y = L.by + cy(i) * L.cs, n = L.cs * 2;
-    const age = S.now - S.blockFx[k], hot = age < 0.6 ? 1 - age / 0.6 : 0;
-    ctx.drawImage(SPR.blockBg, x, y, n, n);
-    const bounce = hot ? 1 + 0.16 * Math.sin(age * 30) * hot : 1, m = n * 0.86 * bounce;
-    ctx.save(); ctx.beginPath(); ctx.rect(x + n * 0.1, y + n * 0.1, n * 0.8, n * 0.8); ctx.clip();
-    ctx.drawImage(SPR.big[b.blocks[k].sym], x + n / 2 - m / 2, y + n / 2 - m / 2 + (hot ? Math.sin(age * 40) * n * 0.03 * hot : 0), m, m);
-    ctx.restore();
-    if (hot) { // flash: the block was touched (it will mini re-spin in step 3)
-      ctx.globalCompositeOperation = 'lighter';
-      rrect(ctx, x + 2, y + 2, n - 4, n - 4, n * 0.1); ctx.fillStyle = `rgba(255,220,120,${0.55 * hot})`; ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
-    }
+/** Each reel's slot symbol, big and dim behind its cells; it brightens for a moment when a clear touches the reel. */
+function drawReels() {
+  const b = S.game.board, rw = REEL_W * L.cs, rh = REEL_H * L.cs;
+  for (let k = 0; k < NREELS; k++) {
+    const x = L.bx + (k % REELS_X) * rw, y = L.by + ((k / REELS_X) | 0) * rh;
+    const age = S.now - S.reelFx[k], hot = age >= 0 && age < 0.5 ? 1 - age / 0.5 : 0;
+    const n = rw * (1.02 + 0.08 * hot);
+    ctx.globalAlpha = 0.34 + 0.4 * hot;
+    ctx.drawImage(SPR.reel[b.reels[k].sym], x + rw / 2 - n / 2, y + rh / 2 - n / 2, n, n);
+    ctx.globalAlpha = 1;
   }
+  ctx.drawImage(FRAMES, L.bx, L.by);
 }
 
 // ================================================================== phases (the engine's results, played as animation)
@@ -467,17 +453,15 @@ function beginClear(ph) {
   }
   if (ph.combo) {
     const label = { 'orb': null, 'orb+orb': 'SUPERNOVA!', 'orb+power': 'POWER STORM!', 'orb+cross': 'CROSSFIRE STORM!', 'power+power': 'MEGA BLAST!', 'cross+cross': 'DOUBLE CROSS!', 'power+cross': 'GRAND CROSS!' }[ph.combo];
-    if (label) floater(label, L.W / 2, L.by + L.bw * 0.42, '#fff2a0', 30, 1.4);
+    if (label) floater(label, L.W / 2, L.by + L.bh * 0.42, '#fff2a0', 30, 1.4);
   }
   for (const c of ph.created) {
     const name = ['', 'POWER!', 'WILD ORB!', 'CROSS!'][c.p.sp];
     floater(name, cellX(c.i), cellY(c.i) - L.cs * 0.8, '#ffffff', 15, 1.0);
   }
   if (ph.created.length) setTimeout(() => sfx('special', 0.6), 120);
-  if (ph.blocks.length) {
-    ph.blocks.forEach(k => { S.blockFx[k] = S.now + 0.05; });
-    sfx('block', 0.35, 1 + ph.blocks.length * 0.03);
-  }
+  // the reels this clear touched glow (in step 3 they will mini re-spin)
+  ph.reels.forEach(k => { S.reelFx[k] = S.now + 0.05; });
   // points float up from the middle of the clear
   let sx = 0, sy = 0; for (const c of ph.cleared) { sx += cellX(c.i); sy += cellY(c.i); }
   if (big) floater('+' + ph.points.toLocaleString('en-US'), sx / big, sy / big, chain > 1 ? '#ffe27a' : '#ffffff', 14 + Math.min(10, chain * 2), 1.1);
@@ -590,7 +574,7 @@ function updateFx(dt) {
 }
 function drawFx() {
   const cs = L.cs;
-  ctx.save(); ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bw); ctx.clip();
+  ctx.save(); ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bh); ctx.clip();
   ctx.globalCompositeOperation = 'lighter';
   for (const e of S.fx) {
     const age = S.now - e.t0, x = cellX(e.at), y = cellY(e.at), col = e.s >= 0 && e.s < NSYM ? THEME.sym[e.s][1] : '#ffffff';
@@ -646,7 +630,7 @@ function drawText() {
       const n = S.chainText.n, pop = age < 0.18 ? ease(age / 0.18) * 1.25 : 1.25 - Math.min(0.25, (age - 0.18) * 0.8);
       const cols = ['#ffffff', '#ffffff', '#fff2a0', '#ffd34a', '#ffa030', '#ff6a3a', '#ff3a8a', '#c86aff'];
       ctx.save(); ctx.globalAlpha = age > 0.8 ? (1.1 - age) / 0.3 : 1;
-      ctx.translate(L.W / 2, L.by + L.bw * 0.24); ctx.scale(pop, pop); ctx.rotate(Math.sin(age * 20) * 0.03);
+      ctx.translate(L.W / 2, L.by + L.bh * 0.3); ctx.scale(pop, pop); ctx.rotate(Math.sin(age * 20) * 0.03);
       text(ctx, 'CASCADE', 0, -14 * L.u, 16 * L.u, { font: F_UI, weight: 900, fill: '#fff6d0', stroke: '#2a0a00' });
       text(ctx, '×' + CFG.chainMult[Math.min(n, CFG.chainMult.length) - 1], 0, 14 * L.u, (30 + Math.min(n, 8) * 3) * L.u, { font: F_TITLE, fill: cols[Math.min(n, cols.length - 1)], stroke: '#2a0a00' });
       ctx.restore();
@@ -656,7 +640,7 @@ function drawText() {
     const age = S.now - S.banner.t0;
     if (age > 1.6) S.banner = null;
     else {
-      const a = age < 0.2 ? age / 0.2 : age > 1.3 ? (1.6 - age) / 0.3 : 1, cy0 = L.by + L.bw / 2;
+      const a = age < 0.2 ? age / 0.2 : age > 1.3 ? (1.6 - age) / 0.3 : 1, cy0 = L.by + L.bh / 2;
       ctx.globalAlpha = a;
       ctx.fillStyle = 'rgba(10,6,30,0.8)'; ctx.fillRect(0, cy0 - 34 * L.u, L.W, 68 * L.u);
       ctx.fillStyle = goldGrad(ctx, cy0 - 34 * L.u, cy0 + 34 * L.u); ctx.fillRect(0, cy0 - 35 * L.u, L.W, 2 * L.u); ctx.fillRect(0, cy0 + 33 * L.u, L.W, 2 * L.u);
@@ -696,7 +680,7 @@ function drawHud() {
   text(ctx, 'BEST', sx + 128 * u, sy - 8 * u, 9 * u, { fill: '#c8b48a' });
   text(ctx, Math.max(SAVE.best, g.score).toLocaleString('en-US'), sx + 128 * u, sy + 8 * u, 13 * u, { fill: '#fff' });
   // below the machine: what's what (step 1 test screen)
-  const iy = L.by + L.bw + 30 * u;
+  const iy = L.by + L.bh + 44 * u;
   text(ctx, 'Swipe a symbol to swap it with a neighbour', L.W / 2, iy, 11 * u, { weight: 600, fill: '#f0e0c0' });
   const items = [['plain', 'MATCH 4', 'POWER', 'blasts 3×3'], ['cross', 'L / T SHAPE', 'CROSS', 'row + column'], ['orb', 'MATCH 5', 'WILD ORB', 'swap: clears a kind']];
   items.forEach((it, k) => {
@@ -750,8 +734,8 @@ function draw() {
   if (S.shake) ctx.translate(rand(-1, 1) * S.shake, rand(-1, 1) * S.shake);
   drawCabinet();
   ctx.drawImage(BOARDBG, L.bx, L.by);
-  ctx.save(); ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bw); ctx.clip();
-  drawBlocks();
+  ctx.save(); ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bh); ctx.clip();
+  drawReels();
   drawPieces();
   drawHint(); drawSelection();
   ctx.restore();
@@ -799,7 +783,7 @@ function giftSpecials() {
   for (const sp of kinds) {
     const i = free.splice((Math.random() * free.length) | 0, 1)[0];
     b.cells[i] = sp === ORB ? b.piece(-1, ORB) : b.piece(b.cells[i].s === WILD ? 0 : b.cells[i].s, sp);
-    S.blockFx.fill(-10); burst(cellX(i), cellY(i), b.cells[i]);
+    burst(cellX(i), cellY(i), b.cells[i]);
   }
   sfx('special', 0.6); buzz(20);
 }
@@ -812,7 +796,7 @@ function onDown(x, y) {
   const b = hitButton(x, y);
   if (b) { S.pressed = b.id; return; }
   const i = cellAt(x, y);
-  if (i >= 0 && !isBlock(i) && !busy()) S.drag = { i, x, y };
+  if (i >= 0 && !busy()) S.drag = { i, x, y };
 }
 function onMove(x, y) {
   const d = S.drag; if (!d) return;

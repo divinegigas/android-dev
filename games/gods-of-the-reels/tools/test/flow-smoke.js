@@ -57,8 +57,8 @@ const path = require('path');
   await shot('07_specials_on_board');
   // power + cross combo
   await setup(() => {
-    const b = GODS.game.board; b.cells[at(10, 12)] = b.piece(3, POWER); b.cells[at(11, 12)] = b.piece(4, CROSS);
-    GODS.trySwap(at(10, 12), at(11, 12));
+    const b = GODS.game.board; b.cells[at(10, 9)] = b.piece(3, POWER); b.cells[at(11, 9)] = b.piece(4, CROSS);
+    GODS.trySwap(at(10, 9), at(11, 9));
   });
   await step(16); await shot('08_grand_cross');
   await E(() => { while (GODS.busy()) GODS.step(1 / 60, 1); });
@@ -86,7 +86,7 @@ const path = require('path');
   // a stuck board shuffles
   const stuck = await E(() => {
     const b = GODS.game.board;
-    for (let i = 0; i < N; i++) if (!isBlock(i)) b.cells[i] = b.piece((cx(i) % 2) + 2 * (cy(i) % 2));
+    for (let i = 0; i < N; i++) b.cells[i] = b.piece((cx(i) % 2) + 2 * (cy(i) % 2));
     const stuckNow = !b.findMove();
     const sh = b.shuffle(); sh.stuck = true; startPhase(sh);
     const sawShuffle = stuckNow && GODS.S.ph.kind === 'shuffle', r = !!b.findMove();
