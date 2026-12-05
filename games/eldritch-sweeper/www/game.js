@@ -778,6 +778,10 @@ const SAVE_DEFAULT = () => ({
   endingsSeen: [],     // survives a campaign reset
   sound: true, vibe: true, // settings survive a reset too
   scares: 'full',      // jump scares: 'full', 'mild' or 'off'
+  music: true,         // background music
+  track: 'auto',       // 'auto' = each place's own track, or a chosen track id
+  tracks: ['tide'],    // music earned so far (kept through a reset)
+  freeWins: 0,         // Free Mode boards won (some music is earned this way)
   journalSeen: 0,      // the furthest level whose journal entry has been read (kept through a reset)
   freeLast: null,      // last Free Mode settings
   flash: true,         // screen flashes and shakes
@@ -799,7 +803,8 @@ function levelPassed(n) {
 }
 /** Reset Campaign: clears progress, keeps settings and the endings gallery. */
 function resetCampaign() {
-  const keep = { endingsSeen: SAVE.endingsSeen, sound: SAVE.sound, vibe: SAVE.vibe, scares: SAVE.scares, flash: SAVE.flash, journalSeen: SAVE.journalSeen, freeLast: SAVE.freeLast };
+  const keep = { endingsSeen: SAVE.endingsSeen, sound: SAVE.sound, vibe: SAVE.vibe, scares: SAVE.scares, flash: SAVE.flash, journalSeen: SAVE.journalSeen, freeLast: SAVE.freeLast,
+    music: SAVE.music, track: SAVE.track, tracks: SAVE.tracks, freeWins: SAVE.freeWins };
   Object.assign(SAVE, SAVE_DEFAULT(), keep);
   saveNow();
 }

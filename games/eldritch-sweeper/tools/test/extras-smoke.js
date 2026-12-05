@@ -43,19 +43,21 @@ const path = require('path');
   // DESCEND: the unlock cards, one per new thing (Free Mode, the Great Old One, the Deep), then level 5
   const q = await E(() => ELDRITCH.S.unlockQueue.slice());
   console.log('unlocks', JSON.stringify(q));
-  ok.push(q.join() === 'mode,type:goo,place:water');
+  ok.push(q.join() === 'mode,type:goo,place:water,track:drowned');
   await tap('next'); await step(24); await shot('x11e_unlock_chains');
   await step(90); await shot('x11f_unlock_mode');
   await tap('unlock'); await step(90); await shot('x11g_unlock_goo');
   await tap('unlock'); await step(90); await shot('x11h_unlock_water');
+  await tap('unlock'); await step(90); await shot('x11h2_unlock_drowned');
   await tap('unlock'); await step(10);
   ok.push(await E(() => ELDRITCH.S.run.lv.n === 5 && ELDRITCH.S.overlay !== 'unlock'));
   // a later one: level 8 -> 9 brings the Shoggoth and the Sky
   await E(() => { ELDRITCH.startLevel(8); ELDRITCH.dismissIntro(); ELDRITCH.step(1 / 60, 170); ELDRITCH.S.mode = 'seal';
     const b = ELDRITCH.S.run.board; b.horrors.forEach(h => { const p = ELDRITCH.cellCenter(h.cells[0]); ELDRITCH.tap(p.x, p.y); }); ELDRITCH.step(1 / 60, 200); });
-  ok.push(await E(() => ELDRITCH.S.unlockQueue.join() === 'type:shoggoth,place:sky'));
+  ok.push(await E(() => ELDRITCH.S.unlockQueue.join() === 'type:shoggoth,place:sky,track:coil'));
   await tap('wmenu'); await step(90); await shot('x11i_unlock_shoggoth');
   await tap('unlock'); await step(90); await shot('x11j_unlock_sky');
+  await tap('unlock'); await step(90);
   await tap('unlock'); await step(5);
   ok.push(await E(() => ELDRITCH.S.screen === 'title'));
   await step(10); await shot('x11c_title_door_open');
@@ -63,7 +65,7 @@ const path = require('path');
   ok.push(await E(() => ELDRITCH.S.screen === 'freesetup'));
   await E(() => ELDRITCH.toTitle());
   // finish the campaign: everything is open
-  await E(() => { SAVE.complete = true; }); await step(); await shot('x12_title_complete');
+  await E(() => { SAVE.complete = true; earnTracks(); }); await step(); await shot('x12_title_complete');
   await tap('free'); await step(); await shot('x13_free_setup');
   // a wide board, Madman, every horror
   await E(() => { const f = ELDRITCH.S.free; f.w = 14; f.h = 8; f.preset = 'madman'; f.types = ['deepone', 'goo', 'shoggoth', 'angles', 'herald']; f.sanity = 4; f.seals = 'plus1'; ELDRITCH.step(1 / 60, 5); });

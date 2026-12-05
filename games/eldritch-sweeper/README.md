@@ -22,6 +22,12 @@ switches reveal/seal mode, `Esc` pauses.
   (`Run`), saves. The **`CFG`** block and the **`LEVELS`** table at the top hold the numbers to tweak.
 - `www/art.js`: everything you see: the moonlit beach, the stone frame, tiles and runes, seals, the Deep One, the
   HUD, the release scare, win and game-over screens, input, the main loop. Test hook: `window.ELDRITCH`.
+- `www/music.js`: the background music: nine original tracks written as 16-step patterns, played live by `MusicPlayer`
+  (drone, choir pad, sub bass, bells, low piano, trembling strings, heartbeat, clock ticks, wind, a metallic grind,
+  in a big generated reverb), plus which track plays where and how tracks are earned.
+- `tools/test/render-music.js [seconds] [layers]`: renders every track offline and prints peak / RMS (peak under 1.0,
+  RMS around 0.07-0.10 keeps the music under the sound effects). `tools/test/music-smoke.js <folder>`: tracks by
+  place, layers, the Music Room, and new-track unlock cards.
 - `www/audio.js`: every sound, synthesized (stone tick, rune chimes, the chunky seal, the release roar, the
   game-over drone, the win chord) plus a low ambient drone.
 - `tools/make-icon.js`: draws the launcher icon (a slate tile with the glowing ward) at every Android density.
@@ -56,6 +62,29 @@ READY. `tools/test/tutorial-smoke.js <folder>` screenshots every page and checks
 BEGIN / CONTINUE, NEW CAMPAIGN, then **HOW TO PLAY** and **THE JOURNAL** side by side, and the **Free Mode** door
 (chained and locked until the campaign is finished; tapping it says THE DOOR IS SEALED). The **gear** (top right)
 opens SETTINGS: sound, buzz, scares (full / mild / off), flash.
+
+## Music
+Nine original tracks (`SONGS` in `music.js`), dark and slow: drones, a choir, bells, trembling strings, a heartbeat.
+Each is written in **layers**, and the deeper the place the more play: the Shore 1 (drone, wind, choir), the Deep 2
+(+ sub bass, bells, piano), the Sky and the Stars 3 (+ strings, heartbeat), the Void 4 (+ ticking, a metallic
+grind). At 1 sanity, or when the mind is lost, one more layer joins. Music ducks under the scares and the game over.
+
+| Track | Style | Earned |
+|---|---|---|
+| The Tide Went Out | D minor, 66 BPM | from the start |
+| Drowned Bells | F# minor, 58 BPM | reach level V |
+| The Coiling Sky | A Phrygian, 72 BPM | reach level IX |
+| Wrong Stars | E whole-tone, 80 BPM | reach level XIII |
+| Prismatic Hymn | C minor, 54 BPM | reach level XVII |
+| The Unsealed | G minor, 92 BPM | finish the campaign (also plays over THE UNSEALED and the endings) |
+| Hale's Silence | B minor, 60 BPM, piano | win 3 Free Mode boards |
+| A Tide of Teeth | D minor, 104 BPM | win 10 Free Mode boards |
+| Cathedral of Eyes | E minor, 63 BPM | win 25 Free Mode boards |
+
+Each new track gets its own UNLOCKED card (a dark record turning, notes rising) and plays on it. Earned tracks are
+kept through a campaign reset (`SAVE.tracks`, `SAVE.freeWins`). **Settings → MUSIC ON/OFF** and **MUSIC ROOM**: pick
+"Match the place" (each place plays its own track, or the deepest one earned) or any earned track to play
+everywhere; locked tracks say how to earn them, with Free Mode progress ("1 of 10").
 
 ## The Journal (story viewer)
 Four tabs:

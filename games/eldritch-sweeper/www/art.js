@@ -1054,6 +1054,7 @@ function startRelease(i) {
   if (final) { r.tEnd = Math.max(0.35, tScare); }                 // the mind breaks: no portal, straight to the end
   else { r.tPortal = tScare; r.tGone = tScare + 1.0; r.tBack = r.tGone + 0.3; r.tEnd = r.tBack + 0.8; }
   S.lastReleased++;
+  musicDuck(r.tEnd + 0.5, 0.12);
   buzz(near ? [120, 40, 260, 60, 120] : [90, 40, 200]);
   flashIt(1, '#ff1020'); FX.shake = level === 'off' ? 0.5 : near ? 1.6 : 1.2;
   const p = cellXY(i);
@@ -1085,8 +1086,9 @@ function startWin(lastCell, delay = 0) {
   S.winAt = S.now + delay; S.winFrom = lastCell;
   const before = freeUnlocks();
   if (!S.run.lv.practice && !S.run.lv.free) levelPassed(S.run.lv.n);
+  if (S.run.lv.free) { SAVE.freeWins = (SAVE.freeWins || 0) + 1; saveNow(); }
   const after = freeUnlocks();
-  S.unlockQueue = after.filter(k => !before.includes(k));
+  S.unlockQueue = after.filter(k => !before.includes(k)).concat(earnTracks().map(id => 'track:' + id));
   S.freeOpened = S.unlockQueue.length > 0;
 }
 function beginWinShow() {
@@ -1100,6 +1102,7 @@ function beginWinShow() {
 // the hidden horrors show for a moment, then the board dissolves into maggots, then YOUR MIND IS LOST.
 const LOST = { show: 0.6, dissolve: 1.3, dissolveLen: 1.5, text: 2.6, buttons: 3.5 };
 function startLost() {
+  musicDuck(4.5, 0.05);
   S.lostAt = S.now;
   sfx('lost', 1); buzz([200, 80, 400]);
   FX.shake = 1.5;
@@ -2054,6 +2057,22 @@ function drawSummon(c) {
 
 // ================================================================== UNLOCKED! (new things for Free Mode)
 /** Everything Free Mode currently offers, as keys: 'mode', 'type:goo', 'place:water'... */
+/** Picks the track and how many layers play, from where you are and how you're doing. */
+function musicUpdate() {
+  if (!AUDIO.ctx) return;
+  let id, level = 2;
+  const unlockKey = S.overlay === 'unlock' && S.unlockQueue && S.unlockQueue[S.unlockIdx];
+  if (unlockKey && unlockKey.startsWith('track:') && S.now - S.overlayAt > UNLOCK_SNAP) { id = unlockKey.slice(6); level = 4; } // a new track plays on its card
+  else if (S.screen === 'musicroom') { id = S.mroom.playing || trackFor('beach'); level = 4; }
+  else if (S.screen === 'play' && S.run) {
+    const place = S.run.lv.backdrop;
+    id = trackFor(place); level = PLACE_LEVEL[place] || 2;
+    if (S.run.sanity <= 1 || S.lostAt > 0) level = Math.min(4, level + 1); // madness thickens the music
+  } else if (S.screen === 'recap' || (S.screen === 'story' && S.story && S.story.title)) { id = trackUnlocked('unsealed') ? 'unsealed' : trackFor('void'); level = 4; }
+  else id = trackFor('beach');
+  musicPlay(id, level);
+}
+
 function freeUnlocks() {
   if (!freeOpen()) return [];
   return ['mode', ...TYPE_IDS.filter(t => t !== 'deepone' && freeTypeOpen(t)).map(t => 'type:' + t),
@@ -2088,6 +2107,7 @@ function unlockInfo(key) {
   if (key === 'mode') return { kicker: 'A DOOR OPENS', name: 'FREE MODE', line: 'Build your own boards: any size, any difficulty, any horrors you have met. Find it on the title screen.' };
   const [kind, id] = key.split(':');
   if (kind === 'type') return { kicker: 'NEW IN FREE MODE', name: HORROR_TYPES[id].name.toUpperCase(), line: 'This horror can now walk your Free Mode boards.', type: id };
+  if (kind === 'track') { const sg = songById(id); return { kicker: 'NEW MUSIC', name: sg.title.toUpperCase(), line: sg.style + '. Choose it any time in Settings, Music Room.', track: id }; }
   return { kicker: 'NEW IN FREE MODE', name: BACKDROPS[id].name, line: 'You can now play Free Mode in this place.', place: id };
 }
 function drawUnlock(c) {
@@ -2124,6 +2144,23 @@ function drawUnlock(c) {
     c.globalAlpha = k;
     if (info.type === 'shoggoth') drawShoggoth(c, cx, y, 250 * u, 150 * u, false, 1.3, S.now);
     else if (info.type) drawHorror(c, info.type, cx, y, 200 * u, false, 1.3, S.now);
+    else if (info.track) { // a dark record turning, its label a ward, notes rising off it
+      const R = 95 * u;
+      c.save(); c.translate(cx, y); c.rotate(S.now * 1.4);
+      c.fillStyle = radial(c, 0, 0, R * 0.2, R, ['#1a1a20', '#0a0a0e', '#020203']); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,0.07)'; c.lineWidth = u;
+      for (let g = 0.42; g < 0.97; g += 0.06) { c.beginPath(); c.arc(0, 0, R * g, 0, TAU); c.stroke(); }
+      c.fillStyle = radial(c, 0, 0, 0, R * 0.36, ['#ffe0a0', '#b07010']); c.beginPath(); c.arc(0, 0, R * 0.34, 0, TAU); c.fill();
+      drawWard(c, 0, 0, R * 0.26, '#3a1a04', 0, 2 * u);
+      c.restore();
+      c.strokeStyle = '#e8c070'; c.lineWidth = 3 * u; c.shadowColor = '#ffb040'; c.shadowBlur = 14 * u; c.beginPath(); c.arc(cx, y, R + 4 * u, 0, TAU); c.stroke(); c.shadowBlur = 0;
+      c.font = `${26 * u}px ${F_CARVE}`; c.textAlign = 'center';
+      for (let q = 0; q < 6; q++) {
+        const ph = (S.now * 0.35 + q / 6) % 1, nx = cx + Math.sin(q * 2.1 + S.now) * (R + 30 * u), ny = y + R - ph * (R * 2.6);
+        c.globalAlpha = k * Math.sin(ph * Math.PI); c.fillStyle = q % 2 ? '#ffe0a0' : PAL.rune; c.fillText(q % 2 ? '♪' : '♫', nx, ny);
+      }
+      c.globalAlpha = k;
+    }
     else if (info.place) { // a window onto the place, in a gold frame
       const w = 250 * u, h = 170 * u, bg = backdrop(info.place);
       c.save(); rrect(c, cx - w / 2, y - h / 2, w, h, 12 * u); c.clip();
@@ -2165,6 +2202,46 @@ function drawUnlock(c) {
   S.buttons.push({ id: 'unlock', r: [0, 0, L.W, L.H], fn: unlockTap });
 }
 
+// ================================================================== THE MUSIC ROOM
+function openMusicRoom() { clearScreenFx(); S.screen = 'musicroom'; S.overlay = null; S.run = null; S.mroom = { playing: null, t0: S.now }; sfx('whoosh', 0.4); }
+function chooseTrack(id) {
+  SAVE.track = id; saveNow();
+  S.mroom.playing = id === 'auto' ? null : id;
+  sfx('click'); buzz(10);
+}
+function drawMusicRoom(c) {
+  const u = L.u, cx = L.W / 2;
+  veil(c, 0.8);
+  c.textAlign = 'center'; carvedTitle(c, 'MUSIC ROOM', cx - 12 * u, Y(62), 28 * u);
+  c.font = `italic ${13.5 * u}px ${F_JOURNAL}`; c.fillStyle = rgba(PAL.mist, 0.7);
+  T(c, 'Tap a track to play it everywhere.', cx, Y(86));
+  button(c, 'mclose', [L.W - 58 * u, Y(14), 44 * u, 44 * u], '✕', 18 * u, {}, toTitle);
+  const rows = [{ id: 'auto', title: 'Match the place', style: 'each place plays its own track' }, ...SONGS];
+  const rw = Math.min(L.W - 28 * u, 336 * u), x0 = cx - rw / 2, rh = 54 * u;
+  rows.forEach((r, k) => {
+    const y = Y(100) + k * (rh + 4 * u), song = r.id !== 'auto' ? r : null, open = !song || trackUnlocked(r.id), chosen = (SAVE.track || 'auto') === r.id;
+    rrect(c, x0, y, rw, rh, 8 * u);
+    c.fillStyle = chosen ? lin(c, 0, y, 0, y + rh, ['rgba(70,60,30,0.95)', 'rgba(36,30,16,0.95)']) : open ? 'rgba(20,28,30,0.9)' : 'rgba(8,10,12,0.75)'; c.fill();
+    c.strokeStyle = chosen ? '#e8c070' : open ? 'rgba(127,240,220,0.3)' : 'rgba(127,240,220,0.08)'; c.lineWidth = (chosen ? 2 : 1) * u; c.stroke();
+    // a little record, turning when this is what plays
+    const rx = x0 + 28 * u, ry = y + rh / 2, spin = chosen || (MUSIC.songId === r.id && S.mroom.playing === r.id);
+    c.save(); c.translate(rx, ry); if (spin) c.rotate(S.now * 2);
+    c.fillStyle = open ? '#0a0a0e' : '#060608'; c.beginPath(); c.arc(0, 0, 18 * u, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = u; for (const g of [8, 12, 15]) { c.beginPath(); c.arc(0, 0, g * u, 0, TAU); c.stroke(); }
+    c.fillStyle = !open ? '#2a2a2a' : chosen ? '#e8c070' : PAL.runeDeep; c.beginPath(); c.arc(0, 0, 6 * u, 0, TAU); c.fill();
+    c.fillStyle = '#000'; c.fillRect(-1.5 * u, -6 * u, 3 * u, 3 * u);
+    c.restore();
+    c.textAlign = 'left';
+    c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 1.5 * u); c.fillStyle = open ? (chosen ? '#fff0c8' : PAL.bone) : 'rgba(207,230,224,0.3)';
+    T(c, open ? r.title.toUpperCase() : '? ? ?', x0 + 56 * u, y + 23 * u); spaced(c, '', 0);
+    c.font = `italic ${12.5 * u}px ${F_JOURNAL}`; c.fillStyle = open ? rgba(PAL.mist, 0.75) : 'rgba(255,170,150,0.55)';
+    const how = song && !open ? 'Locked · ' + trackHow(song) + (song.unlock.freeWins ? ` (${Math.min(SAVE.freeWins || 0, song.unlock.freeWins)} of ${song.unlock.freeWins})` : '') : r.style;
+    T(c, how, x0 + 56 * u, y + 41 * u);
+    if (chosen) { c.textAlign = 'right'; c.font = `700 ${10 * u}px ${F_CARVE}`; spaced(c, '', 1.5 * u); c.fillStyle = '#e8c070'; T(c, 'PLAYING', x0 + rw - 12 * u, y + 23 * u); spaced(c, '', 0); }
+    if (open) S.buttons.push({ id: 'trk_' + r.id, r: [x0, y, rw, rh], fn: () => chooseTrack(r.id) });
+  });
+}
+
 function newCampaign() {
   if (hasProgress()) { openOverlay('confirm'); return; }
   resetCampaign(); startStory();
@@ -2180,6 +2257,7 @@ function update(dt) {
   if (S.screen === 'story') updateStory(dt);
   if (S.screen === 'recap') updateRecap();
   updateUnlock();
+  musicUpdate();
   if (S.screen === 'play' && S.run && S.run.lv.practice && !busy() && !S.hint && S.now - (S.lastAct || 0) > CFG.hintAfter) S.hint = findHint(S.run.board);
   if (S.screen === 'play' && TILES && Math.abs(TILES.size - Math.round(L.ce)) > 1 && S.now - (S.zoomAt || 0) > 0.2 && !S.pinch) {
     const sz = Math.round(L.ce); TILES = makeTiles(sz); TILES.size = sz;
@@ -2244,6 +2322,7 @@ function draw() {
   else if (S.screen === 'journal') drawJournal(c);
   else if (S.screen === 'freesetup') drawFreeSetup(c);
   else if (S.screen === 'summon') drawSummon(c);
+  else if (S.screen === 'musicroom') drawMusicRoom(c);
   else drawPlay(c);
   drawParticles(c);
   drawPopups(c);
@@ -2298,6 +2377,7 @@ function drawTitle(c) {
   if (S.overlay === 'settings') drawSettings(c);
   if (S.overlay === 'confirm') drawConfirm(c);
 }
+function toggleMusic() { SAVE.music = !SAVE.music; saveNow(); musicApplyVolume(); droneLevel(0.11, 0.3); }
 function toggleSound() { SAVE.sound = !SAVE.sound; saveNow(); droneLevel(S.screen === 'play' ? 0.11 : 0.11, 0.3); }
 function cycleScares() { const o = ['full', 'mild', 'off']; SAVE.scares = o[(o.indexOf(SAVE.scares) + 1) % 3]; saveNow(); }
 function toggleFlash() { SAVE.flash = !SAVE.flash; saveNow(); }
@@ -2319,11 +2399,13 @@ function drawSettings(c) {
   veil(c, 0.95);
   c.textAlign = 'center'; carvedTitle(c, 'SETTINGS', cx, Y(150), 34 * u);
   const row = (id, y, text, sub, dim, fn) => button(c, id, [cx - bw / 2, Y(y), bw, 52 * u], text, 15 * u, { dim, sub }, fn);
-  row('snd', 200, 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 'music and sound effects', !SAVE.sound, toggleSound);
-  row('vib', 264, 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 'the phone vibrates on seals and scares', !SAVE.vibe, toggleVibe);
-  row('scr', 328, 'SCARES ' + SAVE.scares.toUpperCase(), { full: 'the full jump scares', mild: 'smaller, gentler scares', off: 'no jump scares at all' }[SAVE.scares], SAVE.scares !== 'full', cycleScares);
-  row('fls', 392, 'FLASH ' + (SAVE.flash ? 'ON' : 'OFF'), 'screen flashes, shakes and flicker', !SAVE.flash, toggleFlash);
-  button(c, 'sdone', [cx - 90 * u, Y(480), 180 * u, 48 * u], 'DONE', 18 * u, { hot: true }, () => { S.overlay = null; });
+  row('snd', 186, 'SOUND ' + (SAVE.sound ? 'ON' : 'OFF'), 'all sound', !SAVE.sound, toggleSound);
+  row('mus', 246, 'MUSIC ' + (SAVE.music ? 'ON' : 'OFF'), 'the background music', !SAVE.music, toggleMusic);
+  row('vib', 306, 'BUZZ ' + (SAVE.vibe ? 'ON' : 'OFF'), 'the phone vibrates on seals and scares', !SAVE.vibe, toggleVibe);
+  row('scr', 366, 'SCARES ' + SAVE.scares.toUpperCase(), { full: 'the full jump scares', mild: 'smaller, gentler scares', off: 'no jump scares at all' }[SAVE.scares], SAVE.scares !== 'full', cycleScares);
+  row('fls', 426, 'FLASH ' + (SAVE.flash ? 'ON' : 'OFF'), 'screen flashes, shakes and flicker', !SAVE.flash, toggleFlash);
+  button(c, 'mroom', [cx - bw / 2, Y(494), bw, 52 * u], 'MUSIC ROOM', 16 * u, { hot: true, sub: `${(SAVE.tracks || []).length} of ${SONGS.length} tracks earned` }, openMusicRoom);
+  button(c, 'sdone', [cx - 90 * u, Y(566), 180 * u, 46 * u], 'DONE', 17 * u, {}, () => { S.overlay = null; });
 }
 
 // the Free Mode door: sealed with chains until the campaign reaches level V
@@ -3071,15 +3153,15 @@ function drawWon(c) {
     const p = 0.6 + 0.4 * Math.sin(S.now * 4);
     c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = '#ffe0a0';
     c.shadowColor = '#ffb040'; c.shadowBlur = 14 * u * p;
-    T(c, S.unlockQueue.includes('mode') ? '✦ FREE MODE IS NOW OPEN ✦' : '✦ NEW IN FREE MODE ✦', cx, Y(460)); c.shadowBlur = 0; spaced(c, '', 0);
+    T(c, S.unlockQueue.includes('mode') ? '✦ FREE MODE IS NOW OPEN ✦' : S.unlockQueue.every(k => k.startsWith('track:')) ? '✦ NEW MUSIC ✦' : '✦ NEW IN FREE MODE ✦', cx, Y(460)); c.shadowBlur = 0; spaced(c, '', 0);
   }
   c.globalAlpha = 1;
   if (t > 0.6) {
     const bw = 250 * u;
     if (run.lv.free) {
-      button(c, 'next', [cx - bw / 2, Y(486), bw, 60 * u], 'PLAY AGAIN', 22 * u, { hot: true, sub: freeSummary(S.free) }, restartLevel);
-      button(c, 'wmenu', [cx - bw / 2, Y(560), bw / 2 - 4 * u, 46 * u], 'SETTINGS', 14 * u, {}, openFreeSetup);
-      button(c, 'wmenu2', [cx + 4 * u, Y(560), bw / 2 - 4 * u, 46 * u], 'MENU', 14 * u, {}, toTitle);
+      button(c, 'next', [cx - bw / 2, Y(486), bw, 60 * u], 'PLAY AGAIN', 22 * u, { hot: true, sub: freeSummary(S.free) + ' · boards won: ' + SAVE.freeWins }, () => afterUnlocks(restartLevel));
+      button(c, 'wmenu', [cx - bw / 2, Y(560), bw / 2 - 4 * u, 46 * u], 'SETTINGS', 14 * u, {}, () => afterUnlocks(openFreeSetup));
+      button(c, 'wmenu2', [cx + 4 * u, Y(560), bw / 2 - 4 * u, 46 * u], 'MENU', 14 * u, {}, () => afterUnlocks(toTitle));
       return;
     }
     if (run.lv.practice) {
@@ -3314,6 +3396,7 @@ function frame(ts) {
 }
 window.addEventListener('resize', resize);
 resize();
+earnTracks(); // the first track, and any earned under an older save
 // redraw rune art once the bundled fonts arrive (canvas text can't use a font before it loads)
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => layoutBoard());
 document.addEventListener('visibilitychange', () => { if (document.hidden) last = 0; });
@@ -3326,5 +3409,5 @@ window.ELDRITCH = {
   tap(x, y) { onDown(x, y); onUp(x, y); },
   cellCenter(i) { const p = cellXY(i); return { x: p.x + L.ce / 2, y: p.y + L.ce / 2 }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
-  unlockTap, afterUnlocks, startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, startTutorial, tutGo, startRelease, relPhase, openJournal, openFreeSetup, startFree, freeStep, toTitle, newCampaign, nextLevel, restartLevel,
+  unlockTap, afterUnlocks, openMusicRoom, chooseTrack, musicUpdate, startLevel, dismissIntro, startStory, storyTap, setZoom, startRecap, recapTap, startTutorial, tutGo, startRelease, relPhase, openJournal, openFreeSetup, startFree, freeStep, toTitle, newCampaign, nextLevel, restartLevel,
 };

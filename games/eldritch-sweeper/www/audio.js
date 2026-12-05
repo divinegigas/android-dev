@@ -17,6 +17,7 @@ function audioUnlock() {
   AUDIO.master.connect(comp); comp.connect(ctx.destination);
   buildSounds();
   droneStart();
+  if (typeof musicUpdate === 'function') musicUpdate();
 }
 
 function sfx(name, gain = 1, rate = 1) {
@@ -39,7 +40,7 @@ function buzz(pattern) {
 // A low, slow ambient bed under everything: two detuned bass tones breathing through a filter.
 function droneStart() {
   const ctx = AUDIO.ctx;
-  const out = ctx.createGain(); out.gain.value = SAVE.sound ? 0.11 : 0;
+  const out = ctx.createGain(); out.gain.value = SAVE.sound ? 0.11 * (SAVE.music ? 0.3 : 1) : 0;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; lp.Q.value = 4;
   const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
   const lfoG = ctx.createGain(); lfoG.gain.value = 120;
@@ -56,7 +57,7 @@ function droneLevel(v, sec = 1.5) {
   if (!AUDIO.drone) return;
   const t = AUDIO.ctx.currentTime, g = AUDIO.drone.gain;
   g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
-  g.linearRampToValueAtTime(SAVE.sound ? v : 0, t + sec);
+  g.linearRampToValueAtTime(SAVE.sound ? v * (SAVE.music ? 0.3 : 1) : 0, t + sec); // quieter under the music
 }
 
 // ---------------------------------------------------------------- sound design
