@@ -1,0 +1,17 @@
+{
+  "name": "gods-of-the-reels",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gods of the Reels: a slot machine fused with match-3, for Android",
+  "scripts": {
+    "sync": "cap sync android",
+    "test": "node tools/test/rules-test.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.1",
+    "@capacitor/core": "6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.1"
+  }
+}

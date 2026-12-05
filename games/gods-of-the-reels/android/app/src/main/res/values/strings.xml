@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Gods of the Reels</string>
+    <string name="title_activity_main">Gods of the Reels</string>
+    <string name="package_name">com.divinegigas.godsofthereels</string>
+    <string name="custom_url_scheme">com.divinegigas.godsofthereels</string>
+</resources>

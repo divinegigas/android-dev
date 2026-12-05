@@ -1,0 +1,8 @@
+{
+  "appId": "com.divinegigas.godsofthereels",
+  "appName": "Gods of the Reels",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0a0a1e"
+  }
+}
