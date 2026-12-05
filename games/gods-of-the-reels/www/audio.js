@@ -3,7 +3,8 @@
 // Sounds are rendered once into buffers when audio starts (on the first tap: browsers only allow sound after a gesture).
 //
 // SWAPPING IN REAL SOUNDS LATER: every effect is a named buffer in AUDIO.bufs (swap, bad, pop, land, power, cross,
-// orb, special, shuffle, block, nova, lever, tick, stop, tease, mini, lock, charge, wildconv, win, bigwin, scatter). To use a real file instead, decode it into AUDIO.bufs[name] after
+// orb, special, shuffle, block, nova, lever, tick, stop, tease, mini, lock, charge, wildconv, win, bigwin, scatter,
+// dun1-dun4, chime). Background music is music.js. To use a real file instead, decode it into AUDIO.bufs[name] after
 // buildSounds() (see loadFile below). Nothing else in the game needs to change.
 
 const AUDIO = { ctx: null, master: null, bufs: {}, ready: false, last: {} };
@@ -25,8 +26,9 @@ function audioUnlock() {
 /** Play a named sound. rate > 1 is higher and shorter. The same sound is not restarted within 30 ms. */
 function sfx(name, gain = 1, rate = 1) {
   if (!SAVE.sound || !AUDIO.ready) return;
-  const buf = AUDIO.bufs[name];
+  let buf = AUDIO.bufs[name];
   if (!buf) return;
+  if (buf.lazy) buf = AUDIO.bufs[name] = buf.lazy(); // not rendered yet: render it now
   const now = AUDIO.ctx.currentTime;
   if (AUDIO.last[name] && now - AUDIO.last[name] < 0.03) return;
   AUDIO.last[name] = now;
@@ -52,7 +54,10 @@ function buzz(pattern) {
 // ---------------------------------------------------------------- sound design
 function buildSounds() {
   const R = AUDIO.ctx.sampleRate;
-  const make = (sec, fn) => {
+  // each sound is rendered lazily: one at a time in the background (so the first tap doesn't freeze), or at once
+  // if it's played before its turn
+  const make = (sec, fn) => ({ lazy: () => render(sec, fn) });
+  const render = (sec, fn) => {
     const n = Math.floor(sec * R), b = AUDIO.ctx.createBuffer(1, n, R);
     fn(b.getChannelData(0), R);
     // soft ends so nothing clicks
@@ -251,5 +256,37 @@ function buildSounds() {
       d[i] = v * Math.min(1, t / 0.01);
     }
   });
+  // dun1..dun4: the brass-and-timpani stabs as matching reels land on a line, each louder, higher and longer:
+  // dun ... duun ... duuun ... DUUUUN (D, F#, A, high D: a fanfare that climbs)
+  const brassHit = (f0, dur, peak, roll) => make(dur, (d, r) => {
+    const voices = [[1, -0.004], [1, 0.004], [1.5, 0.002], [2, -0.003], [0.5, 0]];
+    const ph = voices.map(() => Math.random());
+    let a1 = 0, a2 = 0, noise = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      let saw = 0;
+      voices.forEach(([ratio, det], k) => { ph[k] += f0 * ratio * (1 + det) / r; saw += (2 * (ph[k] % 1) - 1) * (ratio === 0.5 ? 0.7 : 0.45); });
+      const bright = Math.min(1, t / 0.04) * Math.exp(-t * 2.2 / dur) * 0.85 + 0.15;
+      const k = lpCoef(f0 * (1.5 + 9 * bright), r);
+      a1 += k * (saw - a1); a2 += k * (a1 - a2);
+      const env = Math.min(1, t / 0.012) * Math.exp(-t * 2.6 / dur) * (1 - Math.pow(t / dur, 6));
+      // timpani: a low boom that drops in pitch (a roll for the biggest one)
+      let tim = 0;
+      const hits = roll ? [0, 0.06, 0.12, 0.18, 0.24, 0.3] : [0];
+      for (const h of hits) { const s2 = t - h; if (s2 > 0) tim += Math.sin(TAU * (f0 / 2) * s2 * (1 + 0.25 * Math.exp(-s2 * 30))) * Math.exp(-s2 * (roll ? 3 : 5)) * (roll ? 0.35 : 0.8); }
+      noise += lpCoef(1800, r) * (rnd() - noise);
+      d[i] = (a2 * 0.55 * env + tim * Math.exp(-t * 2) + noise * 0.5 * Math.exp(-t * 40)) * peak;
+    }
+  });
+  B.dun1 = brassHit(146.83, 0.45, 0.55, false);
+  B.dun2 = brassHit(185.0, 0.7, 0.7, false);
+  B.dun3 = brassHit(220.0, 1.0, 0.85, false);
+  B.dun4 = brassHit(293.66, 1.6, 1.0, true);
+  // chime: a scatter landing (rate rises with each one)
+  B.chime = make(0.9, (d, r) => { for (let i = 0; i < d.length; i++) { const t = i / r; let v = 0; for (const [m, a, dk] of [[1, 0.35, 4], [2.76, 0.18, 7], [5.4, 0.1, 11]]) v += Math.sin(TAU * 880 * m * t) * a * Math.exp(-t * dk); d[i] = v * Math.min(1, t / 0.003); } });
   AUDIO.ready = true;
+  const queue = Object.keys(B).filter(k => B[k].lazy);
+  const next = () => { const k = queue.shift(); if (!k) return; if (B[k].lazy) B[k] = B[k].lazy(); setTimeout(next, 0); };
+  setTimeout(next, 0);
+  if (typeof MUSIC !== 'undefined') MUSIC.sync();
 }

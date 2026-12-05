@@ -32,10 +32,11 @@ const THEME = {
     ['#9450e8', '#dcbcff', '#2a0c55'], // 3 cat statue
     ['#f08a24', '#ffd8a4', '#6a2e06'], // 4 pyramid
     ['#ffc928', '#fff4b8', '#7a5000'], // 5 pharaoh mask
-    ['#ff4a1e', '#fff2a0', '#6a0e00'], // 6 WILD: Ra sun disk
-    ['#e02a6a', '#ffb6d4', '#56062a'], // 7 SCATTER: sarcophagus
+    ['#e4eaf8', '#ffffff', '#3a4a7a'], // 6 sacred lotus
+    ['#ff4a1e', '#fff2a0', '#6a0e00'], // 7 WILD: Ra sun disk
+    ['#e02a6a', '#ffb6d4', '#56062a'], // 8 SCATTER: sarcophagus
   ],
-  symNames: ['Scarab', 'Ankh', 'Eye of Horus', 'Cat Statue', 'Pyramid', 'Pharaoh Mask', 'Ra Sun Disk (WILD)', 'Sarcophagus (SCATTER)'],
+  symNames: ['Scarab', 'Ankh', 'Eye of Horus', 'Cat Statue', 'Pyramid', 'Pharaoh Mask', 'Sacred Lotus', 'Ra Sun Disk (WILD)', 'Sarcophagus (SCATTER)'],
   gold: '#f6c64a', goldLight: '#fff0b0', goldDark: '#7a4c08', lapis: '#10275e', lapisDark: '#071433', night: '#0a0a1e',
 };
 
@@ -46,7 +47,8 @@ const S = {
   disp: 0,                               // the rolling score on screen
   sel: -1, drag: null, lastAct: 0, hint: null,
   particles: [], floaters: [], fx: [], banner: null, chainText: null,
-  shake: 0, hype: 0, reelFx: new Array(NREELS).fill(-10),
+  shake: 0, hype: 0, reelFx: new Array(NREELS).fill(-10), hitFx: new Array(NREELS).fill(-10),
+  build: null,                           // lines building up as a spin's reels land { runs: [{line, n}], upto }
   buttons: [], pressed: null,
   // the slot layer, as shown on screen
   rv: null,                              // what each reel shows (engine snapshot, updated as phases play)
@@ -78,7 +80,7 @@ function resize() {
   const st = cssInset('--sat') * dpr, sb = cssInset('--sab') * dpr, avail = L.H - st - sb;
   L.u = Math.min(L.W / 360, avail / 740);
   L.top = st + Math.max(0, (avail - 740 * L.u) / 2);
-  L.cs = Math.floor(21.6 * L.u);
+  L.cs = Math.floor(32.4 * L.u); // 10 cells across 324 units
   L.bw = L.cs * W; L.bh = L.cs * H;
   L.bx = Math.round((L.W - L.bw) / 2);
   L.by = Math.round(Y(134));
@@ -214,7 +216,29 @@ const SYMBOL_ART = [
     }
     c.beginPath(); c.moveTo(0, -0.66); c.quadraticCurveTo(0.1, -0.78, 0, -0.9); c.quadraticCurveTo(-0.1, -0.78, 0, -0.66); c.fillStyle = '#e03a2a'; c.fill();
   },
-  // 6 WILD: Ra's sun disk with blazing rays
+  // 6 a white sacred lotus: a fan of petals on a gold cup, over blue water
+  (c, col) => {
+    line(c, [-0.8, 0.86, -0.3, 0.8, 0.3, 0.92, 0.8, 0.84], 0.09, '#2a6ad0');
+    line(c, [0, 0.5, 0, 0.84], 0.12, '#1f7a3a');
+    const petal = (a, len, wid) => c => {
+      const bx = 0, by = 0.46, dx = Math.sin(a), dy = -Math.cos(a), px = -dy, py = dx;
+      const tx = bx + dx * len, ty = by + dy * len, mx = bx + dx * len * 0.5, my = by + dy * len * 0.5;
+      c.moveTo(bx, by);
+      c.quadraticCurveTo(mx + px * wid, my + py * wid, tx, ty);
+      c.quadraticCurveTo(mx - px * wid, my - py * wid, bx, by); c.closePath();
+    };
+    for (const [a, len, wid] of [[-1.25, 0.86, 0.3], [1.25, 0.86, 0.3], [-0.62, 1.12, 0.34], [0.62, 1.12, 0.34], [0, 1.34, 0.36]]) {
+      shape(c, petal(a, len, wid), col, 0.11);
+      c.save(); c.beginPath(); petal(a, len, wid)(c); c.clip(); // pink blush at the tips
+      const tx = Math.sin(a) * len, ty = 0.46 - Math.cos(a) * len;
+      const g = c.createRadialGradient(tx, ty, 0, tx, ty, len * 0.6); g.addColorStop(0, 'rgba(255,120,190,0.75)'); g.addColorStop(1, 'rgba(255,120,190,0)');
+      c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
+      line(c, [Math.sin(a) * 0.12, 0.46 - Math.cos(a) * 0.12, Math.sin(a) * len * 0.75, 0.46 - Math.cos(a) * len * 0.75], 0.035, rgba(col[2], 0.5));
+    }
+    c.beginPath(); c.moveTo(-0.46, 0.36); c.quadraticCurveTo(0, 0.78, 0.46, 0.36); c.quadraticCurveTo(0, 0.5, -0.46, 0.36); c.closePath();
+    c.fillStyle = lin(c, 0, 0.36, 0, 0.66, ['#fff0a0', '#e0a020', '#8a5a08']); c.fill(); c.lineWidth = 0.06; c.strokeStyle = '#5a3608'; c.stroke();
+  },
+  // 7 WILD: Ra's sun disk with blazing rays
   (c, col) => {
     for (let k = 0; k < 16; k++) {
       const a = k * TAU / 16, r1 = k % 2 ? 0.8 : 0.98, w = k % 2 ? 0.1 : 0.14;
@@ -228,7 +252,7 @@ const SYMBOL_ART = [
     c.fillStyle = g; c.fill();
     c.beginPath(); ell(c, 0, 0, 0.45, 0.45); c.lineWidth = 0.05; c.strokeStyle = 'rgba(255,240,180,0.8)'; c.stroke();
   },
-  // 7 SCATTER: a painted sarcophagus
+  // 8 SCATTER: a painted sarcophagus
   (c, col) => {
     const out = c => { c.moveTo(0, -0.96); c.bezierCurveTo(0.34, -0.96, 0.44, -0.7, 0.4, -0.44); c.bezierCurveTo(0.5, -0.3, 0.52, -0.08, 0.44, 0.2); c.lineTo(0.3, 0.86); c.quadraticCurveTo(0, 1, -0.3, 0.86); c.lineTo(-0.44, 0.2); c.bezierCurveTo(-0.52, -0.08, -0.5, -0.3, -0.4, -0.44); c.bezierCurveTo(-0.44, -0.7, -0.34, -0.96, 0, -0.96); c.closePath(); };
     shape(c, out, col);
@@ -430,7 +454,7 @@ function drawReels() {
       const empty = S.ph && S.ph.kind === 'spin' && S.phT < S.ph.stops[k % REELS_X] + 0.35;
       const bounce = age >= 0 && age < 0.6 ? 1 + 0.08 * Math.sin(age * 22) * Math.exp(-age * 5) : 1;
       const m = n * bounce * (1 + 0.06 * hot);
-      ctx.globalAlpha = empty ? 0.95 : clamp(0.34 + 0.55 * landed + 0.45 * hot, 0, 1);
+      ctx.globalAlpha = empty ? 0.95 : clamp(0.46 + 0.5 * landed + 0.45 * hot, 0, 1);
       ctx.drawImage(SPR.reel[sym], cxr - m / 2, cyr - m / 2, m, m);
       if (S.rv[k].wild) { // a WILD reel blazes
         ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 + 0.12 * Math.sin(S.now * 5 + k);
@@ -477,9 +501,11 @@ function drawReelsFront() {
         ctx.globalAlpha = 1; ctx.drawImage(SPR.reel[a.to], cxr - n / 2, yy - n / 2, n, n);
       }
     } else { // just landed: a little bounce, then it fades back behind the pieces
-      const age = t - a.dur, m = n * (1 + 0.08 * Math.sin(age * 22) * Math.exp(-age * 5));
+      const age = t - a.dur, hit = S.now - S.hitFx[k] < 0.6 ? 0.18 : 0.08, m = n * (1 + hit * Math.sin(age * 22) * Math.exp(-age * 5));
       ctx.globalAlpha = v; ctx.drawImage(SPR.reel[a.to], cxr - m / 2, cyr - m / 2, m, m);
     }
+    const hf = S.now - S.hitFx[k];
+    if (hf >= 0 && hf < 0.5) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (0.5 - hf) * 1.2; ctx.fillStyle = '#ffd890'; ctx.fillRect(x, y, rw, rh); ctx.globalCompositeOperation = 'source-over'; }
     ctx.globalAlpha = 1; ctx.restore();
   }
 }
@@ -489,8 +515,9 @@ function drawReelOverlays() {
   const u = L.u, rw = REEL_W * L.cs, rh = REEL_H * L.cs, ph = S.ph;
   for (let k = 0; k < NREELS; k++) {
     const x = reelX(k), y = reelY(k), r = S.rv[k];
-    // re-spin meter: segments along the bottom edge
-    const segs = CFG.respinMeter, gap = 1.5 * u, sw = (rw - 8 * u - gap * (segs - 1)) / segs, my = y + rh - 6 * u;
+    // re-spin meter: segments along the bottom edge (the lock pips sit at its right end)
+    const pips = !r.locked && !r.wild && r.sym < NREG, pipW = pips ? 23 * u : 0;
+    const segs = CFG.respinMeter, gap = 1.5 * u, sw = (rw - 8 * u - pipW - gap * (segs - 1)) / segs, my = y + rh - 6 * u;
     S.meterShown[k] = lerp(S.meterShown[k], r.meter, 0.25);
     if (!r.locked && !r.wild) for (let j = 0; j < segs; j++) {
       const f = clamp(S.meterShown[k] - j, 0, 1), sx = x + 4 * u + j * (sw + gap);
@@ -498,21 +525,14 @@ function drawReelOverlays() {
       if (f > 0) { ctx.fillStyle = r.meter >= segs - 2 ? `rgba(255,${200 + 55 * Math.sin(S.now * 10) | 0},120,1)` : '#ffd34a'; ctx.fillRect(sx, my, sw * f, 3.5 * u); }
     }
     // lock charge: 3 pips in the reel's colour (match the reel's own symbol inside it)
-    if (!r.locked && !r.wild && r.sym < 6) {
+    if (pips) {
       const pf = S.now - S.pipFx[k], pop = pf >= 0 && pf < 0.4 ? 1 + 0.8 * (1 - pf / 0.4) : 1;
       for (let j = 0; j < CFG.lockCharge; j++) {
-        const on = j < r.charge, px = x + 7 * u + j * 8 * u, py = y + 7 * u, rad = 2.8 * u * (on && j === r.charge - 1 ? pop : 1);
+        const on = j < r.charge, px = x + rw - 21 * u + j * 7.5 * u, py = my + 1.75 * u, rad = 2.7 * u * (on && j === r.charge - 1 ? pop : 1);
         ctx.beginPath(); ctx.arc(px, py, rad, 0, TAU);
         ctx.fillStyle = on ? THEME.sym[r.sym][1] : 'rgba(0,0,20,0.55)'; ctx.fill();
         ctx.lineWidth = 1 * u; ctx.strokeStyle = on ? '#fff' : 'rgba(255,230,160,0.5)'; ctx.stroke();
       }
-    }
-    // the reel's symbol, crisp in its top-right corner (the big picture behind the cells is dim)
-    if (!reelSpinning(k)) {
-      const bx = x + rw - 8 * u, by = y + 8 * u, fx = S.now - S.reelFx[k], pop = fx >= 0 && fx < 0.4 ? 1 + 0.6 * (1 - fx / 0.4) : 1, rad = 7.5 * u * pop;
-      ctx.beginPath(); ctx.arc(bx, by, rad, 0, TAU); ctx.fillStyle = 'rgba(8,6,24,0.85)'; ctx.fill();
-      ctx.lineWidth = 1.5 * u; ctx.strokeStyle = r.wild ? '#ff7a1e' : '#e8b440'; ctx.stroke();
-      ctx.drawImage(SPR.plain[shownSym(k)], bx - rad * 0.95, by - rad * 0.95, rad * 1.9, rad * 1.9);
     }
     if (r.locked) { // gold border and a padlock
       const lf = S.now - S.lockFx[k], slam = lf >= 0 && lf < 0.4 ? 1 + 1.2 * (1 - ease(lf / 0.4)) : 1;
@@ -524,6 +544,21 @@ function drawReelOverlays() {
       tag('WILD', x + rw / 2, y + 8 * u, '#ff7a1e');
     }
     if (ph && ph.kind === 'spin' && ph.reels[k].held) tag('HELD', x + rw / 2, y + rh / 2, '#ffd34a');
+  }
+  // lines building up as the spin's reels land: each alive line grows across the reels in its colour
+  if (ph && ph.kind === 'spin' && S.build && S.build.upto >= 1) {
+    for (const r of S.build.runs) {
+      if (r.n <= S.build.upto && r.n < 3) continue; // a 2 in a row that died: gone
+      const last = Math.min(r.n, S.build.upto + 1); if (last < 2) continue;
+      const col = LINE_COLS[r.line], pts = CFG.lines[r.line].slice(0, last).map((row, c) => [reelCX(row * REELS_X + c), reelCY(row * REELS_X + c)]);
+      const glow = 0.6 + 0.4 * Math.sin(S.now * 12);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const path = () => { ctx.beginPath(); pts.forEach(([px, py], j) => j ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); };
+      path(); ctx.lineWidth = 12 * u; ctx.strokeStyle = rgba(col, 0.25 * glow); ctx.stroke();
+      path(); ctx.lineWidth = 4 * u; ctx.strokeStyle = col; ctx.stroke();
+      for (const [px, py] of pts) { ctx.beginPath(); ctx.arc(px, py, 5 * u, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = col; ctx.stroke(); }
+      CFG.lines[r.line].slice(0, last).forEach((row, c) => { const k = row * REELS_X + c; ctx.lineWidth = 3 * u; ctx.strokeStyle = rgba(col, glow); rrect(ctx, reelX(k) + 2 * u, reelY(k) + 2 * u, rw - 4 * u, rh - 4 * u, 5 * u); ctx.stroke(); });
+    }
   }
   // a column stopping slowly: something could be about to land
   if (ph && ph.kind === 'spin') for (let c = 2; c < REELS_X; c++) {
@@ -613,11 +648,46 @@ function beginSpin(ph) {
   S.rv = ph.reelsAfter; S.winShow = null;
   S.spinA = ph.reels.map(r => r.held ? null : { t0: S.now + 0.12, dur: stops[r.k % REELS_X] - 0.12, from: r.from, to: r.to });
   sfx('lever', 0.7); buzz(25);
+  // as each column lands: if a line is still alive through it, a brass stab that gets louder and longer
+  // (dun ... duun ... duuun ... DUUUUN); each sarcophagus that lands rings a chime a step higher
+  const runs = lineRuns(ph.reelsAfter);
+  S.build = { runs, upto: -1 };
+  let scat = 0;
   stops.forEach((st, c) => later(st, () => {
+    if (S.ph !== ph) return;
+    S.build.upto = c;
     sfx('stop', 0.6, 1 + c * 0.05); buzz(12);
+    const alive = runs.filter(r => r.n > c);
+    if (c >= 1 && alive.length) {
+      sfx('dun' + c, 0.72 + c * 0.12); buzz(c >= 3 ? [40, 30, 90] : 20 + c * 12);
+      S.shake = Math.max(S.shake, (2 + c * 2) * L.u);
+      if (c >= 2) S.hype = Math.max(S.hype, S.now + 0.8 + c * 0.3);
+      if (c === 4) MUSIC.duck(1.6);
+      const lit = new Set(); alive.forEach(r => CFG.lines[r.line].slice(0, c + 1).forEach((row, col) => lit.add(row * REELS_X + col)));
+      lit.forEach(k => { if (k % REELS_X === c) { S.hitFx[k] = S.now; sparkle(reelCX(k), reelCY(k), LINE_COLS[alive[0].line], 10 + c * 6); } else S.reelFx[k] = S.now; });
+    }
+    let n = 0;
+    for (let row = 0; row < REELS_Y; row++) { const k = row * REELS_X + c; if (S.rv[k].sym === SCATTER && !S.rv[k].wild) { n++; scat++; S.hitFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff6ab0', 14); } }
+    if (n) sfx('chime', 0.5 + 0.1 * scat, [1, 1.26, 1.5, 2, 2.52][Math.min(scat, 5) - 1]);
     if (c + 1 < REELS_X && ph.tease[c + 1]) sfx('tease', 0.45);
   }));
   if (ph.free) banner('FREE SPIN', S.game.freeSpins + ' LEFT AFTER THIS · LINE WINS ×' + CFG.freeSpinMult);
+}
+/** For each payline: how many reels from the left match (WILD counts as anything; SCATTER breaks a line). */
+function lineRuns(rv) {
+  const eff = k => rv[k].wild ? WILD : rv[k].sym;
+  const out = [];
+  CFG.lines.forEach((L5, line) => {
+    let t = -1, n = 0;
+    for (let col = 0; col < REELS_X; col++) {
+      const s2 = eff(L5[col] * REELS_X + col);
+      if (s2 === SCATTER) break;
+      if (s2 !== WILD) { if (t < 0) t = s2; else if (s2 !== t) break; }
+      n++;
+    }
+    if (n >= 2) out.push({ line, n });
+  });
+  return out;
 }
 /** What a clear did to the reels: pips, wild reels, locks, mini re-spins, then any payline wins and free spins. */
 function beginReels(ph) {
@@ -635,7 +705,12 @@ function beginReels(ph) {
     const d = t + n * 0.14;
     S.spinA[r.k] = { t0: S.now + d, dur: 0.6, from: r.from, to: r.to, mini: true };
     later(d, () => sfx('mini', 0.5, 1 + n * 0.06));
-    later(d + 0.6, () => { buzz(12); S.reelFx[r.k] = S.now; });
+    later(d + 0.6, () => {
+      buzz(12); S.reelFx[r.k] = S.now;
+      const w = ph.wins.filter(w => w.reels.includes(r.k)).reduce((m, w) => Math.max(m, w.count), 0);
+      if (w) { sfx('dun' + Math.min(4, w - 1), 0.9); S.hitFx[r.k] = S.now; S.shake = Math.max(S.shake, (2 + w) * L.u); sparkle(reelCX(r.k), reelCY(r.k), '#ffe27a', 24); buzz([30, 20, 60]); }
+      else if (r.to === SCATTER) { sfx('chime', 0.6); S.hitFx[r.k] = S.now; }
+    });
   });
   if (ph.respins.length) t += 0.6 + (ph.respins.length - 1) * 0.14 + 0.12;
   S.rv = ph.after;
@@ -649,9 +724,11 @@ function showWins(wins, points) {
   sfx(big ? 'bigwin' : 'win', 0.7); buzz(big ? [50, 40, 50, 40, 140] : [40, 30, 70]);
   coinShower(big ? 90 : 40); S.hype = Math.max(S.hype, S.now + (big ? 3 : 2)); S.shake = Math.max(S.shake, (big ? 8 : 4) * L.u);
   wins.forEach(w => w.reels.forEach(k => { S.reelFx[k] = S.now; }));
+  MUSIC.duck(big ? 2.4 : 1.4);
   floater((wins.length > 1 ? wins.length + ' LINES! ' : 'LINE WIN! ') + '+' + points.toLocaleString('en-US'), L.W / 2, L.by + L.bh * 0.5, '#ffe27a', big ? 24 : 19, 1.8);
 }
 function showScatter(sc) {
+  MUSIC.duck(2.6);
   banner('FREE SPINS!', '+' + sc.award + ' FREE SPINS · LINE WINS ×' + CFG.freeSpinMult);
   sfx('scatter', 0.8); buzz([60, 40, 60, 40, 200]);
   sc.reels.forEach(k => { S.reelFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff6ab0', 24); });
@@ -911,7 +988,9 @@ function button(id, label, x, y, w, h, on = true) {
   rrect(ctx, x, y, w, h, h * 0.3); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
   rrect(ctx, x + 2 * L.u, y + 2 * L.u, w - 4 * L.u, h - 4 * L.u, h * 0.26);
   ctx.fillStyle = on ? lin(ctx, 0, y, 0, y + h, ['#24418e', '#0e1d4c']) : lin(ctx, 0, y, 0, y + h, ['#3a3448', '#1c1828']); ctx.fill();
-  text(ctx, label, x + w / 2, y + h / 2 + 1 * L.u, Math.min(10 * L.u, h * 0.4), { fill: on ? '#ffe9a0' : '#9a90a8' });
+  let fs = Math.min(10 * L.u, h * 0.4); ctx.font = `700 ${Math.round(fs)}px ${F_UI}`;
+  const tw = ctx.measureText(label).width; if (tw > w - 8 * L.u) fs *= (w - 8 * L.u) / tw;
+  text(ctx, label, x + w / 2, y + h / 2 + 1 * L.u, fs, { fill: on ? '#ffe9a0' : '#9a90a8' });
   ctx.restore();
   S.buttons.push({ id, r: [x, y, w, h] });
 }
@@ -998,13 +1077,14 @@ function drawHud() {
     text(ctx, s2, ix + 18 * u, y + 0.5 * u, 9.5 * u, { weight: 600, fill: '#e8dcc0', align: 'left' });
   });
   // small buttons
-  const by = Y(652), bh = 32 * u, bw = 64 * u, gap = 5 * u, x0 = L.W / 2 - (bw * 5 + gap * 4) / 2;
+  const by = Y(652), bh = 32 * u, bw = 54 * u, gap = 4 * u, x0 = L.W / 2 - (bw * 6 + gap * 5) / 2;
   button('new', 'NEW GAME', x0, by, bw, bh);
-  button('gift', 'SPECIALS +', x0 + (bw + gap), by, bw, bh);
+  button('gift', 'SPECIALS', x0 + (bw + gap), by, bw, bh);
   button('pays', 'PAYS', x0 + (bw + gap) * 2, by, bw, bh);
-  button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.sound);
-  button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 4 · THE GAME LOOP  ·  ' + CFG.startSpins + ' spins to start · fill the meter for more', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
+  button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
+  button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
+  text(ctx, 'STEP 4b · BIGGER REELS, A 7TH SYMBOL, MUSIC', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -1066,7 +1146,7 @@ function drawPays() {
   rrect(ctx, x0 + 3 * u, y0 + 3 * u, w - 6 * u, h - 6 * u, 12 * u); ctx.fillStyle = lin(ctx, 0, y0, 0, y0 + h, ['#16285e', '#0a1236']); ctx.fill();
   text(ctx, 'PAYTABLE', L.W / 2, y0 + 24 * u, 20 * u, { font: F_TITLE, fill: '#ffe27a', stroke: '#2a0a00' });
   text(ctx, 'A line pays for 3, 4 or 5 in a row, starting from the left reel', L.W / 2, y0 + 44 * u, 8.5 * u, { weight: 600, fill: '#e8dcc0' });
-  const order = [WILD, 5, 4, 3, 2, 1, 0];
+  const order = [WILD, 5, 6, 4, 3, 2, 1, 0];
   order.forEach((sym, k) => {
     const col = k % 2, row = (k / 2) | 0, x = x0 + 14 * u + col * 166 * u, y = y0 + 66 * u + row * 38 * u;
     ctx.drawImage(SPR.plain[sym], x, y - 15 * u, 30 * u, 30 * u);
@@ -1074,12 +1154,12 @@ function drawPays() {
     text(ctx, THEME.symNames[sym].replace(' (WILD)', ''), x + 36 * u, y - 7 * u, 8.5 * u, { fill: sym === WILD ? '#ffb84a' : '#c8b48a', align: 'left' });
     text(ctx, '3: ' + pays[0] + '   4: ' + pays[1] + '   5: ' + pays[2], x + 36 * u, y + 7 * u, 8 * u, { weight: 600, fill: '#fff', align: 'left' });
   });
-  { const x = x0 + 14 * u + 166 * u, y = y0 + 66 * u + 3 * 38 * u;
+  { const x = x0 + 14 * u + 83 * u, y = y0 + 66 * u + 4 * 38 * u;
     ctx.drawImage(SPR.plain[SCATTER], x, y - 15 * u, 30 * u, 30 * u);
     text(ctx, 'Sarcophagus (SCATTER)', x + 36 * u, y - 7 * u, 8.5 * u, { fill: '#ff8ac0', align: 'left' });
     text(ctx, '3: 5 · 4: 8 · 5+: 12 free spins', x + 36 * u, y + 7 * u, 8 * u, { weight: 600, fill: '#fff', align: 'left' }); }
   // the 10 lines
-  const ly = y0 + 236 * u;
+  const ly = y0 + 262 * u;
   text(ctx, 'THE 10 PAYLINES', L.W / 2, ly, 11 * u, { weight: 900, fill: '#ffe27a' });
   CFG.lines.forEach((Ln, li) => {
     const gx = x0 + 18 * u + (li % 5) * 64 * u, gy = ly + 14 * u + ((li / 5) | 0) * 50 * u, c = 10 * u;
@@ -1087,7 +1167,7 @@ function drawPays() {
     text(ctx, String(li + 1), gx + 25 * u, gy + 38 * u, 8 * u, { fill: '#c8b48a' });
   });
   // reel rules and specials
-  const ty = y0 + 370 * u, lines2 = [
+  const ty = y0 + 396 * u, lines2 = [
     ['THE REELS', '#ffe27a'],
     ['SPIN spins all 15 reels and deals a fresh board.', '#e8dcc0'],
     ['Every symbol you clear inside a reel fills its meter.', '#e8dcc0'],
@@ -1164,6 +1244,7 @@ function update(dt) {
     if (S.phT >= S.ph.dur) endPhase();
   }
   const target = S.game.score;
+  MUSIC.setMode(S.game.freeSpins > 0 || S.game.spinFree ? 'free' : 'normal');
   const mt = S.hud.meter; S.meterDisp += (mt - S.meterDisp) * Math.min(1, dt * 6);
   if (S.confirm && S.now - S.confirm.t0 > 3) S.confirm = null;
   if (S.disp < target) S.disp = Math.min(target, S.disp + Math.max(dt * 60, (target - S.disp) * Math.min(1, dt * 5)));
@@ -1323,6 +1404,7 @@ function pressButton(id) {
     S.confirm = null; if (started) recordBest(); newGame();
   }
   else if (id === 'gift') giftSpecials();
+  else if (id === 'music') { SAVE.music = !SAVE.music; saveNow(); MUSIC.sync(); }
   else if (id === 'sound') { SAVE.sound = !SAVE.sound; saveNow(); if (SAVE.sound) sfx('pop', 0.5); }
   else if (id === 'vibe') { SAVE.vibe = !SAVE.vibe; saveNow(); buzz(30); }
 }

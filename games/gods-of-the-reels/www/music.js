@@ -1,0 +1,146 @@
+'use strict';
+// Gods of the Reels: background music, played live by a small synth (no audio files).
+//
+// The Egypt theme: a desert drone, an oud-like plucked bass, darbuka drums in the maqsum rhythm
+// (DUM tek - tek DUM - tek -), and a reedy lead (like a mizmar) playing in the Hijaz scale on D
+// (D Eb F# G A Bb C), the scale that sounds "ancient Egypt" to most ears. All original.
+// During free spins the music goes up a gear: faster, a tambourine on every 16th and the lead an octave up.
+//
+// MUSIC.sync() starts or stops it to match SAVE.music; MUSIC.setMode('free' | 'normal'); MUSIC.duck(sec) dips it
+// under a big fanfare.
+
+const MUSIC = (() => {
+  const BPM = 100, BPM_FREE = 116, VOL = 0.3;
+  // the Hijaz scale on D, by degree: ... -3 A3, -2 Bb3, -1 C4, 0 D4, 1 Eb4, 2 F#4, 3 G4, 4 A4, 5 Bb4, 6 C5, 7 D5, 8 Eb5, 9 F#5
+  const STEPS = [0, 1, 4, 5, 7, 8, 10];      // semitones above D of each degree
+  const freq = deg => {
+    const o = Math.floor(deg / 7), k = deg - o * 7;
+    return 293.66 * Math.pow(2, o + STEPS[k] / 12);
+  };
+  // melody bars: "degree:length" in 16ths, r = rest. 16 per bar.
+  const MEL = [
+    // A: the theme, low and mysterious
+    '4:4 5:2 4:2 2:4 1:4', '0:8 r:4 1:2 2:2', '3:4 4:2 5:2 4:2 3:2 2:4', '1:2 2:2 1:2 0:2 0:8',
+    // B: it climbs
+    '7:6 6:2 5:4 4:4', '5:2 4:2 3:2 2:2 1:8', '2:4 3:2 4:2 5:4 6:4', '7:4 6:2 5:2 4:8',
+    // C: call and answer
+    '4:2 4:2 5:2 4:2 2:8', 'r:8 2:2 3:2 4:4', '5:2 6:2 5:2 4:2 3:2 2:2 1:4', '0:12 r:4',
+    // D: drums and drone breathe (a few low notes)
+    'r:16', '-3:4 -2:4 -1:4 0:4', 'r:16', '1:4 0:4 -1:4 0:4',
+  ];
+  // the bass root of each bar (a degree, played two octaves down)
+  const ROOTS = [0, 0, 3, 0, 0, -1, 3, 0, 0, 0, -1, 0, 0, 0, 0, 0];
+  // darbuka: D = dum (low), T = tek (high), . = rest, per 16th: maqsum
+  const DRUM = 'D...T...T.D.T...';
+  const BASS = 'x..x..x.x...x.x.'; // the oud plucks
+
+  const parsed = MEL.map(bar => { const out = []; let t = 0; for (const tok of bar.split(' ')) { const [d, l] = tok.split(':'); if (d !== 'r') out.push([t, +d, +l]); t += +l; } return out; });
+
+  let bus = null, drone = null, noise = null, timer = null, on = false, mode = 'normal';
+  let nextT = 0, step = 0; // step counts 16ths since the start
+
+  function ctx() { return AUDIO.ctx; }
+  function setup() {
+    const c = ctx();
+    bus = c.createGain(); bus.gain.value = 0;
+    bus.connect(AUDIO.master);
+    const n = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate), d = n.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    noise = n;
+  }
+  function startDrone() {
+    const c = ctx(), g = c.createGain(), lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 2;
+    g.gain.value = 0.045;
+    const oscs = [[73.42, 'sawtooth'], [73.42 * 1.003, 'sawtooth'], [110, 'triangle'], [146.83, 'triangle']].map(([f, type]) => {
+      const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.connect(lp); o.start(); return o;
+    });
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 260; lfo.connect(lg); lg.connect(lp.frequency); lfo.start();
+    lp.connect(g); g.connect(bus);
+    drone = { oscs: oscs.concat([lfo]), g };
+  }
+  function stopDrone() { if (!drone) return; drone.oscs.forEach(o => { try { o.stop(); } catch (e) { /* already stopped */ } }); drone.g.disconnect(); drone = null; }
+
+  // ---- instruments (each schedules one note at time t)
+  function lead(t, f, dur, vol) {
+    const c = ctx(), o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
+    o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = f; o2.frequency.value = f * 1.002;
+    // vibrato that blooms on long notes, like a reed player
+    const vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = 5.6; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * 0.012, t + Math.min(0.35, dur));
+    vib.connect(vg); vg.connect(o.frequency); vg.connect(o2.frequency);
+    // a little scoop up into each note
+    o.frequency.setValueAtTime(f * 0.97, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.05);
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.linearRampToValueAtTime(2600, t + 0.06); lp.frequency.exponentialRampToValueAtTime(1400, t + dur); lp.Q.value = 3;
+    const end = t + dur * 0.95;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.025); g.gain.setValueAtTime(vol * 0.85, Math.max(t + 0.03, end - 0.06)); g.gain.linearRampToValueAtTime(0, end);
+    o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(bus);
+    [o, o2, vib].forEach(x => { x.start(t); x.stop(end + 0.02); });
+  }
+  function oud(t, f, vol) {
+    const c = ctx(), o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
+    o.type = 'sawtooth'; o.frequency.value = f;
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(f * 8, t); lp.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.25); lp.Q.value = 4;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    o.connect(lp); lp.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.5);
+  }
+  function dum(t, vol) {
+    const c = ctx(), o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(58, t + 0.14);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.34);
+  }
+  function hiss(t, vol, type, f, q, dur) {
+    const c = ctx(), s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = noise; bp.type = type; bp.frequency.value = f; bp.Q.value = q;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(bp); bp.connect(g); g.connect(bus); s.start(t, Math.random() * 0.3); s.stop(t + dur + 0.01);
+  }
+  const tek = (t, vol) => hiss(t, vol, 'bandpass', 3200, 1.2, 0.06);
+  const jingle = (t, vol) => hiss(t, vol, 'highpass', 7500, 0.7, 0.09);
+
+  // ---- the sequencer: schedules a little ahead of time so timing stays tight
+  function tick() {
+    const c = ctx(); if (!c) return;
+    const free = mode === 'free', sp = 60 / (free ? BPM_FREE : BPM) / 4;
+    if (nextT < c.currentTime) nextT = c.currentTime + 0.05;
+    while (nextT < c.currentTime + 0.2) {
+      const s16 = step % 16, bar = Math.floor(step / 16) % MEL.length, t = nextT;
+      // drums
+      const dr = DRUM[s16];
+      if (dr === 'D') dum(t, 0.55);
+      else if (dr === 'T') tek(t, 0.22);
+      else if (s16 % 2 === 1) tek(t, 0.05); // ghost notes
+      if (free) jingle(t, s16 % 4 === 2 ? 0.1 : 0.05);
+      else if (s16 % 4 === 2) jingle(t, 0.04);
+      // oud bass
+      if (BASS[s16] === 'x') oud(t, freq(ROOTS[bar] + (s16 === 6 ? 4 : 0) - 14) * 1, s16 === 0 ? 0.32 : 0.2);
+      // lead
+      for (const [st, deg, len] of parsed[bar]) if (st === s16) lead(t, freq(deg + (free ? 7 : 0)), len * sp, free ? 0.07 : 0.08);
+      step++; nextT += sp;
+    }
+  }
+
+  function start() {
+    if (on || !AUDIO.ctx) return;
+    if (!bus) setup();
+    on = true; step = 0; nextT = ctx().currentTime + 0.1;
+    startDrone();
+    const g = bus.gain, now = ctx().currentTime; g.cancelScheduledValues(now); g.setValueAtTime(0, now); g.linearRampToValueAtTime(VOL, now + 2);
+    timer = setInterval(tick, 40); tick();
+  }
+  function stop() {
+    if (!on) return;
+    on = false; clearInterval(timer); timer = null;
+    const g = bus.gain, now = ctx().currentTime; g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0, now + 0.3);
+    setTimeout(stopDrone, 400);
+  }
+  function sync() { if (AUDIO.ctx && SAVE.music && !document.hidden) start(); else stop(); }
+  function setMode(m) { mode = m; }
+  function duck(sec) {
+    if (!on) return;
+    const g = bus.gain, now = ctx().currentTime;
+    g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(VOL * 0.35, now + 0.08); g.setValueAtTime(VOL * 0.35, now + sec); g.linearRampToValueAtTime(VOL, now + sec + 0.8);
+  }
+  document.addEventListener('visibilitychange', () => { if (AUDIO.ctx) { if (document.hidden) { stop(); AUDIO.ctx.suspend(); } else { AUDIO.ctx.resume(); sync(); } } });
+  return { sync, start, stop, setMode, duck, get on() { return on; } };
+})();

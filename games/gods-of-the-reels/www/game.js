@@ -1,8 +1,8 @@
 'use strict';
 // Gods of the Reels: the rules. No drawing here (that's art.js) and no sound (audio.js).
 //
-// The machine is a classic 5-reel slot, 3 rows of reels: 15 REELS (windows), each 3 cells wide and 4 tall,
-// making one 15 x 12 match-3 board (cell index i = y * 15 + x). Every cell is a match-3 cell.
+// The machine is a classic 5-reel slot, 3 rows of reels: 15 REELS (windows), each 2 cells wide and 3 tall,
+// making one 10 x 9 match-3 board (cell index i = y * 15 + x). Every cell is a match-3 cell.
 // Each reel has one big slot symbol, drawn as the picture behind its cells. Reel frames are only drawn:
 // matching, swapping and gravity all work across them.
 //
@@ -13,19 +13,19 @@
 const CFG = {
   saveKey: 'godsreels.v1',
   // Odds of each symbol appearing on a new match-3 cell (weights, not percentages):
-  //            6 regular symbols, low -> high value       WILD  SCATTER
-  cellOdds:   [20, 20, 18, 17, 15, 13,                     2,    0],
+  //            7 regular symbols: scarab, ankh, eye, cat, pyramid, mask, lotus     WILD  SCATTER
+  cellOdds:   [16, 16, 15, 15, 14, 13, 13,                                        2,    0],
   // Odds of each symbol on a reel (the big picture behind each reel; the slot layer spins them in step 3)
-  reelOdds:   [22, 20, 17, 14, 11, 8,                      4,    4],
+  reelOdds:   [22, 20, 17, 14, 11, 7, 9,                                          4,    4],
   // Points for clearing one cell of each symbol (orb pieces score orbPoints)
-  cellPoints: [10, 12, 15, 20, 25, 30,                     40,   40],
+  cellPoints: [10, 12, 15, 20, 25, 30, 28,                                        40,   40],
   orbPoints: 60,
   chainMult: [1, 2, 3, 4, 5, 6, 8, 10, 12, 15],   // score multiplier for cascade 1, 2, 3, ... (last repeats)
   specialBonus: [0, 100, 400, 200],                // bonus for MAKING a special: none, POWER, ORB, CROSS
   hintAfter: 5,          // seconds without a move before the hint glows
 
   // ---- the slot layer
-  respinMeter: 6,        // symbols cleared inside a reel to fill its meter: then that reel mini re-spins
+  respinMeter: 5,        // symbols cleared inside a reel to fill its meter: then that reel mini re-spins
   lockCharge: 3,         // matches of a reel's own symbol made inside it: then the reel LOCKS (held through the next full spin)
   // Paylines across the 5 reels: the row (0 top, 1 middle, 2 bottom) the line passes in each reel column, left to right.
   lines: [
@@ -40,6 +40,7 @@ const CFG = {
     [300, 900, 2500],    // cat statue
     [400, 1200, 4000],   // pyramid
     [600, 2000, 6000],   // pharaoh mask
+    [500, 1500, 5000],   // sacred lotus
     [1000, 3000, 10000], // WILD: Ra sun disk
   ],
   freeSpinsFor: [0, 0, 0, 5, 8, 12], // free spins for 3, 4, 5+ SCATTER reels on the machine
@@ -48,8 +49,8 @@ const CFG = {
   // ---- the game loop: SPIN gives you moves; run out of spins and moves and the game is over
   startSpins: 3,         // spins you start a game with
   movesPerSpin: 15,      // match-3 moves each spin gives you (unused moves are lost when you spin again)
-  meterStart: 4000,      // match points needed to fill the spin meter the first time (fills give +1 SPIN)
-  meterGrow: 1.6,        // each fill makes the next one this much bigger
+  meterStart: 2500,      // match points needed to fill the spin meter the first time (fills give +1 SPIN)
+  meterGrow: 1.5,        // each fill makes the next one this much bigger
   bonusSpecial: 1,       // extra moves for making a special piece
   bonusCombo: 1,         // extra moves for swapping two specials together
   bonusChain: [0, 0, 0, 0, 1, 1, 2], // extra moves for a cascade of 1, 2, 3, ... (last repeats)
@@ -57,9 +58,9 @@ const CFG = {
 };
 
 // ---------------------------------------------------------------- the machine's shape
-const W = 15, H = 12, N = W * H;
-const REEL_W = 3, REEL_H = 4, REELS_X = 5, REELS_Y = 3, NREELS = REELS_X * REELS_Y;
-const NSYM = 8, WILD = 6, SCATTER = 7;              // symbols 0-5 are the regular ones, low -> high value
+const REEL_W = 2, REEL_H = 3, REELS_X = 5, REELS_Y = 3, NREELS = REELS_X * REELS_Y;
+const W = REEL_W * REELS_X, H = REEL_H * REELS_Y, N = W * H;   // 10 x 9
+const NREG = 7, NSYM = 9, WILD = 7, SCATTER = 8;   // symbols 0-6 are the regular ones
 const SP_NONE = 0, POWER = 1, ORB = 2, CROSS = 3;   // special pieces
 const SP_NAMES = ['', 'power', 'orb', 'cross'];
 
@@ -103,7 +104,7 @@ function pickWeighted(weights, rng) {
 const isWildP = p => !!p && p.sp !== ORB && p.s === WILD;
 /** Does piece p count as symbol t in a line? WILD counts as anything (except in orb lines). */
 const fits = (p, t) => !!p && p.sp !== ORB && (p.s === t || p.s === WILD);
-const LINE_TYPES = [0, 1, 2, 3, 4, 5, SCATTER];
+const LINE_TYPES = [...Array(NREG).keys(), SCATTER];
 
 // ================================================================== the board
 class Board {
@@ -259,7 +260,7 @@ class Board {
   /** The symbol an orb set off by a blast clears: the most common one on the board. */
   commonSym() {
     const n = new Array(NSYM).fill(0);
-    for (const p of this.cells) if (p && p.sp !== ORB && p.s >= 0 && p.s < 6) n[p.s]++;
+    for (const p of this.cells) if (p && p.sp !== ORB && p.s >= 0 && p.s < NREG) n[p.s]++;
     return n.indexOf(Math.max(...n));
   }
 
@@ -668,7 +669,7 @@ class Game {
 
 // ================================================================== saves
 // sound/vibe settings, the best score and biggest win per machine, and the game in progress (game.<machine>)
-const SAVE_DEFAULT = () => ({ sound: true, vibe: true, bests: {}, biggest: {}, game: {} });
+const SAVE_DEFAULT = () => ({ sound: true, music: true, vibe: true, bests: {}, biggest: {}, game: {} });
 const SAVE = (() => {
   let d = {};
   try { d = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(CFG.saveKey)) || '{}') || {}; } catch (e) { d = {}; }
@@ -679,6 +680,6 @@ const SAVE = (() => {
 function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE)); } catch (e) { /* private mode or Node */ } }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CFG, W, H, N, REEL_W, REEL_H, REELS_X, REELS_Y, NREELS, REEL_CELLS, NSYM, WILD, SCATTER, SP_NONE, POWER, ORB, CROSS, SP_NAMES,
+  module.exports = { CFG, W, H, N, REEL_W, REEL_H, REELS_X, REELS_Y, NREELS, REEL_CELLS, NREG, NSYM, WILD, SCATTER, SP_NONE, POWER, ORB, CROSS, SP_NAMES,
     cx, cy, at, reelOf, adjacent, around, mulberry32, pickWeighted, fits, Board, Game, SAVE, saveNow };
 }

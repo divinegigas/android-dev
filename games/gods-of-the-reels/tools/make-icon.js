@@ -31,7 +31,7 @@ function drawIcon(N, mode) { // mode: 'square' | 'round' | 'fg' (adaptive foregr
   x.beginPath(); x.roundRect(-r, -r, r * 2, r * 2, s * 0.06);
   x.fillStyle = lin(x, 0, -r, 0, r, ['#5a3a1a', '#e9d6a6', '#fff6dc', '#e9d6a6', '#5a3a1a']); x.fill();
   x.lineWidth = s * 0.02; x.strokeStyle = '#5a3608'; x.stroke();
-  x.save(); x.scale(r * 0.92, r * 0.92); SYMBOL_ART[6](x, ['#ff4a1e', '#fff2a0', '#6a0e00']); x.restore();
+  x.save(); x.scale(r * 0.92, r * 0.92); SYMBOL_ART[7](x, ['#ff4a1e', '#fff2a0', '#6a0e00']); x.restore();
   x.restore();
   return c;
 }`;

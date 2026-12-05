@@ -15,14 +15,17 @@ const put = (b, x, y, s, sp = 0) => { const i = at(x, y); b.cells[i] = b.piece(s
 const full = b => b.cells.every(p => p);
 const clearedAt = ph => new Set(ph.cleared.map(c => c.i));
 
-test('the machine: 5 reels across, 3 down, each 3 wide and 4 tall: a 15 x 12 board', () => {
-  assert.strictEqual(W, 15); assert.strictEqual(H, 12); assert.strictEqual(N, 180);
+test('the machine: 5 reels across, 3 down, each 2 wide and 3 tall: a 10 x 9 board; 7 symbols + WILD + SCATTER', () => {
+  assert.strictEqual(W, 10); assert.strictEqual(H, 9); assert.strictEqual(N, 90);
   assert.strictEqual(G.NREELS, 15);
-  assert.ok(G.REEL_CELLS.every(c => c.length === 12));
-  assert.deepStrictEqual(G.REEL_CELLS[0].slice(0, 4), [at(0, 0), at(1, 0), at(2, 0), at(0, 1)]);
-  assert.strictEqual(G.reelOf(at(3, 0)), 1);
-  assert.strictEqual(G.reelOf(at(14, 11)), 14);
-  assert.strictEqual(G.reelOf(at(0, 4)), 5);
+  assert.ok(G.REEL_CELLS.every(c => c.length === 6));
+  assert.deepStrictEqual(G.REEL_CELLS[0].slice(0, 3), [at(0, 0), at(1, 0), at(0, 1)]);
+  assert.strictEqual(G.reelOf(at(2, 0)), 1);
+  assert.strictEqual(G.reelOf(at(9, 8)), 14);
+  assert.strictEqual(G.reelOf(at(0, 3)), 5);
+  assert.strictEqual(G.NREG, 7); assert.strictEqual(G.WILD, 7); assert.strictEqual(G.SCATTER, 8);
+  for (const k of ['cellOdds', 'reelOdds', 'cellPoints']) assert.strictEqual(G.CFG[k].length, G.NSYM, k);
+  assert.strictEqual(G.CFG.pays.length, G.NREG + 1);
   const b = new G.Board(G.mulberry32(3));
   assert.strictEqual(b.reels.length, 15);
   assert.ok(b.reels.every(r => r.sym >= 0 && r.sym < G.NSYM));
@@ -45,10 +48,10 @@ test('the quiet test board really is stuck', () => {
 
 test('lines work across reel frames, both across and down', () => {
   const b = quiet();
-  put(b, 1, 0, 4); put(b, 2, 0, 4); put(b, 3, 0, 4); // x 2|3 is a reel frame
+  put(b, 1, 0, 4); put(b, 2, 0, 4); put(b, 3, 0, 4); // x 1|2 is a reel frame
   assert.ok(b.findRuns().some(r => r.t === 4 && r.dir === 'h' && r.cells.length === 3));
   const c = quiet();
-  put(c, 6, 2, 5); put(c, 6, 3, 5); put(c, 6, 4, 5); // y 3|4 is a reel frame
+  put(c, 6, 1, 5); put(c, 6, 2, 5); put(c, 6, 3, 5); // y 2|3 is a reel frame
   assert.ok(c.findRuns().some(r => r.t === 5 && r.dir === 'v'));
 });
 
@@ -73,17 +76,17 @@ test('a swap that makes nothing bounces back and changes nothing', () => {
   assert.strictEqual(r.phases[0].ok, false);
   assert.deepStrictEqual(b.cells, before);
   assert.strictEqual(b.swap(at(0, 0), at(2, 0)).ok, false);   // not neighbours
-  assert.strictEqual(b.swap(at(14, 0), at(15, 0)).ok, false); // off the edge (wraps to the next row)
+  assert.strictEqual(b.swap(at(9, 0), at(10, 0)).ok, false);  // off the edge (wraps to the next row)
 });
 
 test('a plain match of 3 clears, everything falls, the board refills, no lines are left', () => {
   const b = quiet();
-  put(b, 6, 5, 4); put(b, 7, 5, 4); put(b, 8, 4, 4); // move (8,4) down to (8,5)
-  const r = b.swap(at(8, 4), at(8, 5));
+  put(b, 4, 3, 4); put(b, 4, 4, 4); put(b, 5, 5, 4); // move (5,5) left to (4,5)
+  const r = b.swap(at(5, 5), at(4, 5));
   assert.ok(r.ok);
   const clear = r.phases[1];
   assert.strictEqual(clear.kind, 'clear');
-  assert.ok([at(6, 5), at(7, 5), at(8, 5)].every(i => clearedAt(clear).has(i)));
+  assert.ok([at(4, 3), at(4, 4), at(4, 5)].every(i => clearedAt(clear).has(i)));
   assert.deepStrictEqual(clear.reels, [7]); // all three cells sit in reel 7 (middle row, middle reel)
   assert.strictEqual(r.phases[2].kind, 'fall');
   assert.ok(full(b));
@@ -104,30 +107,30 @@ test('4 in a line makes a POWER symbol where the player moved', () => {
 
 test('5 in a line makes a WILD ORB; an L shape makes a CROSS', () => {
   const b = quiet();
-  put(b, 6, 0, 5); put(b, 7, 0, 5); put(b, 9, 0, 5); put(b, 10, 0, 5); put(b, 8, 1, 5);
-  const r = b.swap(at(8, 1), at(8, 0));
+  put(b, 4, 0, 5); put(b, 5, 0, 5); put(b, 7, 0, 5); put(b, 8, 0, 5); put(b, 6, 1, 5);
+  const r = b.swap(at(6, 1), at(6, 0));
   assert.strictEqual(r.phases[1].created[0].p.sp, ORB);
   const c = quiet();
-  // L: (9,0),(10,0),(11,0) across + (11,1),(11,2) down; the last piece arrives at (11,0)
-  put(c, 9, 0, 5); put(c, 10, 0, 5); put(c, 12, 0, 5); put(c, 11, 1, 5); put(c, 11, 2, 5);
-  const r2 = c.swap(at(12, 0), at(11, 0));
+  // L: (4,0),(5,0),(6,0) across + (6,1),(6,2) down; the last piece arrives at (6,0)
+  put(c, 4, 0, 5); put(c, 5, 0, 5); put(c, 7, 0, 5); put(c, 6, 1, 5); put(c, 6, 2, 5);
+  const r2 = c.swap(at(7, 0), at(6, 0));
   const made = r2.phases[1].created[0];
   assert.strictEqual(made.p.sp, CROSS);
-  assert.strictEqual(made.i, at(11, 0));
+  assert.strictEqual(made.i, at(6, 0));
 });
 
 test('POWER blasts 3x3 across reel frames and touches every reel it reaches', () => {
   const b = quiet();
-  // power at (3,4): the corner of reels 0, 1, 5, 6 is between x 2|3 and y 3|4
-  put(b, 3, 4, 5, POWER); put(b, 4, 4, 5); put(b, 5, 5, 5); // (5,5) moves up into (5,4)
-  const r = b.swap(at(5, 5), at(5, 4));
+  // power at (2,3): the corner of reels 0, 1, 5, 6 is between x 1|2 and y 2|3
+  put(b, 2, 3, 5, POWER); put(b, 3, 3, 5); put(b, 4, 4, 5); // (4,4) moves up into (4,3)
+  const r = b.swap(at(4, 4), at(4, 3));
   const c = r.phases[1], hit = clearedAt(c);
-  for (const [x, y] of [[2, 3], [3, 3], [4, 3], [2, 4], [2, 5], [4, 5]]) assert.ok(hit.has(at(x, y)), 'blast reaches ' + x + ',' + y);
-  assert.deepStrictEqual(c.reels, [0, 1, 5, 6]);
+  for (const [x, y] of [[1, 2], [2, 2], [3, 2], [1, 3], [1, 4], [3, 4]]) assert.ok(hit.has(at(x, y)), 'blast reaches ' + x + ',' + y);
+  assert.deepStrictEqual(c.reels, [0, 1, 5, 6, 7]); // (4,3), the end of the match, is in reel 7
   assert.ok(c.effects.some(e => e.kind === 'power'));
 });
 
-test('CROSS clears its whole row (15) and column (12), touching each reel it passes', () => {
+test('CROSS clears its whole row (10) and column (9), touching each reel it passes', () => {
   const b = quiet();
   put(b, 0, 2, 5, CROSS); put(b, 0, 3, 5); put(b, 1, 4, 5); // (1,4) moves left into (0,4)
   const r = b.swap(at(1, 4), at(0, 4));
@@ -139,8 +142,8 @@ test('CROSS clears its whole row (15) and column (12), touching each reel it pas
 
 test('swapping a WILD ORB with a symbol clears every symbol of that kind on the board', () => {
   const b = quiet();
-  put(b, 11, 6, -1, ORB);
-  const r = b.swap(at(11, 7), at(11, 6));
+  put(b, 7, 6, -1, ORB);
+  const r = b.swap(at(7, 7), at(7, 6));
   const t = r.phases[1].effects[0].s;
   const before = r.phases[1].before, hit = clearedAt(r.phases[1]);
   for (let i = 0; i < N; i++) if (before[i] && before[i].s === t && before[i].sp !== ORB) assert.ok(hit.has(i));
@@ -152,14 +155,14 @@ test('special combos: power+power is 5x5, power+cross is three rows and columns,
   put(b, 7, 5, 1, POWER); put(b, 8, 5, 2, POWER);
   const r = b.swap(at(7, 5), at(8, 5));
   assert.strictEqual(r.phases[1].combo, 'power+power');
-  assert.ok(clearedAt(r.phases[1]).has(at(10, 3)));
+  assert.ok(clearedAt(r.phases[1]).has(at(6, 3)) && clearedAt(r.phases[1]).has(at(9, 7)));
   const c = quiet();
   put(c, 7, 5, 1, POWER); put(c, 8, 5, 2, CROSS);
   const r2 = c.swap(at(7, 5), at(8, 5));
   assert.strictEqual(r2.phases[1].combo, 'power+cross');
   const h2 = clearedAt(r2.phases[1]);
   for (const y of [4, 5, 6]) assert.ok(h2.has(at(0, y)));
-  for (const x of [7, 8, 9]) assert.ok(h2.has(at(x, 11)));
+  for (const x of [7, 8, 9]) assert.ok(h2.has(at(x, 8)));
   const d = quiet();
   put(d, 0, 0, -1, ORB); put(d, 1, 0, -1, ORB);
   const r3 = d.swap(at(0, 0), at(1, 0));
@@ -288,7 +291,7 @@ test('clearing symbols in a reel fills its meter; a full meter mini re-spins tha
   let ev = g.afterClear(ph);
   assert.strictEqual(g.board.reels[k].meter, 4);
   assert.strictEqual(ev.respins.length, 0);
-  ev = g.afterClear({ groups: [], before: ph.before, cleared: G.REEL_CELLS[k].slice(4, 7).map(i => ({ i })) });
+  ev = g.afterClear({ groups: [], before: ph.before, cleared: G.REEL_CELLS[k].slice(4, 6).map(i => ({ i })) });
   assert.strictEqual(ev.respins.length, 1);
   assert.strictEqual(ev.respins[0].k, k);
   assert.strictEqual(g.board.reels[k].meter, 0);

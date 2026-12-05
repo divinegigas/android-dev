@@ -32,16 +32,16 @@ const path = require('path');
   // POWER next to a match: blast reaches the centre slot block
   await setup(() => {
     const b = GODS.game.board, put = (x, y, s, sp = 0) => { b.cells[at(x, y)] = b.piece(s, sp); };
-    put(7, 10, 5, POWER); put(6, 10, 5); put(5, 11, 5); put(5, 10, 0); put(4, 10, 1);
-    GODS.trySwap(at(5, 11), at(5, 10));
+    put(5, 7, 5, POWER); put(4, 7, 5); put(3, 8, 5); put(3, 7, 0); put(2, 7, 1);
+    GODS.trySwap(at(3, 8), at(3, 7));
   });
   await step(18); await shot('04_power');
   await E(() => { while (GODS.busy()) GODS.step(1 / 60, 1); });
   // CROSS: row and column beams
   await setup(() => {
     const b = GODS.game.board, put = (x, y, s, sp = 0) => { b.cells[at(x, y)] = b.piece(s, sp); };
-    put(11, 5, 2, CROSS); put(12, 5, 2); put(13, 6, 2); put(13, 5, 0); put(14, 5, 1);
-    GODS.trySwap(at(13, 6), at(13, 5));
+    put(6, 5, 2, CROSS); put(7, 5, 2); put(8, 6, 2); put(8, 5, 0); put(9, 5, 1);
+    GODS.trySwap(at(8, 6), at(8, 5));
   });
   await step(14); await shot('05_cross');
   await E(() => { while (GODS.busy()) GODS.step(1 / 60, 1); });
@@ -57,8 +57,8 @@ const path = require('path');
   await shot('07_specials_on_board');
   // power + cross combo
   await setup(() => {
-    const b = GODS.game.board; b.cells[at(10, 9)] = b.piece(3, POWER); b.cells[at(11, 9)] = b.piece(4, CROSS);
-    GODS.trySwap(at(10, 9), at(11, 9));
+    const b = GODS.game.board; b.cells[at(5, 6)] = b.piece(3, POWER); b.cells[at(6, 6)] = b.piece(4, CROSS);
+    GODS.trySwap(at(5, 6), at(6, 6));
   });
   await step(16); await shot('08_grand_cross');
   await E(() => { while (GODS.busy()) GODS.step(1 / 60, 1); });
@@ -108,6 +108,19 @@ const path = require('path');
   await E(() => { while (GODS.S.ph && GODS.S.ph.kind === 'spin') GODS.step(1 / 60, 1); });
   await shot('22_spin_landed');
   await settle(); await shot('23_after_spin');
+  // a spin where a line keeps matching as the columns land (the dun-duun-duuun build-up)
+  const built = await E(() => {
+    for (let s = 200; s < 600; s++) {
+      GODS.newGame(s, { spinsLeft: 99 }); GODS.step(1 / 60, 3); GODS.doSpin(true);
+      const best = lineRuns(GODS.S.ph.reelsAfter).reduce((m, r) => Math.max(m, r.n), 0);
+      if (best >= 4) { const ph = GODS.S.ph; while (GODS.S.ph === ph && GODS.S.phT < ph.stops[3] + 0.12) GODS.step(1 / 60, 1); return { seed: s, best }; }
+      for (let k = 0; k < 3000 && GODS.busy(); k++) GODS.step(1 / 60, 1);
+    }
+    return null;
+  });
+  console.log('line building', JSON.stringify(built));
+  await shot('23b_line_building');
+  await settle(); await shot('23c_line_paid');
 
   // a near miss: middle row 2, 2, ... -> reel 7 is the one to chase
   await E(() => { GODS.setReels([[0, 1, 3, 4, 0], [2, 2, 0, 5, 1], [4, 3, 1, 0, 5]]); GODS.S.game.board.reels[7].meter = 4; GODS.S.rv = GODS.S.game.reelsSnapshot(); GODS.step(1 / 60, 30); });
@@ -227,5 +240,5 @@ const path = require('path');
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');
   await b.close();
-  if (errs.length || !loopOk || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay) process.exit(1);
+  if (errs.length || !built || !loopOk || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay) process.exit(1);
 })();
