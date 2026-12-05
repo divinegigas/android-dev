@@ -226,4 +226,165 @@ test('the same seed deals the same game', () => {
   assert.strictEqual(a.score, b.score);
 });
 
+// ---------------------------------------------------------------- the slot layer
+const { REELS_X, SCATTER: SC } = G;
+/** A game whose reels are set by hand: rows of 5 symbols, top to bottom. */
+function slotGame(rows, seed = 5) {
+  const g = new G.Game(seed);
+  rows.flat().forEach((s, k) => Object.assign(g.board.reels[k], { sym: s, meter: 0, charge: 0, locked: false, wild: false }));
+  g.paid = {}; g.lastScatter = 0;
+  return g;
+}
+const R = (k) => k; // readability: reel index = row * 5 + column
+
+test('a new game starts with no line already standing', () => {
+  for (let s = 1; s <= 30; s++) assert.strictEqual(new G.Game(s).evalLines().length, 0);
+});
+
+test('paylines: 3, 4, 5 in a row from the left pay by symbol; WILD substitutes; scatters do not pay', () => {
+  const g = slotGame([[0, 1, 2, 3, 4], [5, 5, 5, 1, 2], [3, 3, 0, 1, 2]]);
+  const w = g.evalLines();
+  const mid = w.find(x => x.line === 0);
+  assert.ok(mid && mid.sym === 5 && mid.count === 3 && mid.pay === G.CFG.pays[5][0]);
+  assert.deepStrictEqual(mid.reels, [5, 6, 7]);
+  const g2 = slotGame([[0, 1, 2, 3, 4], [4, G.WILD, 4, 4, 1], [3, 3, 0, 1, 2]]);
+  const m2 = g2.evalLines().find(x => x.line === 0);
+  assert.strictEqual(m2.count, 4); assert.strictEqual(m2.sym, 4);
+  const g3 = slotGame([[0, 1, 2, 3, 4], [G.WILD, G.WILD, G.WILD, 0, 1], [3, 3, 0, 1, 2]]);
+  const m3 = g3.evalLines().find(x => x.line === 0);
+  assert.strictEqual(m3.sym, G.WILD); // 3 WILDs pay more than 4 scarabs
+  const g4 = slotGame([[0, 1, 2, 3, 4], [SC, SC, SC, 0, 1], [3, 3, 0, 1, 2]]);
+  assert.ok(!g4.evalLines().some(x => x.line === 0));
+  // a gap breaks the line: 2 in a row, then something else
+  const g5 = slotGame([[0, 1, 2, 3, 4], [2, 2, 3, 2, 2], [3, 3, 0, 1, 2]]);
+  assert.ok(!g5.evalLines().some(x => x.line === 0));
+  assert.ok(g5.nearMisses().some(n => n.line === 0 && n.need === 7 && n.sym === 2));
+});
+
+test('the V line and the others follow their rows', () => {
+  // line 3 is [0,1,2,1,0]: top-left, middle, bottom, middle, top-right
+  const g = slotGame([[3, 0, 1, 2, 3], [0, 3, 2, 3, 4], [1, 2, 3, 4, 5]]);
+  const v = g.evalLines().find(x => x.line === 3);
+  assert.ok(v && v.count === 5 && v.sym === 3);
+  assert.deepStrictEqual(v.reels, [0, 6, 12, 8, 4]);
+});
+
+test('a line is paid once; it pays again only if it breaks and forms again, or gets better', () => {
+  const g = slotGame([[0, 1, 2, 3, 4], [5, 5, 5, 1, 2], [3, 3, 0, 1, 2]]);
+  assert.strictEqual(g.payLines().length, 1);
+  assert.strictEqual(g.payLines().length, 0);
+  g.board.reels[8].sym = 5; // 4 in a row now
+  const better = g.payLines();
+  assert.strictEqual(better.length, 1); assert.strictEqual(better[0].count, 4);
+  g.board.reels[6].sym = 0; g.payLines();                  // broken
+  g.board.reels[6].sym = 5; assert.strictEqual(g.payLines().length, 1); // formed again
+});
+
+test('clearing symbols in a reel fills its meter; a full meter mini re-spins that reel', () => {
+  const g = new G.Game(9);
+  const k = 7, ph = { groups: [], before: g.board.cells.slice(), cleared: G.REEL_CELLS[k].slice(0, 4).map(i => ({ i })) };
+  let ev = g.afterClear(ph);
+  assert.strictEqual(g.board.reels[k].meter, 4);
+  assert.strictEqual(ev.respins.length, 0);
+  ev = g.afterClear({ groups: [], before: ph.before, cleared: G.REEL_CELLS[k].slice(4, 7).map(i => ({ i })) });
+  assert.strictEqual(ev.respins.length, 1);
+  assert.strictEqual(ev.respins[0].k, k);
+  assert.strictEqual(g.board.reels[k].meter, 0);
+  assert.strictEqual(ev.after[k].sym, g.board.reels[k].sym);
+});
+
+test('a mini re-spin that completes a line pays it', () => {
+  // middle row 2,2,_,_,_ : re-spin reel 7 until it lands a 2 (or a WILD)
+  for (let seed = 1; seed < 200; seed++) {
+    const g = slotGame([[0, 1, 3, 4, 0], [2, 2, 0, 5, 1], [4, 3, 1, 0, 5]], seed);
+    g.board.reels[7].meter = G.CFG.respinMeter - 1;
+    const ev = g.afterClear({ groups: [], before: g.board.cells.slice(), cleared: [{ i: G.REEL_CELLS[7][0] }] });
+    const to = ev.respins[0].to;
+    if (to === 2 || to === G.WILD) {
+      assert.ok(ev.wins.some(w => w.line === 0));
+      assert.ok(ev.points >= G.CFG.pays[2][0]);
+      return;
+    }
+  }
+  assert.fail('never landed');
+});
+
+test('three matches of a reel\'s own symbol inside it lock the reel; locked reels hold through a full spin, then unlock', () => {
+  const g = new G.Game(11);
+  const k = 3; g.board.reels[k].sym = 4;
+  const group = { t: 4, cells: G.REEL_CELLS[k].slice(0, 3) };
+  for (let n = 1; n <= 3; n++) {
+    const ev = g.afterClear({ groups: [group], before: g.board.cells.slice(), cleared: [] });
+    if (n < 3) assert.strictEqual(g.board.reels[k].charge, n);
+    else assert.deepStrictEqual(ev.locks, [k]);
+  }
+  assert.ok(g.board.reels[k].locked);
+  // a locked reel ignores its meter
+  g.afterClear({ groups: [], before: g.board.cells.slice(), cleared: G.REEL_CELLS[k].map(i => ({ i })) });
+  assert.strictEqual(g.board.reels[k].sym, 4);
+  const r = g.spin();
+  const sp = r.phases[0].reels[k];
+  assert.ok(sp.held); assert.strictEqual(sp.to, 4);
+  assert.strictEqual(g.board.reels[k].locked, false);
+});
+
+test('matching a WILD symbol turns its reel WILD until the next full spin', () => {
+  const g = new G.Game(13);
+  const i = G.REEL_CELLS[2][5], before = g.board.cells.slice();
+  before[i] = { id: 999, s: G.WILD, sp: 0 };
+  const ev = g.afterClear({ groups: [{ t: 1, cells: [i] }], before, cleared: [{ i }] });
+  assert.deepStrictEqual(ev.wilds, [2]);
+  assert.strictEqual(g.effSym(2), G.WILD);
+  g.spin();
+  assert.strictEqual(g.board.reels[2].wild, false);
+});
+
+test('3 / 4 / 5 SCATTER reels give 5 / 8 / 12 free spins; free spin wins pay double', () => {
+  const g = slotGame([[SC, 0, SC, 1, 2], [3, SC, 4, 5, 0], [1, 2, 3, 4, 5]]);
+  const sc = g.checkScatter();
+  assert.strictEqual(sc.count, 3); assert.strictEqual(sc.award, 5); assert.strictEqual(g.freeSpins, 5);
+  assert.strictEqual(g.checkScatter(), null); // not twice for the same scatters
+  g.board.reels[14].sym = SC;
+  assert.strictEqual(g.checkScatter().award, 3); // topped up to 8
+  assert.strictEqual(g.freeSpins, 8);
+  const g5 = slotGame([[SC, SC, SC, SC, SC], [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]]);
+  assert.strictEqual(g5.checkScatter().award, 12);
+  // free spins: the spin uses one, and wins are doubled
+  const f = slotGame([[0, 1, 2, 3, 4], [5, 5, 5, 1, 2], [3, 3, 0, 1, 2]]);
+  f.freeSpins = 2; f.spin();
+  assert.strictEqual(f.freeSpins >= 1, true);
+  assert.ok(f.spinFree);
+  f.paid = {}; f.board.reels.forEach((r, k) => { r.sym = [[0, 1, 2, 3, 4], [5, 5, 5, 1, 2], [3, 3, 0, 1, 2]].flat()[k]; r.wild = false; });
+  const w = f.payLines().find(x => x.line === 0);
+  assert.strictEqual(w.pay, G.CFG.pays[5][0] * G.CFG.freeSpinMult);
+});
+
+test('a full spin re-deals the board, pays its lines, and marks teasing columns', () => {
+  let sawWin = false, sawTease = false;
+  for (let s = 1; s <= 80; s++) {
+    const g = new G.Game(s), before = g.board.cells.slice();
+    const r = g.spin();
+    assert.strictEqual(r.phases[0].kind, 'spin');
+    assert.notDeepStrictEqual(g.board.cells.map(p => p.id), before.map(p => p.id));
+    assert.strictEqual(g.board.findRuns().length, 0);
+    const paid = r.phases[1] ? r.phases[1].wins.reduce((t, w) => t + w.pay, 0) : 0;
+    assert.strictEqual(r.points, paid); assert.strictEqual(g.score, paid);
+    if (r.points) sawWin = true;
+    if (r.phases[0].tease.some(x => x)) sawTease = true;
+  }
+  assert.ok(sawWin && sawTease);
+});
+
+test('moves on the board run the slot layer: every clear updates meters', () => {
+  const g = new G.Game(21);
+  let respins = 0;
+  for (let k = 0; k < 60; k++) {
+    const m = g.board.findMove(); const r = g.move(m[0], m[1]);
+    const kinds = r.phases.map(p => p.kind);
+    kinds.forEach((kd, n) => { if (kd === 'clear') assert.strictEqual(kinds[n + 1], 'reels'); });
+    for (const p of r.phases) if (p.kind === 'reels') respins += p.respins.length;
+  }
+  assert.ok(respins > 0, 'some reel re-spun');
+});
+
 console.log(`\n${passed} tests passed`);

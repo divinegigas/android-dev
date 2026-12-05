@@ -99,7 +99,88 @@ const path = require('path');
   console.log('hint', JSON.stringify(hint));
   await shot('11_hint');
 
+  // ---------------------------------------------------------------- the slot layer
+  const settle = () => E(() => { for (let k = 0; k < 3000 && GODS.busy(); k++) GODS.step(1 / 60, 1); GODS.step(1 / 60, 2); });
+  // a full spin, mid-spin and after; look for one with a teasing column
+  const spun = await E(() => {
+    for (let s = 1; s < 60; s++) {
+      GODS.newGame(100 + s); GODS.step(1 / 60, 5);
+      GODS.tapButton('spin');
+      if (GODS.S.ph && GODS.S.ph.kind === 'spin' && GODS.S.ph.tease.slice(2).some(x => x)) return { seed: 100 + s, tease: GODS.S.ph.tease, stops: GODS.S.ph.stops };
+      for (let k = 0; k < 3000 && GODS.busy(); k++) GODS.step(1 / 60, 1);
+    }
+    return null;
+  });
+  console.log('spin with tease', JSON.stringify(spun));
+  await step(24); await shot('20_spin_turning');
+  await E(() => { const c = GODS.S.ph.tease.findIndex((x, i) => i >= 2 && x); const target = GODS.S.ph.stops[c - 1] + 0.4; while (GODS.S.ph && GODS.S.phT < target) GODS.step(1 / 60, 1); });
+  await shot('21_spin_tease');
+  await E(() => { while (GODS.S.ph && GODS.S.ph.kind === 'spin') GODS.step(1 / 60, 1); });
+  await shot('22_spin_landed');
+  await settle(); await shot('23_after_spin');
+
+  // a near miss: middle row 2, 2, ... -> reel 7 is the one to chase
+  await E(() => { GODS.setReels([[0, 1, 3, 4, 0], [2, 2, 0, 5, 1], [4, 3, 1, 0, 5]]); GODS.S.game.board.reels[7].meter = 4; GODS.S.rv = GODS.S.game.reelsSnapshot(); GODS.step(1 / 60, 30); });
+  await shot('24_near_miss');
+  // the reel's meter fills, it mini re-spins, and lands the missing symbol: the line pays
+  const won = await E(() => {
+    const g = GODS.S.game;
+    for (let k = 0; k < 400; k++) {
+      GODS.setReels([[0, 1, 3, 4, 0], [2, 2, 0, 5, 1], [4, 3, 1, 0, 5]]);
+      g.board.reels[7].meter = CFG.respinMeter - 1;
+      const ev = g.afterClear({ groups: [], before: g.board.cells.slice(), cleared: [{ i: REEL_CELLS[7][0] }] });
+      if (ev.wins.length) { GODS.S.rv = g.reelsSnapshot(); GODS.S.rv[7].sym = 0; startPhase(ev); return ev.wins.map(w => [w.line, w.sym, w.count, w.pay]); }
+    }
+    return null;
+  });
+  console.log('re-spin win', JSON.stringify(won));
+  await step(20); await shot('25_mini_respin');
+  await step(30); await shot('26_line_win');
+  await settle();
+  // a lock: third match of the reel's own symbol inside it
+  await E(() => {
+    const g = GODS.S.game; GODS.setReels([[0, 1, 3, 4, 0], [2, 2, 0, 5, 1], [4, 3, 1, 0, 5]]);
+    g.board.reels[3].charge = 2; g.board.reels[8].charge = 1; g.board.reels[1].meter = 3;
+    const ev = g.afterClear({ groups: [{ t: 4, cells: REEL_CELLS[3].slice(0, 3) }], before: g.board.cells.slice(), cleared: [] });
+    startPhase(ev); GODS.step(1 / 60, 12);
+  });
+  await shot('27_lock');
+  await settle();
+  // a WILD reel: a matched Ra sun disk
+  await E(() => {
+    const g = GODS.S.game, i = REEL_CELLS[11][4], before = g.board.cells.slice();
+    before[i] = { id: 99999, s: WILD, sp: 0 };
+    const ev = g.afterClear({ groups: [{ t: 1, cells: [i] }], before, cleared: [{ i }] });
+    startPhase(ev); GODS.step(1 / 60, 14);
+  });
+  await shot('28_wild_reel');
+  await settle();
+  // free spins: a re-spin lands the third sarcophagus
+  const fs = await E(() => {
+    const g = GODS.S.game;
+    for (let k = 0; k < 2000; k++) {
+      GODS.setReels([[SCATTER, 1, 3, 4, 0], [2, 4, SCATTER, 5, 1], [4, 3, 1, 0, 5]]);
+      g.freeSpins = 0; g.board.reels[13].meter = CFG.respinMeter - 1;
+      const ev = g.afterClear({ groups: [], before: g.board.cells.slice(), cleared: [{ i: REEL_CELLS[13][0] }] });
+      if (ev.scatter) { startPhase(ev); return ev.scatter; }
+    }
+    return null;
+  });
+  console.log('scatter', JSON.stringify(fs));
+  await E(() => { while (GODS.S.ph && GODS.S.phT < GODS.S.ph.dur - 1.2) GODS.step(1 / 60, 1); GODS.step(1 / 60, 20); });
+  await shot('29_free_spins_banner');
+  await settle(); await shot('30_free_spins_ready');
+  await E(() => { GODS.tapButton('spin'); GODS.step(1 / 60, 40); });
+  await shot('31_free_spin_turning');
+  await settle(); await shot('32_free_spin_done');
+  // the paytable
+  await E(() => { GODS.tapButton('pays'); GODS.step(1 / 60, 2); });
+  await shot('33_pays');
+  await E(() => { GODS.tapButton('closepays'); GODS.step(1 / 60, 2); });
+  const endState = await E(() => ({ overlay: GODS.S.overlay, free: GODS.S.game.freeSpins, score: GODS.S.game.score }));
+  console.log('end', JSON.stringify(endState));
+
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');
   await b.close();
-  if (errs.length || !after.moves || after.runs || !stuck.sawShuffle || !hint) process.exit(1);
+  if (errs.length || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay) process.exit(1);
 })();

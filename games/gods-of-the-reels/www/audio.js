@@ -3,7 +3,7 @@
 // Sounds are rendered once into buffers when audio starts (on the first tap: browsers only allow sound after a gesture).
 //
 // SWAPPING IN REAL SOUNDS LATER: every effect is a named buffer in AUDIO.bufs (swap, bad, pop, land, power, cross,
-// orb, special, shuffle, block, nova). To use a real file instead, decode it into AUDIO.bufs[name] after
+// orb, special, shuffle, block, nova, lever, tick, stop, tease, mini, lock, charge, wildconv, win, bigwin, scatter). To use a real file instead, decode it into AUDIO.bufs[name] after
 // buildSounds() (see loadFile below). Nothing else in the game needs to change.
 
 const AUDIO = { ctx: null, master: null, bufs: {}, ready: false, last: {} };
@@ -155,6 +155,100 @@ function buildSounds() {
     for (let i = 0; i < d.length; i++) {
       const t = i / r;
       d[i] = (Math.sin(TAU * 1568 * t) * 0.3 + Math.sin(TAU * 2350 * t) * 0.15 + Math.sin(TAU * 3920 * t) * 0.06) * Math.exp(-t * 7);
+    }
+  });
+  // ---- the slot layer
+  // lever: the pull of the big SPIN handle, a clunk and a rising whirr
+  B.lever = make(0.7, (d, r) => {
+    let ph = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, f = 60 + 220 * Math.min(1, t / 0.5);
+      ph += TAU * f / r;
+      d[i] = Math.sin(TAU * 90 * t) * Math.exp(-t * 30) * 0.7 + Math.sin(ph) * 0.18 * Math.min(1, t / 0.1) * Math.exp(-Math.max(0, t - 0.45) * 12) + rnd() * 0.25 * Math.exp(-t * 60);
+    }
+  });
+  // tick: one click of a spinning reel (played rapidly while reels turn)
+  B.tick = make(0.03, (d, r) => { for (let i = 0; i < d.length; i++) { const t = i / r; d[i] = (rnd() * 0.5 + Math.sin(TAU * 2200 * t) * 0.5) * Math.exp(-t * 260); } });
+  // stop: a reel slamming to a stop: a deep thunk with a bright clink
+  B.stop = make(0.35, (d, r) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      d[i] = Math.sin(TAU * (70 + 60 * Math.exp(-t * 40)) * t) * Math.exp(-t * 16) * 0.8 + Math.sin(TAU * 1900 * t) * Math.exp(-t * 30) * 0.2 + rnd() * Math.exp(-t * 90) * 0.3;
+    }
+  });
+  // tease: a rising, wobbling whine while a column stops slowly (a win could be coming)
+  B.tease = make(1.4, (d, r) => {
+    let ph = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, f = 300 * Math.pow(2, t * 1.3) * (1 + 0.03 * Math.sin(TAU * 9 * t));
+      ph += TAU * f / r;
+      d[i] = (Math.sin(ph) * 0.3 + Math.sin(ph * 2) * 0.1) * Math.min(1, t / 0.2) * Math.min(1, (1.4 - t) / 0.15);
+    }
+  });
+  // mini: a single reel's quick re-spin: a fast ratchet that slows, then a bright ding
+  B.mini = make(0.75, (d, r) => {
+    const clicks = []; let tc = 0, gap = 0.022; while (tc < 0.5) { clicks.push(tc); tc += gap; gap *= 1.09; }
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r; let v = 0;
+      for (const c of clicks) { const s = t - c; if (s > 0 && s < 0.02) v += (Math.sin(TAU * 3000 * s) * 0.3 + rnd() * 0.2) * Math.exp(-s * 300); }
+      const s2 = t - 0.52; if (s2 > 0) v += (Math.sin(TAU * 1318 * s2) * 0.35 + Math.sin(TAU * 1976 * s2) * 0.18) * Math.exp(-s2 * 8);
+      d[i] = v;
+    }
+  });
+  // lock: a heavy metal clank and rattle of chain
+  B.lock = make(0.8, (d, r) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r; let v = 0;
+      for (const [f, a, dk] of [[523, 0.3, 9], [1250, 0.22, 12], [2730, 0.12, 18], [140, 0.5, 20]]) v += Math.sin(TAU * f * t) * a * Math.exp(-t * dk);
+      for (const h of [0.12, 0.2, 0.26]) { const s = t - h; if (s > 0) v += rnd() * 0.25 * Math.exp(-s * 80); }
+      d[i] = v + rnd() * 0.3 * Math.exp(-t * 70);
+    }
+  });
+  // charge: a small rising ding (a pip on a reel lights)
+  B.charge = make(0.3, (d, r) => { for (let i = 0; i < d.length; i++) { const t = i / r; d[i] = (Math.sin(TAU * 1568 * t) * 0.3 + Math.sin(TAU * 2093 * t) * 0.2 * (t > 0.06 ? 1 : 0)) * Math.exp(-t * 12); } });
+  // wildconv: a reel turning WILD: a sweeping shimmer and a warm chord
+  B.wildconv = make(1.1, (d, r) => {
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r; lp += lpCoef(800 + 5000 * t, r) * (rnd() - lp);
+      let v = 0; [392, 493.9, 587.3, 784].forEach((f, k) => { const s = t - k * 0.05; if (s > 0) v += Math.sin(TAU * f * s) * 0.13 * Math.exp(-s * 3); });
+      d[i] = v + lp * 0.25 * Math.exp(-t * 4);
+    }
+  });
+  // win: a payline fanfare: a bright brassy arpeggio with bells
+  B.win = make(1.5, (d, r) => {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5];
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r; let v = 0;
+      notes.forEach((f, k) => {
+        const s = t - k * 0.085; if (s <= 0) return;
+        const e = Math.exp(-s * (k === notes.length - 1 ? 2.5 : 7));
+        v += (Math.sin(TAU * f * s) + 0.5 * Math.sin(TAU * f * 2 * s) + 0.25 * Math.sin(TAU * f * 3 * s)) * 0.11 * e;
+      });
+      d[i] = v;
+    }
+  });
+  // bigwin: a bigger fanfare for 4-5 in a row and multi-line wins: chords that climb
+  B.bigwin = make(2.4, (d, r) => {
+    const chords = [[261.6, 329.6, 392], [293.7, 370, 440], [329.6, 415.3, 493.9], [392, 493.9, 587.3, 784]];
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r; let v = 0;
+      chords.forEach((ch, k) => {
+        const s = t - k * 0.22; if (s <= 0) return;
+        const e = Math.min(1, s / 0.02) * Math.exp(-s * (k === 3 ? 1.4 : 5));
+        ch.forEach(f => { v += (Math.sin(TAU * f * s) + 0.4 * Math.sin(TAU * f * 2 * s)) * 0.08 * e; });
+      });
+      for (const h of [0.9, 1.0, 1.1, 1.2]) { const s = t - h; if (s > 0) v += Math.sin(TAU * 2637 * s) * 0.08 * Math.exp(-s * 9); }
+      d[i] = v;
+    }
+  });
+  // scatter: the free-spins trigger: a gong, then a rising magic run
+  B.scatter = make(2.6, (d, r) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r; let v = 0;
+      for (const [f, a] of [[98, 0.4], [147, 0.25], [196, 0.2], [261, 0.12]]) v += Math.sin(TAU * f * t * (1 + 0.004 * Math.sin(TAU * 3 * t))) * a * Math.exp(-t * 1.3);
+      for (let k = 0; k < 12; k++) { const s = t - 0.4 - k * 0.07, f = 523.25 * Math.pow(2, k / 6); if (s > 0) v += Math.sin(TAU * f * s) * 0.09 * Math.exp(-s * 6); }
+      d[i] = v * Math.min(1, t / 0.01);
     }
   });
   AUDIO.ready = true;

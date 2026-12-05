@@ -23,6 +23,27 @@ const CFG = {
   chainMult: [1, 2, 3, 4, 5, 6, 8, 10, 12, 15],   // score multiplier for cascade 1, 2, 3, ... (last repeats)
   specialBonus: [0, 100, 400, 200],                // bonus for MAKING a special: none, POWER, ORB, CROSS
   hintAfter: 5,          // seconds without a move before the hint glows
+
+  // ---- the slot layer
+  respinMeter: 6,        // symbols cleared inside a reel to fill its meter: then that reel mini re-spins
+  lockCharge: 3,         // matches of a reel's own symbol made inside it: then the reel LOCKS (held through the next full spin)
+  // Paylines across the 5 reels: the row (0 top, 1 middle, 2 bottom) the line passes in each reel column, left to right.
+  lines: [
+    [1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2],
+    [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [0, 0, 1, 2, 2], [2, 2, 1, 0, 0], [1, 2, 1, 0, 1],
+  ],
+  // What a line pays for 3, 4 and 5 in a row from the left, per symbol (WILD substitutes for any; 3+ WILDs pay as WILD)
+  pays: [
+    [150, 400, 1200],    // scarab
+    [200, 500, 1500],    // ankh
+    [250, 700, 2000],    // eye of Horus
+    [300, 900, 2500],    // cat statue
+    [400, 1200, 4000],   // pyramid
+    [600, 2000, 6000],   // pharaoh mask
+    [1000, 3000, 10000], // WILD: Ra sun disk
+  ],
+  freeSpinsFor: [0, 0, 0, 5, 8, 12], // free spins for 3, 4, 5+ SCATTER reels on the machine
+  freeSpinMult: 2,       // payline wins during free spins are multiplied by this
   fillTries: 400,        // attempts to deal a starting board with no matches and at least one move
 };
 
@@ -81,7 +102,9 @@ class Board {
     this.rng = rng;
     this.nid = 1;
     this.cells = new Array(N).fill(null);
-    this.reels = REEL_CELLS.map(() => ({ sym: pickWeighted(CFG.reelOdds, rng) }));
+    // each reel: its symbol, its re-spin meter, its lock charge (pips), and whether it's locked or turned WILD
+    this.reels = REEL_CELLS.map(() => ({ sym: pickWeighted(CFG.reelOdds, rng), meter: 0, charge: 0, locked: false, wild: false }));
+    this.onClear = null; // the slot layer's hook: called after every clear, may return a 'reels' phase
     if (!opts.empty) this.deal();
   }
   piece(s, sp = SP_NONE) { return { id: this.nid++, s, sp }; }
@@ -394,6 +417,7 @@ class Board {
     let chain = 1, ph = combo ? this.comboPhase(a, b) : this.clearPhase(1, [b, a]);
     while (ph) {
       phases.push(ph);
+      if (this.onClear) { const rp = this.onClear(ph); if (rp) phases.push(rp); }
       phases.push(this.gravity());
       ph = this.clearPhase(++chain);
     }
@@ -417,14 +441,155 @@ class Board {
   }
 }
 
-// ================================================================== a game in progress (grows in later steps)
+// ================================================================== a game in progress: the match board + the slot layer
 class Game {
   constructor(seed = (Math.random() * 1e9) | 0) {
     this.seed = seed;
     this.rng = mulberry32(seed);
     this.board = new Board(this.rng);
+    this.board.onClear = ph => this.afterClear(ph);
     this.score = 0; this.moves = 0; this.bestChain = 0; this.specialsMade = 0;
+    this.spins = 0; this.freeSpins = 0; this.spinFree = false; this.biggestWin = 0;
+    this.paid = {};        // line -> 'symbol:count' already paid since the last full spin
+    this.lastScatter = 0;  // scatter reels already rewarded since the last full spin
+    // the machine starts on a quiet set of reels (no line standing that was never paid)
+    for (let k = 0; k < 200 && this.evalLines().length; k++) this.board.reels.forEach(r => { r.sym = this.rollReel(); });
   }
+  rollReel() { return pickWeighted(CFG.reelOdds, this.rng); }
+  /** The symbol a reel counts as on the paylines. */
+  effSym(k) { const r = this.board.reels[k]; return r.wild ? WILD : r.sym; }
+  reelsSnapshot() { return this.board.reels.map(r => Object.assign({}, r)); }
+
+  // ---------------------------------------------------------------- paylines
+  /** The win on one line right now, or null: { line, sym, count, pay, reels }. */
+  lineWin(li) {
+    const L = CFG.lines[li], syms = L.map((row, col) => this.effSym(row * REELS_X + col));
+    const pay = (t, n) => n >= 3 ? CFG.pays[t][Math.min(n, 5) - 3] : 0;
+    let lead = 0; while (lead < 5 && syms[lead] === WILD) lead++;
+    let best = lead >= 3 ? { sym: WILD, count: lead, pay: pay(WILD, lead) } : null;
+    if (lead < 5 && syms[lead] !== SCATTER) {
+      const t = syms[lead]; let n = lead;
+      while (n < 5 && (syms[n] === t || syms[n] === WILD)) n++;
+      if (n >= 3 && (!best || pay(t, n) > best.pay)) best = { sym: t, count: n, pay: pay(t, n) };
+    }
+    if (!best) return null;
+    best.line = li; best.reels = L.slice(0, best.count).map((row, col) => row * REELS_X + col);
+    return best;
+  }
+  evalLines() { const out = []; CFG.lines.forEach((_, li) => { const w = this.lineWin(li); if (w) out.push(w); }); return out; }
+  /** Lines with 2 in a row from the left whose 3rd reel could still change: the reel to chase. */
+  nearMisses() {
+    const out = [];
+    CFG.lines.forEach((L, li) => {
+      if (this.lineWin(li)) return;
+      const s0 = this.effSym(L[0] * REELS_X), s1 = this.effSym(L[1] * REELS_X + 1);
+      if (s0 === SCATTER || s1 === SCATTER) return;
+      const t = s0 === WILD ? s1 : s0;
+      if (!(s0 === t || s0 === WILD) || !(s1 === t || s1 === WILD)) return;
+      const need = L[2] * REELS_X + 2, r = this.board.reels[need];
+      if (!r.locked && !r.wild) out.push({ line: li, sym: t, need });
+    });
+    return out;
+  }
+  /** Pays every line that is new (or better) since it was last paid. Returns the new wins. */
+  payLines() {
+    const wins = this.evalLines(), fresh = [], mult = this.spinFree ? CFG.freeSpinMult : 1;
+    const standing = new Set(wins.map(w => w.line));
+    for (const li of Object.keys(this.paid)) if (!standing.has(+li)) delete this.paid[li]; // broken lines can pay again
+    for (const w of wins) {
+      const key = w.sym + ':' + w.count;
+      if (this.paid[w.line] === key) continue;
+      this.paid[w.line] = key;
+      w.mult = mult; w.pay *= mult;
+      fresh.push(w);
+    }
+    return fresh;
+  }
+  /** 3+ SCATTER reels give free spins (more scatters later in the same spin top it up). */
+  checkScatter() {
+    let n = 0; for (let k = 0; k < NREELS; k++) if (this.effSym(k) === SCATTER) n++;
+    if (n < 3 || n <= this.lastScatter) return null;
+    const award = CFG.freeSpinsFor[Math.min(n, 5)] - CFG.freeSpinsFor[Math.min(Math.max(this.lastScatter, 0), 5)];
+    this.lastScatter = n;
+    this.freeSpins += award;
+    const reels = []; for (let k = 0; k < NREELS; k++) if (this.effSym(k) === SCATTER) reels.push(k);
+    return { count: n, award, reels };
+  }
+
+  // ---------------------------------------------------------------- full spin
+  /** Spins every reel (locked reels are held, then unlock) and deals a fresh match board. */
+  spin() {
+    const b = this.board, before = b.cells.slice();
+    const free = this.freeSpins > 0;
+    if (free) this.freeSpins--;
+    this.spinFree = free; this.spins++;
+    const reels = b.reels.map((r, k) => {
+      const from = this.effSym(k), held = r.locked;
+      r.wild = false; r.charge = 0; r.locked = false;
+      if (!held) r.sym = this.rollReel();
+      return { k, from, to: r.sym, held };
+    });
+    b.deal();
+    this.paid = {}; this.lastScatter = 0;
+    // which columns stop slowly to tease: a line already running into them, or 2+ scatters before them
+    const tease = [false, false, false, false, false];
+    for (let c = 2; c < REELS_X; c++) {
+      let sc = 0; for (let k = 0; k < NREELS; k++) if (k % REELS_X < c && this.effSym(k) === SCATTER) sc++;
+      const running = CFG.lines.some(L => {
+        const syms = L.slice(0, c).map((row, col) => this.effSym(row * REELS_X + col));
+        if (syms.includes(SCATTER)) return false;
+        const t = syms.find(x => x !== WILD); return syms.every(x => x === WILD || x === t);
+      });
+      tease[c] = running || sc >= 2;
+    }
+    const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, reelsAfter: this.reelsSnapshot() }];
+    const wins = this.payLines(), scatter = this.checkScatter();
+    const points = wins.reduce((t, w) => t + w.pay, 0);
+    if (wins.length || scatter) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, after: this.reelsSnapshot() });
+    this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
+    return { phases, points };
+  }
+
+  // ---------------------------------------------------------------- what a clear does to the reels
+  /**
+   * After every clear: matched WILD symbols turn their reel WILD; a match of a reel's own symbol inside it adds a
+   * lock charge; every cleared symbol fills its reel's meter, and a full meter mini re-spins the reel.
+   * Re-spins (and new wild reels) re-check the paylines. Always returns a 'reels' phase so art.js can update
+   * meters and pips at the right moment.
+   */
+  afterClear(ph) {
+    const b = this.board;
+    const ev = { kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins: [], scatter: null, points: 0 };
+    for (const g of ph.groups) for (const i of g.cells) {
+      const p = ph.before[i];
+      if (p && p.s === WILD && p.sp !== ORB) { const k = reelOf(i), r = b.reels[k]; if (!r.wild) { r.wild = true; r.meter = 0; ev.wilds.push(k); } }
+    }
+    for (const g of ph.groups) {
+      if (g.t === WILD) continue;
+      for (const k of new Set(g.cells.map(reelOf))) {
+        const r = b.reels[k];
+        if (r.locked || r.wild || r.sym !== g.t) continue;
+        r.charge++; ev.charges.push(k);
+        if (r.charge >= CFG.lockCharge) { r.charge = 0; r.locked = true; r.meter = 0; ev.locks.push(k); }
+      }
+    }
+    const count = new Array(NREELS).fill(0);
+    for (const c of ph.cleared) count[reelOf(c.i)]++;
+    for (let k = 0; k < NREELS; k++) {
+      const r = b.reels[k];
+      if (!count[k] || r.locked || r.wild) continue;
+      r.meter += count[k];
+      if (r.meter >= CFG.respinMeter) { r.meter = 0; const from = r.sym; r.sym = this.rollReel(); ev.respins.push({ k, from, to: r.sym }); }
+    }
+    if (ev.respins.length || ev.wilds.length) {
+      ev.wins = this.payLines(); ev.scatter = this.checkScatter();
+      ev.points = ev.wins.reduce((t, w) => t + w.pay, 0);
+      this.biggestWin = Math.max(this.biggestWin, ev.points);
+    }
+    ev.after = this.reelsSnapshot();
+    return ev;
+  }
+
   /** Swap two cells. Phases come back for art.js to play; a stuck board shuffles itself at the end. */
   move(a, b) {
     const r = this.board.swap(a, b);

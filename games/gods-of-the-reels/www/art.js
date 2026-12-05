@@ -1,7 +1,8 @@
 'use strict';
 // Gods of the Reels: everything you see, plus input and the main loop.
 // Layout works in device pixels; `u` is one design unit (the design is 360 x 740 units).
-// Step 1: the match-3 engine on the whole machine: 5 x 3 reels, a 15 x 12 board (camera, slot layer and game loop come next).
+// The whole machine on one screen: 5 x 3 reels, each a 3 x 4 patch of a 15 x 12 match-3 board.
+// Step 3: the slot layer (full spins, mini re-spins, paylines, locks, wild reels, free spins). Game loop comes next.
 
 const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
@@ -46,7 +47,16 @@ const S = {
   particles: [], floaters: [], fx: [], banner: null, chainText: null,
   shake: 0, hype: 0, reelFx: new Array(NREELS).fill(-10),
   buttons: [], pressed: null,
+  // the slot layer, as shown on screen
+  rv: null,                              // what each reel shows (engine snapshot, updated as phases play)
+  spinA: [],                             // per reel: a spin animation in progress { t0, dur, from, to, mini }
+  meterShown: new Array(NREELS).fill(0), // meters fill smoothly
+  pipFx: new Array(NREELS).fill(-10), lockFx: new Array(NREELS).fill(-10),
+  winShow: null,                         // payline wins being celebrated { wins, t0, points }
+  timers: [],                            // things to do a little later { at, fn }
+  overlay: null,                         // null | 'pays'
 };
+function later(sec, fn) { S.timers.push({ at: S.now + sec, fn }); }
 
 // ================================================================== layout
 const L = { W: 1, H: 1, u: 1, dpr: 1, top: 0, cs: 18, bx: 0, by: 0, bw: 0, bh: 0 };
@@ -392,18 +402,161 @@ function drawPiece(p, x, y, scale = 1, alpha = 1, rot = 0) {
   } else ctx.drawImage(SPR.plain[p.s], x - n / 2, y - n / 2, n, n);
   ctx.globalAlpha = 1;
 }
-/** Each reel's slot symbol, big and dim behind its cells; it brightens for a moment when a clear touches the reel. */
+// ================================================================== the reels (the slot layer)
+const LINE_COLS = ['#ffe27a', '#ff7a5a', '#6affc0', '#6ac0ff', '#ff8ae0', '#c8ff6a', '#ffb84a', '#b49cff', '#5ff0f0', '#ff5a8a'];
+const STRIP = [0, 3, 1, 5, 2, 7, 4, 6, 0, 2, 1, 4, 3, 5, 6, 1];
+const reelX = k => L.bx + (k % REELS_X) * REEL_W * L.cs, reelY = k => L.by + ((k / REELS_X) | 0) * REEL_H * L.cs;
+const reelCX = k => reelX(k) + REEL_W * L.cs / 2, reelCY = k => reelY(k) + REEL_H * L.cs / 2;
+const easeBack = t => { t = clamp(t, 0, 1); const c = 2.2; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+/** Is reel k turning right now (a full spin or a mini re-spin)? */
+const reelSpinning = k => { const a = S.spinA[k]; return !!a && S.now >= a.t0 && S.now < a.t0 + a.dur; };
+const reelMini = k => { const a = S.spinA[k]; return !!a && a.mini && S.now < a.t0 + a.dur + 0.1; };
+const shownSym = k => { const a = S.spinA[k], r = S.rv[k]; if (a && S.now < a.t0) return a.from; return r.wild ? WILD : r.sym; };
+
+/** Each reel's slot symbol, big behind its cells: dim while you play, bright while it spins and just after it lands. */
 function drawReels() {
-  const b = S.game.board, rw = REEL_W * L.cs, rh = REEL_H * L.cs;
+  const rw = REEL_W * L.cs, rh = REEL_H * L.cs, n = rw * 1.02;
   for (let k = 0; k < NREELS; k++) {
-    const x = L.bx + (k % REELS_X) * rw, y = L.by + ((k / REELS_X) | 0) * rh;
-    const age = S.now - S.reelFx[k], hot = age >= 0 && age < 0.5 ? 1 - age / 0.5 : 0;
-    const n = rw * (1.02 + 0.08 * hot);
-    ctx.globalAlpha = 0.34 + 0.4 * hot;
-    ctx.drawImage(SPR.reel[b.reels[k].sym], x + rw / 2 - n / 2, y + rh / 2 - n / 2, n, n);
+    const x = reelX(k), y = reelY(k), cxr = x + rw / 2, cyr = y + rh / 2, a = S.spinA[k];
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, rw, rh); ctx.clip();
+    if (reelSpinning(k)) {
+      const t = S.now - a.t0, land = Math.min(0.3, a.dur * 0.5), step = rh * 0.78;
+      ctx.fillStyle = 'rgba(255,240,200,0.10)'; ctx.fillRect(x, y, rw, rh);
+      if (t < a.dur - land) {
+        const pos = t * (a.mini ? 11 : 9), base = Math.floor(pos), frac = pos - base;
+        for (let j = -1; j <= 1; j++) {
+          const sym = STRIP[(base - j + k * 3 + 64) % STRIP.length], yy = cyr + (j + frac) * step;
+          ctx.globalAlpha = 0.55; ctx.drawImage(SPR.reel[sym], cxr - n / 2, yy - n * 0.65, n, n * 1.3); // stretched: motion blur
+        }
+      } else {
+        const f = (t - (a.dur - land)) / land, yy = cyr - (1 - easeBack(f)) * step;
+        ctx.globalAlpha = 0.6; ctx.drawImage(SPR.reel[STRIP[(k * 5) % STRIP.length]], cxr - n / 2, yy + step - n / 2, n, n);
+        ctx.globalAlpha = 0.95; ctx.drawImage(SPR.reel[a.to], cxr - n / 2, yy - n / 2, n, n);
+      }
+    } else {
+      const sym = shownSym(k), age = a ? S.now - (a.t0 + a.dur) : 9, landed = age >= 0 && age < 0.9 ? 1 - age / 0.9 : 0;
+      const fx = S.now - S.reelFx[k], hot = fx >= 0 && fx < 0.6 ? 1 - fx / 0.6 : 0;
+      const empty = S.ph && S.ph.kind === 'spin' && S.phT < S.ph.stops[k % REELS_X] + 0.35;
+      const bounce = age >= 0 && age < 0.6 ? 1 + 0.08 * Math.sin(age * 22) * Math.exp(-age * 5) : 1;
+      const m = n * bounce * (1 + 0.06 * hot);
+      ctx.globalAlpha = empty ? 0.95 : clamp(0.34 + 0.55 * landed + 0.45 * hot, 0, 1);
+      ctx.drawImage(SPR.reel[sym], cxr - m / 2, cyr - m / 2, m, m);
+      if (S.rv[k].wild) { // a WILD reel blazes
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 + 0.12 * Math.sin(S.now * 5 + k);
+        ctx.drawImage(SPR.aura, cxr - rw * 0.7, cyr - rw * 0.7, rw * 1.4, rw * 1.4);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
     ctx.globalAlpha = 1;
+    ctx.restore();
   }
   ctx.drawImage(FRAMES, L.bx, L.by);
+}
+
+/** Over the pieces: meters, lock pips, locks, wild tags, the reel being chased, and payline wins. */
+function drawReelOverlays() {
+  const u = L.u, rw = REEL_W * L.cs, rh = REEL_H * L.cs, ph = S.ph;
+  for (let k = 0; k < NREELS; k++) {
+    const x = reelX(k), y = reelY(k), r = S.rv[k];
+    // re-spin meter: segments along the bottom edge
+    const segs = CFG.respinMeter, gap = 1.5 * u, sw = (rw - 8 * u - gap * (segs - 1)) / segs, my = y + rh - 6 * u;
+    S.meterShown[k] = lerp(S.meterShown[k], r.meter, 0.25);
+    if (!r.locked && !r.wild) for (let j = 0; j < segs; j++) {
+      const f = clamp(S.meterShown[k] - j, 0, 1), sx = x + 4 * u + j * (sw + gap);
+      ctx.fillStyle = 'rgba(0,0,20,0.6)'; ctx.fillRect(sx, my, sw, 3.5 * u);
+      if (f > 0) { ctx.fillStyle = r.meter >= segs - 2 ? `rgba(255,${200 + 55 * Math.sin(S.now * 10) | 0},120,1)` : '#ffd34a'; ctx.fillRect(sx, my, sw * f, 3.5 * u); }
+    }
+    // lock charge: 3 pips in the reel's colour (match the reel's own symbol inside it)
+    if (!r.locked && !r.wild && r.sym < 6) {
+      const pf = S.now - S.pipFx[k], pop = pf >= 0 && pf < 0.4 ? 1 + 0.8 * (1 - pf / 0.4) : 1;
+      for (let j = 0; j < CFG.lockCharge; j++) {
+        const on = j < r.charge, px = x + 7 * u + j * 8 * u, py = y + 7 * u, rad = 2.8 * u * (on && j === r.charge - 1 ? pop : 1);
+        ctx.beginPath(); ctx.arc(px, py, rad, 0, TAU);
+        ctx.fillStyle = on ? THEME.sym[r.sym][1] : 'rgba(0,0,20,0.55)'; ctx.fill();
+        ctx.lineWidth = 1 * u; ctx.strokeStyle = on ? '#fff' : 'rgba(255,230,160,0.5)'; ctx.stroke();
+      }
+    }
+    // the reel's symbol, crisp in its top-right corner (the big picture behind the cells is dim)
+    if (!reelSpinning(k)) {
+      const bx = x + rw - 8 * u, by = y + 8 * u, fx = S.now - S.reelFx[k], pop = fx >= 0 && fx < 0.4 ? 1 + 0.6 * (1 - fx / 0.4) : 1, rad = 7.5 * u * pop;
+      ctx.beginPath(); ctx.arc(bx, by, rad, 0, TAU); ctx.fillStyle = 'rgba(8,6,24,0.85)'; ctx.fill();
+      ctx.lineWidth = 1.5 * u; ctx.strokeStyle = r.wild ? '#ff7a1e' : '#e8b440'; ctx.stroke();
+      ctx.drawImage(SPR.plain[shownSym(k)], bx - rad * 0.95, by - rad * 0.95, rad * 1.9, rad * 1.9);
+    }
+    if (r.locked) { // gold border and a padlock
+      const lf = S.now - S.lockFx[k], slam = lf >= 0 && lf < 0.4 ? 1 + 1.2 * (1 - ease(lf / 0.4)) : 1;
+      ctx.lineWidth = 3 * u; ctx.strokeStyle = '#ffd34a'; ctx.strokeRect(x + 2 * u, y + 2 * u, rw - 4 * u, rh - 4 * u);
+      padlock(x + rw / 2, y + 8 * u, 6.5 * u * slam);
+    }
+    if (r.wild) {
+      ctx.lineWidth = 3 * u; ctx.strokeStyle = `rgba(255,${120 + 80 * Math.sin(S.now * 6 + k) | 0},40,0.95)`; ctx.strokeRect(x + 2 * u, y + 2 * u, rw - 4 * u, rh - 4 * u);
+      tag('WILD', x + rw / 2, y + 8 * u, '#ff7a1e');
+    }
+    if (ph && ph.kind === 'spin' && ph.reels[k].held) tag('HELD', x + rw / 2, y + rh / 2, '#ffd34a');
+  }
+  // a column stopping slowly: something could be about to land
+  if (ph && ph.kind === 'spin') for (let c = 2; c < REELS_X; c++) {
+    if (!ph.tease[c] || S.phT < ph.stops[c - 1] || S.phT > ph.stops[c]) continue;
+    const x = L.bx + c * rw, a = 0.5 + 0.5 * Math.sin(S.now * 14);
+    ctx.lineWidth = 4 * u; ctx.strokeStyle = `rgba(255,220,90,${0.5 + 0.5 * a})`; ctx.strokeRect(x + 2 * u, L.by + 2 * u, rw - 4 * u, L.bh - 4 * u);
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,200,80,${0.12 + 0.1 * a})`; ctx.fillRect(x, L.by, rw, L.bh); ctx.globalCompositeOperation = 'source-over';
+  }
+  // near misses (2 in a row on a line): the line glows faintly and the reel to chase pulses
+  if (!busy() && !S.winShow) {
+    const seen = new Set();
+    for (const nm of S.game.nearMisses().slice(0, 4)) {
+      const L5 = CFG.lines[nm.line], pts = L5.slice(0, 3).map((row, col) => [reelCX(row * REELS_X + col), reelCY(row * REELS_X + col)]);
+      ctx.setLineDash([5 * u, 5 * u]); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = rgba(LINE_COLS[nm.line], 0.45);
+      ctx.beginPath(); pts.forEach(([px, py], j) => j ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.stroke(); ctx.setLineDash([]);
+      if (seen.has(nm.need)) continue; seen.add(nm.need);
+      const a = 0.5 + 0.5 * Math.sin(S.now * 4);
+      ctx.lineWidth = 2.5 * u; ctx.strokeStyle = `rgba(255,236,150,${0.35 + 0.5 * a})`;
+      ctx.setLineDash([4 * u, 3 * u]); ctx.strokeRect(reelX(nm.need) + 3 * u, reelY(nm.need) + 3 * u, rw - 6 * u, rh - 6 * u); ctx.setLineDash([]);
+    }
+  }
+  drawWins();
+}
+function padlock(x, y, s) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.lineWidth = s * 0.28; ctx.strokeStyle = '#7a4c08'; ctx.beginPath(); ctx.arc(0, -s * 0.2, s * 0.45, Math.PI, 0); ctx.stroke();
+  ctx.lineWidth = s * 0.16; ctx.strokeStyle = '#fff0b0'; ctx.stroke();
+  rrect(ctx, -s * 0.7, -s * 0.2, s * 1.4, s * 1.1, s * 0.2); ctx.fillStyle = goldGrad(ctx, -s * 0.2, s * 0.9); ctx.fill();
+  ctx.lineWidth = s * 0.1; ctx.strokeStyle = '#7a4c08'; ctx.stroke();
+  ctx.fillStyle = '#3a2000'; ctx.beginPath(); ctx.arc(0, s * 0.25, s * 0.16, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function tag(label, x, y, col) {
+  const u = L.u; ctx.font = `900 ${Math.round(8 * u)}px ${F_UI}`;
+  const w = ctx.measureText(label).width + 8 * u;
+  rrect(ctx, x - w / 2, y - 6 * u, w, 12 * u, 4 * u); ctx.fillStyle = col; ctx.fill();
+  ctx.lineWidth = 1 * u; ctx.strokeStyle = '#2a0a00'; ctx.stroke();
+  text(ctx, label, x, y + 0.5 * u, 8 * u, { weight: 900, fill: '#2a0a00' });
+}
+/** Winning paylines: drawn across the reels in the line's colour, the winning reels framed, the pay shown. */
+function drawWins() {
+  const W0 = S.winShow; if (!W0) return;
+  const u = L.u, age = S.now - W0.t0, rw = REEL_W * L.cs, rh = REEL_H * L.cs;
+  if (age > 3.2) { S.winShow = null; return; }
+  const fade = age > 2.6 ? (3.2 - age) / 0.6 : 1;
+  W0.wins.forEach((w, n) => {
+    const f = clamp((age - n * 0.18) / 0.35, 0, 1); if (f <= 0) return;
+    const col = LINE_COLS[w.line], pts = CFG.lines[w.line].map((row, c) => [reelCX(row * REELS_X + c), reelCY(row * REELS_X + c)]);
+    const seg = f * (pts.length - 1), whole = Math.floor(seg);
+    const path = () => { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let j = 1; j <= whole; j++) ctx.lineTo(pts[j][0], pts[j][1]);
+      if (whole < pts.length - 1) { const fr = seg - whole; ctx.lineTo(lerp(pts[whole][0], pts[whole + 1][0], fr), lerp(pts[whole][1], pts[whole + 1][1], fr)); } };
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.globalAlpha = fade;
+    path(); ctx.lineWidth = 11 * u; ctx.strokeStyle = rgba(col, 0.3); ctx.stroke();
+    path(); ctx.lineWidth = 5 * u; ctx.strokeStyle = col; ctx.stroke();
+    path(); ctx.lineWidth = 1.6 * u; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    if (f >= 1) {
+      const pulse = 0.6 + 0.4 * Math.sin(S.now * 10 + n);
+      for (const k of w.reels) { ctx.lineWidth = 3.5 * u; ctx.strokeStyle = rgba(col, pulse); rrect(ctx, reelX(k) + 2 * u, reelY(k) + 2 * u, rw - 4 * u, rh - 4 * u, 5 * u); ctx.stroke(); }
+      const k = w.reels[w.reels.length - 1];
+      tag((w.count) + '× +' + w.pay.toLocaleString('en-US'), reelCX(k), reelY(k) + rh - 14 * u, col);
+    }
+    ctx.globalAlpha = 1;
+  });
 }
 
 // ================================================================== phases (the engine's results, played as animation)
@@ -418,7 +571,63 @@ function startPhase(ph) {
   } else if (ph.kind === 'shuffle') {
     ph.dur = 1.0; sfx('shuffle', 0.7); buzz(30);
     if (ph.stuck) banner('NO MOVES', 'SHUFFLING THE MACHINE');
+  } else if (ph.kind === 'spin') beginSpin(ph);
+  else if (ph.kind === 'reels') beginReels(ph);
+}
+/** A full spin: columns stop left to right; a column that could finish a line (or a scatter run) stops slowly. */
+function beginSpin(ph) {
+  const stops = []; let extra = 0;
+  for (let c = 0; c < REELS_X; c++) { if (ph.tease[c]) extra += 0.95; stops.push(0.6 + c * 0.28 + extra); }
+  ph.stops = stops; ph.dur = stops[REELS_X - 1] + 0.6; ph.nextTick = 0;
+  S.rv = ph.reelsAfter; S.winShow = null;
+  S.spinA = ph.reels.map(r => r.held ? null : { t0: S.now + 0.12, dur: stops[r.k % REELS_X] - 0.12, from: r.from, to: r.to });
+  sfx('lever', 0.7); buzz(25);
+  stops.forEach((st, c) => later(st, () => {
+    sfx('stop', 0.6, 1 + c * 0.05); buzz(12);
+    if (c + 1 < REELS_X && ph.tease[c + 1]) sfx('tease', 0.45);
+  }));
+  if (ph.free) banner('FREE SPIN', S.game.freeSpins + ' LEFT AFTER THIS · LINE WINS ×' + CFG.freeSpinMult);
+}
+/** What a clear did to the reels: pips, wild reels, locks, mini re-spins, then any payline wins and free spins. */
+function beginReels(ph) {
+  let t = 0;
+  if (ph.charges.length) { sfx('charge', 0.45, 1 + 0.1 * ph.charges.length); ph.charges.forEach(k => { S.pipFx[k] = S.now; }); buzz(10); }
+  if (ph.wilds.length) {
+    sfx('wildconv', 0.7); buzz([20, 30, 40]); t = 0.55;
+    ph.wilds.forEach(k => { S.reelFx[k] = S.now; floater('WILD REEL!', reelCX(k), reelCY(k), '#ffb84a', 13, 1.3); sparkle(reelCX(k), reelCY(k), '#ffb020', 26); });
   }
+  if (ph.locks.length) {
+    sfx('lock', 0.75); buzz([40, 30, 40]); t = Math.max(t, 0.55);
+    ph.locks.forEach(k => { S.lockFx[k] = S.now; S.reelFx[k] = S.now; floater('LOCKED!', reelCX(k), reelCY(k), '#ffe27a', 13, 1.3); sparkle(reelCX(k), reelCY(k), '#ffd34a', 20); });
+  }
+  ph.respins.forEach((r, n) => {
+    const d = t + n * 0.14;
+    S.spinA[r.k] = { t0: S.now + d, dur: 0.6, from: r.from, to: r.to, mini: true };
+    later(d, () => sfx('mini', 0.5, 1 + n * 0.06));
+    later(d + 0.6, () => { buzz(12); S.reelFx[r.k] = S.now; });
+  });
+  if (ph.respins.length) t += 0.6 + (ph.respins.length - 1) * 0.14 + 0.12;
+  S.rv = ph.after;
+  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points)); t += 1.8; }
+  if (ph.scatter) { const sc = ph.scatter; later(t, () => showScatter(sc)); t += 1.9; }
+  ph.dur = t;
+}
+function showWins(wins, points) {
+  S.winShow = { wins, t0: S.now, points };
+  const big = points >= 2000 || wins.length > 1 || wins.some(w => w.count >= 4);
+  sfx(big ? 'bigwin' : 'win', 0.7); buzz(big ? [50, 40, 50, 40, 140] : [40, 30, 70]);
+  coinShower(big ? 90 : 40); S.hype = Math.max(S.hype, S.now + (big ? 3 : 2)); S.shake = Math.max(S.shake, (big ? 8 : 4) * L.u);
+  wins.forEach(w => w.reels.forEach(k => { S.reelFx[k] = S.now; }));
+  floater((wins.length > 1 ? wins.length + ' LINES! ' : 'LINE WIN! ') + '+' + points.toLocaleString('en-US'), L.W / 2, L.by + L.bh * 0.5, '#ffe27a', big ? 24 : 19, 1.8);
+}
+function showScatter(sc) {
+  banner('FREE SPINS!', '+' + sc.award + ' FREE SPINS · LINE WINS ×' + CFG.freeSpinMult);
+  sfx('scatter', 0.8); buzz([60, 40, 60, 40, 200]);
+  sc.reels.forEach(k => { S.reelFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff6ab0', 24); });
+  coinShower(120); S.hype = Math.max(S.hype, S.now + 3.5); S.shake = Math.max(S.shake, 10 * L.u);
+}
+function sparkle(x, y, col, n) {
+  for (let k = 0; k < n; k++) { const a = rand(0, TAU), v = rand(60, 260) * L.u; S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80 * L.u, life: rand(0.5, 1), age: 0, col: k % 3 ? col : '#fff6d0', size: rand(2, 4.5) * L.u }); }
 }
 function beginClear(ph) {
   const inGroup = new Set(); ph.groups.forEach(g => g.cells.forEach(i => inGroup.add(i)));
@@ -490,11 +699,23 @@ function fallPos(m, t) {
 function drawPieces() {
   const ph = S.ph, cs = L.cs;
   const px = gx => L.bx + (gx + 0.5) * cs, py = gy => L.by + (gy + 0.5) * cs;
+  const dim = i => reelMini(reelOf(i)) ? 0.3 : 1;
   if (!ph) {
     const cells = S.game.board.cells;
-    for (let i = 0; i < N; i++) if (cells[i]) drawPiece(cells[i], cellX(i), cellY(i), hintScale(i));
+    for (let i = 0; i < N; i++) if (cells[i]) drawPiece(cells[i], cellX(i), cellY(i), hintScale(i), dim(i));
     return;
   }
+  if (ph.kind === 'spin') { // old symbols shrink away; each reel column's new symbols drop in as it stops
+    const t = S.phT;
+    if (t < 0.3) for (let i = 0; i < N; i++) if (ph.before[i]) drawPiece(ph.before[i], cellX(i), cellY(i), 1 - 0.8 * ease(t / 0.3), 1 - t / 0.3);
+    for (let i = 0; i < N; i++) {
+      const st = ph.stops[(cx(i) / REEL_W) | 0] + 0.08 + (H - 1 - cy(i)) * 0.018, f = (t - st) / 0.28;
+      if (f <= 0) continue;
+      drawPiece(ph.after[i], cellX(i), cellY(i) - (1 - ease(f)) * cs * 2.5, 1, clamp(f * 2, 0, 1));
+    }
+    return;
+  }
+  if (ph.kind === 'reels') { for (let i = 0; i < N; i++) if (ph.before[i]) drawPiece(ph.before[i], cellX(i), cellY(i), 1, dim(i)); return; }
   const t = S.phT, base = ph.before;
   if (ph.kind === 'swap') {
     const f = ph.ok ? easeIO(t / ph.dur) : (t < ph.dur / 2 ? easeIO(t / (ph.dur / 2)) : 1 - easeIO((t - ph.dur / 2) / (ph.dur / 2)));
@@ -679,27 +900,98 @@ function drawHud() {
   text(ctx, (g.moves).toString(), sx - 128 * u, sy + 8 * u, 15 * u, { fill: '#fff' });
   text(ctx, 'BEST', sx + 128 * u, sy - 8 * u, 9 * u, { fill: '#c8b48a' });
   text(ctx, Math.max(SAVE.best, g.score).toLocaleString('en-US'), sx + 128 * u, sy + 8 * u, 13 * u, { fill: '#fff' });
-  // below the machine: what's what (step 1 test screen)
-  const iy = L.by + L.bh + 44 * u;
-  text(ctx, 'Swipe a symbol to swap it with a neighbour', L.W / 2, iy, 11 * u, { weight: 600, fill: '#f0e0c0' });
-  const items = [['plain', 'MATCH 4', 'POWER', 'blasts 3×3'], ['cross', 'L / T SHAPE', 'CROSS', 'row + column'], ['orb', 'MATCH 5', 'WILD ORB', 'swap: clears a kind']];
-  items.forEach((it, k) => {
-    const x = L.W / 2 + (k - 1) * 116 * u, y = iy + 40 * u, n = 26 * u;
-    const p = it[0] === 'orb' ? { sp: ORB, s: -1, id: 1 } : { sp: it[0] === 'cross' ? CROSS : POWER, s: 5 - k * 2, id: 2 };
-    const save = L.cs; L.cs = n; drawPiece(p, x - 38 * u, y); L.cs = save;
-    text(ctx, it[1], x + 10 * u, y - 11 * u, 8 * u, { fill: '#c8b48a', align: 'center' });
-    text(ctx, it[2], x + 10 * u, y + 1 * u, 10.5 * u, { fill: '#ffe27a', weight: 900 });
-    text(ctx, it[3], x + 10 * u, y + 13 * u, 7.5 * u, { fill: '#d8ccb8', weight: 400 });
+  // free spins: a ribbon on the cabinet
+  if (g.freeSpins > 0 || g.spinFree) {
+    const ry = L.by - 9 * u, label = 'FREE SPINS · WINS ×' + CFG.freeSpinMult + ' · ' + g.freeSpins + ' LEFT';
+    ctx.font = `900 ${Math.round(10 * u)}px ${F_UI}`; const w = ctx.measureText(label).width + 24 * u;
+    rrect(ctx, L.W / 2 - w / 2, ry - 10 * u, w, 20 * u, 10 * u); ctx.fillStyle = lin(ctx, 0, ry - 10 * u, 0, ry + 10 * u, ['#d040a0', '#6a1060']); ctx.fill();
+    ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
+    text(ctx, label, L.W / 2, ry + 1 * u, 10 * u, { weight: 900, fill: '#fff0f8' });
+  }
+  // the SPIN button
+  const sy2 = L.by + L.bh + 64 * u, sw = 190 * u, sh = 56 * u, sx2 = L.W / 2 - sw / 2, can = !busy();
+  const free = g.freeSpins > 0, pressed = S.pressed === 'spin';
+  ctx.save(); ctx.translate(L.W / 2, sy2); if (pressed) ctx.scale(0.95, 0.95); else if (can) ctx.scale(1 + 0.02 * Math.sin(S.now * 4), 1 + 0.02 * Math.sin(S.now * 4)); ctx.translate(-L.W / 2, -sy2);
+  ctx.shadowColor = can ? (free ? 'rgba(255,90,200,0.8)' : 'rgba(255,180,40,0.7)') : 'rgba(0,0,0,0)'; ctx.shadowBlur = 16 * u;
+  rrect(ctx, sx2, sy2 - sh / 2, sw, sh, sh / 2); ctx.fillStyle = goldGrad(ctx, sy2 - sh / 2, sy2 + sh / 2); ctx.fill(); ctx.shadowBlur = 0;
+  rrect(ctx, sx2 + 4 * u, sy2 - sh / 2 + 4 * u, sw - 8 * u, sh - 8 * u, sh / 2 - 4 * u);
+  ctx.fillStyle = !can ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#5a4a3a', '#2a2018']) : free ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff6ac8', '#a01870', '#600a40']) : lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff7a3a', '#c02a10', '#700a00']);
+  ctx.fill();
+  text(ctx, free ? 'FREE SPIN' : 'SPIN', L.W / 2, sy2 + (free ? -4 : 1) * u, (free ? 20 : 26) * u, { font: F_TITLE, fill: can ? '#fff4c0' : '#a89880', stroke: '#3a0a00', strokeW: 4 * u });
+  if (free) text(ctx, g.freeSpins + ' LEFT · WINS ×' + CFG.freeSpinMult, L.W / 2, sy2 + 15 * u, 8.5 * u, { weight: 900, fill: '#ffe0f0' });
+  ctx.restore();
+  S.buttons.push({ id: 'spin', r: [sx2, sy2 - sh / 2, sw, sh] });
+  text(ctx, 'Swipe to match · Lines pay 3, 4, 5 in a row from the left', L.W / 2, L.by + L.bh + 26 * u, 9 * u, { weight: 600, fill: '#f0e0c0' });
+  // how the reels work, in four lines
+  const ry0 = sy2 + 46 * u, rules = [
+    ['meter', 'Clear ' + CFG.respinMeter + ' symbols in a reel: it RE-SPINS'],
+    ['pips', 'Match a reel\'s own symbol in it ' + CFG.lockCharge + '×: it LOCKS'],
+    ['wild', 'Match a Ra sun disk: its reel turns WILD'],
+    ['scatter', '3+ sarcophagus reels: FREE SPINS'],
+  ];
+  rules.forEach(([icon, s2], k) => {
+    const y = ry0 + k * 19 * u, ix = L.W / 2 - 128 * u;
+    if (icon === 'meter') { for (let j = 0; j < 6; j++) { ctx.fillStyle = j < 4 ? '#ffd34a' : 'rgba(0,0,20,0.6)'; ctx.fillRect(ix - 13 * u + j * 4.5 * u, y - 2 * u, 3.5 * u, 4 * u); } }
+    else if (icon === 'pips') { for (let j = 0; j < 3; j++) { ctx.beginPath(); ctx.arc(ix - 8 * u + j * 8 * u, y, 2.8 * u, 0, TAU); ctx.fillStyle = j < 2 ? THEME.sym[4][1] : 'rgba(0,0,20,0.6)'; ctx.fill(); ctx.lineWidth = u; ctx.strokeStyle = '#fff'; ctx.stroke(); } }
+    else ctx.drawImage(SPR.plain[icon === 'wild' ? WILD : SCATTER], ix - 9 * u, y - 9 * u, 18 * u, 18 * u);
+    text(ctx, s2, ix + 18 * u, y + 0.5 * u, 9.5 * u, { weight: 600, fill: '#e8dcc0', align: 'left' });
   });
-  text(ctx, 'Swap two specials together for a bigger blast.', L.W / 2, iy + 72 * u, 9 * u, { weight: 600, fill: '#d8ccb8' });
-  text(ctx, 'The Ra sun disk is WILD: it matches anything.', L.W / 2, iy + 86 * u, 9 * u, { weight: 600, fill: '#d8ccb8' });
-  // buttons
-  const by = Y(640), bh = 38 * u, bw = 82 * u, gap = 6 * u, x0 = L.W / 2 - (bw * 4 + gap * 3) / 2;
-  button('new', 'NEW BOARD', x0, by, bw, bh);
+  // small buttons
+  const by = Y(652), bh = 32 * u, bw = 64 * u, gap = 5 * u, x0 = L.W / 2 - (bw * 5 + gap * 4) / 2;
+  button('new', 'NEW GAME', x0, by, bw, bh);
   button('gift', 'SPECIALS +', x0 + (bw + gap), by, bw, bh);
-  button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 2, by, bw, bh, SAVE.sound);
-  button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 1 OF 6 · THE MATCH-3 ENGINE', L.W / 2, Y(712), 8.5 * u, { fill: 'rgba(232,200,122,0.7)' });
+  button('pays', 'PAYS', x0 + (bw + gap) * 2, by, bw, bh);
+  button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.sound);
+  button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.vibe);
+  text(ctx, 'STEP 3 · THE REELS  (spins are unlimited until step 4)', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+}
+/** The paytable: what each symbol pays, the 10 lines, and the specials. Tap anywhere to close. */
+function drawPays() {
+  const u = L.u, x0 = L.W / 2 - 172 * u, w = 344 * u, y0 = Y(18), h = 704 * u;
+  ctx.fillStyle = 'rgba(4,2,14,0.86)'; ctx.fillRect(0, 0, L.W, L.H);
+  rrect(ctx, x0, y0, w, h, 14 * u); ctx.fillStyle = goldGrad(ctx, y0, y0 + h); ctx.fill();
+  rrect(ctx, x0 + 3 * u, y0 + 3 * u, w - 6 * u, h - 6 * u, 12 * u); ctx.fillStyle = lin(ctx, 0, y0, 0, y0 + h, ['#16285e', '#0a1236']); ctx.fill();
+  text(ctx, 'PAYTABLE', L.W / 2, y0 + 24 * u, 20 * u, { font: F_TITLE, fill: '#ffe27a', stroke: '#2a0a00' });
+  text(ctx, 'A line pays for 3, 4 or 5 in a row, starting from the left reel', L.W / 2, y0 + 44 * u, 8.5 * u, { weight: 600, fill: '#e8dcc0' });
+  const order = [WILD, 5, 4, 3, 2, 1, 0];
+  order.forEach((sym, k) => {
+    const col = k % 2, row = (k / 2) | 0, x = x0 + 14 * u + col * 166 * u, y = y0 + 66 * u + row * 38 * u;
+    ctx.drawImage(SPR.plain[sym], x, y - 15 * u, 30 * u, 30 * u);
+    const pays = CFG.pays[sym];
+    text(ctx, THEME.symNames[sym].replace(' (WILD)', ''), x + 36 * u, y - 7 * u, 8.5 * u, { fill: sym === WILD ? '#ffb84a' : '#c8b48a', align: 'left' });
+    text(ctx, '3: ' + pays[0] + '   4: ' + pays[1] + '   5: ' + pays[2], x + 36 * u, y + 7 * u, 8 * u, { weight: 600, fill: '#fff', align: 'left' });
+  });
+  { const x = x0 + 14 * u + 166 * u, y = y0 + 66 * u + 3 * 38 * u;
+    ctx.drawImage(SPR.plain[SCATTER], x, y - 15 * u, 30 * u, 30 * u);
+    text(ctx, 'Sarcophagus (SCATTER)', x + 36 * u, y - 7 * u, 8.5 * u, { fill: '#ff8ac0', align: 'left' });
+    text(ctx, '3: 5 · 4: 8 · 5+: 12 free spins', x + 36 * u, y + 7 * u, 8 * u, { weight: 600, fill: '#fff', align: 'left' }); }
+  // the 10 lines
+  const ly = y0 + 236 * u;
+  text(ctx, 'THE 10 PAYLINES', L.W / 2, ly, 11 * u, { weight: 900, fill: '#ffe27a' });
+  CFG.lines.forEach((Ln, li) => {
+    const gx = x0 + 18 * u + (li % 5) * 64 * u, gy = ly + 14 * u + ((li / 5) | 0) * 50 * u, c = 10 * u;
+    for (let r = 0; r < 3; r++) for (let q = 0; q < 5; q++) { ctx.fillStyle = Ln[q] === r ? LINE_COLS[li] : 'rgba(255,255,255,0.12)'; ctx.fillRect(gx + q * c, gy + r * c, c - 1.5 * u, c - 1.5 * u); }
+    text(ctx, String(li + 1), gx + 25 * u, gy + 38 * u, 8 * u, { fill: '#c8b48a' });
+  });
+  // reel rules and specials
+  const ty = y0 + 370 * u, lines2 = [
+    ['THE REELS', '#ffe27a'],
+    ['SPIN spins all 15 reels and deals a fresh board.', '#e8dcc0'],
+    ['Every symbol you clear inside a reel fills its meter.', '#e8dcc0'],
+    ['A full meter (' + CFG.respinMeter + ') mini re-spins that reel: chase the missing', '#e8dcc0'],
+    ['symbol on a line! A dashed frame marks a reel that', '#e8dcc0'],
+    ['would finish a line: 2 in a row are waiting for it.', '#e8dcc0'],
+    ['Match a reel\'s own symbol inside it ' + CFG.lockCharge + ' times: it LOCKS.', '#e8dcc0'],
+    ['Locked reels can\'t re-spin and are HELD next spin.', '#e8dcc0'],
+    ['Match a Ra sun disk: its reel is WILD until next spin.', '#e8dcc0'],
+    ['', ''],
+    ['SPECIALS', '#ffe27a'],
+    ['Match 4: POWER (blasts 3×3) · L or T: CROSS (row +', '#e8dcc0'],
+    ['column) · Match 5: WILD ORB (swap it to clear a kind).', '#e8dcc0'],
+    ['Swap two specials together for a bigger blast.', '#e8dcc0'],
+  ];
+  lines2.forEach(([t2, col], k) => text(ctx, t2, L.W / 2, ty + k * 16 * u, (col === '#ffe27a' ? 11 : 9) * u, { weight: col === '#ffe27a' ? 900 : 600, fill: col }));
+  text(ctx, 'TAP ANYWHERE TO CLOSE', L.W / 2, y0 + h - 16 * u, 9 * u, { weight: 900, fill: '#c8b48a' });
 }
 function drawHint() {
   const h = S.hint; if (!h) return;
@@ -734,19 +1026,28 @@ function draw() {
   if (S.shake) ctx.translate(rand(-1, 1) * S.shake, rand(-1, 1) * S.shake);
   drawCabinet();
   ctx.drawImage(BOARDBG, L.bx, L.by);
+  if (S.game.freeSpins > 0 || S.game.spinFree) { ctx.fillStyle = `rgba(200,40,170,${0.16 + 0.05 * Math.sin(S.now * 2)})`; ctx.fillRect(L.bx, L.by, L.bw, L.bh); }
   ctx.save(); ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bh); ctx.clip();
   drawReels();
   drawPieces();
   drawHint(); drawSelection();
+  drawReelOverlays();
   ctx.restore();
   drawFx();
   ctx.restore();
   drawHud();
   drawText();
+  if (S.overlay === 'pays') { S.buttons = [{ id: 'closepays', r: [0, 0, L.W, L.H] }]; drawPays(); }
 }
 function update(dt) {
   S.now += dt;
-  if (S.ph) { S.phT += dt; if (S.phT >= S.ph.dur) endPhase(); }
+  if (S.timers.length) { const due = S.timers.filter(t => t.at <= S.now); S.timers = S.timers.filter(t => t.at > S.now); due.forEach(t => t.fn()); }
+  if (S.ph) {
+    S.phT += dt;
+    // the reels click while they turn
+    if (S.ph.kind === 'spin' && S.phT < S.ph.stops[REELS_X - 1] && S.phT >= S.ph.nextTick) { sfx('tick', 0.22, rand(0.9, 1.15)); S.ph.nextTick = S.phT + 0.075; }
+    if (S.phT >= S.ph.dur) endPhase();
+  }
   const target = S.game.score;
   if (S.disp < target) S.disp = Math.min(target, S.disp + Math.max(dt * 60, (target - S.disp) * Math.min(1, dt * 5)));
   else S.disp = target;
@@ -760,7 +1061,8 @@ function update(dt) {
 // ================================================================== actions
 function newGame(seed) {
   S.game = new Game(seed); S.disp = 0; S.ph = null; S.queue = []; S.sel = -1; S.hint = null; S.lastAct = S.now;
-  S.particles = []; S.fx = []; S.floaters = [];
+  S.particles = []; S.fx = []; S.floaters = []; S.timers = []; S.spinA = []; S.winShow = null;
+  S.rv = S.game.reelsSnapshot(); S.meterShown.fill(0);
   coinShower(40); sfx('special', 0.5);
 }
 function trySwap(a, b) {
@@ -773,6 +1075,15 @@ function trySwap(a, b) {
   if (r.ok && S.game.score > SAVE.best) { SAVE.best = S.game.score; saveNow(); }
   if (r.chain >= 4) { coinShower(30 + r.chain * 10); }
   return r.ok;
+}
+/** The big SPIN button: every reel spins and the board is dealt fresh. */
+function doSpin() {
+  if (busy()) return false;
+  const r = S.game.spin();
+  S.sel = -1; S.hint = null; S.lastAct = S.now; S.winShow = null;
+  S.queue = r.phases.slice(1); startPhase(r.phases[0]);
+  if (S.game.score > SAVE.best) { SAVE.best = S.game.score; saveNow(); }
+  return true;
 }
 /** Test helper: scatter some special symbols on the board so they can be tried right away. */
 function giftSpecials() {
@@ -795,6 +1106,7 @@ function onDown(x, y) {
   audioUnlock();
   const b = hitButton(x, y);
   if (b) { S.pressed = b.id; return; }
+  if (S.overlay) return;
   const i = cellAt(x, y);
   if (i >= 0 && !busy()) S.drag = { i, x, y };
 }
@@ -820,7 +1132,10 @@ function onUp(x, y) {
   if (S.sel >= 0) sfx('land', 0.4, 1.5);
 }
 function pressButton(id) {
-  if (id === 'new') { if (!busy()) newGame(); }
+  if (id === 'spin') doSpin();
+  else if (id === 'pays') S.overlay = 'pays';
+  else if (id === 'closepays') S.overlay = null;
+  else if (id === 'new') { if (!busy()) newGame(); }
   else if (id === 'gift') giftSpecials();
   else if (id === 'sound') { SAVE.sound = !SAVE.sound; saveNow(); if (SAVE.sound) sfx('pop', 0.5); }
   else if (id === 'vibe') { SAVE.vibe = !SAVE.vibe; saveNow(); buzz(30); }
@@ -841,6 +1156,7 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 S.game = new Game();
+S.rv = S.game.reelsSnapshot();
 window.addEventListener('resize', resize);
 resize();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => build());
@@ -855,6 +1171,8 @@ window.GODS = {
   swipe(a, b) { const p = this.cellCenter(a), q = this.cellCenter(b); onDown(p.x, p.y); onMove(q.x, q.y); onUp(q.x, q.y); },
   cellCenter(i) { return { x: cellX(i), y: cellY(i) }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
-  busy, newGame, trySwap, giftSpecials,
+  busy, newGame, trySwap, giftSpecials, doSpin,
+  /** Set the reels by hand (rows of 5 symbols, top to bottom) for tests. */
+  setReels(rows) { rows.flat().forEach((sym, k) => Object.assign(S.game.board.reels[k], { sym, meter: 0, charge: 0, locked: false, wild: false })); S.game.paid = {}; S.game.lastScatter = 0; S.rv = S.game.reelsSnapshot(); },
   frozen: false,
 };
