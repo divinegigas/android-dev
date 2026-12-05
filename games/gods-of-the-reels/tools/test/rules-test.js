@@ -192,16 +192,17 @@ test('every column refills after a huge clear', () => {
 test('cascades raise the chain number, and the multiplier grows the score', () => {
   let best = 0;
   for (let s = 1; s <= 60; s++) {
-    const g = new G.Game(s);
+    const g = new G.Game(s); g.spin();
     for (let k = 0; k < 15; k++) {
       const mv = g.board.findMove(); if (!mv) break;
       const r = g.move(mv[0], mv[1]);
+      if (g.stuck) break;
       const chains = r.phases.filter(p => p.kind === 'clear').map(p => p.chain);
       chains.forEach((c, n) => assert.strictEqual(c, n + 1));
       best = Math.max(best, r.chain);
       assert.ok(full(g.board));
       assert.strictEqual(g.board.findRuns().length, 0);
-      assert.ok(g.board.findMove(), 'a stuck board is shuffled');
+      assert.ok(g.board.findMove(), 'only a stuck game has no move');
     }
   }
   assert.ok(best >= 2, 'some cascade happened');
@@ -221,6 +222,7 @@ test('the same seed deals the same game', () => {
   const a = new G.Game(42), b = new G.Game(42);
   assert.deepStrictEqual(a.board.cells.map(p => p && p.s), b.board.cells.map(p => p && p.s));
   assert.deepStrictEqual(a.board.reels, b.board.reels);
+  a.spin(); b.spin();
   const m = a.board.findMove();
   a.move(m[0], m[1]); b.move(m[0], m[1]);
   assert.strictEqual(a.score, b.score);
@@ -379,12 +381,97 @@ test('moves on the board run the slot layer: every clear updates meters', () => 
   const g = new G.Game(21);
   let respins = 0;
   for (let k = 0; k < 60; k++) {
+    g.movesLeft = 99; if (g.stuck) { g.board.shuffle(); g.stuck = false; }
     const m = g.board.findMove(); const r = g.move(m[0], m[1]);
     const kinds = r.phases.map(p => p.kind);
     kinds.forEach((kd, n) => { if (kd === 'clear') assert.strictEqual(kinds[n + 1], 'reels'); });
     for (const p of r.phases) if (p.kind === 'reels') respins += p.respins.length;
   }
   assert.ok(respins > 0, 'some reel re-spun');
+});
+
+// ---------------------------------------------------------------- the game loop
+test('a game starts with 3 spins and no moves: you must SPIN first; a spin gives 15 moves', () => {
+  const g = new G.Game(3);
+  assert.strictEqual(g.spinsLeft, G.CFG.startSpins); assert.strictEqual(g.movesLeft, 0);
+  const m = g.board.findMove();
+  assert.ok(g.move(m[0], m[1]).refused, 'no moves before the first spin');
+  g.spin();
+  assert.strictEqual(g.spinsLeft, G.CFG.startSpins - 1); assert.strictEqual(g.movesLeft, G.CFG.movesPerSpin);
+  const m2 = g.board.findMove(), r = g.move(m2[0], m2[1]);
+  assert.ok(r.ok);
+  assert.strictEqual(g.movesLeft, G.CFG.movesPerSpin - 1 + r.bonusMoves);
+  g.spin(); // spinning early throws the rest of the moves away
+  assert.strictEqual(g.movesLeft, G.CFG.movesPerSpin);
+});
+
+test('free spins are used before regular spins', () => {
+  const g = new G.Game(4); g.freeSpins = 2;
+  g.spin(); assert.strictEqual(g.freeSpins, 1); assert.strictEqual(g.spinsLeft, G.CFG.startSpins);
+  assert.ok(g.spinFree);
+  g.spin(); g.spin(); assert.strictEqual(g.freeSpins, 0); assert.strictEqual(g.spinsLeft, G.CFG.startSpins - 1);
+  assert.ok(!g.spinFree);
+});
+
+test('making a special gives a bonus move; match points fill the spin meter and a full meter gives +1 SPIN', () => {
+  const g = new G.Game(5); g.spin();
+  const b = g.board;
+  // 4 in a row -> POWER: + bonusSpecial
+  let tries = 0, r;
+  do {
+    const s = new G.Game(100 + tries); s.spin();
+    const mv = s.board.allMoves().find(m => { const c = new G.Board(G.mulberry32(1), { empty: true }); c.cells = s.board.cells.slice(); return c.swap(m[0], m[1]).phases.some(p => p.created && p.created.length); });
+    if (mv) { const left = s.movesLeft; r = s.move(mv[0], mv[1]); assert.ok(r.bonusMoves >= G.CFG.bonusSpecial); assert.strictEqual(s.movesLeft, left - 1 + r.bonusMoves); }
+  } while (!r && ++tries < 50);
+  assert.ok(r, 'found a special-making move');
+  // the meter
+  g.meter = g.meterTarget - 1;
+  const spins = g.spinsLeft, target = g.meterTarget, m = b.findMove(), r2 = g.move(m[0], m[1]);
+  assert.strictEqual(r2.spinsEarned, 1); assert.strictEqual(g.spinsLeft, spins + 1);
+  assert.ok(g.meterTarget > target, 'the next fill is bigger');
+  assert.ok(g.meter < g.meterTarget);
+});
+
+test('a stuck board asks for a spin; out of moves and spins is game over', () => {
+  const g = new G.Game(6); g.spin();
+  // stuck: a quiet board after a move
+  const mv = g.board.findMove();
+  g.move(mv[0], mv[1]);
+  const q = quiet(); g.board.cells = q.cells; g.stuck = !g.board.findMove(); g.checkOver();
+  assert.ok(g.stuck && !g.over, 'stuck with spins left: not over');
+  assert.ok(g.move(0, 1).refused);
+  g.spin(); assert.ok(!g.stuck && g.movesLeft === G.CFG.movesPerSpin);
+  // out of spins: using the last moves ends the game
+  g.spinsLeft = 0; g.freeSpins = 0; g.movesLeft = 1;
+  const m = g.board.findMove(), r = g.move(m[0], m[1]);
+  if (r.bonusMoves || r.spinsEarned || g.freeSpins) { g.movesLeft = 0; g.spinsLeft = 0; g.freeSpins = 0; g.checkOver(); }
+  assert.ok(g.over); assert.ok(!g.canSpin()); assert.ok(g.move(0, 1).refused);
+});
+
+test('a whole game ends: play every move and every spin', () => {
+  for (let s = 1; s <= 20; s++) {
+    const g = new G.Game(s); let guard = 0;
+    while (!g.over && guard++ < 2000) {
+      if (g.canMove()) { const m = g.board.findMove(); g.move(m[0], m[1]); }
+      else g.spin();
+    }
+    assert.ok(g.over, 'game ' + s + ' ended');
+    assert.ok(g.score > 0);
+  }
+});
+
+test('a game in progress saves and loads exactly', () => {
+  const g = new G.Game(9); g.spin();
+  for (let k = 0; k < 5; k++) { const m = g.board.findMove(); if (!m || !g.canMove()) break; g.move(m[0], m[1]); }
+  g.board.reels[3].locked = true; g.freeSpins = 2;
+  const o = JSON.parse(JSON.stringify(g.toSave())), h = G.Game.load(o);
+  for (const k of ['score', 'moves', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'freeSpins', 'biggestWin', 'stuck', 'over'])
+    assert.deepStrictEqual(h[k], g[k], k);
+  assert.deepStrictEqual(h.board.cells.map(p => [p.s, p.sp]), g.board.cells.map(p => [p.s, p.sp]));
+  assert.deepStrictEqual(h.board.reels, g.board.reels);
+  assert.deepStrictEqual(h.paid, g.paid);
+  assert.strictEqual(G.Game.load({ cells: [1] }), null);
+  const m = h.board.findMove(); assert.ok(h.move(m[0], m[1]).ok, 'the loaded game plays on');
 });
 
 console.log(`\n${passed} tests passed`);

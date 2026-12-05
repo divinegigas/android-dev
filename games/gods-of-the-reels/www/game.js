@@ -44,6 +44,15 @@ const CFG = {
   ],
   freeSpinsFor: [0, 0, 0, 5, 8, 12], // free spins for 3, 4, 5+ SCATTER reels on the machine
   freeSpinMult: 2,       // payline wins during free spins are multiplied by this
+
+  // ---- the game loop: SPIN gives you moves; run out of spins and moves and the game is over
+  startSpins: 3,         // spins you start a game with
+  movesPerSpin: 15,      // match-3 moves each spin gives you (unused moves are lost when you spin again)
+  meterStart: 4000,      // match points needed to fill the spin meter the first time (fills give +1 SPIN)
+  meterGrow: 1.6,        // each fill makes the next one this much bigger
+  bonusSpecial: 1,       // extra moves for making a special piece
+  bonusCombo: 1,         // extra moves for swapping two specials together
+  bonusChain: [0, 0, 0, 0, 1, 1, 2], // extra moves for a cascade of 1, 2, 3, ... (last repeats)
   fillTries: 400,        // attempts to deal a starting board with no matches and at least one move
 };
 
@@ -450,6 +459,11 @@ class Game {
     this.board.onClear = ph => this.afterClear(ph);
     this.score = 0; this.moves = 0; this.bestChain = 0; this.specialsMade = 0;
     this.spins = 0; this.freeSpins = 0; this.spinFree = false; this.biggestWin = 0;
+    this.spinsLeft = CFG.startSpins;  // regular spins in hand
+    this.movesLeft = 0;               // moves left from the last spin (0 at the start: SPIN first)
+    this.meter = 0; this.meterTarget = CFG.meterStart; this.meterFills = 0;
+    this.stuck = false;               // no move left on the board: spin to deal a new one
+    this.over = false;
     this.paid = {};        // line -> 'symbol:count' already paid since the last full spin
     this.lastScatter = 0;  // scatter reels already rewarded since the last full spin
     // the machine starts on a quiet set of reels (no line standing that was never paid)
@@ -518,11 +532,15 @@ class Game {
 
   // ---------------------------------------------------------------- full spin
   /** Spins every reel (locked reels are held, then unlock) and deals a fresh match board. */
+  /** Free spins are used first, then regular ones. */
+  canSpin() { return !this.over && (this.freeSpins > 0 || this.spinsLeft > 0); }
   spin() {
+    if (!this.canSpin()) return null;
     const b = this.board, before = b.cells.slice();
     const free = this.freeSpins > 0;
-    if (free) this.freeSpins--;
+    if (free) this.freeSpins--; else this.spinsLeft--;
     this.spinFree = free; this.spins++;
+    this.movesLeft = CFG.movesPerSpin; this.stuck = false;
     const reels = b.reels.map((r, k) => {
       const from = this.effSym(k), held = r.locked;
       r.wild = false; r.charge = 0; r.locked = false;
@@ -547,7 +565,7 @@ class Game {
     const points = wins.reduce((t, w) => t + w.pay, 0);
     if (wins.length || scatter) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, after: this.reelsSnapshot() });
     this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
-    return { phases, points };
+    return { phases, points, free };
   }
 
   // ---------------------------------------------------------------- what a clear does to the reels
@@ -590,25 +608,73 @@ class Game {
     return ev;
   }
 
-  /** Swap two cells. Phases come back for art.js to play; a stuck board shuffles itself at the end. */
+  /**
+   * Swap two cells (uses one move). Phases come back for art.js to play.
+   * Match points fill the spin meter (a full meter = +1 SPIN). Specials, combos and long cascades give bonus moves.
+   * A board with no move left is STUCK: the player has to spin. No moves and no spins left = game over.
+   */
   move(a, b) {
+    if (this.over || this.movesLeft <= 0 || this.stuck) return { ok: false, phases: [], points: 0, chain: 0, refused: true };
+    const pa = this.board.cells[a], pb = this.board.cells[b];
     const r = this.board.swap(a, b);
-    if (r.ok) {
-      this.moves++; this.score += r.points;
-      this.bestChain = Math.max(this.bestChain, r.chain);
-      for (const ph of r.phases) if (ph.created) this.specialsMade += ph.created.length;
-      if (!this.board.findMove()) { const sh = this.board.shuffle(); sh.stuck = true; r.phases.push(sh); }
+    if (!r.ok) return r;
+    this.moves++; this.movesLeft--; this.score += r.points;
+    this.bestChain = Math.max(this.bestChain, r.chain);
+    let made = 0, matchPts = 0;
+    for (const ph of r.phases) {
+      if (ph.created) made += ph.created.length;
+      if (ph.kind === 'clear') matchPts += ph.points || 0;
     }
+    this.specialsMade += made;
+    const combo = !!(pa && pb && (pa.sp === ORB || pb.sp === ORB || (pa.sp && pb.sp)));
+    const bc = CFG.bonusChain, chainBonus = bc[Math.min(r.chain, bc.length) - 1] || 0;
+    r.bonusMoves = made * CFG.bonusSpecial + (combo ? CFG.bonusCombo : 0) + chainBonus;
+    this.movesLeft += r.bonusMoves;
+    // the spin meter
+    r.meterFrom = this.meter / this.meterTarget; r.spinsEarned = 0;
+    this.meter += matchPts;
+    while (this.meter >= this.meterTarget) {
+      this.meter -= this.meterTarget; this.meterFills++; this.spinsLeft++; r.spinsEarned++;
+      this.meterTarget = Math.round(CFG.meterStart * Math.pow(CFG.meterGrow, this.meterFills) / 50) * 50;
+    }
+    if (!this.board.findMove()) this.stuck = true;
+    this.checkOver();
     return r;
+  }
+  /** Moves you can still make before you must spin. */
+  canMove() { return !this.over && !this.stuck && this.movesLeft > 0; }
+  checkOver() { if (!this.canMove() && !this.canSpin()) this.over = true; return this.over; }
+
+  // ---------------------------------------------------------------- saving a game in progress
+  toSave() {
+    const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
+      'paid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over'];
+    const o = {}; for (const k of keys) o[k] = this[k];
+    o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);
+    o.reels = this.reelsSnapshot();
+    o.rng = (Math.random() * 1e9) | 0;
+    return o;
+  }
+  static load(o) {
+    if (!o || !Array.isArray(o.cells) || o.cells.length !== N || !Array.isArray(o.reels) || o.reels.length !== NREELS) return null;
+    const g = new Game(o.seed | 0);
+    g.rng = mulberry32(o.rng | 0); g.board.rng = g.rng;
+    for (const k of Object.keys(o)) if (k !== 'cells' && k !== 'reels' && k !== 'rng' && k in g) g[k] = o[k];
+    g.board.cells = o.cells.map(c => c ? g.board.piece(c[0], c[1]) : g.board.piece(g.board.randomSym()));
+    g.board.reels = o.reels.map(r => Object.assign({ sym: 0, meter: 0, charge: 0, locked: false, wild: false }, r));
+    return g;
   }
 }
 
 // ================================================================== saves
-const SAVE_DEFAULT = () => ({ sound: true, vibe: true, best: 0 });
+// sound/vibe settings, the best score and biggest win per machine, and the game in progress (game.<machine>)
+const SAVE_DEFAULT = () => ({ sound: true, vibe: true, bests: {}, biggest: {}, game: {} });
 const SAVE = (() => {
   let d = {};
   try { d = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(CFG.saveKey)) || '{}') || {}; } catch (e) { d = {}; }
-  return Object.assign(SAVE_DEFAULT(), d);
+  const s = Object.assign(SAVE_DEFAULT(), d);
+  if (s.best) { s.bests.egypt = Math.max(s.bests.egypt || 0, s.best); delete s.best; } // older saves had one best
+  return s;
 })();
 function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE)); } catch (e) { /* private mode or Node */ } }
 

@@ -22,6 +22,7 @@ const rgba = (hex, a) => {
 
 // ================================================================== the Egypt machine (themes 2 and 3 come in step 6)
 const THEME = {
+  id: 'egypt',     // saves (best score, game in progress) are kept per machine under this id
   name: 'EGYPT',
   // per symbol: [base, light, dark]
   sym: [
@@ -54,7 +55,11 @@ const S = {
   pipFx: new Array(NREELS).fill(-10), lockFx: new Array(NREELS).fill(-10),
   winShow: null,                         // payline wins being celebrated { wins, t0, points }
   timers: [],                            // things to do a little later { at, fn }
-  overlay: null,                         // null | 'pays'
+  overlay: null,                         // null | 'pays' | 'over'
+  // the game loop, as shown on screen (catches up with the engine when the move's animation settles)
+  hud: { moves: 0, spins: 0, meter: 0 }, meterDisp: 0, meterFx: -10, movesFx: -10, spinsFx: -10,
+  confirm: null,                         // { id, t0 }: tap SPIN / NEW GAME again to confirm
+  promptFx: -10, overT0: 0, overInfo: null,
 };
 function later(sec, fn) { S.timers.push({ at: S.now + sec, fn }); }
 
@@ -419,21 +424,7 @@ function drawReels() {
   for (let k = 0; k < NREELS; k++) {
     const x = reelX(k), y = reelY(k), cxr = x + rw / 2, cyr = y + rh / 2, a = S.spinA[k];
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, rw, rh); ctx.clip();
-    if (reelSpinning(k)) {
-      const t = S.now - a.t0, land = Math.min(0.3, a.dur * 0.5), step = rh * 0.78;
-      ctx.fillStyle = 'rgba(255,240,200,0.10)'; ctx.fillRect(x, y, rw, rh);
-      if (t < a.dur - land) {
-        const pos = t * (a.mini ? 11 : 9), base = Math.floor(pos), frac = pos - base;
-        for (let j = -1; j <= 1; j++) {
-          const sym = STRIP[(base - j + k * 3 + 64) % STRIP.length], yy = cyr + (j + frac) * step;
-          ctx.globalAlpha = 0.55; ctx.drawImage(SPR.reel[sym], cxr - n / 2, yy - n * 0.65, n, n * 1.3); // stretched: motion blur
-        }
-      } else {
-        const f = (t - (a.dur - land)) / land, yy = cyr - (1 - easeBack(f)) * step;
-        ctx.globalAlpha = 0.6; ctx.drawImage(SPR.reel[STRIP[(k * 5) % STRIP.length]], cxr - n / 2, yy + step - n / 2, n, n);
-        ctx.globalAlpha = 0.95; ctx.drawImage(SPR.reel[a.to], cxr - n / 2, yy - n / 2, n, n);
-      }
-    } else {
+    if (!reelFront(k)) { // (a turning reel is drawn in front of the pieces instead: drawReelsFront)
       const sym = shownSym(k), age = a ? S.now - (a.t0 + a.dur) : 9, landed = age >= 0 && age < 0.9 ? 1 - age / 0.9 : 0;
       const fx = S.now - S.reelFx[k], hot = fx >= 0 && fx < 0.6 ? 1 - fx / 0.6 : 0;
       const empty = S.ph && S.ph.kind === 'spin' && S.phT < S.ph.stops[k % REELS_X] + 0.35;
@@ -451,6 +442,46 @@ function drawReels() {
     ctx.restore();
   }
   ctx.drawImage(FRAMES, L.bx, L.by);
+}
+
+/** How strongly a reel is shown IN FRONT of the pieces: 1 while it turns, fading out just after it lands. */
+const FRONT_FADE = 0.5;
+function reelFront(k) {
+  const a = S.spinA[k]; if (!a) return 0;
+  if (a.mini && S.now < a.t0) return 0;
+  const age = S.now - (a.t0 + a.dur);
+  return age < 0 ? 1 : age < FRONT_FADE ? 1 - ease(age / FRONT_FADE) : 0;
+}
+/** Turning reels, in front: the symbols behind fade under a dark veil while the reel picture spins over them. */
+function drawReelsFront() {
+  const rw = REEL_W * L.cs, rh = REEL_H * L.cs, n = rw * 1.02;
+  for (let k = 0; k < NREELS; k++) {
+    const v = reelFront(k); if (!v) continue;
+    const x = reelX(k), y = reelY(k), cxr = x + rw / 2, cyr = y + rh / 2, a = S.spinA[k];
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, rw, rh); ctx.clip();
+    ctx.fillStyle = 'rgba(8,5,18,' + (0.72 * v).toFixed(3) + ')'; ctx.fillRect(x, y, rw, rh);
+    const t = S.now - a.t0;
+    if (t < 0) { ctx.drawImage(SPR.reel[a.from], cxr - n / 2, cyr - n / 2, n, n); }
+    else if (t < a.dur) {
+      const land = Math.min(0.3, a.dur * 0.5), step = rh * 0.78;
+      ctx.fillStyle = 'rgba(255,240,200,0.10)'; ctx.fillRect(x, y, rw, rh);
+      if (t < a.dur - land) {
+        const pos = t * (a.mini ? 11 : 9), base = Math.floor(pos), frac = pos - base;
+        for (let j = -1; j <= 1; j++) {
+          const sym = STRIP[(base - j + k * 3 + 64) % STRIP.length], yy = cyr + (j + frac) * step;
+          ctx.globalAlpha = 0.9; ctx.drawImage(SPR.reel[sym], cxr - n / 2, yy - n * 0.65, n, n * 1.3); // stretched: motion blur
+        }
+      } else {
+        const f = (t - (a.dur - land)) / land, yy = cyr - (1 - easeBack(f)) * step;
+        ctx.globalAlpha = 0.8; ctx.drawImage(SPR.reel[STRIP[(k * 5) % STRIP.length]], cxr - n / 2, yy + step - n / 2, n, n);
+        ctx.globalAlpha = 1; ctx.drawImage(SPR.reel[a.to], cxr - n / 2, yy - n / 2, n, n);
+      }
+    } else { // just landed: a little bounce, then it fades back behind the pieces
+      const age = t - a.dur, m = n * (1 + 0.08 * Math.sin(age * 22) * Math.exp(-age * 5));
+      ctx.globalAlpha = v; ctx.drawImage(SPR.reel[a.to], cxr - m / 2, cyr - m / 2, m, m);
+    }
+    ctx.globalAlpha = 1; ctx.restore();
+  }
 }
 
 /** Over the pieces: meters, lock pips, locks, wild tags, the reel being chased, and payline wins. */
@@ -681,7 +712,7 @@ function endPhase() {
   if (ph.kind === 'fall') sfx('land', 0.3);
   S.ph = null;
   if (S.queue.length) startPhase(S.queue.shift());
-  else { S.lastAct = S.now; S.hint = null; }
+  else { S.lastAct = S.now; S.hint = null; settled(); }
 }
 const busy = () => !!S.ph || S.queue.length > 0;
 
@@ -699,7 +730,8 @@ function fallPos(m, t) {
 function drawPieces() {
   const ph = S.ph, cs = L.cs;
   const px = gx => L.bx + (gx + 0.5) * cs, py = gy => L.by + (gy + 0.5) * cs;
-  const dim = i => reelMini(reelOf(i)) ? 0.3 : 1;
+  const idle = S.game.canMove() || S.game.spins === 0 && !S.game.over ? 1 : 0.55;
+  const dim = i => reelMini(reelOf(i)) ? 0.3 : (S.ph ? 1 : idle);
   if (!ph) {
     const cells = S.game.board.cells;
     for (let i = 0; i < N; i++) if (cells[i]) drawPiece(cells[i], cellX(i), cellY(i), hintScale(i), dim(i));
@@ -889,17 +921,31 @@ function drawHud() {
   ctx.save(); ctx.shadowColor = 'rgba(255,170,40,0.6)'; ctx.shadowBlur = 12 * u;
   text(ctx, 'GODS OF THE REELS', L.W / 2, Y(26), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(14), Y(38)), stroke: '#3a1400', strokeW: 4 * u });
   ctx.restore();
-  text(ctx, '— ' + THEME.name + ' —', L.W / 2, Y(48), 10 * u, { fill: '#e8c87a' });
+  const best = Math.max(SAVE.bests[THEME.id] || 0, g.score);
+  text(ctx, '— ' + THEME.name + ' · BEST ' + best.toLocaleString('en-US') + ' —', L.W / 2, Y(48), 10 * u, { fill: '#e8c87a' });
   // score (rolls up, never snaps)
   const sx = L.W / 2, sy = Y(80);
   rrect(ctx, sx - 96 * u, sy - 20 * u, 192 * u, 40 * u, 10 * u); ctx.fillStyle = goldGrad(ctx, sy - 20 * u, sy + 20 * u); ctx.fill();
   rrect(ctx, sx - 93 * u, sy - 17 * u, 186 * u, 34 * u, 8 * u); ctx.fillStyle = '#0c0820'; ctx.fill();
   text(ctx, 'SCORE', sx, sy - 10 * u, 7 * u, { fill: '#c8b48a' });
   text(ctx, Math.round(S.disp).toLocaleString('en-US'), sx, sy + 5 * u, 19 * u, { font: F_UI, weight: 900, fill: '#ffe27a' });
-  text(ctx, 'MOVES', sx - 128 * u, sy - 8 * u, 9 * u, { fill: '#c8b48a' });
-  text(ctx, (g.moves).toString(), sx - 128 * u, sy + 8 * u, 15 * u, { fill: '#fff' });
-  text(ctx, 'BEST', sx + 128 * u, sy - 8 * u, 9 * u, { fill: '#c8b48a' });
-  text(ctx, Math.max(SAVE.best, g.score).toLocaleString('en-US'), sx + 128 * u, sy + 8 * u, 13 * u, { fill: '#fff' });
+  // SPINS left (left) and MOVES left (right): they pop when they change, MOVES glows red when nearly out
+  const pop = t0 => { const a = S.now - t0; return a >= 0 && a < 0.5 ? 1 + 0.35 * Math.sin(a / 0.5 * Math.PI) : 1; };
+  const counter = (label, n, x, col, fx, warn) => {
+    text(ctx, label, x, sy - 11 * u, 8.5 * u, { fill: warn ? '#ff8a7a' : '#c8b48a', weight: 900 });
+    ctx.save(); ctx.translate(x, sy + 7 * u); const k = pop(fx) * (warn ? 1 + 0.08 * Math.sin(S.now * 10) : 1); ctx.scale(k, k);
+    text(ctx, String(n), 0, 0, 22 * u, { font: F_TITLE, fill: warn ? '#ff5a4a' : col, stroke: '#2a0a00', strokeW: 3 * u });
+    ctx.restore();
+  };
+  const free = g.freeSpins > 0;
+  counter(free ? 'SPINS +FREE' : 'SPINS', S.hud.spins + (free ? '+' + g.freeSpins : ''), sx - 132 * u, '#ffe27a', S.spinsFx, false);
+  const outOf = g.spins > 0 && S.hud.moves <= 3 && !g.over;
+  counter('MOVES', S.hud.moves, sx + 132 * u, '#ffffff', S.movesFx, outOf);
+  // the spin meter: match points fill it, a full meter is +1 SPIN
+  const mx = sx - 96 * u, my = sy + 24 * u, mw = 192 * u, mh = 9 * u, f = clamp(S.meterDisp, 0, 1), flash = S.now - S.meterFx < 0.6;
+  rrect(ctx, mx, my, mw, mh, mh / 2); ctx.fillStyle = 'rgba(0,0,20,0.75)'; ctx.fill(); ctx.lineWidth = 1 * u; ctx.strokeStyle = 'rgba(246,198,74,0.7)'; ctx.stroke();
+  if (f > 0.01) { rrect(ctx, mx + 1.5 * u, my + 1.5 * u, Math.max(mh - 3 * u, (mw - 3 * u) * f), mh - 3 * u, (mh - 3 * u) / 2); ctx.fillStyle = flash ? '#fff6c8' : lin(ctx, mx, 0, mx + mw, 0, ['#c06a10', '#ffd34a', '#fff0a0']); ctx.fill(); }
+  text(ctx, flash ? '+1 SPIN!' : 'SPIN METER', sx, my + mh / 2 + 0.5 * u, 6.5 * u, { weight: 900, fill: f > 0.5 || flash ? '#3a1400' : '#e8dcc0' });
   // free spins: a ribbon on the cabinet
   if (g.freeSpins > 0 || g.spinFree) {
     const ry = L.by - 9 * u, label = 'FREE SPINS · WINS ×' + CFG.freeSpinMult + ' · ' + g.freeSpins + ' LEFT';
@@ -909,19 +955,34 @@ function drawHud() {
     text(ctx, label, L.W / 2, ry + 1 * u, 10 * u, { weight: 900, fill: '#fff0f8' });
   }
   // the SPIN button
-  const sy2 = L.by + L.bh + 64 * u, sw = 190 * u, sh = 56 * u, sx2 = L.W / 2 - sw / 2, can = !busy();
-  const free = g.freeSpins > 0, pressed = S.pressed === 'spin';
-  ctx.save(); ctx.translate(L.W / 2, sy2); if (pressed) ctx.scale(0.95, 0.95); else if (can) ctx.scale(1 + 0.02 * Math.sin(S.now * 4), 1 + 0.02 * Math.sin(S.now * 4)); ctx.translate(-L.W / 2, -sy2);
+  const sy2 = L.by + L.bh + 64 * u, sw = 190 * u, sh = 56 * u, sx2 = L.W / 2 - sw / 2, can = !busy() && g.canSpin();
+  const pressed = S.pressed === 'spin', needed = can && !g.canMove(), asking = S.confirm && S.confirm.id === 'spin';
+  if (needed) { // nothing else to do: the button calls you
+    const a = 0.35 + 0.25 * Math.sin(S.now * 6);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.drawImage(SPR.aura, L.W / 2 - sw * 0.75, sy2 - sw * 0.75, sw * 1.5, sw * 1.5); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.save(); ctx.translate(L.W / 2, sy2); if (pressed) ctx.scale(0.95, 0.95); else if (can) { const k = 1 + (needed ? 0.05 : 0.015) * Math.sin(S.now * (needed ? 6 : 4)); ctx.scale(k, k); } ctx.translate(-L.W / 2, -sy2);
   ctx.shadowColor = can ? (free ? 'rgba(255,90,200,0.8)' : 'rgba(255,180,40,0.7)') : 'rgba(0,0,0,0)'; ctx.shadowBlur = 16 * u;
   rrect(ctx, sx2, sy2 - sh / 2, sw, sh, sh / 2); ctx.fillStyle = goldGrad(ctx, sy2 - sh / 2, sy2 + sh / 2); ctx.fill(); ctx.shadowBlur = 0;
   rrect(ctx, sx2 + 4 * u, sy2 - sh / 2 + 4 * u, sw - 8 * u, sh - 8 * u, sh / 2 - 4 * u);
   ctx.fillStyle = !can ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#5a4a3a', '#2a2018']) : free ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff6ac8', '#a01870', '#600a40']) : lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff7a3a', '#c02a10', '#700a00']);
   ctx.fill();
-  text(ctx, free ? 'FREE SPIN' : 'SPIN', L.W / 2, sy2 + (free ? -4 : 1) * u, (free ? 20 : 26) * u, { font: F_TITLE, fill: can ? '#fff4c0' : '#a89880', stroke: '#3a0a00', strokeW: 4 * u });
-  if (free) text(ctx, g.freeSpins + ' LEFT · WINS ×' + CFG.freeSpinMult, L.W / 2, sy2 + 15 * u, 8.5 * u, { weight: 900, fill: '#ffe0f0' });
+  const big = asking ? 'SURE?' : free ? 'FREE SPIN' : 'SPIN';
+  const sub = asking ? 'TAP AGAIN · LOSE ' + S.hud.moves + ' MOVES' : free ? g.freeSpins + ' LEFT · WINS ×' + CFG.freeSpinMult : !g.canSpin() && !g.over ? 'NO SPINS LEFT' : g.over ? 'GAME OVER' : g.spinsLeft + ' LEFT';
+  text(ctx, big, L.W / 2, sy2 - 4 * u, (free ? 20 : 24) * u, { font: F_TITLE, fill: can ? '#fff4c0' : '#a89880', stroke: '#3a0a00', strokeW: 4 * u });
+  text(ctx, sub, L.W / 2, sy2 + 15 * u, 8.5 * u, { weight: 900, fill: free ? '#ffe0f0' : '#ffe0c0' });
   ctx.restore();
   S.buttons.push({ id: 'spin', r: [sx2, sy2 - sh / 2, sw, sh] });
-  text(ctx, 'Swipe to match · Lines pay 3, 4, 5 in a row from the left', L.W / 2, L.by + L.bh + 26 * u, 9 * u, { weight: 600, fill: '#f0e0c0' });
+  // what to do now
+  let prompt = 'Swipe to match · Lines pay 3, 4, 5 in a row from the left', loud = false;
+  if (S.confirm && S.confirm.id === 'new') { prompt = 'TAP NEW GAME AGAIN TO START OVER'; loud = true; }
+  else if (!busy() && !g.over) {
+    if (g.spins === 0) { prompt = 'TAP SPIN TO START  ·  ' + CFG.movesPerSpin + ' MOVES A SPIN'; loud = true; }
+    else if (g.stuck) { prompt = 'NO MOVES ON THE BOARD · SPIN!'; loud = true; }
+    else if (g.movesLeft === 0) { prompt = 'OUT OF MOVES · SPIN!'; loud = true; }
+  }
+  const pf = S.now - S.promptFx, wob = pf < 0.4 ? Math.sin(pf * 50) * 4 * u * (1 - pf / 0.4) : 0;
+  text(ctx, prompt, L.W / 2 + wob, L.by + L.bh + 26 * u, (loud ? 11 : 9) * u, { weight: loud ? 900 : 600, fill: loud ? `rgba(255,226,122,${0.75 + 0.25 * Math.sin(S.now * 6)})` : '#f0e0c0', stroke: loud ? '#2a0a00' : undefined });
   // how the reels work, in four lines
   const ry0 = sy2 + 46 * u, rules = [
     ['meter', 'Clear ' + CFG.respinMeter + ' symbols in a reel: it RE-SPINS'],
@@ -943,7 +1004,59 @@ function drawHud() {
   button('pays', 'PAYS', x0 + (bw + gap) * 2, by, bw, bh);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 3 · THE REELS  (spins are unlimited until step 4)', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 4 · THE GAME LOOP  ·  ' + CFG.startSpins + ' spins to start · fill the meter for more', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+}
+/** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
+function drawGameOver() {
+  const u = L.u, o = S.overInfo, t = S.now - S.overT0, cxm = L.W / 2;
+  ctx.fillStyle = `rgba(6,4,16,${0.82 * clamp(t / 0.4, 0, 1)})`; ctx.fillRect(0, 0, L.W, L.H);
+  const k = ease(t / 0.45), pw = 300 * u, ph = 430 * u, px = cxm - pw / 2, py = Y(150);
+  ctx.save(); ctx.globalAlpha = clamp(t / 0.3, 0, 1); ctx.translate(cxm, py + ph / 2); ctx.scale(0.8 + 0.2 * k, 0.8 + 0.2 * k); ctx.translate(-cxm, -py - ph / 2);
+  rrect(ctx, px, py, pw, ph, 18 * u); ctx.fillStyle = goldGrad(ctx, py, py + ph); ctx.fill();
+  rrect(ctx, px + 4 * u, py + 4 * u, pw - 8 * u, ph - 8 * u, 15 * u); ctx.fillStyle = lin(ctx, 0, py, 0, py + ph, ['#1c2a6e', '#0c0a2a', '#1a0a30']); ctx.fill();
+  ctx.save(); ctx.shadowColor = 'rgba(255,170,40,0.7)'; ctx.shadowBlur = 14 * u;
+  text(ctx, 'GAME OVER', cxm, py + 40 * u, 30 * u, { font: F_TITLE, fill: goldGrad(ctx, py + 24 * u, py + 56 * u), stroke: '#3a1400', strokeW: 4 * u });
+  ctx.restore();
+  text(ctx, '— ' + THEME.name + ' —', cxm, py + 66 * u, 10 * u, { fill: '#e8c87a' });
+  // the final score rolls up
+  const roll = o.score * ease(clamp((t - 0.4) / 1.2, 0, 1));
+  text(ctx, 'FINAL SCORE', cxm, py + 98 * u, 9 * u, { weight: 900, fill: '#c8b48a' });
+  const done = t > 1.6, sc = done && t < 2.1 ? 1 + 0.18 * Math.sin((t - 1.6) / 0.5 * Math.PI) : 1;
+  ctx.save(); ctx.translate(cxm, py + 128 * u); ctx.scale(sc, sc);
+  text(ctx, Math.round(roll).toLocaleString('en-US'), 0, 0, 34 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 3 * u });
+  ctx.restore();
+  if (o.newBest && done) { // NEW BEST: a spinning ribbon
+    const a = t - 1.6, s2 = a < 0.3 ? ease(a / 0.3) * 1.2 : 1.2 - Math.min(0.2, (a - 0.3) * 0.6);
+    ctx.save(); ctx.translate(cxm, py + 166 * u); ctx.rotate(-0.06 + 0.03 * Math.sin(S.now * 5)); ctx.scale(s2, s2);
+    rrect(ctx, -82 * u, -15 * u, 164 * u, 30 * u, 15 * u); ctx.fillStyle = lin(ctx, 0, -15 * u, 0, 15 * u, ['#ff6ac8', '#c0186a']); ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#ffe27a'; ctx.stroke();
+    text(ctx, '★ NEW BEST! ★', 0, 1 * u, 15 * u, { font: F_TITLE, fill: '#fff4c0', stroke: '#5a0a2a', strokeW: 3 * u });
+    ctx.restore();
+  } else text(ctx, 'BEST  ' + o.best.toLocaleString('en-US'), cxm, py + 166 * u, 12 * u, { weight: 900, fill: '#ffffff' });
+  // records and stats
+  const rows = [
+    ['BIGGEST WIN', o.biggest.toLocaleString('en-US')],
+    ['MACHINE RECORD WIN', Math.max(o.biggest, SAVE.biggest[THEME.id] || 0).toLocaleString('en-US')],
+    ['SPINS', String(o.spins)], ['MOVES', String(o.moves)], ['SPECIALS MADE', String(o.specials)], ['BEST CASCADE', '×' + (CFG.chainMult[Math.min(Math.max(o.chain, 1), CFG.chainMult.length) - 1])],
+  ];
+  rows.forEach(([a, b], n) => {
+    const y = py + 204 * u + n * 22 * u, show = clamp((t - 0.6 - n * 0.12) / 0.25, 0, 1);
+    ctx.globalAlpha = show;
+    ctx.fillStyle = 'rgba(246,198,74,0.15)'; ctx.fillRect(px + 26 * u, y + 10 * u, pw - 52 * u, 1 * u);
+    text(ctx, a, px + 30 * u, y, 10 * u, { weight: 600, fill: '#c8b48a', align: 'left' });
+    text(ctx, b, px + pw - 30 * u, y, 12 * u, { weight: 900, fill: n === 0 ? '#ffe27a' : '#ffffff', align: 'right' });
+  });
+  ctx.globalAlpha = clamp(t / 0.3, 0, 1);
+  ctx.restore();
+  // PLAY AGAIN (after the count-up)
+  if (t > 1.2) {
+    const bw = 200 * u, bh = 50 * u, bx = cxm - bw / 2, by = py + ph - 68 * u, pressed = S.pressed === 'again', pulse = 1 + 0.03 * Math.sin(S.now * 5);
+    ctx.save(); ctx.globalAlpha = clamp((t - 1.2) / 0.3, 0, 1); ctx.translate(cxm, by + bh / 2); ctx.scale(pressed ? 0.95 : pulse, pressed ? 0.95 : pulse); ctx.translate(-cxm, -by - bh / 2);
+    rrect(ctx, bx, by, bw, bh, bh / 2); ctx.fillStyle = goldGrad(ctx, by, by + bh); ctx.fill();
+    rrect(ctx, bx + 4 * u, by + 4 * u, bw - 8 * u, bh - 8 * u, bh / 2 - 4 * u); ctx.fillStyle = lin(ctx, 0, by, 0, by + bh, ['#ff7a3a', '#c02a10', '#700a00']); ctx.fill();
+    text(ctx, 'PLAY AGAIN', cxm, by + bh / 2 + 1 * u, 18 * u, { font: F_TITLE, fill: '#fff4c0', stroke: '#3a0a00', strokeW: 3 * u });
+    ctx.restore();
+    S.buttons.push({ id: 'again', r: [bx, by, bw, bh] });
+  }
 }
 /** The paytable: what each symbol pays, the 10 lines, and the specials. Tap anywhere to close. */
 function drawPays() {
@@ -1030,14 +1143,16 @@ function draw() {
   ctx.save(); ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bh); ctx.clip();
   drawReels();
   drawPieces();
+  if (S.spinA.some((a, k) => reelFront(k) > 0)) { drawReelsFront(); ctx.drawImage(FRAMES, L.bx, L.by); }
   drawHint(); drawSelection();
   drawReelOverlays();
   ctx.restore();
-  drawFx();
+  if (S.overlay !== 'over') drawFx();
   ctx.restore();
   drawHud();
   drawText();
   if (S.overlay === 'pays') { S.buttons = [{ id: 'closepays', r: [0, 0, L.W, L.H] }]; drawPays(); }
+  if (S.overlay === 'over') { S.buttons = []; drawGameOver(); drawFx(); }
 }
 function update(dt) {
   S.now += dt;
@@ -1049,9 +1164,11 @@ function update(dt) {
     if (S.phT >= S.ph.dur) endPhase();
   }
   const target = S.game.score;
+  const mt = S.hud.meter; S.meterDisp += (mt - S.meterDisp) * Math.min(1, dt * 6);
+  if (S.confirm && S.now - S.confirm.t0 > 3) S.confirm = null;
   if (S.disp < target) S.disp = Math.min(target, S.disp + Math.max(dt * 60, (target - S.disp) * Math.min(1, dt * 5)));
   else S.disp = target;
-  if (!busy() && !S.hint && S.now - S.lastAct > CFG.hintAfter) {
+  if (!busy() && !S.hint && S.game.canMove() && S.now - S.lastAct > CFG.hintAfter) {
     const all = S.game.board.allMoves();
     S.hint = all.length ? all[(Math.random() * all.length) | 0] : null;
   }
@@ -1059,30 +1176,93 @@ function update(dt) {
 }
 
 // ================================================================== actions
-function newGame(seed) {
+function syncHud() { const g = S.game; S.hud = { moves: g.movesLeft, spins: g.spinsLeft, meter: g.meter / g.meterTarget }; }
+function newGame(seed, test) {
   S.game = new Game(seed); S.disp = 0; S.ph = null; S.queue = []; S.sel = -1; S.hint = null; S.lastAct = S.now;
-  S.particles = []; S.fx = []; S.floaters = []; S.timers = []; S.spinA = []; S.winShow = null;
-  S.rv = S.game.reelsSnapshot(); S.meterShown.fill(0);
+  S.particles = []; S.fx = []; S.floaters = []; S.timers = []; S.spinA = []; S.winShow = null; S.confirm = null; S.overlay = null;
+  if (test) Object.assign(S.game, test); // tests: e.g. { spinsLeft: 99, movesLeft: 999 }
+  S.rv = S.game.reelsSnapshot(); S.meterShown.fill(0); syncHud(); S.meterDisp = 0;
+  saveGame();
   coinShower(40); sfx('special', 0.5);
 }
+/** The game in progress is kept in the save so leaving the app (or reloading) picks up where you were. */
+function saveGame() {
+  const g = S.game;
+  if (g.over) { recordBest(); delete SAVE.game[THEME.id]; } else SAVE.game[THEME.id] = g.toSave();
+  saveNow();
+}
+/** Puts the game's score and biggest win into the machine's records (once per game). */
+function recordBest() {
+  const g = S.game, id = THEME.id;
+  if (g.rec) return g.rec;
+  const prevBest = SAVE.bests[id] || 0, newBest = g.score > prevBest;
+  if (newBest) SAVE.bests[id] = g.score;
+  SAVE.biggest[id] = Math.max(SAVE.biggest[id] || 0, g.biggestWin);
+  saveNow();
+  return (g.rec = { prevBest, newBest });
+}
+/** A move (or spin) has finished playing: catch the HUD up, celebrate bonuses, save, and nag about what's next. */
+function settled() {
+  const g = S.game, r = S.lastMove; S.lastMove = null;
+  if (r && r.ok) {
+    if (r.bonusMoves > 0) { S.movesFx = S.now; floater('+' + r.bonusMoves + (r.bonusMoves > 1 ? ' MOVES' : ' MOVE'), L.W / 2 + 132 * L.u, Y(128), '#8affc0', 12, 1.0); sfx('charge', 0.5, 1.3); }
+    if (r.spinsEarned > 0) {
+      S.hud.meter = 1; S.meterFx = S.now;
+      later(0.45, () => {
+        S.hud.spins = g.spinsLeft; S.hud.meter = g.meter / g.meterTarget; S.meterDisp = 0; S.spinsFx = S.now;
+        floater('+' + r.spinsEarned + ' SPIN' + (r.spinsEarned > 1 ? 'S' : '') + '!', L.W / 2, L.by + L.bh * 0.42, '#ffe27a', 30, 1.6);
+        sparkle(L.W / 2 - 128 * L.u, Y(80), '#ffd34a', 30); sfx('bigwin', 0.5); buzz([30, 30, 60]); coinShower(30);
+      });
+    }
+  }
+  const spinsKept = S.hud.spins;
+  syncHud(); if (r && r.spinsEarned > 0) { S.hud.spins = spinsKept; S.hud.meter = 1; }
+  saveGame();
+  if (g.over) {
+    S.hint = null;
+    later(r && r.spinsEarned ? 1.2 : 0.7, () => {
+      if (S.game !== g || S.overlay === 'over') return;
+      banner('OUT OF SPINS', 'THE GODS HAVE SPOKEN');
+      sfx('lock', 0.6); buzz([60, 40, 120]);
+      later(1.3, () => { if (S.game === g) showGameOver(); });
+    });
+  } else if (g.stuck) { banner('NO MOVES LEFT', 'SPIN FOR A FRESH BOARD'); sfx('bad', 0.5); buzz(30); }
+  else if (r && r.ok && g.movesLeft === 0) { banner('OUT OF MOVES', 'SPIN FOR ' + CFG.movesPerSpin + ' MORE'); sfx('bad', 0.4); }
+  else if (r && r.ok && g.movesLeft <= 3) sfx('tick', 0.5, 0.7);
+}
+function showGameOver() {
+  const g = S.game, { prevBest, newBest } = recordBest();
+  S.overInfo = { score: g.score, best: Math.max(prevBest, g.score), prevBest, newBest, biggest: g.biggestWin, moves: g.moves, spins: g.spins, specials: g.specialsMade, chain: g.bestChain };
+  S.overlay = 'over'; S.overT0 = S.now; S.sel = -1;
+  saveGame();
+  sfx('win', 0.6);
+  if (newBest) later(1.6, () => { if (S.overlay !== 'over') return; sfx('bigwin', 0.8); buzz([50, 40, 50, 40, 200]); coinShower(140); S.hype = S.now + 3; S.shake = 8 * L.u; });
+}
 function trySwap(a, b) {
-  if (busy() || a < 0 || b < 0 || !S.game.board.swappable(a, b)) return false;
-  const r = S.game.move(a, b);
-  S.sel = -1; S.hint = null; S.lastAct = S.now;
+  if (busy() || S.overlay || a < 0 || b < 0 || !S.game.board.swappable(a, b)) return false;
+  const g = S.game;
+  if (!g.canMove()) { S.sel = -1; S.promptFx = S.now; sfx('bad', 0.4); buzz(15); return false; }
+  const r = g.move(a, b);
+  S.sel = -1; S.hint = null; S.lastAct = S.now; S.confirm = null;
   if (!r.phases.length) return false;
   if (!r.ok) buzz(8);
+  else { S.lastMove = r; S.hud.moves = g.movesLeft - r.bonusMoves; S.hud.meter = r.spinsEarned ? 1 : g.meter / g.meterTarget; }
   S.queue = r.phases.slice(1); startPhase(r.phases[0]);
-  if (r.ok && S.game.score > SAVE.best) { SAVE.best = S.game.score; saveNow(); }
   if (r.chain >= 4) { coinShower(30 + r.chain * 10); }
   return r.ok;
 }
-/** The big SPIN button: every reel spins and the board is dealt fresh. */
-function doSpin() {
-  if (busy()) return false;
-  const r = S.game.spin();
-  S.sel = -1; S.hint = null; S.lastAct = S.now; S.winShow = null;
+/** The big SPIN button: every reel spins and the board is dealt fresh. Spinning with moves left asks first. */
+function doSpin(force) {
+  const g = S.game;
+  if (busy() || S.overlay) return false;
+  if (!g.canSpin()) { S.promptFx = S.now; sfx('bad', 0.4); return false; }
+  if (!force && g.canMove() && !(S.confirm && S.confirm.id === 'spin')) { S.confirm = { id: 'spin', t0: S.now }; sfx('tease', 0.3); buzz(10); return false; }
+  S.confirm = null;
+  const r = g.spin();
+  S.sel = -1; S.hint = null; S.lastAct = S.now; S.winShow = null; S.lastMove = null;
+  syncHud();
   S.queue = r.phases.slice(1); startPhase(r.phases[0]);
-  if (S.game.score > SAVE.best) { SAVE.best = S.game.score; saveNow(); }
+  saveGame();
   return true;
 }
 /** Test helper: scatter some special symbols on the board so they can be tried right away. */
@@ -1133,9 +1313,15 @@ function onUp(x, y) {
 }
 function pressButton(id) {
   if (id === 'spin') doSpin();
+  else if (id === 'again') { if (S.overlay === 'over') newGame(); }
   else if (id === 'pays') S.overlay = 'pays';
   else if (id === 'closepays') S.overlay = null;
-  else if (id === 'new') { if (!busy()) newGame(); }
+  else if (id === 'new') {
+    if (busy()) return;
+    const g = S.game, started = g.spins > 0 && !g.over;
+    if (started && !(S.confirm && S.confirm.id === 'new')) { S.confirm = { id: 'new', t0: S.now }; sfx('tease', 0.3); return; }
+    S.confirm = null; if (started) recordBest(); newGame();
+  }
   else if (id === 'gift') giftSpecials();
   else if (id === 'sound') { SAVE.sound = !SAVE.sound; saveNow(); if (SAVE.sound) sfx('pop', 0.5); }
   else if (id === 'vibe') { SAVE.vibe = !SAVE.vibe; saveNow(); buzz(30); }
@@ -1155,12 +1341,15 @@ function frame(ts) {
   draw();
   requestAnimationFrame(frame);
 }
-S.game = new Game();
-S.rv = S.game.reelsSnapshot();
+S.game = Game.load(SAVE.game[THEME.id]) || new Game();
+if (S.game.over) S.game = new Game();
+S.rv = S.game.reelsSnapshot(); syncHud(); S.meterDisp = S.hud.meter; S.disp = S.game.score;
+if (S.game.spins > 0) later(0.3, () => banner('WELCOME BACK', 'YOUR GAME IS WHERE YOU LEFT IT'));
 window.addEventListener('resize', resize);
 resize();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => build());
-document.addEventListener('visibilitychange', () => { if (document.hidden) { last = 0; saveNow(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { last = 0; saveGame(); } });
+window.addEventListener('pagehide', () => saveGame());
 requestAnimationFrame(frame);
 
 // Test hook for headless runs: step the game without real time passing.
@@ -1171,7 +1360,7 @@ window.GODS = {
   swipe(a, b) { const p = this.cellCenter(a), q = this.cellCenter(b); onDown(p.x, p.y); onMove(q.x, q.y); onUp(q.x, q.y); },
   cellCenter(i) { return { x: cellX(i), y: cellY(i) }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
-  busy, newGame, trySwap, giftSpecials, doSpin,
+  busy, newGame, trySwap, giftSpecials, doSpin, showGameOver, saveGame, SAVE,
   /** Set the reels by hand (rows of 5 symbols, top to bottom) for tests. */
   setReels(rows) { rows.flat().forEach((sym, k) => Object.assign(S.game.board.reels[k], { sym, meter: 0, charge: 0, locked: false, wild: false })); S.game.paid = {}; S.game.lastScatter = 0; S.rv = S.game.reelsSnapshot(); },
   frozen: false,

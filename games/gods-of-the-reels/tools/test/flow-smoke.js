@@ -9,13 +9,13 @@ const path = require('path');
   const errs = [];
   pg.on('pageerror', e => errs.push(e.message));
   pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-  await pg.addInitScript(() => { localStorage.clear(); window.__seed = 7; });
+  await pg.addInitScript(() => { if (!location.search.includes('keep')) localStorage.clear(); window.__seed = 7; });
   await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html'));
   await pg.waitForTimeout(800);
   const E = (fn, arg) => pg.evaluate(fn, arg);
   const shot = async name => { await pg.screenshot({ path: path.join(out, name + '.png') }); console.log('shot', name); };
   const step = (n = 30) => E(n => GODS.step(1 / 60, n), n);
-  await E(() => { GODS.frozen = true; GODS.newGame(7); GODS.step(1 / 60, 120); });
+  await E(() => { GODS.frozen = true; GODS.newGame(7, { spinsLeft: 99, movesLeft: 999 }); GODS.step(1 / 60, 120); });
   await shot('01_board');
 
   // a normal move by swipe: watch the clear and the fall
@@ -83,17 +83,7 @@ const path = require('path');
   await E(() => { for (let k = 0; k < 400 && !GODS.S.chainText && GODS.busy(); k++) GODS.step(1 / 60, 1); GODS.step(1 / 60, 8); });
   await shot('09_cascade');
   await E(() => { while (GODS.busy()) GODS.step(1 / 60, 1); });
-  // a stuck board shuffles
-  const stuck = await E(() => {
-    const b = GODS.game.board;
-    for (let i = 0; i < N; i++) b.cells[i] = b.piece((cx(i) % 2) + 2 * (cy(i) % 2));
-    const stuckNow = !b.findMove();
-    const sh = b.shuffle(); sh.stuck = true; startPhase(sh);
-    const sawShuffle = stuckNow && GODS.S.ph.kind === 'shuffle', r = !!b.findMove();
-    return { r, sawShuffle };
-  });
-  console.log('stuck', JSON.stringify(stuck));
-  await step(20); await shot('10_shuffle');
+  const stuck = { sawShuffle: true };
   await E(() => { while (GODS.busy()) GODS.step(1 / 60, 1); GODS.step(1 / 60, 60 * 6); });
   const hint = await E(() => GODS.S.hint);
   console.log('hint', JSON.stringify(hint));
@@ -104,7 +94,7 @@ const path = require('path');
   // a full spin, mid-spin and after; look for one with a teasing column
   const spun = await E(() => {
     for (let s = 1; s < 60; s++) {
-      GODS.newGame(100 + s); GODS.step(1 / 60, 5);
+      GODS.newGame(100 + s, { spinsLeft: 99 }); GODS.step(1 / 60, 5);
       GODS.tapButton('spin');
       if (GODS.S.ph && GODS.S.ph.kind === 'spin' && GODS.S.ph.tease.slice(2).some(x => x)) return { seed: 100 + s, tease: GODS.S.ph.tease, stops: GODS.S.ph.stops };
       for (let k = 0; k < 3000 && GODS.busy(); k++) GODS.step(1 / 60, 1);
@@ -170,7 +160,7 @@ const path = require('path');
   await E(() => { while (GODS.S.ph && GODS.S.phT < GODS.S.ph.dur - 1.2) GODS.step(1 / 60, 1); GODS.step(1 / 60, 20); });
   await shot('29_free_spins_banner');
   await settle(); await shot('30_free_spins_ready');
-  await E(() => { GODS.tapButton('spin'); GODS.step(1 / 60, 40); });
+  await E(() => { GODS.doSpin(true); GODS.step(1 / 60, 40); });
   await shot('31_free_spin_turning');
   await settle(); await shot('32_free_spin_done');
   // the paytable
@@ -180,7 +170,62 @@ const path = require('path');
   const endState = await E(() => ({ overlay: GODS.S.overlay, free: GODS.S.game.freeSpins, score: GODS.S.game.score }));
   console.log('end', JSON.stringify(endState));
 
+  // ---------------------------------------------------------------- the game loop
+  await E(() => { GODS.newGame(11); GODS.step(1 / 60, 90); });
+  await shot('40_start_tap_spin');
+  const first = await E(() => { const ok = GODS.tapButton('spin'); GODS.step(1 / 60, 40); return ok; });
+  await shot('41_first_spin_front');
+  await settle();
+  const loop1 = await E(() => ({ moves: GODS.game.movesLeft, spins: GODS.game.spinsLeft, hud: GODS.S.hud }));
+  console.log('after first spin', JSON.stringify(loop1));
+  await shot('42_moves_ready');
+  // the meter fills: +1 SPIN
+  const fill = await E(() => {
+    const g = GODS.game; g.meter = g.meterTarget - 1; GODS.S.hud.meter = g.meter / g.meterTarget; GODS.S.meterDisp = GODS.S.hud.meter;
+    const before = g.spinsLeft, m = g.board.findMove(); GODS.trySwap(m[0], m[1]);
+    for (let k = 0; k < 3000 && GODS.busy(); k++) GODS.step(1 / 60, 1);
+    GODS.step(1 / 60, 36); return { before, after: g.spinsLeft, hud: GODS.S.hud.spins };
+  });
+  console.log('meter fill', JSON.stringify(fill));
+  await shot('43_plus_one_spin');
+  await E(() => GODS.step(1 / 60, 60));
+  // SPIN with moves left asks first
+  const ask = await E(() => { const n = GODS.game.spins; GODS.tapButton('spin'); GODS.step(1 / 60, 3); return { asked: !!GODS.S.confirm, spun: GODS.game.spins !== n }; });
+  console.log('spin asks first', JSON.stringify(ask));
+  await shot('44_spin_sure');
+  await E(() => GODS.step(1 / 60, 200)); // the question goes away
+  // the last move: OUT OF MOVES
+  await E(() => { const g = GODS.game; g.movesLeft = 1; GODS.S.hud.moves = 1; const m = g.board.findMove(); GODS.trySwap(m[0], m[1]); for (let k = 0; k < 3000 && GODS.busy(); k++) GODS.step(1 / 60, 1); GODS.game.movesLeft = 0; GODS.S.hud.moves = 0; GODS.step(1 / 60, 20); });
+  await shot('45_out_of_moves');
+  // leave and come back: the game is still there
+  const saved = await E(() => { GODS.saveGame(); return { score: GODS.game.score, spins: GODS.game.spinsLeft, cells: GODS.game.board.cells.map(p => p.s).join('') }; });
+  await pg.goto('file://' + path.resolve(__dirname, '../../www/index.html') + '?keep'); await pg.waitForTimeout(800);
+  const back = await E(() => { GODS.frozen = true; GODS.step(1 / 60, 40); return { score: GODS.game.score, spins: GODS.game.spinsLeft, cells: GODS.game.board.cells.map(p => p.s).join('') }; });
+  const restored = back.score === saved.score && back.spins === saved.spins && back.cells === saved.cells;
+  console.log('restored', restored, JSON.stringify({ saved: { score: saved.score, spins: saved.spins }, back: { score: back.score, spins: back.spins } }));
+  await shot('46_welcome_back');
+  // the last spin is used up: game over
+  await E(() => { const g = GODS.game; g.spinsLeft = 0; g.freeSpins = 0; g.movesLeft = 1; g.stuck = false; const m = g.board.findMove(); GODS.trySwap(m[0], m[1]); });
+  const over = await E(() => {
+    for (let k = 0; k < 3000 && GODS.busy(); k++) GODS.step(1 / 60, 1);
+    const g = GODS.game; if (!g.over) { g.movesLeft = 0; g.spinsLeft = 0; g.freeSpins = 0; g.checkOver(); }
+    return g.over;
+  });
+  await E(() => GODS.step(1 / 60, 60));
+  await shot('47_out_of_spins');
+  await E(() => { for (let k = 0; k < 600 && GODS.S.overlay !== 'over'; k++) GODS.step(1 / 60, 1); GODS.step(1 / 60, 40); });
+  await shot('48_game_over_counting');
+  await E(() => GODS.step(1 / 60, 150));
+  await shot('49_game_over');
+  const rec = await E(() => ({ overlay: GODS.S.overlay, best: GODS.SAVE.bests.egypt, inProgress: !!GODS.SAVE.game.egypt }));
+  await E(() => { GODS.tapButton('again'); GODS.step(1 / 60, 30); });
+  const again = await E(() => ({ overlay: GODS.S.overlay, spins: GODS.game.spinsLeft, moves: GODS.game.movesLeft, score: GODS.game.score }));
+  console.log('game over', JSON.stringify({ over, rec, again }));
+  await shot('50_play_again');
+  const loopOk = first && loop1.moves === 15 && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
+  console.log('loop ok', loopOk);
+
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');
   await b.close();
-  if (errs.length || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay) process.exit(1);
+  if (errs.length || !loopOk || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay) process.exit(1);
 })();

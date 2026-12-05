@@ -20,8 +20,9 @@ synthesized in code.
    changed it to 5 x 3 reels of 3 x 4 with the slot symbol as each reel's background.)
 2. ~~Camera~~: **skipped** by the owner (the whole machine fits a phone at about 23 px a cell).
 3. **Slot layer**: full spin, mini re-spins (meter), 10 paylines across the 5 x 3 reels, WILD reels, charge & lock,
-   scatter / free spins. ← **done (this step)**
-4. Move budget, spin meter, the game loop, game over, hint panning.
+   scatter / free spins. ← **done**
+4. **The game loop**: spins and a move budget, the spin meter, bonus moves, game over, per-machine best, the game
+   in progress saved. ← **done (this step)**
 5. Egypt fully polished with all the juice (win tiers, coin showers, music, settings, main menu).
 6. Viking and Chinese machines.
 
@@ -40,16 +41,17 @@ neighbour). A swap must make a line of 3+ or it bounces back.
   growing multiplier (×1, ×2, ×3 …).
 - Every reel a clear or blast reaches is **touched**: for now its picture glows; in step 3 the slot layer decides
   what touching a reel does (a mini re-spin).
-- A **hint** glows after 5 seconds without a move. If the board has no moves left it **shuffles** itself (in step 4
-  this becomes "spin to continue").
-- Step-1 test buttons: **NEW BOARD**, **SPECIALS +** (drops 2 of each special on the board so they're quick to
-  try), sound and buzz toggles. The reels show a fixed random symbol until step 3.
+- A **hint** glows after 5 seconds without a move. If the board has no moves left you have to **SPIN** (step 4).
+- Test buttons: **SPECIALS +** (drops 2 of each special on the board so they're quick to try), sound and buzz
+  toggles.
 
 ## How the reels work (step 3)
 - Each of the 15 reels shows one slot symbol: big and dim behind its cells, and crisp in a **badge** in its top-right
-  corner. **SPIN** spins all 15 (spins are unlimited until step 4): the columns stop left to right with a thunk;
+  corner. **SPIN** spins all 15: the columns stop left to right with a thunk;
   a column that could finish a line (a line already running into it) or a free-spins trigger (2+ sarcophagi before
-  it) stops slowly, framed in gold, with a rising whine. Each column's new symbols drop in as it stops.
+  it) stops slowly, framed in gold, with a rising whine. While a reel turns, its picture spins **in front**, over
+  a dark veil, with the symbols faded behind it; when it lands it bounces and fades back behind the symbols, and
+  that column's new symbols drop in. Mini re-spins turn in front the same way.
 - **Paylines:** 10 lines across the 5 reels (see **PAYS**). A line pays for 3, 4 or 5 in a row from the left reel.
   WILD reels (Ra) count as anything; 3+ WILDs pay as WILD. Wins draw the line across the reels in its colour,
   frame the winning reels and show the pay, with a fanfare (a bigger one for 4-5 in a row or several lines), coin
@@ -72,6 +74,25 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - Balance (simulated, always making the first move found): a line win about every 6 moves, about 0.4 re-spins
   per move, a full spin pays about 1 time in 3, free spins trigger on about 3% of full spins.
 
+## The game loop (step 4)
+- A game starts with **3 SPINS** and no moves: **tap SPIN to start**. Each spin re-deals the board and gives
+  **15 MOVES** (unused moves are lost: tapping SPIN with moves left asks "SURE?" first; tap again to spin).
+  Free spins are used before regular ones and give 15 moves too.
+- **SPINS** (left of the score) and **MOVES** (right) count down; MOVES turns red and throbs at 3 or less.
+- **Spin meter** (the gold bar under the score): points from matches fill it; a full meter gives **+1 SPIN** (a big
+  "+1 SPIN!", fanfare and coins). Each fill makes the next one bigger: 4,000, then 6,400, 10,250, ...
+- **Bonus moves:** +1 for each special you make, +1 for swapping two specials (or an orb), +1 for a cascade of 5
+  or 6, +2 for 7+.
+- **Out of moves** or **no moves left on the board**: a banner, the board dims and SPIN glows and calls you.
+- **Game over** when you have no moves, no spins and no free spins: "OUT OF SPINS", then the game-over screen:
+  the final score rolls up, **NEW BEST!** bursts with coins if it's a record, then the best score, biggest win,
+  the machine's record win, spins, moves, specials made, best cascade and **PLAY AGAIN**.
+- **NEW GAME** in the middle of a game asks you to tap it again.
+- **Saving:** the game in progress is saved after every move and spin and when you leave the app; coming back
+  shows "WELCOME BACK" and carries on. The best score and the biggest win are kept per machine (shown as
+  "EGYPT · BEST ..." under the title).
+- Balance (simulated, random moves): about 10 spins and 220 moves a game, the meter filling about 5 times.
+
 ## The numbers (`CFG` at the top of `www/game.js`)
 | What | Value |
 |---|---|
@@ -86,6 +107,10 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 | Line pays for 3 / 4 / 5 (`pays`): scarab, ankh, eye, cat, pyramid, mask, WILD | 150/400/1200, 200/500/1500, 250/700/2000, 300/900/2500, 400/1200/4000, 600/2000/6000, 1000/3000/10000 |
 | Free spins for 3 / 4 / 5+ scatter reels (`freeSpinsFor`) | 5 / 8 / 12 |
 | Line wins during free spins (`freeSpinMult`) | ×2 |
+| Spins at the start (`startSpins`) | 3 |
+| Moves per spin (`movesPerSpin`) | 15 |
+| Spin meter: points for the first fill / growth per fill (`meterStart`, `meterGrow`) | 4,000 / ×1.6 |
+| Bonus moves: special made / two specials swapped / cascade 1, 2, 3, ... (`bonusSpecial`, `bonusCombo`, `bonusChain`) | 1 / 1 / 0, 0, 0, 0, 1, 1, 2 |
 | The 10 paylines (`lines`, row per reel column: 0 top, 1 middle, 2 bottom) | 11111, 00000, 22222, 01210, 21012, 10001, 12221, 00122, 22100, 12101 |
 
 SCATTER (the sarcophagus) doesn't appear on match-3 cells (odds 0): it only lands on reels.
@@ -97,12 +122,18 @@ SCATTER (the sarcophagus) doesn't appear on match-3 cells (odds 0): it only land
   returns a `spin` phase (with the columns to tease) and a `reels` phase for its wins.
 - Gravity (`Board.gravity`): each column packs down; new symbols queue above the board and fall in. Every moving
   symbol records its path, which `art.js` replays.
-- The engine resolves a whole move instantly and returns a list of **phases** (`swap`, `clear`, `fall`,
-  `shuffle`), each with a snapshot of the board before it; `art.js` plays them as animation.
+- The engine resolves a whole move instantly and returns a list of **phases** (`swap`, `clear`, `reels`, `fall`,
+  `spin`), each with a snapshot of the board before it; `art.js` plays them as animation.
+- The loop lives in `Game` too: `spin()` (free spins first, gives `movesPerSpin`), `move()` (refused with no moves;
+  bonus moves, the spin meter, `stuck` when no move is left, `over`), `toSave()` / `Game.load()`. The HUD in
+  `art.js` (`S.hud`) catches up with the engine when a move's animation settles, so +MOVES and +1 SPIN land at
+  the right moment.
+- Save (`godsreels.v1`): `{ sound, vibe, bests: {egypt}, biggest: {egypt}, game: {egypt: game in progress} }`.
 
 ## Files
 - `www/game.js`: the rules: `Board` (matching with WILDs, groups and special shapes, blasts and chain reactions,
-  combos, gravity, move finding, shuffle), `Game` (score, moves), saves. **`CFG`** at the top holds the numbers.
+  combos, gravity, move finding, shuffle), `Game` (the slot layer, spins, moves, the spin meter, game over,
+  save/load), saves. **`CFG`** at the top holds the numbers.
 - `www/art.js`: everything you see: the Egypt symbols (drawn in code), cabinet with chasing lights, the board,
   reels (spinning strips, badges, meters, pips, locks, wild reels, paylines, near misses), SPIN, the paytable, all animation and effects, HUD, input, main loop. Test hook: `window.GODS`.
 - `www/audio.js`: every sound, synthesized (swap, pop with rising pitch per cascade, power boom, cross zap, orb
@@ -111,6 +142,7 @@ SCATTER (the sarcophagus) doesn't appear on match-3 cells (odds 0): it only land
   swaps in a real recording later.
 - `tools/test/rules-test.js`: engine tests (Node). `tools/test/flow-smoke.js <folder>`: plays the real game in
   headless Chromium (move, power, cross, orb, combo, cascade, shuffle, hint, full spin with a teasing column, near
-  miss, mini re-spin line win, lock, wild reel, free spins, the paytable) and saves screenshots.
+  miss, mini re-spin line win, lock, wild reel, free spins, the paytable, then the loop: tap SPIN to start, +1 SPIN,
+  SURE?, out of moves, leaving and coming back, game over, play again) and saves screenshots.
 - `tools/make-icon.js`: draws the launcher icon (a gold reel window with the Ra sun disk) at every Android density.
 - `android/`: the Capacitor Android project (full screen, screen kept awake, portrait, vibration, own signing key).
