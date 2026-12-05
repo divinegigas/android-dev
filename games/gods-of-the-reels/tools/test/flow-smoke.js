@@ -201,7 +201,7 @@ const path = require('path');
   });
   console.log('jackpot move', JSON.stringify(jp));
   await shot('34_special_flies_to_treasure');
-  await E(() => { for (let k = 0; k < 3000 && !(GODS.S.ph && GODS.S.ph.kind === 'jackpot' && GODS.S.phT > 2.1); k++) GODS.step(1 / 60, 1); });
+  await E(() => { for (let k = 0; k < 3000 && !(GODS.S.ph && GODS.S.ph.kind === 'jackpot' && GODS.S.phT > GODS.S.ph.hitAt[2] + 0.05); k++) GODS.step(1 / 60, 1); });
   const jpShown = await E(() => !!GODS.S.jpShow);
   await shot('35_jackpot_lightning');
   await E(() => { while (GODS.S.ph && GODS.S.ph.kind === 'jackpot' && GODS.S.phT < GODS.S.ph.dur - 0.6) GODS.step(1 / 60, 1); });
@@ -211,14 +211,12 @@ const path = require('path');
   // ---------------------------------------------------------------- REEL FRENZY big win
   const fr = await E(() => {
     for (let s = 1; s < 300; s++) {
-      GODS.newGame(900 + s, { spinsLeft: 99, movesLeft: 99 }); GODS.step(1 / 60, 3);
-      const g = GODS.game; g.board.reels.forEach(r => { r.meter = CFG.respinMeter - 1; }); GODS.S.rv = g.reelsSnapshot();
-      const snap = JSON.stringify(g.toSave()), m = g.board.findMove();
-      const r = g.move(m[0], m[1]);
+      // try it on a copy (the same seed deals the same game), then play it for real
+      const g = new Game(900 + s); Object.assign(g, { spinsLeft: 99, movesLeft: 99 }); g.board.reels.forEach(r => { r.meter = CFG.respinMeter - 1; });
+      const m = g.board.findMove(), r = g.move(m[0], m[1]);
       if (!r.frenzy) continue;
-      // replay it for real from the same state
-      GODS.S.game = Game.load(JSON.parse(snap)); GODS.S.game.board.reels.forEach((rr, k) => Object.assign(rr, g.board.reels[k]));
-      const h = GODS.S.game; h.board.reels.forEach(rr => { rr.meter = CFG.respinMeter - 1; }); GODS.S.rv = h.reelsSnapshot();
+      GODS.newGame(900 + s, { spinsLeft: 99, movesLeft: 99 });
+      GODS.game.board.reels.forEach(rr => { rr.meter = CFG.respinMeter - 1; }); GODS.S.rv = GODS.game.reelsSnapshot();
       GODS.trySwap(m[0], m[1]);
       for (let k = 0; k < 4000 && GODS.S.overlay !== 'bigwin'; k++) GODS.step(1 / 60, 1);
       GODS.step(1 / 60, 110);

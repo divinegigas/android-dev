@@ -807,9 +807,9 @@ function drawFlyers() {
   const P = jpPos(), n = L.cs * 0.8;
   for (const f of S.flyers) {
     const t = (S.now - f.t0) / f.dur; if (t < 0) continue;
-    const e = easeIO(t), x = lerp(f.x, P.x, e) + Math.sin(e * Math.PI) * 60 * L.u * (f.x < P.x ? -1 : 1), y = lerp(f.y, P.y, e) - Math.sin(e * Math.PI) * 50 * L.u;
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8; ctx.drawImage(SPR.aura, x - n, y - n, n * 2, n * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-    drawPiece(f.p, x, y, 1 - 0.35 * e);
+    const e = easeIO(t), x = lerp(f.x, P.x, e), y = lerp(f.y, P.y, e) - Math.sin(e * Math.PI) * 40 * L.u, n2 = L.cs * (1.1 + 0.4 * Math.sin(e * Math.PI));
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.9; ctx.drawImage(SPR.aura, x - n2, y - n2, n2 * 2, n2 * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    drawPiece(f.p, x, y, 1.3 - 0.6 * e);
     if (Math.random() < 0.5) S.particles.push({ x, y, vx: rand(-40, 40) * L.u, vy: rand(-40, 40) * L.u, life: 0.4, age: 0, col: '#ffd34a', size: rand(1.5, 3) * L.u });
   }
 }
@@ -834,17 +834,19 @@ function drawJackpotMeter() {
 }
 /** The jackpot opens: the board darkens, Ra rises, and lightning turns pieces into specials one by one. */
 function beginJackpot(ph) {
-  S.jp.val = S.jp.target;
-  const start = 1.3, gap = 0.32;
+  // wait for the last special to land in the meter first
+  const wait = S.flyers.reduce((m, f) => Math.max(m, f.t0 + f.dur - S.now), 0) + (S.flyers.length ? 0.35 : 0);
+  const start = wait + 1.3, gap = 0.32;
   ph.dur = start + ph.transforms.length * gap + 1.4;
   ph.hitAt = ph.transforms.map((_, k) => start + k * gap);
-  S.jpShow = { ph, t0: S.now };
-  sfx('jackpot', 0.9); MUSIC.duck(ph.dur); buzz([80, 40, 80, 40, 200]);
-  S.hype = Math.max(S.hype, S.now + ph.dur); S.shake = Math.max(S.shake, 10 * L.u);
+  later(wait, () => {
+    S.jp.val = S.jp.target; S.jpShow = { ph, t0: S.now, wait };
+    sfx('jackpot', 0.9); MUSIC.duck(ph.dur - wait); buzz([80, 40, 80, 40, 200]);
+    S.hype = Math.max(S.hype, S.now + ph.dur - wait); S.shake = Math.max(S.shake, 10 * L.u);
+  });
   ph.transforms.forEach((tr, k) => later(ph.hitAt[k], () => {
     sfx('thunder', 0.75, rand(0.9, 1.15)); buzz([30, 20, 60]);
     S.shake = Math.max(S.shake, 9 * L.u); sparkle(cellX(tr.i), cellY(tr.i), '#fff3b0', 22); burst(cellX(tr.i), cellY(tr.i), tr.p);
-    floater(['', 'POWER!', 'WILD ORB!', 'CROSS!'][tr.p.sp], cellX(tr.i), cellY(tr.i) - L.cs * 0.7, '#ffffff', 13, 0.9);
   }));
   later(start + ph.transforms.length * gap + 0.2, () => {
     floater('+' + ph.points.toLocaleString('en-US'), L.W / 2, L.by + L.bh * 0.62, '#ffe27a', 30, 1.6);
@@ -854,22 +856,25 @@ function beginJackpot(ph) {
 }
 function drawJackpotShow() {
   const J = S.jpShow; if (!J) return;
-  const ph = J.ph, a = S.now - J.t0, u = L.u;
-  if (a > ph.dur) { S.jpShow = null; return; }
-  const fade = a > ph.dur - 0.5 ? (ph.dur - a) / 0.5 : 1, sx = L.W / 2, sy = L.by - 6 * u;
+  const ph = J.ph, a = S.now - J.t0, u = L.u, pt = a + J.wait; // pt: time since the phase started
+  if (pt > ph.dur) { S.jpShow = null; return; }
+  const fade = pt > ph.dur - 0.5 ? (ph.dur - pt) / 0.5 : 1, sx = L.W / 2, sy = L.by - 6 * u;
   ctx.save(); ctx.globalAlpha = fade;
   ctx.fillStyle = `rgba(4,2,12,${0.45 * clamp(a / 0.4, 0, 1)})`; ctx.fillRect(L.bx, L.by, L.bw, L.bh);
   // Ra rises over the top of the machine
   const rise = ease(clamp(a / 0.9, 0, 1)), n = 96 * u * (1 + 0.05 * Math.sin(S.now * 6));
   sunburst(sx, sy, 170 * u * rise, S.now * 0.9, '#ffb020');
   ctx.drawImage(hugeSprite(WILD), sx - n / 2, sy - n / 2 + (1 - rise) * 60 * u, n, n);
-  ctx.save(); ctx.translate(sx, L.by + L.bh * 0.3); const k = 0.5 + 0.5 * ease(clamp((a - 0.3) / 0.4, 0, 1)); ctx.scale(k, k);
+  const ty = L.by + L.bh * 0.3, band = clamp((a - 0.2) / 0.3, 0, 1);
+  ctx.fillStyle = `rgba(10,6,30,${0.8 * band})`; ctx.fillRect(0, ty - 28 * u, L.W, 66 * u);
+  ctx.fillStyle = goldGrad(ctx, ty - 28 * u, ty + 38 * u); ctx.globalAlpha = band * fade; ctx.fillRect(0, ty - 29 * u, L.W, 2 * u); ctx.fillRect(0, ty + 37 * u, L.W, 2 * u); ctx.globalAlpha = fade;
+  ctx.save(); ctx.translate(sx, ty); const k = 0.5 + 0.5 * ease(clamp((a - 0.3) / 0.4, 0, 1)); ctx.scale(k, k);
   text(ctx, 'TREASURE OF RA!', 0, 0, 28 * u, { font: F_TITLE, fill: goldGrad(ctx, -16 * u, 16 * u), stroke: '#2a0a00', strokeW: 4 * u });
   text(ctx, 'LEVEL ' + ph.level + ' · THE GODS GRANT ' + ph.transforms.length + ' SPECIALS', 0, 24 * u, 10 * u, { weight: 900, fill: '#fff6d0', stroke: '#2a0a00' });
   ctx.restore();
   // lightning to each piece as it turns
   ph.transforms.forEach((tr, k2) => {
-    const bt = a - ph.hitAt[k2]; if (bt < -0.05 || bt > 0.3) return;
+    const bt = pt - ph.hitAt[k2]; if (bt < -0.05 || bt > 0.3) return;
     const x1 = cellX(tr.i), y1 = cellY(tr.i), seg = 9;
     ctx.globalCompositeOperation = 'lighter';
     for (const [w, col] of [[9 * u, 'rgba(255,200,80,0.35)'], [3.5 * u, '#fff3b0'], [1.5 * u, '#ffffff']]) {
@@ -1284,7 +1289,7 @@ function drawHud() {
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 4b · BIGGER REELS, A 7TH SYMBOL, MUSIC', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 4c · TREASURE OF RA, REEL FRENZY, BIG WINS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
