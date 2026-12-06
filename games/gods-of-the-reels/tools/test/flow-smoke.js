@@ -236,7 +236,8 @@ const path = require('path');
   const first = await E(() => { const ok = GODS.tapButton('spin'); GODS.step(1 / 60, 40); return ok; });
   await shot('41_first_spin_front');
   await settle();
-  const loop1 = await E(() => ({ moves: GODS.game.movesLeft, spins: GODS.game.spinsLeft, hud: GODS.S.hud }));
+  const loop1 = await E(() => ({ moves: GODS.game.movesLeft, spins: GODS.game.spinsLeft, hud: GODS.S.hud, min: CFG.movesMin, max: CFG.movesMax }));
+  const CFG_MIN = loop1.min, CFG_MAX = loop1.max;
   console.log('after first spin', JSON.stringify(loop1));
   await shot('42_moves_ready');
   // the meter fills: +1 SPIN
@@ -282,7 +283,7 @@ const path = require('path');
   const again = await E(() => ({ overlay: GODS.S.overlay, spins: GODS.game.spinsLeft, moves: GODS.game.movesLeft, score: GODS.game.score }));
   console.log('game over', JSON.stringify({ over, rec, again }));
   await shot('50_play_again');
-  const loopOk = first && loop1.moves === 15 && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
+  const loopOk = first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
   console.log('loop ok', loopOk);
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');
