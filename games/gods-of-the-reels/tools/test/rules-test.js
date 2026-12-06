@@ -358,14 +358,36 @@ test('3 / 4 / 5 SCATTER reels give free spins (CFG.freeSpinsFor); free spin wins
   // while playing a free spin, scatters don't give more free spins
   const r5 = slotGame([[SC, SC, SC, 0, 1], [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]]); r5.spinFree = true;
   assert.strictEqual(r5.checkScatter(), null); assert.strictEqual(r5.freeSpins, 0);
-  // free spins: the spin uses one, and wins are doubled
+  // during a free spin run, line wins are multiplied by the run multiplier
   const f = slotGame([[0, 1, 2, 3, 4], [5, 5, 5, 1, 2], [3, 3, 0, 1, 2]]);
-  f.freeSpins = 2; f.spin();
-  assert.strictEqual(f.freeSpins >= 1, true);
-  assert.ok(f.spinFree);
-  f.paid = {}; f.board.reels.forEach((r, k) => { r.sym = [[0, 1, 2, 3, 4], [5, 5, 5, 1, 2], [3, 3, 0, 1, 2]].flat()[k]; r.wild = false; });
-  const w = f.payLines().find(x => x.line === 0);
-  assert.strictEqual(w.pay, G.CFG.pays[5][0] * G.CFG.freeSpinMult);
+  f.spinFree = true; f.runMult = 3;
+  assert.strictEqual(f.payLines().find(x => x.line === 0).pay, G.CFG.pays[5][0] * 3);
+});
+
+test('FREE SPIN RUN: won free spins play back to back, keep the board, drop specials and grow the multiplier', () => {
+  let sawWin = false;
+  for (let s = 1; s <= 30; s++) {
+    const g = new G.Game(700 + s); g.spin(); g.stuck = false;
+    const ids = g.board.cells.map(p => p.id), moves = g.movesLeft;
+    g.freeSpins = 4;
+    const run = g.freeRun();
+    assert.strictEqual(g.freeSpins, 0); assert.ok(!g.spinFree);
+    assert.strictEqual(run.run.spins, 4);
+    assert.strictEqual(run.phases.filter(p => p.kind === 'spin').length, 4);
+    assert.strictEqual(g.movesLeft, moves, 'a run does not change your moves');
+    const gifts = run.phases.filter(p => p.kind === 'gift');
+    assert.ok(run.run.specials >= 4, 'every free spin drops at least one special');
+    // the board was not re-dealt: every cell is the same piece, or the special that replaced it
+    const turned = new Set(gifts.flatMap(p => p.transforms.map(t => t.i)));
+    g.board.cells.forEach((p, i) => { if (!turned.has(i)) assert.strictEqual(p.id, ids[i]); else assert.ok(p.sp); });
+    const winners = run.phases.filter(p => p.kind === 'reels' && p.wins.length).length;
+    assert.strictEqual(run.run.mult, G.CFG.freeSpinMult + winners * G.CFG.runMultStep);
+    if (winners) sawWin = true;
+  }
+  assert.ok(sawWin);
+  // a spin that starts with free spins in hand plays them all
+  const h = new G.Game(5); h.freeSpins = 3; const r = h.spin();
+  assert.strictEqual(h.freeSpins, 0); assert.strictEqual(r.run.spins, 2);
 });
 
 test('a full spin re-deals the board, pays its lines, and marks teasing columns', () => {
@@ -376,8 +398,8 @@ test('a full spin re-deals the board, pays its lines, and marks teasing columns'
     assert.strictEqual(r.phases[0].kind, 'spin');
     assert.notDeepStrictEqual(g.board.cells.map(p => p.id), before.map(p => p.id));
     assert.strictEqual(g.board.findRuns().length, 0);
-    const paid = r.phases[1] ? r.phases[1].wins.reduce((t, w) => t + w.pay, 0) : 0;
-    assert.strictEqual(r.points, paid); assert.strictEqual(g.score, paid);
+    const p1 = r.phases[1], paid = p1 && p1.kind === 'reels' && !p1.run ? p1.wins.reduce((t, w) => t + w.pay, 0) : 0;
+    assert.strictEqual(r.points, paid); assert.strictEqual(g.score, paid + (r.run ? r.run.total : 0)); // (+ a free spin run it won)
     if (r.points) sawWin = true;
     if (r.phases[0].tease.some(x => x)) sawTease = true;
   }
@@ -413,7 +435,7 @@ test('a game starts with 3 spins and no moves: you must SPIN first; a spin gives
   // the spin decides the moves: base + every reel's symbol moves, never below movesMin; the spin phase says how
   const h = new G.Game(11); let lo = 99, hi = 0;
   for (let k = 0; k < 400; k++) {
-    h.spinsLeft = 5; const ph = h.spin().phases[0], want = G.CFG.movesBase + h.board.reels.reduce((a, r) => a + G.CFG.reelMoves[r.sym], 0);
+    h.spinsLeft = 5; const ph = h.spin().phases[0], want = G.CFG.movesBase + ph.reelsAfter.reduce((a, r) => a + G.CFG.reelMoves[r.sym], 0);
     assert.strictEqual(h.movesLeft, Math.max(G.CFG.movesMin, want));
     assert.strictEqual(ph.moves.total, h.movesLeft); assert.strictEqual(ph.moves.base + ph.moves.per.reduce((a, v) => a + v, 0) + ph.moves.topUp, h.movesLeft);
     lo = Math.min(lo, h.movesLeft); hi = Math.max(hi, h.movesLeft);
@@ -422,11 +444,11 @@ test('a game starts with 3 spins and no moves: you must SPIN first; a spin gives
   assert.strictEqual(G.CFG.reelMoves.length, G.NSYM);
 });
 
-test('free spins are used before regular spins', () => {
+test('free spins in hand are all played before a regular spin is used', () => {
   const g = new G.Game(4); g.freeSpins = 2;
-  g.spin(); assert.strictEqual(g.freeSpins, 1); assert.strictEqual(g.spinsLeft, G.CFG.startSpins);
-  assert.ok(g.spinFree);
-  g.spin(); g.spin(); assert.strictEqual(g.freeSpins, 0); assert.strictEqual(g.spinsLeft, G.CFG.startSpins - 1);
+  g.spin(); assert.strictEqual(g.freeSpins, 0); assert.strictEqual(g.spinsLeft, G.CFG.startSpins);
+  assert.ok(!g.spinFree);
+  g.spin(); assert.strictEqual(g.freeSpins, 0); assert.strictEqual(g.spinsLeft, G.CFG.startSpins - 1);
   assert.ok(!g.spinFree);
 });
 
@@ -508,7 +530,7 @@ test('specials you make fill the Treasure of Ra; when it fills, pieces on the bo
     for (let k = 0; k < 40 && !seen && h.canMove(); k++) {
       const m = h.board.findMove(), from = h.jackpot, r = h.move(m[0], m[1]);
       const made = r.phases.reduce((n, ph) => n + (ph.created ? ph.created.length : 0), 0);
-      if (made) { assert.ok(r.jackpot, 'filled'); assert.strictEqual(r.phases[r.phases.length - 1].kind, 'jackpot'); seen = true; }
+      if (made) { assert.ok(r.jackpot, 'filled'); assert.ok(r.phases.includes(r.jackpot)); assert.ok(r.run && r.run.spins === G.CFG.jackpotFreeSpins, 'its free spins run straight after'); assert.strictEqual(r.phases[r.phases.indexOf(r.jackpot) + 1].kind, 'spin'); seen = true; }
       else assert.strictEqual(h.jackpot, from);
       h.movesLeft = 15;
     }

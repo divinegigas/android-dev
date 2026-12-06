@@ -16,7 +16,7 @@ const CFG = {
   //            7 regular symbols: scarab, ankh, eye, cat, pyramid, mask, lotus     WILD  SCATTER
   cellOdds:   [16, 16, 15, 15, 14, 13, 13,                                        2,    0],
   // Odds of each symbol on a reel (the big picture behind each reel; the slot layer spins them in step 3)
-  reelOdds:   [22, 20, 17, 14, 11, 7, 9,                                          4,    4],
+  reelOdds:   [22, 20, 17, 14, 11, 7, 9,                                          4,    6],
   // Points for clearing one cell of each symbol (orb pieces score orbPoints)
   cellPoints: [10, 12, 15, 20, 25, 30, 28,                                        40,   40],
   orbPoints: 60,
@@ -45,7 +45,12 @@ const CFG = {
   ],
   freeSpinsFor: [0, 0, 0, 3, 4, 5], // free spins for 3, 4, 5+ SCATTER reels on the machine
   freeSpinRetrigger: false, // can free spins win more free spins? (off: keeps a round under about 7 minutes)
-  freeSpinMult: 2,       // payline wins during free spins are multiplied by this
+  freeSpinMult: 2,       // payline wins during free spins start multiplied by this ...
+  runMultStep: 1,        // ... and every free spin that wins a line raises it (x2, x3, x4 ...) for the rest of the run
+  // FREE SPIN RUN: won free spins play back to back by themselves (no moves in between, the board stays). Every winning
+  // line drops a special onto the board at the reel where the line ends: 3 in a row POWER, 4 CROSS, 5 a WILD ORB;
+  // a free spin that wins nothing still drops a POWER. Then you play your moves on a board full of specials.
+  runGifts: [0, 0, 0, 1, 3, 2], // special per line length (POWER=1, ORB=2, CROSS=3)
 
   // ---- the game loop: SPIN gives you moves; run out of spins and moves and the game is over
   startSpins: 4,         // spins you start a game with
@@ -64,10 +69,11 @@ const CFG = {
 
   // ---- the Treasure of Ra (jackpot): every special you make adds to it; when it fills, pieces turn into specials
   jackpotWorth: [0, 1, 3, 2],  // what making a special adds: none, POWER, ORB, CROSS
-  jackpotStart: 8,             // to fill it the first time
+  jackpotStart: 6,             // to fill it the first time
   jackpotGrow: 1.25,           // each payout makes the next one bigger
   jackpotGives: [1, 1, 1, 3, 3, 2], // the specials it creates: 3 POWER (1), 2 CROSS (3), 1 WILD ORB (2)
   jackpotPoints: 1500,         // points for filling it (x the number of times it has filled)
+  jackpotFreeSpins: 3,   // a full Treasure of Ra also gives this many free spins: a FREE SPIN RUN straight after the lightning
 
   // ---- REEL FRENZY: one move whose clears re-spin this many reels is a frenzy; each re-spun reel pays a bonus
   frenzyAt: 4,
@@ -531,7 +537,7 @@ class Game {
   }
   /** Pays every line that is new (or better) since it was last paid. Returns the new wins. */
   payLines() {
-    const wins = this.evalLines(), fresh = [], mult = this.spinFree ? CFG.freeSpinMult : 1;
+    const wins = this.evalLines(), fresh = [], mult = this.spinFree ? (this.runMult || CFG.freeSpinMult) : 1;
     const standing = new Set(wins.map(w => w.line));
     for (const li of Object.keys(this.paid)) if (!standing.has(+li)) delete this.paid[li]; // broken lines can pay again
     for (const w of wins) {
@@ -578,7 +584,20 @@ class Game {
     this.movesLeft = this.movesGiven = Math.max(CFG.movesMin, sum);
     const moves = { base: CFG.movesBase, per, topUp: this.movesGiven - sum, total: this.movesGiven };
     this.paid = {}; this.lastScatter = 0;
-    // which columns stop slowly to tease: a line already running into them, or 2+ scatters before them
+    const tease = this.teaseCols();
+    const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, moves, reelsAfter: this.reelsSnapshot() }];
+    const wins = this.payLines(), scatter = this.checkScatter();
+    const points = wins.reduce((t, w) => t + w.pay, 0);
+    if (wins.length || scatter) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, after: this.reelsSnapshot() });
+    this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
+    const out = { phases, points, free, total: points };
+    if (this.freeSpins > 0) this.addRun(out);
+    out.winTier = CFG.bigWinAt.filter(v => out.total >= v).length;
+    this.biggestWin = Math.max(this.biggestWin, out.total);
+    return out;
+  }
+  /** Which columns stop slowly to tease: a line already running into them, or 2+ scatters before them. */
+  teaseCols() {
     const tease = [false, false, false, false, false];
     for (let c = 2; c < REELS_X; c++) {
       let sc = 0; for (let k = 0; k < NREELS; k++) if (k % REELS_X < c && this.effSym(k) === SCATTER) sc++;
@@ -589,12 +608,52 @@ class Game {
       });
       tease[c] = running || sc >= 2;
     }
-    const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, moves, reelsAfter: this.reelsSnapshot() }];
-    const wins = this.payLines(), scatter = this.checkScatter();
-    const points = wins.reduce((t, w) => t + w.pay, 0);
-    if (wins.length || scatter) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, after: this.reelsSnapshot() });
-    this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
-    return { phases, points, free, total: points, winTier: CFG.bigWinAt.filter(v => points >= v).length };
+    return tease;
+  }
+  /** Plays the free spins won (if any) straight away and adds them to a spin's or move's result. */
+  addRun(r) {
+    const run = this.freeRun();
+    r.phases.push(...run.phases); r.run = run.run; r.total = (r.total || 0) + run.run.total;
+  }
+  /**
+   * FREE SPIN RUN: every free spin plays now, back to back. The board is not re-dealt: each spin's winning lines
+   * (multiplied by the run multiplier, which grows with every winning spin) drop specials onto it.
+   */
+  freeRun() {
+    const b = this.board, phases = [], of = this.freeSpins;
+    let mult = CFG.freeSpinMult, total = 0, made = 0, n = 0, best = 0;
+    this.spinFree = true;
+    while (this.freeSpins > 0) {
+      this.freeSpins--; n++; this.spins++;
+      const before = b.cells.slice();
+      const reels = b.reels.map((r, k) => {
+        const from = this.effSym(k), held = r.locked;
+        r.wild = false; r.charge = 0; r.locked = false; r.meter = 0;
+        if (!held) r.sym = this.rollReel();
+        return { k, from, to: r.sym, held };
+      });
+      this.paid = {}; this.lastScatter = 0; this.runMult = mult;
+      const info = { n, of, mult };
+      phases.push({ kind: 'spin', before, after: before, reels, free: true, keep: true, run: info, tease: this.teaseCols(), moves: null, reelsAfter: this.reelsSnapshot() });
+      const wins = this.payLines(), points = wins.reduce((t, w) => t + w.pay, 0);
+      total += points; this.score += points; best = Math.max(best, points);
+      if (wins.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter: null, points, after: this.reelsSnapshot(), run: info });
+      // the gifts: a special where each winning line ends (or a POWER somewhere if nothing won)
+      const gifts = wins.length ? wins.map(w => ({ k: w.reels[w.reels.length - 1], sp: CFG.runGifts[Math.min(w.count, 5)] })) : [{ k: -1, sp: POWER }];
+      const pre = b.cells.slice(), transforms = [];
+      for (const gft of gifts) {
+        const pool = (gft.k >= 0 ? REEL_CELLS[gft.k] : [...Array(N).keys()]).filter(i => b.cells[i] && !b.cells[i].sp && b.cells[i].s !== WILD && !transforms.some(t => t.i === i));
+        if (!pool.length) continue;
+        const i = pool[(this.rng() * pool.length) | 0];
+        const p = gft.sp === ORB ? b.piece(-1, ORB) : b.piece(b.cells[i].s, gft.sp);
+        b.cells[i] = p; transforms.push({ i, p, from: pre[i] }); made++;
+      }
+      if (transforms.length) phases.push({ kind: 'gift', before: pre, transforms, after: b.cells.slice(), run: info });
+      if (wins.length) mult += CFG.runMultStep;
+    }
+    this.spinFree = false; this.runMult = 0;
+    if (!b.findMove()) this.stuck = true;
+    return { phases, run: { spins: n, total, specials: made, mult, best } };
   }
 
   // ---------------------------------------------------------------- what a clear does to the reels
@@ -676,8 +735,9 @@ class Game {
     // the Treasure of Ra
     r.jackpotFrom = this.jackpot;
     for (const ph of r.phases) if (ph.created) for (const c of ph.created) this.jackpot += CFG.jackpotWorth[c.p.sp] || 0;
-    if (this.jackpot >= this.jackpotTarget) { const jp = this.payJackpot(); r.phases.push(jp); r.jackpot = jp; }
+    if (this.jackpot >= this.jackpotTarget) { const jp = this.payJackpot(); r.phases.push(jp); r.jackpot = jp; this.freeSpins += CFG.jackpotFreeSpins; } // ... and its free spins run below
     r.total = r.points + (r.frenzy ? r.frenzy.bonus : 0) + (r.jackpot ? r.jackpot.points : 0);
+    if (this.freeSpins > 0 && !this.over) this.addRun(r); // free spins won by this move play straight away
     r.winTier = CFG.bigWinAt.filter(v => r.total >= v).length;
     this.biggestWin = Math.max(this.biggestWin, r.total);
     if (!this.board.findMove()) this.stuck = true;

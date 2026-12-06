@@ -81,8 +81,18 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - **WILD reels:** matching a Ra sun disk symbol turns its reel **WILD** until the next full spin (it blazes and
   counts as anything on the lines).
 - **Free spins:** 3 / 4 / 5+ reels showing the sarcophagus (SCATTER), after a full spin or a re-spin, give 3 / 4 /
-  5 free spins (more scatters later in the same spin top it up; free spins can't win more free spins, `freeSpinRetrigger`). During free spins the machine turns magenta, a
-  ribbon shows how many are left, SPIN becomes FREE SPIN, and every line win pays ×2.
+  5 free spins (more scatters later in the same spin top it up; free spins can't win more free spins, `freeSpinRetrigger`).
+- **FREE SPIN RUN:** won free spins play **straight away, back to back, by themselves**: no moves in between and the
+  board is not re-dealt. Banner "FREE SPIN RUN"; the machine turns magenta and a ribbon shows "FREE SPIN 2 / 4 · WINS ×3 ·
+  5 SPECIALS"; the reels roll faster than a normal spin. Every **winning line drops a special onto the board** at the reel
+  where the line ends (3 in a row: POWER, 4: CROSS, 5: WILD ORB), each bursting in with a "POWER!" pop; a free spin that
+  wins nothing still drops a POWER. Line wins start at ×2 and **every winning free spin raises the multiplier** (×3, ×4 ...,
+  "×3 MULTIPLIER!" with a bell). At the end a **FREE SPIN RUN** summary (spins, specials dropped, the multiplier and the run's
+  total, BIG/MEGA/EPIC if it earns it) and "NOW USE YOUR SPECIALS!". Your moves are untouched: you go back to playing them
+  on a board loaded with specials.
+- **The two loops feed each other:** matches make specials → specials fill the Treasure of Ra → a full Treasure gives
+  3 free spins → the run drops more specials on the board → bigger matches and cascades → the Treasure fills again
+  (and clears re-spin reels, which can land the scatters for more runs).
 - **PAYS** opens the paytable, the 10 lines, and the rules. **SPECIALS +** (test button) drops specials.
 - Balance (simulated, random moves, 10 x 9 board with 7 symbols): about 13 possible moves on a board (it was 44
   on the old 15 x 12 board with 6 symbols), about 0.7 re-spins and 0.2 line wins per move.
@@ -124,14 +134,17 @@ neighbour). A swap must make a line of 3+ or it bounces back.
   shows "WELCOME BACK" and carries on. The best score and the biggest win are kept per machine (shown as
   "BEST ... · TIME ..." under the title).
 - Balance (simulated, random moves, counting about 5 s a move including thinking and 9 s a spin): a typical game
-  lasts about 5 minutes (most between 4 and 8.5), with about 6 spins and 60 moves; the round clock cuts the long ones off at 7.
-  Free spins re-triggering more free spins was what made the longest games run 15 minutes, so that's off.
+  lasts about 5.5 minutes (most between 4 and 7), with about 6 spins and 60 moves and 1.3 free spin runs (3 spins, about
+  3.4 specials each; a real player makes more specials, so more runs); about 1 game in 5 reaches the 7-minute clock.
+  Free spins re-triggering more free spins was what made the longest games run 15 minutes, so that's off. The sarcophagus
+  is a little more common on the reels (weight 6, was 4).
 
 ## The Treasure of Ra (jackpot), REEL FRENZY and big wins
 - **Treasure of Ra:** the gold bar under SPIN. Every special you make flies into it (POWER adds 1, CROSS 2,
   WILD ORB 3). When it fills: the board darkens, Ra rises over the machine with rays and a gong and choir,
   "TREASURE OF RA!", and lightning strikes 6 pieces one by one with thunder, turning them into 3 POWER, 2 CROSS
-  and a WILD ORB. It pays 1,500 × how many times it has filled, and the next one needs more (8, then 10, 13, ...).
+  and a WILD ORB. It pays 1,500 × how many times it has filled, **and gives 3 free spins** (`jackpotFreeSpins`) that play
+  straight after as a FREE SPIN RUN. The next one needs more (6, then 8, 9, ...).
 - **REEL FRENZY:** when one move's matches and cascades re-spin **4 or more reels**. As the 4th re-spin starts:
   "REEL FRENZY!" banner, the bell, coins, the music speeds up. Every re-spun reel pays 250 × the cascade length.
 - **BIG WIN / MEGA WIN / EPIC WIN:** when a move (or a spin) wins 2,500 / 6,000 / 15,000+ in all (matches, lines,
@@ -168,7 +181,9 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 | Moves per spin: base, per symbol, minimum (`movesBase`, `reelMoves`, `movesMin`) | 1; 0,0,0,1,1,1,1,2 (WILD),1 (scatter); 5 |
 | Spin meter: points for the first fill / growth per fill (`meterStart`, `meterGrow`) | 3,000 / ×2 (doubles every fill) |
 | Bonus moves: special made / two specials swapped / cascade 1, 2, 3, ... (`bonusSpecial`, `bonusCombo`, `bonusChain`) | 1 / 1 / 0, 0, 0, 0, 1, 1, 2 |
-| Treasure of Ra: worth of POWER / ORB / CROSS (`jackpotWorth`); first fill, growth (`jackpotStart`, `jackpotGrow`) | 1 / 3 / 2; 8, ×1.25 |
+| Treasure of Ra: worth of POWER / ORB / CROSS (`jackpotWorth`); first fill, growth (`jackpotStart`, `jackpotGrow`) | 1 / 3 / 2; 6, ×1.25 |
+| Treasure of Ra: free spins it gives (`jackpotFreeSpins`) | 3 |
+| Free spin run: multiplier start, step per winning spin (`freeSpinMult`, `runMultStep`); special per line length (`runGifts`) | ×2, +1; 3: POWER, 4: CROSS, 5: WILD ORB |
 | Treasure of Ra: what it creates (`jackpotGives`), points (`jackpotPoints`, × level) | 3 POWER, 2 CROSS, 1 ORB; 1,500 |
 | REEL FRENZY: re-spins in one move (`frenzyAt`), bonus per reel (`frenzyPerReel`, × cascade) | 4; 250 |
 | BIG / MEGA / EPIC WIN at (`bigWinAt`) | 2,500 / 6,000 / 15,000 |

@@ -188,8 +188,14 @@ const path = require('path');
   await E(() => { while (GODS.S.ph && GODS.S.phT < GODS.S.ph.dur - 1.2) GODS.step(1 / 60, 1); GODS.step(1 / 60, 20); });
   await shot('29_free_spins_banner');
   await settle(); await shot('30_free_spins_ready');
-  await E(() => { GODS.doSpin(true); GODS.step(1 / 60, 40); });
+  // the free spins play back to back by themselves (a FREE SPIN RUN), dropping specials, then a summary
+  const runLen = await E(() => { GODS.doSpin(true); const n = GODS.S.queue.filter(p => p.run && p.kind === 'spin').length; GODS.step(1 / 60, 40); return n; });
   await shot('31_free_spin_turning');
+  const runGift = await E(() => { for (let k = 0; k < 6000 && !(GODS.S.ph && GODS.S.ph.kind === 'gift' && GODS.S.phT > 0.5); k++) { if (!GODS.busy()) return false; GODS.step(1 / 60, 1); } return true; });
+  await shot('31b_free_run_gift');
+  const runSum = await E(() => { for (let k = 0; k < 8000 && GODS.S.overlay !== 'bigwin'; k++) GODS.step(1 / 60, 1); GODS.step(1 / 60, 120); return GODS.S.big && GODS.S.big.r.run; });
+  await shot('31c_free_run_summary');
+  console.log('free run', runLen, runGift, JSON.stringify(runSum));
   await settle(); await shot('32_free_spin_done');
   // the paytable
   await E(() => { GODS.tapButton('pays'); GODS.step(1 / 60, 2); });
@@ -276,6 +282,13 @@ const path = require('path');
   const back = await E(() => { GODS.frozen = true; GODS.step(1 / 60, 40); return { score: GODS.game.score, spins: GODS.game.spinsLeft, cells: GODS.game.board.cells.map(p => p.s).join('') }; });
   const restored = back.score === saved.score && back.spins === saved.spins && back.cells === saved.cells;
   console.log('restored', restored, JSON.stringify({ saved: { score: saved.score, spins: saved.spins }, back: { score: back.score, spins: back.spins } }));
+  // back in through the title and the table: the count-in, then the saved game carries on (out of moves: it spins)
+  const resumed = await E(() => {
+    GODS.CFG.roundSecs = 1e9; const s0 = GODS.S.screen; GODS.tapButton('play'); GODS.step(1 / 60, 10); GODS.tapButton('table'); GODS.step(1 / 60, 200);
+    for (let k = 0; k < 4000 && GODS.busy(); k++) GODS.step(1 / 60, 1);
+    return { s0, screen: GODS.S.screen };
+  });
+  console.log('resumed', JSON.stringify(resumed));
   await shot('46_welcome_back');
   // the last spin is used up: game over
   await E(() => { const g = GODS.game; g.spinsLeft = 0; g.freeSpins = 0; g.movesLeft = 1; g.stuck = false; const m = g.board.findMove(); GODS.trySwap(m[0], m[1]); });
@@ -309,10 +322,10 @@ const path = require('path');
   await shot('52_time_up_over');
   const timeOk = timeUp.over && timeUp.timeUp && !timeUp.mid.over && (await E(() => GODS.S.overlay)) === 'over';
   console.log('time up', JSON.stringify(timeUp), timeOk);
-  const loopOk = menusOk && timeOk && first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
+  const loopOk = menusOk && timeOk && resumed.s0 === 'title' && resumed.screen === 'game' && first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
   console.log('loop ok', loopOk);
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');
   await b.close();
-  if (errs.length || !built || !splash || !jp || !jpShown || !fr || !fr.big || afterBig || !loopOk || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay) process.exit(1);
+  if (errs.length || !built || !splash || !jp || !jpShown || !fr || !fr.big || afterBig || !loopOk || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay || endState.free || !runLen || !runGift || !runSum) process.exit(1);
 })();

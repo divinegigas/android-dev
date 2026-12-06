@@ -635,6 +635,14 @@ function drawWins() {
 const TICK = 0.045; // seconds per cell of falling
 function startPhase(ph) {
   S.ph = ph; S.phT = 0;
+  if (ph.run) {
+    if (!S.run) { S.run = Object.assign({}, ph.run); S.runGifts = 0; banner('FREE SPIN RUN', ph.run.of + ' SPINS IN A ROW · EVERY WIN DROPS A SPECIAL'); MUSIC.duck(0.5); }
+    else if (ph.run.mult > S.run.mult) { // the multiplier climbs
+      floater('×' + ph.run.mult + ' MULTIPLIER!', L.W / 2, L.by - 30 * L.u, '#ff9ad0', 22, 1.5);
+      sfx('bell', 0.55); buzz([30, 30, 60]); sparkle(L.W / 2, L.by - 10 * L.u, '#ff6ac8', 30); S.runFx = S.now;
+    }
+    S.run = Object.assign({}, ph.run);
+  }
   if (ph.kind === 'swap') { ph.dur = ph.ok ? 0.15 : 0.34; sfx('swap', 0.5, ph.ok ? 1 : 0.85); }
   else if (ph.kind === 'clear') beginClear(ph);
   else if (ph.kind === 'fall') {
@@ -646,15 +654,17 @@ function startPhase(ph) {
   } else if (ph.kind === 'spin') beginSpin(ph);
   else if (ph.kind === 'reels') beginReels(ph);
   else if (ph.kind === 'jackpot') beginJackpot(ph);
+  else if (ph.kind === 'gift') beginGift(ph);
 }
 /** A full spin: columns stop left to right; a column that could finish a line (or a scatter run) stops slowly. */
 function beginSpin(ph) {
   const stops = []; let extra = 0;
-  for (let c = 0; c < REELS_X; c++) { if (ph.tease[c]) extra += 1.4; stops.push(1.1 + c * 0.42 + extra); }
+  const quick = !!ph.run; // free spin runs roll faster
+  for (let c = 0; c < REELS_X; c++) { if (ph.tease[c]) extra += quick ? 0.9 : 1.4; stops.push((quick ? 0.75 : 1.1) + c * (quick ? 0.3 : 0.42) + extra); }
   // after the last stop, every reel that gives moves is counted one at a time (MOVE_STEP apart), then the result
-  const givers = ph.moves.per.filter(v => v > 0).length;
+  const givers = ph.moves ? ph.moves.per.filter(v => v > 0).length : 0;
   ph.countAt = stops[REELS_X - 1] + 0.45;
-  ph.dur = ph.countAt + givers * MOVE_STEP + (ph.moves.topUp > 0 ? 0.6 : 0) + 0.8; ph.nextTick = 0;
+  ph.dur = ph.moves ? ph.countAt + givers * MOVE_STEP + (ph.moves.topUp > 0 ? 0.6 : 0) + 0.8 : stops[REELS_X - 1] + 0.55; ph.nextTick = 0;
   ph.stops = stops;
   S.hype = Math.max(S.hype, S.now + ph.dur); // the cabinet lights chase the whole spin
   S.rv = ph.reelsAfter; S.winShow = null;
@@ -683,9 +693,8 @@ function beginSpin(ph) {
     if (n) sfx('chime', 0.5 + 0.1 * scat, [1, 1.26, 1.5, 2, 2.52][Math.min(scat, 5) - 1]);
     if (c + 1 < REELS_X && ph.tease[c + 1]) sfx('tease', 0.45);
     // moves: once the last column lands, the reels that give moves light up one by one, left to right
-    if (c === REELS_X - 1) countMoves(ph);
+    if (c === REELS_X - 1 && ph.moves) countMoves(ph);
   }));
-  if (ph.free) banner('FREE SPIN', S.game.freeSpins + ' LEFT AFTER THIS · LINE WINS ×' + CFG.freeSpinMult);
 }
 const MOVE_STEP = 0.24; // seconds between reels as the moves are counted after a spin
 /** After a spin: each reel that gives moves flashes and pops its green +N, and the MOVES counter ticks up. */
@@ -859,6 +868,19 @@ function drawJackpotMeter() {
   ctx.restore();
 }
 /** The jackpot opens: the board darkens, Ra rises, and lightning turns pieces into specials one by one. */
+/** A free spin's gifts: a special bursts onto the board where each winning line ended. */
+function beginGift(ph) {
+  const gap = 0.28, start = 0.15;
+  ph.hitAt = ph.transforms.map((_, k) => start + k * gap);
+  ph.dur = start + ph.transforms.length * gap + 0.45;
+  ph.transforms.forEach((tr, k) => later(ph.hitAt[k], () => {
+    if (S.ph !== ph) return;
+    sfx('special', 0.55, 1 + k * 0.08); buzz(20); S.shake = Math.max(S.shake, 4 * L.u);
+    sparkle(cellX(tr.i), cellY(tr.i), '#ff9ad0', 22); burst(cellX(tr.i), cellY(tr.i), tr.p);
+    floater(tr.p.sp === ORB ? 'WILD ORB!' : tr.p.sp === CROSS ? 'CROSS!' : 'POWER!', cellX(tr.i), cellY(tr.i) - L.cs, '#ffd0ec', 12, 0.9);
+    S.runGifts = (S.runGifts || 0) + 1;
+  }));
+}
 function beginJackpot(ph) {
   // wait for the last special to land in the meter first
   const wait = S.flyers.reduce((m, f) => Math.max(m, f.t0 + f.dur - S.now), 0) + (S.flyers.length ? 0.35 : 0);
@@ -896,7 +918,7 @@ function drawJackpotShow() {
   ctx.fillStyle = goldGrad(ctx, ty - 28 * u, ty + 38 * u); ctx.globalAlpha = band * fade; ctx.fillRect(0, ty - 29 * u, L.W, 2 * u); ctx.fillRect(0, ty + 37 * u, L.W, 2 * u); ctx.globalAlpha = fade;
   ctx.save(); ctx.translate(sx, ty); const k = 0.5 + 0.5 * ease(clamp((a - 0.3) / 0.4, 0, 1)); ctx.scale(k, k);
   text(ctx, 'TREASURE OF RA!', 0, 0, 28 * u, { font: F_TITLE, fill: goldGrad(ctx, -16 * u, 16 * u), stroke: '#2a0a00', strokeW: 4 * u });
-  text(ctx, 'LEVEL ' + ph.level + ' · THE GODS GRANT ' + ph.transforms.length + ' SPECIALS', 0, 24 * u, 10 * u, { weight: 900, fill: '#fff6d0', stroke: '#2a0a00' });
+  text(ctx, 'LEVEL ' + ph.level + ' · ' + ph.transforms.length + ' SPECIALS + ' + CFG.jackpotFreeSpins + ' FREE SPINS', 0, 24 * u, 10 * u, { weight: 900, fill: '#fff6d0', stroke: '#2a0a00' });
   ctx.restore();
   // lightning to each piece as it turns
   ph.transforms.forEach((tr, k2) => {
@@ -918,7 +940,7 @@ function drawJackpotShow() {
 const TIER_NAMES = ['', 'BIG WIN', 'MEGA WIN', 'EPIC WIN'], TIER_COLS = ['#ffe27a', '#ffe27a', '#ff9ad0', '#9ae8ff'];
 function startBigWin(r, then) {
   const tier = r.winTier || 0;
-  S.big = { r, tier, t0: S.now, dur: 3.6 + tier * 0.6 + (r.frenzy ? 0.6 : 0) };
+  S.big = { r, tier, t0: S.now, dur: 3.6 + tier * 0.6 + (r.frenzy ? 0.6 : 0) + (r.run ? 0.8 : 0) };
   S.bigThen = then; S.overlay = 'bigwin'; S.sel = -1;
   sfx('bell', 0.8); later(0.25, () => sfx(tier >= 2 ? 'bigwin' : 'win', 0.8)); buzz([60, 40, 60, 40, 200]);
   MUSIC.duck(S.big.dur); coinShower(80 + tier * 50); S.hype = S.now + S.big.dur; S.shake = Math.max(S.shake, (6 + tier * 3) * L.u);
@@ -943,15 +965,22 @@ function drawBigWin() {
     text(ctx, r.frenzy.reels + ' REELS RE-SPUN  ·  +' + r.frenzy.bonus.toLocaleString('en-US') + ' BONUS', cxw, y + 30 * u, 11 * u, { weight: 900, fill: '#ffe0f0', stroke: '#2a0010' });
     y += 76 * u;
   }
+  if (r.run) {
+    ctx.save(); ctx.translate(cxw, y); const k = easeBack(ap) * (1 + 0.04 * Math.sin(S.now * 9)); ctx.scale(k, k);
+    text(ctx, 'FREE SPIN RUN', 0, 0, 34 * u, { font: F_TITLE, fill: lin(ctx, 0, -20 * u, 0, 20 * u, ['#fff0f8', '#ff6ac8', '#a01870']), stroke: '#2a0010', strokeW: 5 * u });
+    ctx.restore();
+    text(ctx, r.run.spins + ' SPINS  ·  ' + r.run.specials + ' SPECIALS DROPPED  ·  ×' + r.run.mult, cxw, y + 28 * u, 11 * u, { weight: 900, fill: '#ffe0f0', stroke: '#2a0010' });
+    y += 72 * u;
+  }
   if (B.tier) {
-    const ta = clamp((a - (r.frenzy ? 0.5 : 0)) / 0.4, 0, 1);
+    const ta = clamp((a - (r.frenzy || r.run ? 0.5 : 0)) / 0.4, 0, 1);
     ctx.save(); ctx.translate(cxw, y); const k = easeBack(ta) * (1 + 0.05 * Math.sin(S.now * 8)); ctx.scale(k, k);
     text(ctx, TIER_NAMES[B.tier], 0, 0, (40 + B.tier * 6) * u, { font: F_TITLE, fill: goldGrad(ctx, -24 * u, 24 * u), stroke: '#2a0a00', strokeW: 5 * u });
     ctx.restore(); y += 64 * u;
   } else y += 20 * u;
   const shown = Math.round(r.total * ease(clamp((a - 0.4) / Math.min(2.6, B.dur - 1.2), 0, 1)));
   text(ctx, shown.toLocaleString('en-US'), cxw, y, 44 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 5 * u });
-  if (a > 1) text(ctx, 'TAP TO CONTINUE', cxw, y + 48 * u, 9 * u, { weight: 900, fill: `rgba(232,220,192,${0.5 + 0.4 * Math.sin(S.now * 4)})` });
+  if (a > 1) text(ctx, r.run ? 'NOW USE YOUR SPECIALS!  ·  TAP' : 'TAP TO CONTINUE', cxw, y + 48 * u, 9 * u, { weight: 900, fill: `rgba(232,220,192,${0.5 + 0.4 * Math.sin(S.now * 4)})` });
   ctx.restore();
 }
 
@@ -1034,6 +1063,16 @@ function drawPieces() {
   if (!ph) {
     const cells = S.game.board.cells;
     for (let i = 0; i < N; i++) if (cells[i]) drawPiece(cells[i], cellX(i), cellY(i), hintScale(i), dim(i));
+    return;
+  }
+  if (ph.kind === 'spin' && ph.keep) { for (let i = 0; i < N; i++) if (ph.before[i]) drawPiece(ph.before[i], cellX(i), cellY(i), 1, 0.8); return; }
+  if (ph.kind === 'gift') {
+    const turned = new Map(); ph.transforms.forEach((tr, k) => turned.set(tr.i, [tr, ph.hitAt[k]]));
+    for (let i = 0; i < N; i++) {
+      const tt = turned.get(i), p = ph.before[i]; if (!p) continue;
+      if (!tt || S.phT < tt[1]) drawPiece(p, cellX(i), cellY(i));
+      else { const f = S.phT - tt[1]; drawPiece(tt[0].p, cellX(i), cellY(i), 1 + 0.6 * Math.max(0, 1 - f / 0.4) * Math.sin(Math.min(1, f / 0.4) * Math.PI)); }
+    }
     return;
   }
   if (ph.kind === 'spin') { // old symbols shrink away; each reel column's new symbols drop in as it stops
@@ -1263,8 +1302,8 @@ function drawHud() {
   if (f > 0.01) { rrect(ctx, mx + 1.5 * u, my + 1.5 * u, Math.max(mh - 3 * u, (mw - 3 * u) * f), mh - 3 * u, (mh - 3 * u) / 2); ctx.fillStyle = flash ? '#fff6c8' : lin(ctx, mx, 0, mx + mw, 0, ['#c06a10', '#ffd34a', '#fff0a0']); ctx.fill(); }
   text(ctx, flash ? '+1 SPIN!' : 'SPIN METER', sx, my + mh / 2 + 0.5 * u, 6.5 * u, { weight: 900, fill: f > 0.5 || flash ? '#3a1400' : '#e8dcc0' });
   // free spins: a ribbon on the cabinet
-  if (g.freeSpins > 0 || g.spinFree) {
-    const ry = L.by - 9 * u, label = 'FREE SPINS · WINS ×' + CFG.freeSpinMult + ' · ' + g.freeSpins + ' LEFT';
+  if (S.run) {
+    const ry = L.by - 9 * u, label = 'FREE SPIN ' + S.run.n + ' / ' + S.run.of + '  ·  WINS ×' + S.run.mult + '  ·  ' + (S.runGifts || 0) + ' SPECIALS';
     ctx.font = `900 ${Math.round(10 * u)}px ${F_UI}`; const w = ctx.measureText(label).width + 24 * u;
     rrect(ctx, L.W / 2 - w / 2, ry - 10 * u, w, 20 * u, 10 * u); ctx.fillStyle = lin(ctx, 0, ry - 10 * u, 0, ry + 10 * u, ['#d040a0', '#6a1060']); ctx.fill();
     ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
@@ -1461,7 +1500,7 @@ function draw() {
   if (S.shake) ctx.translate(rand(-1, 1) * S.shake, rand(-1, 1) * S.shake);
   drawCabinet();
   ctx.drawImage(BOARDBG, L.bx, L.by);
-  if (S.game.freeSpins > 0 || S.game.spinFree) { ctx.fillStyle = `rgba(200,40,170,${0.16 + 0.05 * Math.sin(S.now * 2)})`; ctx.fillRect(L.bx, L.by, L.bw, L.bh); }
+  if (S.run) { ctx.fillStyle = `rgba(200,40,170,${0.16 + 0.05 * Math.sin(S.now * 2)})`; ctx.fillRect(L.bx, L.by, L.bw, L.bh); }
   ctx.save(); ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bh); ctx.clip();
   drawReels();
   drawPieces();
@@ -1494,7 +1533,7 @@ function update(dt) {
     if (S.phT >= S.ph.dur) endPhase();
   }
   const target = S.game.score;
-  MUSIC.setMode(S.game.freeSpins > 0 || S.game.spinFree || S.frenzyUntil > S.now ? 'free' : 'normal');
+  MUSIC.setMode(S.run || S.frenzyUntil > S.now ? 'free' : 'normal');
   updateFlyers();
   if (S.big && S.now - S.big.t0 > S.big.dur) endBigWin();
   // coins pour out while a win counts up
@@ -1532,7 +1571,7 @@ function playPill(id, label, sub, cxp, cyp, w, h) {
   ctx.restore();
   S.buttons.push({ id, r: [x, y, w, h] });
 }
-function sunburst(x, y, r, n, alpha, rot) {
+function titleRays(x, y, r, n, alpha, rot) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * TAU, a1 = a0 + TAU / n / 2;
@@ -1553,8 +1592,8 @@ function drawTitleScreen() {
   ctx.globalAlpha = 1;
   // the sun disk of Ra, rays turning behind it, the gods' symbols circling
   const sx = L.W / 2, sy = Y(390);
-  sunburst(sx, sy, 330 * u, 18, 0.07, t * 0.12);
-  sunburst(sx, sy, 220 * u, 12, 0.06, -t * 0.2);
+  titleRays(sx, sy, 330 * u, 18, 0.07, t * 0.12);
+  titleRays(sx, sy, 220 * u, 12, 0.06, -t * 0.2);
   ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 + 0.15 * Math.sin(t * 2);
   ctx.drawImage(SPR.aura, sx - 150 * u, sy - 150 * u, 300 * u, 300 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   for (let i = 0; i < 7; i++) {
@@ -1585,7 +1624,7 @@ function sparkleOnce(x, y) { const key = Math.round(x) + ',' + Math.round(y); if
 function drawTablesScreen() {
   const u = L.u, t = S.now;
   ctx.drawImage(BG, 0, 0);
-  sunburst(L.W / 2, Y(300), 400 * u, 20, 0.04, t * 0.08);
+  titleRays(L.W / 2, Y(300), 400 * u, 20, 0.04, t * 0.08);
   button('back', '‹ BACK', 14 * u, Y(18), 74 * u, 30 * u);
   text(ctx, 'CHOOSE YOUR TABLE', L.W / 2, Y(82), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(70), Y(94)), stroke: '#3a1400', strokeW: 4 * u });
   const T = TABLES[0], x = 28 * u, w = L.W - 56 * u, y = Y(118), h = 392 * u, pressed = S.pressed === 'table';
@@ -1675,7 +1714,7 @@ function syncHud() { const g = S.game; S.hud = { moves: g.movesLeft, spins: g.sp
 function newGame(seed, test) {
   S.game = new Game(seed); S.disp = 0; S.ph = null; S.queue = []; S.sel = -1; S.hint = null; S.lastAct = S.now;
   S.particles = []; S.fx = []; S.floaters = []; S.timers = []; S.spinA = []; S.winShow = null; S.confirm = null; S.overlay = null;
-  S.splash = null; S.big = null; S.bigThen = null; S.flyers = []; S.jpShow = null; S.moveRespins = 0; S.lastMove = null; S.lastSpin = null;
+  S.splash = null; S.big = null; S.bigThen = null; S.flyers = []; S.jpShow = null; S.moveRespins = 0; S.lastMove = null; S.lastSpin = null; S.run = null; S.runGifts = 0;
   if (test) Object.assign(S.game, test); // tests: e.g. { spinsLeft: 99, movesLeft: 999 }
   S.rv = S.game.reelsSnapshot(); S.meterShown.fill(0); syncHud(); S.meterDisp = 0;
   saveGame();
@@ -1701,7 +1740,8 @@ function recordBest() {
 function settled() {
   const r = S.lastMove || S.lastSpin; S.lastMove = null; S.lastSpin = null; S.moveRespins = 0;
   saveGame();
-  if (r && (r.frenzy || r.winTier)) { startBigWin(r, () => afterSettle(r)); return; }
+  S.run = null; S.runGifts = 0;
+  if (r && (r.frenzy || r.winTier || r.run)) { startBigWin(r, () => afterSettle(r)); return; }
   afterSettle(r);
 }
 function afterSettle(r) {
