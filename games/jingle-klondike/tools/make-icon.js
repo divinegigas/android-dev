@@ -11,7 +11,7 @@ function drawIcon(N, mode) { // mode: 'square' | 'round' | 'fg' (adaptive foregr
   const x = c.getContext('2d');
   const bg = () => {
     const g = x.createRadialGradient(N / 2, N * 0.42, 0, N / 2, N / 2, N * 0.72);
-    g.addColorStop(0, '#6a0a18'); g.addColorStop(0.55, '#2a0408'); g.addColorStop(1, '#0a0507');
+    g.addColorStop(0, '#1d6a3c'); g.addColorStop(0.55, '#0a2a16'); g.addColorStop(1, '#04100a');
     x.fillStyle = g;
   };
   if (mode === 'round') { bg(); x.beginPath(); x.arc(N / 2, N / 2, N / 2, 0, 7); x.fill(); }
@@ -20,9 +20,9 @@ function drawIcon(N, mode) { // mode: 'square' | 'round' | 'fg' (adaptive foregr
   // adaptive icons crop to the middle ~61%; legacy icons show ~80%
   const s = N * (mode === 'fg' ? 0.5 : 0.74);
   x.save(); x.translate(N / 2, N / 2);
-  // flame glow behind the card
+  // warm gold glow behind the card
   const fg = x.createRadialGradient(0, s * 0.2, 0, 0, s * 0.2, s * 0.75);
-  fg.addColorStop(0, 'rgba(255,120,20,0.85)'); fg.addColorStop(1, 'rgba(255,40,0,0)');
+  fg.addColorStop(0, 'rgba(255,214,120,0.75)'); fg.addColorStop(1, 'rgba(255,200,80,0)');
   x.fillStyle = fg; x.fillRect(-s, -s, s * 2, s * 2);
   x.rotate(-12 * Math.PI / 180);
   const w = s * 0.62, h = s * 0.88;
@@ -33,14 +33,25 @@ function drawIcon(N, mode) { // mode: 'square' | 'round' | 'fg' (adaptive foregr
   x.lineWidth = w * 0.06; x.strokeStyle = '#e8b850'; x.stroke();
   x.beginPath(); x.roundRect(-w / 2 + w * 0.1, -h / 2 + w * 0.1, w - w * 0.2, h - w * 0.2, w * 0.05);
   x.lineWidth = w * 0.02; x.stroke();
-  // gold spade
-  const sp = new Path2D('M0.5 0.02 C0.1 0.3 -0.05 0.5 0.15 0.68 C0.3 0.8 0.48 0.72 0.5 0.6 C0.52 0.72 0.7 0.8 0.85 0.68 C1.05 0.5 0.9 0.3 0.5 0.02 Z M0.5 0.55 Q0.48 0.85 0.28 1 L0.72 1 Q0.52 0.85 0.5 0.55 Z');
-  const ss = w * 0.66;
-  x.save(); x.translate(-ss / 2, -ss / 2 - h * 0.02); x.scale(ss, ss);
-  const gg = x.createLinearGradient(0, 0, 0, 1); gg.addColorStop(0, '#fff1b0'); gg.addColorStop(0.55, '#e8b850'); gg.addColorStop(1, '#8c5a10');
-  x.fillStyle = gg; x.fill(sp);
-  x.lineWidth = 0.035; x.strokeStyle = '#2a0006'; x.stroke(sp);
-  x.restore();
+  // gold star
+  const r = w * 0.36;
+  x.beginPath();
+  for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.42 : r; x.lineTo(rr * Math.cos(a), rr * Math.sin(a)); }
+  x.closePath();
+  const gg = x.createLinearGradient(0, -r, 0, r); gg.addColorStop(0, '#fff1b0'); gg.addColorStop(0.55, '#e8b850'); gg.addColorStop(1, '#8c5a10');
+  x.fillStyle = gg; x.fill(); x.lineWidth = w * 0.025; x.strokeStyle = '#3a0008'; x.stroke();
+  // holly sprig on the top corner
+  const leaf = (ang, col) => {
+    x.save(); x.translate(-w * 0.34, -h * 0.4); x.rotate(ang); x.fillStyle = col;
+    const L = w * 0.42, W2 = L * 0.32; x.beginPath(); x.moveTo(0, 0);
+    for (let k = 1; k <= 3; k++) x.quadraticCurveTo(L * (k - 0.5) / 3, -W2 * 0.4, L * k / 3, -W2 * (k === 3 ? 0 : 1));
+    for (let k = 3; k >= 1; k--) x.quadraticCurveTo(L * (k - 0.5) / 3, W2 * 0.4, L * (k - 1) / 3, k === 1 ? 0 : W2);
+    x.fill(); x.restore();
+  };
+  leaf(0.1, '#1d8a3c'); leaf(1.4, '#16702f');
+  for (const [dx, dy] of [[-0.02, 0.02], [0.06, -0.03], [0.03, 0.07]]) {
+    x.fillStyle = '#e0142a'; x.beginPath(); x.arc(-w * 0.34 + dx * w, -h * 0.4 + dy * w, w * 0.07, 0, 7); x.fill();
+  }
   x.restore();
   return c;
 }`;
