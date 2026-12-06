@@ -344,16 +344,20 @@ test('matching a WILD symbol turns its reel WILD until the next full spin', () =
   assert.strictEqual(g.board.reels[2].wild, false);
 });
 
-test('3 / 4 / 5 SCATTER reels give 5 / 8 / 12 free spins; free spin wins pay double', () => {
+test('3 / 4 / 5 SCATTER reels give free spins (CFG.freeSpinsFor); free spin wins pay double; no re-trigger', () => {
+  const FS = G.CFG.freeSpinsFor;
   const g = slotGame([[SC, 0, SC, 1, 2], [3, SC, 4, 5, 0], [1, 2, 3, 4, 5]]);
   const sc = g.checkScatter();
-  assert.strictEqual(sc.count, 3); assert.strictEqual(sc.award, 5); assert.strictEqual(g.freeSpins, 5);
+  assert.strictEqual(sc.count, 3); assert.strictEqual(sc.award, FS[3]); assert.strictEqual(g.freeSpins, FS[3]);
   assert.strictEqual(g.checkScatter(), null); // not twice for the same scatters
   g.board.reels[14].sym = SC;
-  assert.strictEqual(g.checkScatter().award, 3); // topped up to 8
-  assert.strictEqual(g.freeSpins, 8);
+  assert.strictEqual(g.checkScatter().award, FS[4] - FS[3]); // topped up
+  assert.strictEqual(g.freeSpins, FS[4]);
   const g5 = slotGame([[SC, SC, SC, SC, SC], [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]]);
-  assert.strictEqual(g5.checkScatter().award, 12);
+  assert.strictEqual(g5.checkScatter().award, FS[5]);
+  // while playing a free spin, scatters don't give more free spins
+  const r5 = slotGame([[SC, SC, SC, 0, 1], [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]]); r5.spinFree = true;
+  assert.strictEqual(r5.checkScatter(), null); assert.strictEqual(r5.freeSpins, 0);
   // free spins: the spin uses one, and wins are doubled
   const f = slotGame([[0, 1, 2, 3, 4], [5, 5, 5, 1, 2], [3, 3, 0, 1, 2]]);
   f.freeSpins = 2; f.spin();
@@ -526,6 +530,15 @@ test('one move that re-spins ' + G.CFG.frenzyAt + '+ reels is a REEL FRENZY with
     } else assert.ok(!r.frenzy);
   }
   assert.ok(seen);
+});
+
+test('the round clock: TIME UP ends the game, and the clock is saved', () => {
+  const g = new G.Game(21); g.spin(); g.clock = 123.5;
+  const back = G.Game.load(JSON.parse(JSON.stringify(g.toSave())));
+  assert.strictEqual(back.clock, 123.5);
+  g.endByTime();
+  assert.ok(g.over && g.timeUp && !g.canSpin() && !g.canMove());
+  assert.ok(G.CFG.roundSecs > 0 && G.CFG.roundSecs <= 420, 'a round is 7 minutes or less');
 });
 
 console.log(`\n${passed} tests passed`);

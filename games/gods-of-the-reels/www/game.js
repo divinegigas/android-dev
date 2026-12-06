@@ -43,18 +43,20 @@ const CFG = {
     [500, 1500, 5000],   // sacred lotus
     [1000, 3000, 10000], // WILD: Ra sun disk
   ],
-  freeSpinsFor: [0, 0, 0, 5, 8, 12], // free spins for 3, 4, 5+ SCATTER reels on the machine
+  freeSpinsFor: [0, 0, 0, 3, 4, 5], // free spins for 3, 4, 5+ SCATTER reels on the machine
+  freeSpinRetrigger: false, // can free spins win more free spins? (off: keeps a round under about 7 minutes)
   freeSpinMult: 2,       // payline wins during free spins are multiplied by this
 
   // ---- the game loop: SPIN gives you moves; run out of spins and moves and the game is over
-  startSpins: 3,         // spins you start a game with
+  startSpins: 4,         // spins you start a game with
+  roundSecs: 420,        // the round clock: 7 minutes of play, then TIME'S UP ends the game (most games end sooner)
   // The spin decides your moves: movesBase, plus what every one of the 15 reels lands on (rarer = more), at least movesMin.
   // Moves are counted up on screen as each column stops. Unused moves are lost when you spin again.
-  movesBase: 2,
-  reelMoves: [0, 0, 1, 1, 1, 2, 2, 3, 1], // per symbol: scarab, ankh, eye, cat, pyramid, pharaoh, lotus, WILD, sarcophagus
-  movesMin: 8,           // a dud spin still gives this many (averages about 14.5, usually 10 to 20)
-  meterStart: 2500,      // match points needed to fill the spin meter the first time (fills give +1 SPIN)
-  meterGrow: 2,          // each fill doubles the next one (2,500, 5,000, 10,000 ...), so spins dry up and the game ends
+  movesBase: 1,
+  reelMoves: [0, 0, 0, 1, 1, 1, 1, 2, 1], // per symbol: scarab, ankh, eye, cat, pyramid, pharaoh, lotus, WILD, sarcophagus
+  movesMin: 5,           // a dud spin still gives this many (averages about 8.5, usually 6 to 12)
+  meterStart: 3000,      // match points needed to fill the spin meter the first time (fills give +1 SPIN)
+  meterGrow: 2,          // each fill doubles the next one (3,000, 6,000, 12,000 ...), so spins dry up and the game ends
   bonusSpecial: 1,       // extra moves for making a special piece
   bonusCombo: 1,         // extra moves for swapping two specials together
   bonusChain: [0, 0, 0, 0, 1, 1, 2], // extra moves for a cascade of 1, 2, 3, ... (last repeats)
@@ -483,6 +485,8 @@ class Game {
     this.stuck = false;               // no move left on the board: spin to deal a new one
     this.jackpot = 0; this.jackpotTarget = CFG.jackpotStart; this.jackpots = 0;
     this.frenzies = 0;
+    this.clock = 0;        // seconds of play so far (art.js runs it; CFG.roundSecs ends the round)
+    this.timeUp = false;
     this.over = false;
     this.paid = {};        // line -> 'symbol:count' already paid since the last full spin
     this.lastScatter = 0;  // scatter reels already rewarded since the last full spin
@@ -543,6 +547,7 @@ class Game {
   checkScatter() {
     let n = 0; for (let k = 0; k < NREELS; k++) if (this.effSym(k) === SCATTER) n++;
     if (n < 3 || n <= this.lastScatter) return null;
+    if (!CFG.freeSpinRetrigger && this.spinFree) return null; // no more free spins while playing free spins
     const award = CFG.freeSpinsFor[Math.min(n, 5)] - CFG.freeSpinsFor[Math.min(Math.max(this.lastScatter, 0), 5)];
     this.lastScatter = n;
     this.freeSpins += award;
@@ -702,12 +707,14 @@ class Game {
   /** Moves you can still make before you must spin. */
   canMove() { return !this.over && !this.stuck && this.movesLeft > 0; }
   checkOver() { if (!this.canMove() && !this.canSpin()) this.over = true; return this.over; }
+  /** The round clock ran out: no more spins or moves, the game is over. */
+  endByTime() { this.timeUp = true; this.spinsLeft = 0; this.freeSpins = 0; this.movesLeft = 0; this.over = true; }
 
   // ---------------------------------------------------------------- saving a game in progress
   toSave() {
     const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
       'paid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
-      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies'];
+      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'clock', 'timeUp'];
     const o = {}; for (const k of keys) o[k] = this[k];
     o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);
     o.reels = this.reelsSnapshot();

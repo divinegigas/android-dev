@@ -15,7 +15,19 @@ const path = require('path');
   const E = (fn, arg) => pg.evaluate(fn, arg);
   const shot = async name => { await pg.screenshot({ path: path.join(out, name + '.png') }); console.log('shot', name); };
   const step = (n = 30) => E(n => GODS.step(1 / 60, n), n);
-  await E(() => { GODS.frozen = true; GODS.newGame(7, { spinsLeft: 99, movesLeft: 999 }); GODS.step(1 / 60, 120); });
+  // the title screen, the table select and the 3-2-1 count-in that spins by itself
+  await E(() => { GODS.frozen = true; GODS.step(1 / 60, 90); });
+  const menus = { title: await E(() => GODS.S.screen) };
+  await shot('00a_title');
+  await E(() => { GODS.tapButton('play'); GODS.step(1 / 60, 30); }); menus.tables = await E(() => GODS.S.screen);
+  await shot('00b_tables');
+  await E(() => { GODS.tapButton('table'); GODS.step(1 / 60, 70); }); menus.count = await E(() => GODS.S.screen);
+  await shot('00c_count');
+  menus.after = await E(() => { GODS.step(1 / 60, 140); return { screen: GODS.S.screen, spins: GODS.game.spins, ph: GODS.S.ph && GODS.S.ph.kind }; });
+  console.log('menus', JSON.stringify(menus));
+  const menusOk = menus.title === 'title' && menus.tables === 'tables' && menus.count === 'count' && menus.after.screen === 'game' && menus.after.spins === 1;
+  // the rest of the run plays without the round clock (it gets its own check at the end)
+  await E(() => { GODS.CFG.roundSecs = 1e9; GODS.newGame(7, { spinsLeft: 99, movesLeft: 999 }); GODS.step(1 / 60, 120); });
   await shot('01_board');
 
   // a normal move by swipe: watch the clear and the fall
@@ -283,7 +295,21 @@ const path = require('path');
   const again = await E(() => ({ overlay: GODS.S.overlay, spins: GODS.game.spinsLeft, moves: GODS.game.movesLeft, score: GODS.game.score }));
   console.log('game over', JSON.stringify({ over, rec, again }));
   await shot('50_play_again');
-  const loopOk = first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
+  // the round clock: run it out mid-game and the round ends with TIME'S UP and the game-over screen
+  const timeUp = await E(() => {
+    GODS.newGame(31); GODS.doSpin(true); for (let k = 0; k < 3000 && GODS.busy(); k++) GODS.step(1 / 60, 1);
+    GODS.CFG.roundSecs = 420; GODS.game.clock = 410; GODS.step(1 / 60, 60);
+    const mid = { left: 420 - GODS.game.clock, over: GODS.game.over };
+    for (let k = 0; k < 1200 && !GODS.game.over; k++) GODS.step(1 / 60, 1);
+    GODS.step(1 / 60, 20);
+    return { mid, over: GODS.game.over, timeUp: GODS.game.timeUp, banner: GODS.S.banner && GODS.S.banner.s };
+  });
+  await shot('51_time_up');
+  await E(() => { for (let k = 0; k < 600 && GODS.S.overlay !== 'over'; k++) GODS.step(1 / 60, 1); GODS.step(1 / 60, 200); });
+  await shot('52_time_up_over');
+  const timeOk = timeUp.over && timeUp.timeUp && !timeUp.mid.over && (await E(() => GODS.S.overlay)) === 'over';
+  console.log('time up', JSON.stringify(timeUp), timeOk);
+  const loopOk = menusOk && timeOk && first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
   console.log('loop ok', loopOk);
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');

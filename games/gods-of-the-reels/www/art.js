@@ -651,7 +651,11 @@ function startPhase(ph) {
 function beginSpin(ph) {
   const stops = []; let extra = 0;
   for (let c = 0; c < REELS_X; c++) { if (ph.tease[c]) extra += 1.4; stops.push(1.1 + c * 0.42 + extra); }
-  ph.stops = stops; ph.dur = stops[REELS_X - 1] + 0.7; ph.nextTick = 0;
+  // after the last stop, every reel that gives moves is counted one at a time (MOVE_STEP apart), then the result
+  const givers = ph.moves.per.filter(v => v > 0).length;
+  ph.countAt = stops[REELS_X - 1] + 0.45;
+  ph.dur = ph.countAt + givers * MOVE_STEP + (ph.moves.topUp > 0 ? 0.6 : 0) + 0.8; ph.nextTick = 0;
+  ph.stops = stops;
   S.hype = Math.max(S.hype, S.now + ph.dur); // the cabinet lights chase the whole spin
   S.rv = ph.reelsAfter; S.winShow = null;
   S.spinA = ph.reels.map(r => r.held ? null : { t0: S.now + 0.12, dur: stops[r.k % REELS_X] - 0.12, from: r.from, to: r.to });
@@ -678,14 +682,30 @@ function beginSpin(ph) {
     for (let row = 0; row < REELS_Y; row++) { const k = row * REELS_X + c; if (S.rv[k].sym === SCATTER && !S.rv[k].wild) { n++; scat++; S.hitFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff6ab0', 14); } }
     if (n) sfx('chime', 0.5 + 0.1 * scat, [1, 1.26, 1.5, 2, 2.52][Math.min(scat, 5) - 1]);
     if (c + 1 < REELS_X && ph.tease[c + 1]) sfx('tease', 0.45);
-    // moves: each reel in this column adds its symbol's moves, flying up as a green +N, and the counter climbs
-    let got = 0;
-    for (let row = 0; row < REELS_Y; row++) { const k = row * REELS_X + c, v = ph.moves.per[k]; if (!v) continue; got += v; floater('+' + v, reelCX(k), reelCY(k) + 6 * L.u, '#8affc0', 18 + v * 5, 1.2); }
-    if (got) { S.hud.moves += got; S.movesFx = S.now + 0.1; sfx('coin', 0.3 + got * 0.06, 1 + (S.hud.moves - ph.moves.base) * 0.025); }
-    if (c === REELS_X - 1 && ph.moves.topUp > 0) later(0.45, () => { if (S.ph !== ph) return; S.hud.moves += ph.moves.topUp; S.movesFx = S.now; floater('+' + ph.moves.topUp + ' (MIN ' + CFG.movesMin + ')', L.W / 2 + 120 * L.u, Y(128), '#8affc0', 10, 1.2); sfx('charge', 0.4, 1.1); });
-    if (c === REELS_X - 1) later(ph.moves.topUp > 0 ? 0.9 : 0.4, () => { if (S.ph !== ph) return; S.movesFx = S.now; if (ph.moves.total >= 18 && !(S.lastSpin && S.lastSpin.points)) { banner(ph.moves.total + ' MOVES!', 'THE GODS ARE GENEROUS'); sfx('bell', 0.5); sparkle(L.W / 2 + 132 * L.u, Y(118), '#8affc0', 24); } });
+    // moves: once the last column lands, the reels that give moves light up one by one, left to right
+    if (c === REELS_X - 1) countMoves(ph);
   }));
   if (ph.free) banner('FREE SPIN', S.game.freeSpins + ' LEFT AFTER THIS · LINE WINS ×' + CFG.freeSpinMult);
+}
+const MOVE_STEP = 0.24; // seconds between reels as the moves are counted after a spin
+/** After a spin: each reel that gives moves flashes and pops its green +N, and the MOVES counter ticks up. */
+function countMoves(ph) {
+  const order = [];
+  for (let c = 0; c < REELS_X; c++) for (let row = 0; row < REELS_Y; row++) { const k = row * REELS_X + c; if (ph.moves.per[k] > 0) order.push(k); }
+  order.forEach((k, n) => later(0.45 + n * MOVE_STEP, () => {
+    if (S.ph !== ph) return;
+    const v = ph.moves.per[k];
+    S.hud.moves += v; S.movesFx = S.now; S.hitFx[k] = S.now;
+    floater('+' + v, reelCX(k), reelCY(k) + 6 * L.u, '#8affc0', 20 + v * 6, 1.1);
+    sparkle(reelCX(k), reelCY(k), '#8affc0', 8 + v * 4);
+    sfx('coin', 0.45, 0.9 + n * 0.05); buzz(8);
+  }));
+  const end = 0.45 + order.length * MOVE_STEP;
+  if (ph.moves.topUp > 0) later(end, () => { if (S.ph !== ph) return; S.hud.moves += ph.moves.topUp; S.movesFx = S.now; floater('+' + ph.moves.topUp + ' (MIN ' + CFG.movesMin + ')', L.W / 2 + 120 * L.u, Y(128), '#8affc0', 10, 1.2); sfx('charge', 0.4, 1.1); });
+  later(end + (ph.moves.topUp > 0 ? 0.6 : 0.1), () => {
+    if (S.ph !== ph) return; S.movesFx = S.now; sfx('charge', 0.5, 1.3);
+    if (ph.moves.total >= 12 && !(S.lastSpin && S.lastSpin.points)) { banner(ph.moves.total + ' MOVES!', 'THE GODS ARE GENEROUS'); sfx('bell', 0.5); sparkle(L.W / 2 + 132 * L.u, Y(118), '#8affc0', 24); }
+  });
 }
 /** For each payline: how many reels from the left match (WILD counts as anything; SCATTER breaks a line). */
 function lineRuns(rv) {
@@ -1212,7 +1232,11 @@ function drawHud() {
   text(ctx, 'GODS OF THE REELS', L.W / 2, Y(26), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(14), Y(38)), stroke: '#3a1400', strokeW: 4 * u });
   ctx.restore();
   const best = Math.max(SAVE.bests[THEME.id] || 0, g.score);
-  text(ctx, '— ' + THEME.name + ' · BEST ' + best.toLocaleString('en-US') + ' —', L.W / 2, Y(48), 10 * u, { fill: '#e8c87a' });
+  // the round clock (and the best score): red and throbbing in the last minute
+  const left = Math.max(0, Math.ceil(CFG.roundSecs - g.clock)), clk = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), late = left <= 60 && g.spins > 0 && !g.over;
+  ctx.save(); ctx.translate(L.W / 2, Y(48)); const ck = late ? 1 + 0.06 * Math.sin(S.now * 8) + (S.now - (S.clockFx || -9) < 0.3 ? 0.15 : 0) : 1; ctx.scale(ck, ck);
+  text(ctx, 'BEST ' + best.toLocaleString('en-US') + '   ·   TIME ' + clk, 0, 0, (late ? 11 : 10) * u, { weight: late ? 900 : 700, fill: late ? '#ff6a5a' : '#e8c87a' });
+  ctx.restore();
   // score (rolls up, never snaps)
   const sx = L.W / 2, sy = Y(80);
   rrect(ctx, sx - 96 * u, sy - 20 * u, 192 * u, 40 * u, 10 * u); ctx.fillStyle = goldGrad(ctx, sy - 20 * u, sy + 20 * u); ctx.fill();
@@ -1297,7 +1321,7 @@ function drawHud() {
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 4c · TREASURE OF RA, REEL FRENZY, BIG WINS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 5 · TITLE SCREEN, TABLES, COUNTDOWN', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -1430,6 +1454,8 @@ function drawCabinet() {
 function draw() {
   S.buttons = [];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (S.screen === 'title') { drawTitleScreen(); return; }
+  if (S.screen === 'tables') { drawTablesScreen(); return; }
   ctx.drawImage(BG, 0, 0);
   ctx.save();
   if (S.shake) ctx.translate(rand(-1, 1) * S.shake, rand(-1, 1) * S.shake);
@@ -1454,9 +1480,12 @@ function draw() {
   if (S.overlay === 'bigwin') { S.buttons = [{ id: 'skipbig', r: [0, 0, L.W, L.H] }]; drawBigWin(); drawFx(); }
   if (S.overlay === 'pays') { S.buttons = [{ id: 'closepays', r: [0, 0, L.W, L.H] }]; drawPays(); }
   if (S.overlay === 'over') { S.buttons = []; drawGameOver(); drawFx(); }
+  if (S.screen === 'count') { S.buttons = []; drawCount(); }
 }
 function update(dt) {
   S.now += dt;
+  if (S.screen === 'count') updateCount();
+  updateClock(dt);
   if (S.timers.length) { const due = S.timers.filter(t => t.at <= S.now); S.timers = S.timers.filter(t => t.at > S.now); due.forEach(t => t.fn()); }
   if (S.ph) {
     S.phT += dt;
@@ -1480,6 +1509,165 @@ function update(dt) {
     S.hint = all.length ? all[(Math.random() * all.length) | 0] : null;
   }
   updateFx(dt);
+}
+
+// ================================================================== title screen, table select, countdown
+// S.screen: 'title' (logo + PLAY) -> 'tables' (choose a table; only the Temple of Ra for now) -> 'count'
+// (3, 2, 1 over the blurred machine, the blur fading as it nears zero, then the first spin happens by itself) -> 'game'.
+const COUNT_LEN = 3;
+const TABLES = [{ id: 'egypt', name: 'TEMPLE OF RA', sub: 'EGYPT · 5×3 REELS · 10 LINES', preview: [[6, 2, 7, 2, 5], [3, 7, 8, 7, 4], [1, 4, 6, 3, 0]] }];
+let BLURC = null;
+function playPill(id, label, sub, cxp, cyp, w, h) {
+  const u = L.u, x = cxp - w / 2, y = cyp - h / 2, pressed = S.pressed === id;
+  ctx.save(); ctx.translate(cxp, cyp); const k = pressed ? 0.94 : 1 + 0.035 * Math.sin(S.now * 5); ctx.scale(k, k); ctx.translate(-cxp, -cyp);
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 + 0.2 * Math.sin(S.now * 5);
+  ctx.drawImage(SPR.aura, cxp - w * 0.75, cyp - h * 1.4, w * 1.5, h * 2.8); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  rrect(ctx, x, y, w, h, h / 2); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
+  rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, h / 2 - 4 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, ['#ff7a3a', '#c02a10', '#700a00']); ctx.fill();
+  // a shine sweeping across
+  ctx.save(); rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, h / 2 - 4 * u); ctx.clip();
+  const sx = x - w + ((S.now * 0.5) % 1.6) * w * 2; ctx.fillStyle = lin(ctx, sx, 0, sx + w * 0.4, 0, ['rgba(255,255,255,0)', 'rgba(255,240,200,0.35)', 'rgba(255,255,255,0)']); ctx.fillRect(sx, y, w * 0.4, h); ctx.restore();
+  text(ctx, label, cxp, cyp - (sub ? 5 : 0) * u, h * 0.42, { font: F_TITLE, fill: '#fff4c0', stroke: '#3a0a00', strokeW: 4 * u });
+  if (sub) text(ctx, sub, cxp, cyp + h * 0.3, 8 * u, { weight: 900, fill: '#ffd8a0' });
+  ctx.restore();
+  S.buttons.push({ id, r: [x, y, w, h] });
+}
+function sunburst(x, y, r, n, alpha, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * TAU, a1 = a0 + TAU / n / 2;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, a0, a1); ctx.closePath();
+    ctx.fillStyle = `rgba(255,200,90,${alpha})`; ctx.fill();
+  }
+  ctx.restore();
+}
+function drawTitleScreen() {
+  const u = L.u, t = S.now;
+  ctx.drawImage(BG, 0, 0);
+  // symbols drifting up through the night
+  for (let i = 0; i < 16; i++) {
+    const sp = 18 + (i * 37) % 23, span = L.H + 120 * u, y = L.H + 60 * u - ((t * sp * u + i * 97 * u) % span);
+    const x = ((i * 0.618) % 1) * L.W + Math.sin(t * 0.6 + i) * 14 * u, n = (26 + (i % 3) * 8) * u;
+    ctx.globalAlpha = 0.18 + 0.12 * (i % 3); ctx.drawImage(SPR.plain[i % NSYM], x - n / 2, y - n / 2, n, n);
+  }
+  ctx.globalAlpha = 1;
+  // the sun disk of Ra, rays turning behind it, the gods' symbols circling
+  const sx = L.W / 2, sy = Y(390);
+  sunburst(sx, sy, 330 * u, 18, 0.07, t * 0.12);
+  sunburst(sx, sy, 220 * u, 12, 0.06, -t * 0.2);
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 + 0.15 * Math.sin(t * 2);
+  ctx.drawImage(SPR.aura, sx - 150 * u, sy - 150 * u, 300 * u, 300 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < 7; i++) {
+    const a = t * 0.35 + i / 7 * TAU, r = 118 * u, n = 40 * u, x = sx + Math.cos(a) * r, y = sy + Math.sin(a) * r * 0.42;
+    if (Math.sin(a) < 0) { ctx.globalAlpha = 0.55; ctx.drawImage(SPR.plain[i], x - n * 0.4, y - n * 0.4, n * 0.8, n * 0.8); ctx.globalAlpha = 1; }
+  }
+  const hs = hugeSprite(WILD), k = 1 + 0.04 * Math.sin(t * 2.2), hn = 150 * u * k;
+  ctx.drawImage(hs, sx - hn / 2, sy - hn / 2, hn, hn);
+  for (let i = 0; i < 7; i++) {
+    const a = t * 0.35 + i / 7 * TAU, r = 118 * u, n = 40 * u, x = sx + Math.cos(a) * r, y = sy + Math.sin(a) * r * 0.42;
+    if (Math.sin(a) >= 0) ctx.drawImage(SPR.plain[i], x - n / 2, y - n / 2, n, n);
+  }
+  // the title
+  const fl = Math.sin(t * 1.4) * 3 * u;
+  text(ctx, '✦  SPIN · MATCH · BE A GOD  ✦', L.W / 2, Y(78), 9 * u, { weight: 900, fill: '#e8c87a' });
+  text(ctx, 'GODS', L.W / 2, Y(140) + fl, 58 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(112), Y(168)), stroke: '#3a1400', strokeW: 6 * u });
+  text(ctx, '— OF THE —', L.W / 2, Y(188) + fl, 17 * u, { font: F_TITLE, fill: '#ffe9a0', stroke: '#3a1400', strokeW: 3 * u });
+  text(ctx, 'REELS', L.W / 2, Y(236) + fl, 58 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(208), Y(264)), stroke: '#3a1400', strokeW: 6 * u });
+  // glints on the title
+  for (let i = 0; i < 3; i++) { const g = (t * 0.7 + i / 3) % 1; if (g < 0.12) sparkleOnce(L.W / 2 + (i - 1) * 70 * u, Y(140 + (i % 2) * 96)); }
+  playPill('play', 'PLAY', '', L.W / 2, Y(585), 210 * u, 70 * u);
+  const best = SAVE.bests[THEME.id] || 0;
+  if (best) text(ctx, 'BEST SCORE  ' + best.toLocaleString('en-US'), L.W / 2, Y(645), 11 * u, { weight: 900, fill: '#ffe27a' });
+  drawFx();
+}
+const glintAt = {};
+function sparkleOnce(x, y) { const key = Math.round(x) + ',' + Math.round(y); if (glintAt[key] && S.now - glintAt[key] < 0.5) return; glintAt[key] = S.now; sparkle(x, y, '#fff6c8', 6); }
+function drawTablesScreen() {
+  const u = L.u, t = S.now;
+  ctx.drawImage(BG, 0, 0);
+  sunburst(L.W / 2, Y(300), 400 * u, 20, 0.04, t * 0.08);
+  button('back', '‹ BACK', 14 * u, Y(18), 74 * u, 30 * u);
+  text(ctx, 'CHOOSE YOUR TABLE', L.W / 2, Y(82), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(70), Y(94)), stroke: '#3a1400', strokeW: 4 * u });
+  const T = TABLES[0], x = 28 * u, w = L.W - 56 * u, y = Y(118), h = 392 * u, pressed = S.pressed === 'table';
+  ctx.save(); const k = pressed ? 0.97 : 1 + 0.01 * Math.sin(t * 3); ctx.translate(L.W / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-L.W / 2, -y - h / 2);
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 + 0.15 * Math.sin(t * 3);
+  ctx.drawImage(SPR.aura, x - 40 * u, y - 40 * u, w + 80 * u, h + 80 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  rrect(ctx, x, y, w, h, 18 * u); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
+  rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 15 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, ['#1e3a86', '#0a1236', '#160a2a']); ctx.fill();
+  text(ctx, T.name, L.W / 2, y + 34 * u, 24 * u, { font: F_TITLE, fill: goldGrad(ctx, y + 22 * u, y + 46 * u), stroke: '#2a0a00', strokeW: 4 * u });
+  text(ctx, T.sub, L.W / 2, y + 60 * u, 9 * u, { weight: 900, fill: '#e8c87a' });
+  // a little machine: 5 x 3 reels, gently bobbing, with a shine running over them
+  const ts = 50 * u, gap = 4 * u, gw = ts * 5 + gap * 4, gx = L.W / 2 - gw / 2, gy = y + 80 * u;
+  rrect(ctx, gx - 6 * u, gy - 6 * u, gw + 12 * u, ts * 3 + gap * 2 + 12 * u, 8 * u); ctx.fillStyle = goldGrad(ctx, gy, gy + ts * 3); ctx.fill();
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
+    const tx = gx + c * (ts + gap), ty = gy + r * (ts + gap);
+    ctx.fillStyle = lin(ctx, 0, ty, 0, ty + ts, ['#0a1440', '#22408e', '#0a1440']); ctx.fillRect(tx, ty, ts, ts);
+    const sym = T.preview[r][c], b = Math.sin(t * 2 + c * 0.8 + r) * 2 * u, n = ts * 0.84;
+    ctx.drawImage(SPR.plain[sym], tx + (ts - n) / 2, ty + (ts - n) / 2 + b, n, n);
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(gx, gy, gw, ts * 3 + gap * 2); ctx.clip();
+  const shx = gx - gw + ((t * 0.35) % 1.5) * gw * 2; ctx.fillStyle = lin(ctx, shx, 0, shx + 80 * u, 0, ['rgba(255,255,255,0)', 'rgba(255,240,200,0.25)', 'rgba(255,255,255,0)']); ctx.fillRect(shx, gy, 80 * u, ts * 3 + gap * 2); ctx.restore();
+  const best = SAVE.bests[T.id] || 0, saved = S.game.spins > 0 && !S.game.over;
+  text(ctx, best ? 'BEST  ' + best.toLocaleString('en-US') : 'NO SCORE YET', L.W / 2, gy + ts * 3 + gap * 2 + 26 * u, 12 * u, { weight: 900, fill: '#ffe27a' });
+  text(ctx, '7-MINUTE ROUNDS', L.W / 2, gy + ts * 3 + gap * 2 + 44 * u, 8.5 * u, { weight: 600, fill: '#c8b48a' });
+  ctx.restore();
+  S.buttons.push({ id: 'table', r: [x, y, w, h] });
+  playPill('table', saved ? 'CONTINUE' : 'PLAY', saved ? 'YOUR GAME IS WAITING' : '', L.W / 2, y + h - 40 * u, 190 * u, 52 * u);
+  // the tables still to come
+  for (let i = 0; i < 2; i++) {
+    const cw = 146 * u, ch = 76 * u, cx2 = L.W / 2 + (i ? 6 : -152) * u, cy2 = Y(532);
+    rrect(ctx, cx2, cy2, cw, ch, 12 * u); ctx.fillStyle = 'rgba(20,16,40,0.75)'; ctx.fill(); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = 'rgba(232,200,122,0.35)'; ctx.stroke();
+    text(ctx, '?', cx2 + cw / 2, cy2 + 30 * u, 26 * u, { font: F_TITLE, fill: 'rgba(232,200,122,0.45)' });
+    text(ctx, 'COMING SOON', cx2 + cw / 2, cy2 + 60 * u, 8.5 * u, { weight: 900, fill: 'rgba(232,200,122,0.55)' });
+  }
+  drawFx();
+}
+/** The round clock runs while you play (not on menus, overlays or before the first spin); at zero the round ends. */
+function updateClock(dt) {
+  const g = S.game;
+  if (S.screen !== 'game' || S.overlay || g.over || g.spins === 0) return;
+  const before = CFG.roundSecs - g.clock;
+  g.clock += dt;
+  const left = CFG.roundSecs - g.clock;
+  if (left <= 10 && Math.ceil(left) !== Math.ceil(before) && left > 0) { sfx('tick', 0.6, 1.4); S.clockFx = S.now; }
+  if (before > 60 && left <= 60) { banner('ONE MINUTE LEFT', 'MAKE IT COUNT'); sfx('tease', 0.5); }
+  if (left <= 0 && !busy()) {
+    g.clock = CFG.roundSecs; g.endByTime(); S.hint = null; S.sel = -1; syncHud(); saveGame();
+    banner("TIME'S UP!", 'THE ROUND IS OVER'); sfx('lock', 0.7); buzz([60, 40, 160]); S.shake = 8 * L.u;
+    later(1.6, () => { if (S.game === g && S.overlay !== 'over') showGameOver(); });
+  }
+}
+/** Pick a table: count in 3, 2, 1 over the blurred machine, then spin by itself (or carry on a saved game). */
+function startCount() { S.screen = 'count'; S.count = { t0: S.now, n: 0 }; S.sel = -1; S.hint = null; }
+function updateCount() {
+  const c = S.count, t = S.now - c.t0, n = Math.floor(t) + 1;
+  if (n > c.n && n <= COUNT_LEN) { c.n = n; sfx('dun' + Math.min(4, n), 0.55 + n * 0.1); buzz(20 + n * 10); S.shake = Math.max(S.shake, n * 2 * L.u); }
+  if (t >= COUNT_LEN) {
+    S.screen = 'game'; S.count = null; S.lastAct = S.now;
+    const g = S.game;
+    if (g.spins === 0 || (!g.canMove() && g.canSpin())) doSpin(true);
+    else banner('WELCOME BACK', 'YOUR GAME IS WHERE YOU LEFT IT');
+  }
+}
+function drawCount() {
+  const u = L.u, t = S.now - S.count.t0, k = clamp(1 - t / COUNT_LEN, 0, 1);
+  // a light blur over the machine that clears as the count nears zero (drawn small and stretched back: cheap on phones)
+  const sw = Math.max(1, Math.round(cv.width / 3)), sh = Math.max(1, Math.round(cv.height / 3));
+  if (!BLURC || BLURC.width !== sw || BLURC.height !== sh) { BLURC = document.createElement('canvas'); BLURC.width = sw; BLURC.height = sh; }
+  const b = BLURC.getContext('2d'); b.clearRect(0, 0, sw, sh); b.filter = 'blur(' + (2 + 3 * k).toFixed(1) + 'px)'; b.drawImage(cv, 0, 0, sw, sh); b.filter = 'none';
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = k; ctx.drawImage(BLURC, 0, 0, cv.width, cv.height);
+  ctx.globalAlpha = 1; ctx.fillStyle = `rgba(6,3,20,${0.45 * k})`; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore();
+  const n = COUNT_LEN - Math.floor(t), f = t % 1;
+  if (n < 1) return;
+  const cyp = Y(330), pop = f < 0.18 ? 1.8 - f / 0.18 * 0.8 : 1 - (f - 0.18) * 0.08, a = f > 0.8 ? (1 - f) / 0.2 : 1;
+  // a ring bursting out with each number
+  ctx.save(); ctx.globalAlpha = (1 - f) * 0.8; ctx.lineWidth = (6 - f * 5) * u; ctx.strokeStyle = '#ffd34a';
+  ctx.beginPath(); ctx.arc(L.W / 2, cyp, (50 + f * 110) * u, 0, TAU); ctx.stroke(); ctx.restore();
+  text(ctx, TABLES[0].name, L.W / 2, Y(196), 12 * u, { font: F_TITLE, fill: '#e8c87a', stroke: '#2a0a00', strokeW: 3 * u });
+  text(ctx, 'GET READY', L.W / 2, Y(222), 17 * u, { font: F_TITLE, fill: '#ffe9a0', stroke: '#2a0a00', strokeW: 3 * u });
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(L.W / 2, cyp); ctx.scale(pop, pop);
+  text(ctx, String(n), 0, 0, 120 * u, { font: F_TITLE, fill: goldGrad(ctx, -60 * u, 60 * u), stroke: '#3a1400', strokeW: 8 * u });
+  ctx.restore();
 }
 
 // ================================================================== actions
@@ -1533,7 +1721,7 @@ function afterSettle(r) {
   const spinsKept = S.hud.spins;
   syncHud(); if (r && r.spinsEarned > 0) { S.hud.spins = spinsKept; S.hud.meter = 1; }
   saveGame();
-  if (g.over) {
+  if (g.over && !g.timeUp) {
     S.hint = null;
     later(r && r.spinsEarned ? 1.2 : 0.7, () => {
       if (S.game !== g || S.overlay === 'over') return;
@@ -1602,7 +1790,7 @@ function onDown(x, y) {
   audioUnlock();
   const b = hitButton(x, y);
   if (b) { S.pressed = b.id; return; }
-  if (S.overlay) return;
+  if (S.overlay || S.screen !== 'game') return;
   const i = cellAt(x, y);
   if (i >= 0 && !busy()) S.drag = { i, x, y };
 }
@@ -1628,8 +1816,11 @@ function onUp(x, y) {
   if (S.sel >= 0) sfx('land', 0.4, 1.5);
 }
 function pressButton(id) {
-  if (id === 'spin') doSpin();
-  else if (id === 'again') { if (S.overlay === 'over') newGame(); }
+  if (id === 'play') { S.screen = 'tables'; sfx('special', 0.5); buzz(15); }
+  else if (id === 'back') { S.screen = 'title'; sfx('pop', 0.5); }
+  else if (id === 'table') { sfx('lever', 0.5); buzz(25); startCount(); }
+  else if (id === 'spin') doSpin();
+  else if (id === 'again') { if (S.overlay === 'over') { newGame(); startCount(); } }
   else if (id === 'pays') S.overlay = 'pays';
   else if (id === 'closepays') S.overlay = null;
   else if (id === 'skipbig') { if (S.big && S.now - S.big.t0 > 0.8) endBigWin(); }
@@ -1637,7 +1828,7 @@ function pressButton(id) {
     if (busy()) return;
     const g = S.game, started = g.spins > 0 && !g.over;
     if (started && !(S.confirm && S.confirm.id === 'new')) { S.confirm = { id: 'new', t0: S.now }; sfx('tease', 0.3); return; }
-    S.confirm = null; if (started) recordBest(); newGame();
+    S.confirm = null; if (started) recordBest(); newGame(); startCount();
   }
   else if (id === 'gift') giftSpecials();
   else if (id === 'music') { SAVE.music = !SAVE.music; saveNow(); MUSIC.sync(); }
@@ -1662,7 +1853,7 @@ function frame(ts) {
 S.game = Game.load(SAVE.game[THEME.id]) || new Game();
 if (S.game.over) S.game = new Game();
 S.rv = S.game.reelsSnapshot(); syncHud(); S.meterDisp = S.hud.meter; S.disp = S.game.score;
-if (S.game.spins > 0) later(0.3, () => banner('WELCOME BACK', 'YOUR GAME IS WHERE YOU LEFT IT'));
+S.screen = 'title';
 window.addEventListener('resize', resize);
 resize();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => build());
@@ -1678,7 +1869,8 @@ window.GODS = {
   swipe(a, b) { const p = this.cellCenter(a), q = this.cellCenter(b); onDown(p.x, p.y); onMove(q.x, q.y); onUp(q.x, q.y); },
   cellCenter(i) { return { x: cellX(i), y: cellY(i) }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
-  busy, newGame, trySwap, giftSpecials, doSpin, showGameOver, saveGame, SAVE,
+  newGame(seed, test) { S.screen = 'game'; S.count = null; newGame(seed, test); },
+  startCount, busy, trySwap, giftSpecials, doSpin, showGameOver, saveGame, SAVE,
   /** Set the reels by hand (rows of 5 symbols, top to bottom) for tests. */
   setReels(rows) { rows.flat().forEach((sym, k) => Object.assign(S.game.board.reels[k], { sym, meter: 0, charge: 0, locked: false, wild: false })); S.game.paid = {}; S.game.lastScatter = 0; S.rv = S.game.reelsSnapshot(); },
   frozen: false,
