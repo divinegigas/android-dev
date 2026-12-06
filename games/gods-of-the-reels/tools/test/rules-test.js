@@ -400,12 +400,16 @@ test('a game starts with 3 spins and no moves: you must SPIN first; a spin gives
   const m = g.board.findMove();
   assert.ok(g.move(m[0], m[1]).refused, 'no moves before the first spin');
   g.spin();
-  assert.strictEqual(g.spinsLeft, G.CFG.startSpins - 1); assert.strictEqual(g.movesLeft, G.CFG.movesPerSpin);
-  const m2 = g.board.findMove(), r = g.move(m2[0], m2[1]);
+  assert.strictEqual(g.spinsLeft, G.CFG.startSpins - 1); assert.strictEqual(g.movesLeft, g.movesGiven);
+  const given = g.movesGiven, m2 = g.board.findMove(), r = g.move(m2[0], m2[1]);
   assert.ok(r.ok);
-  assert.strictEqual(g.movesLeft, G.CFG.movesPerSpin - 1 + r.bonusMoves);
+  assert.strictEqual(g.movesLeft, given - 1 + r.bonusMoves);
   g.spin(); // spinning early throws the rest of the moves away
-  assert.strictEqual(g.movesLeft, G.CFG.movesPerSpin);
+  assert.strictEqual(g.movesLeft, g.movesGiven);
+  // every spin gives a random number of moves, movesMin to movesMax, and over many spins all of them turn up
+  const seen = new Set(), h = new G.Game(11);
+  for (let k = 0; k < 400; k++) { h.spinsLeft = 5; h.spin(); seen.add(h.movesLeft); assert.ok(h.movesLeft >= G.CFG.movesMin && h.movesLeft <= G.CFG.movesMax); }
+  assert.strictEqual(seen.size, G.CFG.movesMax - G.CFG.movesMin + 1);
 });
 
 test('free spins are used before regular spins', () => {
@@ -443,7 +447,7 @@ test('a stuck board asks for a spin; out of moves and spins is game over', () =>
   const q = quiet(); g.board.cells = q.cells; g.stuck = !g.board.findMove(); g.checkOver();
   assert.ok(g.stuck && !g.over, 'stuck with spins left: not over');
   assert.ok(g.move(0, 1).refused);
-  g.spin(); assert.ok(!g.stuck && g.movesLeft === G.CFG.movesPerSpin);
+  g.spin(); assert.ok(!g.stuck && g.movesLeft === g.movesGiven && g.movesLeft >= G.CFG.movesMin);
   // out of spins: using the last moves ends the game
   g.spinsLeft = 0; g.freeSpins = 0; g.movesLeft = 1;
   const m = g.board.findMove(), r = g.move(m[0], m[1]);

@@ -1213,7 +1213,7 @@ function drawHud() {
   rrect(ctx, sx - 93 * u, sy - 17 * u, 186 * u, 34 * u, 8 * u); ctx.fillStyle = '#0c0820'; ctx.fill();
   text(ctx, 'SCORE', sx, sy - 10 * u, 7 * u, { fill: '#c8b48a' });
   text(ctx, Math.round(S.disp).toLocaleString('en-US'), sx, sy + 5 * u, 19 * u, { font: F_UI, weight: 900, fill: '#ffe27a' });
-  // SPINS left (left) and MOVES left (right): they pop when they change, MOVES glows red when nearly out
+  // SPINS left (left) and MOVES (right): moves are secret, so it shows a pulsing ? (0 once they run out)
   const pop = t0 => { const a = S.now - t0; return a >= 0 && a < 0.5 ? 1 + 0.35 * Math.sin(a / 0.5 * Math.PI) : 1; };
   const counter = (label, n, x, col, fx, warn) => {
     text(ctx, label, x, sy - 11 * u, 8.5 * u, { fill: warn ? '#ff8a7a' : '#c8b48a', weight: 900 });
@@ -1223,8 +1223,8 @@ function drawHud() {
   };
   const free = g.freeSpins > 0;
   counter(free ? 'SPINS +FREE' : 'SPINS', S.hud.spins + (free ? '+' + g.freeSpins : ''), sx - 132 * u, '#ffe27a', S.spinsFx, false);
-  const outOf = g.spins > 0 && S.hud.moves <= 3 && !g.over;
-  counter('MOVES', S.hud.moves, sx + 132 * u, '#ffffff', S.movesFx, outOf);
+  const outOf = g.spins > 0 && S.hud.moves <= 0 && !g.over;
+  counter('MOVES', outOf || g.over ? '0' : '?', sx + 132 * u, '#ffffff', S.movesFx, outOf);
   // the spin meter: match points fill it, a full meter is +1 SPIN
   const mx = sx - 96 * u, my = sy + 24 * u, mw = 192 * u, mh = 9 * u, f = clamp(S.meterDisp, 0, 1), flash = S.now - S.meterFx < 0.6;
   rrect(ctx, mx, my, mw, mh, mh / 2); ctx.fillStyle = 'rgba(0,0,20,0.75)'; ctx.fill(); ctx.lineWidth = 1 * u; ctx.strokeStyle = 'rgba(246,198,74,0.7)'; ctx.stroke();
@@ -1252,7 +1252,7 @@ function drawHud() {
   ctx.fillStyle = !can ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#5a4a3a', '#2a2018']) : free ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff6ac8', '#a01870', '#600a40']) : lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff7a3a', '#c02a10', '#700a00']);
   ctx.fill();
   const big = asking ? 'SURE?' : free ? 'FREE SPIN' : 'SPIN';
-  const sub = asking ? 'TAP AGAIN · LOSE ' + S.hud.moves + ' MOVES' : free ? g.freeSpins + ' LEFT · WINS ×' + CFG.freeSpinMult : !g.canSpin() && !g.over ? 'NO SPINS LEFT' : g.over ? 'GAME OVER' : g.spinsLeft + ' LEFT';
+  const sub = asking ? 'TAP AGAIN · LOSE YOUR MOVES' : free ? g.freeSpins + ' LEFT · WINS ×' + CFG.freeSpinMult : !g.canSpin() && !g.over ? 'NO SPINS LEFT' : g.over ? 'GAME OVER' : g.spinsLeft + ' LEFT';
   text(ctx, big, L.W / 2, sy2 - 4 * u, (free ? 20 : 24) * u, { font: F_TITLE, fill: can ? '#fff4c0' : '#a89880', stroke: '#3a0a00', strokeW: 4 * u });
   text(ctx, sub, L.W / 2, sy2 + 15 * u, 8.5 * u, { weight: 900, fill: free ? '#ffe0f0' : '#ffe0c0' });
   ctx.restore();
@@ -1261,7 +1261,7 @@ function drawHud() {
   let prompt = 'Swipe to match · Lines pay 3, 4, 5 in a row from the left', loud = false;
   if (S.confirm && S.confirm.id === 'new') { prompt = 'TAP NEW GAME AGAIN TO START OVER'; loud = true; }
   else if (!busy() && !g.over) {
-    if (g.spins === 0) { prompt = 'TAP SPIN TO START  ·  ' + CFG.movesPerSpin + ' MOVES A SPIN'; loud = true; }
+    if (g.spins === 0) { prompt = 'TAP SPIN TO START  ·  HOW MANY MOVES? A SECRET'; loud = true; }
     else if (g.stuck) { prompt = 'NO MOVES ON THE BOARD · SPIN!'; loud = true; }
     else if (g.movesLeft === 0) { prompt = 'OUT OF MOVES · SPIN!'; loud = true; }
   }
@@ -1531,8 +1531,7 @@ function afterSettle(r) {
       later(1.3, () => { if (S.game === g) showGameOver(); });
     });
   } else if (g.stuck) { banner('NO MOVES LEFT', 'SPIN FOR A FRESH BOARD'); sfx('bad', 0.5); buzz(30); }
-  else if (r && r.ok && g.movesLeft === 0) { banner('OUT OF MOVES', 'SPIN FOR ' + CFG.movesPerSpin + ' MORE'); sfx('bad', 0.4); }
-  else if (r && r.ok && g.movesLeft <= 3) sfx('tick', 0.5, 0.7);
+  else if (r && r.ok && g.movesLeft === 0) { banner('OUT OF MOVES', 'SPIN FOR MORE'); sfx('bad', 0.4); }
 }
 function showGameOver() {
   const g = S.game, { prevBest, newBest } = recordBest();

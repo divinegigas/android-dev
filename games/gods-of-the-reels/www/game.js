@@ -48,7 +48,8 @@ const CFG = {
 
   // ---- the game loop: SPIN gives you moves; run out of spins and moves and the game is over
   startSpins: 3,         // spins you start a game with
-  movesPerSpin: 15,      // match-3 moves each spin gives you (unused moves are lost when you spin again)
+  movesMin: 8,           // each spin secretly gives a random number of match-3 moves, from movesMin ...
+  movesMax: 20,          // ... to movesMax (the player never sees it; unused moves are lost when you spin again)
   meterStart: 2500,      // match points needed to fill the spin meter the first time (fills give +1 SPIN)
   meterGrow: 2,          // each fill doubles the next one (2,500, 5,000, 10,000 ...), so spins dry up and the game ends
   bonusSpecial: 1,       // extra moves for making a special piece
@@ -556,7 +557,8 @@ class Game {
     const free = this.freeSpins > 0;
     if (free) this.freeSpins--; else this.spinsLeft--;
     this.spinFree = free; this.spins++;
-    this.movesLeft = CFG.movesPerSpin; this.stuck = false;
+    this.movesLeft = CFG.movesMin + Math.floor(this.rng() * (CFG.movesMax - CFG.movesMin + 1)); this.stuck = false;
+    this.movesGiven = this.movesLeft;
     const reels = b.reels.map((r, k) => {
       const from = this.effSym(k), held = r.locked;
       r.wild = false; r.charge = 0; r.locked = false;

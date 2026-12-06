@@ -89,8 +89,9 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 
 ## The game loop (step 4)
 - A game starts with **3 SPINS** and no moves: **tap SPIN to start**. Each spin re-deals the board and gives
-  **15 MOVES** (unused moves are lost: tapping SPIN with moves left asks "SURE?" first; tap again to spin).
-  Free spins are used before regular ones and give 15 moves too.
+  a **secret number of moves, 8 to 20** (picked at random each spin and never shown: the MOVES counter is a "?",
+  so every spin could be the one that runs dry; unused moves are lost: tapping SPIN with moves left asks "SURE?" first; tap again to spin).
+  Free spins are used before regular ones and give a secret 8–20 moves too.
 - **SPINS** (left of the score) and **MOVES** (right) count down; MOVES turns red and throbs at 3 or less.
 - **Spin meter** (the gold bar under the score): points from matches fill it; a full meter gives **+1 SPIN** (a big
   "+1 SPIN!", fanfare and coins). Each fill makes the next one bigger: 2,500, then 3,750, 5,650, ...
@@ -104,7 +105,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - **Saving:** the game in progress is saved after every move and spin and when you leave the app; coming back
   shows "WELCOME BACK" and carries on. The best score and the biggest win are kept per machine (shown as
   "EGYPT · BEST ..." under the title).
-- Balance (simulated, random moves): about 7.5 spins and 130 moves a game, the meter filling 2–3 times. The meter target doubles on every fill (2,500 → 5,000 → 10,000 → 20,000 …), so even a strong player runs out of spins.
+- Balance (simulated, random moves): about 7 spins and 110 moves a game, the meter filling 2–3 times. The meter target doubles on every fill (2,500 → 5,000 → 10,000 → 20,000 …), so even a strong player runs out of spins.
 
 ## The Treasure of Ra (jackpot), REEL FRENZY and big wins
 - **Treasure of Ra:** the gold bar under SPIN. Every special you make flies into it (POWER adds 1, CROSS 2,
@@ -143,7 +144,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 | Free spins for 3 / 4 / 5+ scatter reels (`freeSpinsFor`) | 5 / 8 / 12 |
 | Line wins during free spins (`freeSpinMult`) | ×2 |
 | Spins at the start (`startSpins`) | 3 |
-| Moves per spin (`movesPerSpin`) | 15 |
+| Moves per spin, random and hidden (`movesMin`, `movesMax`) | 8 to 20 |
 | Spin meter: points for the first fill / growth per fill (`meterStart`, `meterGrow`) | 2,500 / ×2 (doubles every fill) |
 | Bonus moves: special made / two specials swapped / cascade 1, 2, 3, ... (`bonusSpecial`, `bonusCombo`, `bonusChain`) | 1 / 1 / 0, 0, 0, 0, 1, 1, 2 |
 | Treasure of Ra: worth of POWER / ORB / CROSS (`jackpotWorth`); first fill, growth (`jackpotStart`, `jackpotGrow`) | 1 / 3 / 2; 8, ×1.25 |
@@ -163,7 +164,7 @@ SCATTER (the sarcophagus) doesn't appear on match-3 cells (odds 0): it only land
   symbol records its path, which `art.js` replays.
 - The engine resolves a whole move instantly and returns a list of **phases** (`swap`, `clear`, `reels`, `fall`,
   `spin`), each with a snapshot of the board before it; `art.js` plays them as animation.
-- The loop lives in `Game` too: `spin()` (free spins first, gives `movesPerSpin`), `move()` (refused with no moves;
+- The loop lives in `Game` too: `spin()` (free spins first, gives a random `movesMin`–`movesMax`), `move()` (refused with no moves;
   bonus moves, the spin meter, `stuck` when no move is left, `over`), `toSave()` / `Game.load()`. The HUD in
   `art.js` (`S.hud`) catches up with the engine when a move's animation settles, so +MOVES and +1 SPIN land at
   the right moment.
