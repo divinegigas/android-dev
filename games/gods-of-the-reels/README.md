@@ -82,14 +82,20 @@ neighbour). A swap must make a line of 3+ or it bounces back.
   counts as anything on the lines).
 - **Free spins:** 3 / 4 / 5+ reels showing the sarcophagus (SCATTER), after a full spin or a re-spin, give 3 / 4 /
   5 free spins (more scatters later in the same spin top it up; free spins can't win more free spins, `freeSpinRetrigger`).
+- **RISING SUN:** when a whole reel column (all 3 reels) shows the Ra sun disk, after a spin, a re-spin or a reel
+  turned WILD: the machine darkens, the column becomes a dawn sky over pyramids and a huge sun rises out of it with
+  turning rays, a gong and choir, then a bell and coins, "RISING SUN!" and +1,000 (`risingSunPoints`, × the multiplier
+  in a free spin run). Once per column, and again only after the column has broken.
 - **FREE SPIN RUN:** won free spins play **straight away, back to back, by themselves**: no moves in between and the
   board is not re-dealt. Banner "FREE SPIN RUN"; the machine turns magenta and a ribbon shows "FREE SPIN 2 / 4 · WINS ×3 ·
   5 SPECIALS"; the reels roll faster than a normal spin. Every **winning line drops a special onto the board** at the reel
   where the line ends (3 in a row: POWER, 4: CROSS, 5: WILD ORB), each bursting in with a "POWER!" pop; a free spin that
-  wins nothing still drops a POWER. Line wins start at ×2 and **every winning free spin raises the multiplier** (×3, ×4 ...,
-  "×3 MULTIPLIER!" with a bell). At the end a **FREE SPIN RUN** summary (spins, specials dropped, the multiplier and the run's
-  total, BIG/MEGA/EPIC if it earns it) and "NOW USE YOUR SPECIALS!". Your moves are untouched: you go back to playing them
-  on a board loaded with specials.
+  wins nothing still drops a POWER. The whole run stays on the **slot screen**: the big reel pictures stay in front from
+  the first free spin to the summary, and each dropped special sits on top of them (bigger, glowing, with a pulsing pink
+  ring) where it will land on the board. Line wins start at ×2 and **every winning free spin raises the multiplier** (×3, ×4 ...,
+  "×3 MULTIPLIER!" across the machine with a bell). At the end a **FREE SPIN RUN** summary (spins, specials dropped, the multiplier and the run's
+  total, BIG/MEGA/EPIC if it earns it) and "NOW USE YOUR SPECIALS!". Only then do the reels fade back and the specials
+  sparkle on the board. Your moves are untouched: you go back to playing them on a board loaded with specials.
 - **The two loops feed each other:** matches make specials → specials fill the Treasure of Ra → a full Treasure gives
   3 free spins → the run drops more specials on the board → bigger matches and cascades → the Treasure fills again
   (and clears re-spin reels, which can land the scatters for more runs).
@@ -182,6 +188,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 | Bonus moves: special made / two specials swapped / cascade 1, 2, 3, ... (`bonusSpecial`, `bonusCombo`, `bonusChain`) | 1 / 1 / 0, 0, 0, 0, 1, 1, 2 |
 | Treasure of Ra: worth of POWER / ORB / CROSS (`jackpotWorth`); first fill, growth (`jackpotStart`, `jackpotGrow`) | 1 / 3 / 2; 5, ×1.25 |
 | Treasure of Ra: free spins it gives (`jackpotFreeSpins`) | 3 |
+| RISING SUN: points for a column of 3 Ra sun disks (`risingSunPoints`) | 1,000 |
 | Free spin run: multiplier start, step per winning spin (`freeSpinMult`, `runMultStep`); special per line length (`runGifts`) | ×2, +1; 3: POWER, 4: CROSS, 5: WILD ORB |
 | Treasure of Ra: what it creates (`jackpotGives`), points (`jackpotPoints`, × level) | 3 POWER, 2 CROSS, 1 ORB; 1,500 |
 | REEL FRENZY: re-spins in one move (`frenzyAt`), bonus per reel (`frenzyPerReel`, × cascade) | 4; 250 |

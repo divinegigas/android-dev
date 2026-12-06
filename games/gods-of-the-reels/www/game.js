@@ -72,6 +72,7 @@ const CFG = {
   jackpotGrow: 1.25,           // each payout makes the next one bigger
   jackpotGives: [1, 1, 1, 3, 3, 2], // the specials it creates: 3 POWER (1), 2 CROSS (3), 1 WILD ORB (2)
   jackpotPoints: 1500,         // points for filling it (x the number of times it has filled)
+  risingSunPoints: 1000, // a whole reel column showing the Ra sun disk (3 WILD reels): RISING SUN! (x the run multiplier in a free spin run)
   jackpotFreeSpins: 3,   // a full Treasure of Ra also gives this many free spins: a FREE SPIN RUN straight after the lightning
 
   // ---- REEL FRENZY: one move whose clears re-spin this many reels is a frenzy; each re-spun reel pays a bonus
@@ -492,6 +493,7 @@ class Game {
     this.frenzies = 0;
     this.over = false;
     this.paid = {};        // line -> 'symbol:count' already paid since the last full spin
+    this.sunPaid = {};     // reel column -> true: its RISING SUN was paid (again only once the column breaks)
     this.lastScatter = 0;  // scatter reels already rewarded since the last full spin
     // the machine starts on a quiet set of reels (no line standing that was never paid)
     for (let k = 0; k < 200 && this.evalLines().length; k++) this.board.reels.forEach(r => { r.sym = this.rollReel(); });
@@ -546,6 +548,17 @@ class Game {
     }
     return fresh;
   }
+  /** RISING SUN: a reel column whose 3 reels all show the Ra sun disk (landed or turned WILD) pays a bonus, once. */
+  risingSuns() {
+    const cols = [];
+    for (let c = 0; c < REELS_X; c++) {
+      let full = true; for (let row = 0; row < REELS_Y; row++) if (this.effSym(row * REELS_X + c) !== WILD) full = false;
+      if (!full) { delete this.sunPaid[c]; continue; }
+      if (!this.sunPaid[c]) { this.sunPaid[c] = true; cols.push(c); }
+    }
+    const mult = this.spinFree ? (this.runMult || CFG.freeSpinMult) : 1;
+    return { cols, points: cols.length * CFG.risingSunPoints * mult };
+  }
   /** 3+ SCATTER reels give free spins (more scatters later in the same spin top it up). */
   checkScatter() {
     let n = 0; for (let k = 0; k < NREELS; k++) if (this.effSym(k) === SCATTER) n++;
@@ -580,12 +593,12 @@ class Game {
     const per = b.reels.map(r => CFG.reelMoves[r.sym]), sum = CFG.movesBase + per.reduce((a, v) => a + v, 0);
     this.movesLeft = this.movesGiven = Math.max(CFG.movesMin, sum);
     const moves = { base: CFG.movesBase, per, topUp: this.movesGiven - sum, total: this.movesGiven };
-    this.paid = {}; this.lastScatter = 0;
+    this.paid = {}; this.sunPaid = {}; this.lastScatter = 0;
     const tease = this.teaseCols();
     const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, moves, reelsAfter: this.reelsSnapshot() }];
-    const wins = this.payLines(), scatter = this.checkScatter();
-    const points = wins.reduce((t, w) => t + w.pay, 0);
-    if (wins.length || scatter) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, after: this.reelsSnapshot() });
+    const wins = this.payLines(), scatter = this.checkScatter(), sun = this.risingSuns();
+    const points = wins.reduce((t, w) => t + w.pay, 0) + sun.points;
+    if (wins.length || scatter || sun.cols.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, after: this.reelsSnapshot() });
     this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
     const out = { phases, points, free, total: points };
     if (this.freeSpins > 0) this.addRun(out);
@@ -629,12 +642,12 @@ class Game {
         if (!held) r.sym = this.rollReel();
         return { k, from, to: r.sym, held };
       });
-      this.paid = {}; this.lastScatter = 0; this.runMult = mult;
+      this.paid = {}; this.sunPaid = {}; this.lastScatter = 0; this.runMult = mult;
       const info = { n, of, mult };
       phases.push({ kind: 'spin', before, after: before, reels, free: true, keep: true, run: info, tease: this.teaseCols(), moves: null, reelsAfter: this.reelsSnapshot() });
-      const wins = this.payLines(), points = wins.reduce((t, w) => t + w.pay, 0);
+      const wins = this.payLines(), sun = this.risingSuns(), points = wins.reduce((t, w) => t + w.pay, 0) + sun.points;
       total += points; this.score += points; best = Math.max(best, points);
-      if (wins.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter: null, points, after: this.reelsSnapshot(), run: info });
+      if (wins.length || sun.cols.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter: null, points, suns: sun.cols, sunPoints: sun.points, after: this.reelsSnapshot(), run: info });
       // the gifts: a special where each winning line ends (or a POWER somewhere if nothing won)
       const gifts = wins.length ? wins.map(w => ({ k: w.reels[w.reels.length - 1], sp: CFG.runGifts[Math.min(w.count, 5)] })) : [{ k: -1, sp: POWER }];
       const pre = b.cells.slice(), transforms = [];
@@ -686,7 +699,8 @@ class Game {
     }
     if (ev.respins.length || ev.wilds.length) {
       ev.wins = this.payLines(); ev.scatter = this.checkScatter();
-      ev.points = ev.wins.reduce((t, w) => t + w.pay, 0);
+      const sun = this.risingSuns(); ev.suns = sun.cols; ev.sunPoints = sun.points;
+      ev.points = ev.wins.reduce((t, w) => t + w.pay, 0) + sun.points;
       this.biggestWin = Math.max(this.biggestWin, ev.points);
     }
     ev.after = this.reelsSnapshot();
@@ -768,7 +782,7 @@ class Game {
   // ---------------------------------------------------------------- saving a game in progress
   toSave() {
     const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
-      'paid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
+      'paid', 'sunPaid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
       'jackpot', 'jackpotTarget', 'jackpots', 'frenzies'];
     const o = {}; for (const k of keys) o[k] = this[k];
     o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);

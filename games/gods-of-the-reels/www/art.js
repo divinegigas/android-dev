@@ -64,6 +64,7 @@ const S = {
   winShow: null,                         // payline wins being celebrated { wins, t0, points }
   timers: [],                            // things to do a little later { at, fn }
   overlay: null,                         // null | 'pays' | 'over'
+  runGiftCells: [], sun: null,           // specials dropped by the free spin run so far (shown on the reels); RISING SUN show
   // the game loop, as shown on screen (catches up with the engine when the move's animation settles)
   hud: { moves: 0, spins: 0, meter: 0 }, meterDisp: 0, meterFx: -10, movesFx: -10, spinsFx: -10,
   confirm: null,                         // { id, t0 }: tap SPIN / NEW GAME again to confirm
@@ -638,7 +639,7 @@ function startPhase(ph) {
   if (ph.run) {
     if (!S.run) { S.run = Object.assign({}, ph.run); S.runGifts = 0; banner('FREE SPIN RUN', ph.run.of + ' SPINS IN A ROW · EVERY WIN DROPS A SPECIAL'); MUSIC.duck(0.5); }
     else if (ph.run.mult > S.run.mult) { // the multiplier climbs
-      floater('×' + ph.run.mult + ' MULTIPLIER!', L.W / 2, L.by - 30 * L.u, '#ff9ad0', 22, 1.5);
+      floater('×' + ph.run.mult + ' MULTIPLIER!', L.W / 2, L.by + L.bh * 0.5, '#ff9ad0', 28, 1.5);
       sfx('bell', 0.55); buzz([30, 30, 60]); sparkle(L.W / 2, L.by - 10 * L.u, '#ff6ac8', 30); S.runFx = S.now;
     }
     S.run = Object.assign({}, ph.run);
@@ -670,7 +671,7 @@ function beginSpin(ph) {
   ph.stops = stops;
   S.hype = Math.max(S.hype, S.now + ph.dur); // the cabinet lights chase the whole spin
   S.rv = ph.reelsAfter; S.winShow = null;
-  S.spinA = ph.reels.map(r => r.held ? null : { t0: S.now + 0.12, dur: stops[r.k % REELS_X] - 0.12, from: r.from, to: r.to, hold: ph.moves ? S.now + ph.dropAt - 0.1 : 0 });
+  S.spinA = ph.reels.map(r => r.held ? null : { t0: S.now + 0.12, dur: stops[r.k % REELS_X] - 0.12, from: r.from, to: r.to, hold: ph.run ? 1e9 : ph.moves ? S.now + ph.dropAt - 0.1 : 0 });
   sfx('lever', 0.7); buzz(25);
   // as each column lands: if a line is still alive through it, a brass stab that gets louder and longer
   // (dun ... duun ... duuun ... DUUUUN); each sarcophagus that lands rings a chime a step higher
@@ -768,9 +769,62 @@ function beginReels(ph) {
   });
   if (ph.respins.length) t += MINI_DUR + (ph.respins.length - 1) * MINI_GAP + 0.15;
   S.rv = ph.after;
-  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points)); t += 3.1; }
+  if (ph.suns && ph.suns.length) { const sp = ph.sunPoints; later(t, () => showSun(ph.suns, sp)); t += SUN_DUR; }
+  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points - (ph.sunPoints || 0))); t += 3.1; }
   if (ph.scatter) { const sc = ph.scatter; later(t, () => showScatter(sc)); t += 1.9; }
   ph.dur = t;
+}
+const SUN_DUR = 2.8;
+/** RISING SUN: a reel column full of Ra sun disks. The column becomes a dawn sky and a huge sun rises out of it. */
+function showSun(cols, points) {
+  S.sun = { cols, points, t0: S.now };
+  sfx('jackpot', 0.8); later(0.9, () => sfx('bell', 0.6)); buzz([60, 40, 60, 40, 200]); MUSIC.duck(SUN_DUR);
+  S.hype = Math.max(S.hype, S.now + SUN_DUR); S.shake = Math.max(S.shake, 8 * L.u);
+  later(1.0, () => { coinShower(80); cols.forEach(c => sparkle(L.bx + (c + 0.5) * REEL_W * L.cs, L.by + L.bh * 0.4, '#ffb020', 40)); });
+}
+function drawSun() {
+  const Z = S.sun; if (!Z) return;
+  const u = L.u, a = S.now - Z.t0; if (a > SUN_DUR) { S.sun = null; return; }
+  const fade = a > SUN_DUR - 0.4 ? (SUN_DUR - a) / 0.4 : clamp(a / 0.25, 0, 1), rw = REEL_W * L.cs;
+  ctx.save(); ctx.globalAlpha = fade;
+  ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bh); ctx.clip();
+  ctx.fillStyle = 'rgba(4,2,14,0.55)'; ctx.fillRect(L.bx, L.by, L.bw, L.bh);
+  for (const c of Z.cols) {
+    const x0 = L.bx + c * rw, cxs = x0 + rw / 2, rise = ease(clamp((a - 0.15) / 1.3, 0, 1));
+    const sy = L.by + L.bh + 70 * u - rise * (L.bh * 0.6 + 70 * u);
+    // the dawn sky over the column (spilling a little to each side)
+    ctx.fillStyle = lin(ctx, 0, L.by, 0, L.by + L.bh, ['#2a0a40', '#a02a40', '#ff8a2a', '#ffd070']);
+    ctx.globalAlpha = fade * 0.95; ctx.fillRect(x0 - rw * 0.35, L.by, rw * 1.7, L.bh); ctx.globalAlpha = fade;
+    // rays turning behind the sun, then the sun itself, big
+    sunburst(cxs, sy, (220 + 60 * rise) * u, S.now * 0.6, '#ffb020');
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade * (0.5 + 0.3 * Math.sin(S.now * 5));
+    ctx.drawImage(SPR.aura, cxs - 130 * u, sy - 130 * u, 260 * u, 260 * u); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = fade;
+    const n = (150 + 20 * Math.sin(S.now * 3)) * u * (0.8 + 0.2 * rise);
+    ctx.drawImage(hugeSprite(WILD), cxs - n / 2, sy - n / 2, n, n);
+    // the land: pyramids against the dawn
+    const gy = L.by + L.bh;
+    ctx.fillStyle = '#1a0816';
+    ctx.beginPath(); ctx.moveTo(x0 - rw * 0.35, gy); ctx.lineTo(x0 + rw * 0.15, gy - 46 * u); ctx.lineTo(x0 + rw * 0.65, gy);
+    ctx.moveTo(x0 + rw * 0.45, gy); ctx.lineTo(x0 + rw * 0.95, gy - 30 * u); ctx.lineTo(x0 + rw * 1.35, gy); ctx.fill();
+  }
+  ctx.restore();
+  // the title, over the top of the machine
+  const ta = clamp((a - 0.6) / 0.35, 0, 1); if (ta <= 0) return;
+  ctx.save(); ctx.globalAlpha = fade; ctx.translate(L.W / 2, L.by + 34 * u); const k = easeBack(ta) * (1 + 0.04 * Math.sin(S.now * 8)); ctx.scale(k, k);
+  text(ctx, 'RISING SUN!', 0, 0, 34 * u, { font: F_TITLE, fill: lin(ctx, 0, -18 * u, 0, 18 * u, ['#fff6c8', '#ffb020', '#c04010']), stroke: '#2a0a00', strokeW: 5 * u });
+  text(ctx, '+' + Z.points.toLocaleString('en-US'), 0, 30 * u, 18 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 4 * u });
+  ctx.restore();
+}
+/** During a free spin run the specials it drops sit on top of the reels (the board is under them) until the run ends. */
+function drawRunGifts() {
+  for (const c of S.runGiftCells) {
+    const f = S.now - c.t, k = 1.35 + 0.7 * Math.max(0, 1 - f / 0.4) + 0.08 * Math.sin(S.now * 6 + c.i), x = cellX(c.i), y = cellY(c.i);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.85; const n = L.cs * 2;
+    ctx.drawImage(SPR.aura, x - n, y - n, n * 2, n * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(30,6,30,0.7)'; ctx.beginPath(); ctx.arc(x, y, L.cs * 0.78, 0, TAU); ctx.fill();
+    ctx.lineWidth = 2.5 * L.u; ctx.strokeStyle = `rgba(255,140,220,${0.6 + 0.4 * Math.sin(S.now * 7 + c.i)})`; ctx.beginPath(); ctx.arc(x, y, L.cs * (0.8 + 0.06 * Math.sin(S.now * 7 + c.i)), 0, TAU); ctx.stroke();
+    drawPiece(c.p, x, y, k);
+  }
 }
 function showWins(wins, points) {
   S.winShow = { wins, t0: S.now, points };
@@ -880,7 +934,7 @@ function beginGift(ph) {
     sfx('special', 0.55, 1 + k * 0.08); buzz(20); S.shake = Math.max(S.shake, 4 * L.u);
     sparkle(cellX(tr.i), cellY(tr.i), '#ff9ad0', 22); burst(cellX(tr.i), cellY(tr.i), tr.p);
     floater(tr.p.sp === ORB ? 'WILD ORB!' : tr.p.sp === CROSS ? 'CROSS!' : 'POWER!', cellX(tr.i), cellY(tr.i) - L.cs, '#ffd0ec', 12, 0.9);
-    S.runGifts = (S.runGifts || 0) + 1;
+    S.runGifts = (S.runGifts || 0) + 1; S.runGiftCells.push({ i: tr.i, p: tr.p, t: S.now });
   }));
 }
 function beginJackpot(ph) {
@@ -1370,7 +1424,7 @@ function drawHud() {
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 5B · FREE SPIN RUNS, MOVES ON THE REELS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 5C · RISING SUN, RUNS ON THE SLOT SCREEN', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -1517,6 +1571,7 @@ function draw() {
   drawReels();
   drawPieces();
   if (S.spinA.some((a, k) => reelFront(k) > 0)) { drawReelsFront(); ctx.drawImage(FRAMES, L.bx, L.by); }
+  drawRunGifts();
   drawHint(); drawSelection();
   drawReelOverlays();
   ctx.restore();
@@ -1526,6 +1581,7 @@ function draw() {
   drawJackpotMeter();
   drawJackpotShow();
   drawSplash();
+  drawSun();
   drawText();
   drawFlyers();
   if (S.overlay === 'bigwin') { S.buttons = [{ id: 'skipbig', r: [0, 0, L.W, L.H] }]; drawBigWin(); drawFx(); }
@@ -1710,7 +1766,7 @@ function syncHud() { const g = S.game; S.hud = { moves: g.movesLeft, spins: g.sp
 function newGame(seed, test) {
   S.game = new Game(seed); S.disp = 0; S.ph = null; S.queue = []; S.sel = -1; S.hint = null; S.lastAct = S.now;
   S.particles = []; S.fx = []; S.floaters = []; S.timers = []; S.spinA = []; S.winShow = null; S.confirm = null; S.overlay = null;
-  S.splash = null; S.big = null; S.bigThen = null; S.flyers = []; S.jpShow = null; S.moveRespins = 0; S.lastMove = null; S.lastSpin = null; S.run = null; S.runGifts = 0;
+  S.splash = null; S.big = null; S.bigThen = null; S.flyers = []; S.jpShow = null; S.moveRespins = 0; S.lastMove = null; S.lastSpin = null; S.run = null; S.runGifts = 0; S.runGiftCells = []; S.sun = null;
   if (test) Object.assign(S.game, test); // tests: e.g. { spinsLeft: 99, movesLeft: 999 }
   S.rv = S.game.reelsSnapshot(); S.meterShown.fill(0); syncHud(); S.meterDisp = 0;
   saveGame();
@@ -1742,6 +1798,10 @@ function settled() {
 }
 function afterSettle(r) {
   const g = S.game;
+  if (r && r.run) { // the free spin run is over: the reels fade back and the specials it dropped light up on the board
+    S.spinA.forEach(a => { if (a && a.hold) a.hold = S.now; });
+    later(0.3, () => { S.runGiftCells.forEach(c => sparkle(cellX(c.i), cellY(c.i), '#ff9ad0', 16)); if (S.runGiftCells.length) sfx('special', 0.6, 1.2); S.runGiftCells = []; });
+  }
   S.jp = { val: g.jackpot, target: g.jackpotTarget };
   if (r && r.ok) {
     if (r.bonusMoves > 0) { S.movesFx = S.now; floater('+' + r.bonusMoves + (r.bonusMoves > 1 ? ' MOVES' : ' MOVE'), L.W / 2 + 132 * L.u, Y(128), '#8affc0', 12, 1.0); sfx('charge', 0.5, 1.3); }

@@ -364,6 +364,19 @@ test('3 / 4 / 5 SCATTER reels give free spins (CFG.freeSpinsFor); free spin wins
   assert.strictEqual(f.payLines().find(x => x.line === 0).pay, G.CFG.pays[5][0] * 3);
 });
 
+test('RISING SUN: a whole reel column of Ra sun disks pays once, and again only after it breaks', () => {
+  const W7 = G.WILD;
+  const g = slotGame([[0, W7, 2, 3, 4], [5, W7, 0, 1, 2], [3, W7, 0, 1, 2]]);
+  const sun = g.risingSuns();
+  assert.deepStrictEqual(sun.cols, [1]); assert.strictEqual(sun.points, G.CFG.risingSunPoints);
+  assert.strictEqual(g.risingSuns().cols.length, 0, 'not twice');
+  g.board.reels[6].sym = 3; assert.strictEqual(g.risingSuns().cols.length, 0);
+  g.board.reels[6].wild = true; assert.deepStrictEqual(g.risingSuns().cols, [1], 'a reel turned WILD counts');
+  // in a free spin run it is multiplied
+  const f = slotGame([[W7, 1, 2, 3, 4], [W7, 0, 0, 1, 2], [W7, 3, 0, 1, 2]]); f.spinFree = true; f.runMult = 3;
+  assert.strictEqual(f.risingSuns().points, G.CFG.risingSunPoints * 3);
+});
+
 test('FREE SPIN RUN: won free spins play back to back, keep the board, drop specials and grow the multiplier', () => {
   let sawWin = false;
   for (let s = 1; s <= 30; s++) {
@@ -398,7 +411,7 @@ test('a full spin re-deals the board, pays its lines, and marks teasing columns'
     assert.strictEqual(r.phases[0].kind, 'spin');
     assert.notDeepStrictEqual(g.board.cells.map(p => p.id), before.map(p => p.id));
     assert.strictEqual(g.board.findRuns().length, 0);
-    const p1 = r.phases[1], paid = p1 && p1.kind === 'reels' && !p1.run ? p1.wins.reduce((t, w) => t + w.pay, 0) : 0;
+    const p1 = r.phases[1], paid = p1 && p1.kind === 'reels' && !p1.run ? p1.wins.reduce((t, w) => t + w.pay, 0) + (p1.sunPoints || 0) : 0;
     assert.strictEqual(r.points, paid); assert.strictEqual(g.score, paid + (r.run ? r.run.total : 0)); // (+ a free spin run it won)
     if (r.points) sawWin = true;
     if (r.phases[0].tease.some(x => x)) sawTease = true;
