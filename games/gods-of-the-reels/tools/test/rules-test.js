@@ -377,6 +377,17 @@ test('RISING SUN: a whole reel column of Ra sun disks pays once, and again only 
   assert.strictEqual(f.risingSuns().points, G.CFG.risingSunPoints * 3);
 });
 
+test('tables unlock: Olympus at 20,000 in Egypt, Asgard at 30,000 on Olympus', () => {
+  const { tableUnlocked: open, newlyUnlocked: fresh } = G;
+  assert.ok(open('egypt', {}));
+  assert.ok(!open('olympus', { egypt: 19999 })); assert.ok(open('olympus', { egypt: 20000 }));
+  assert.ok(!open('asgard', { egypt: 99999, olympus: 29999 })); assert.ok(open('asgard', { olympus: 30000 }));
+  assert.deepStrictEqual(fresh('egypt', 15000, 21000), ['olympus']);
+  assert.deepStrictEqual(fresh('egypt', 25000, 40000), [], 'already open');
+  assert.deepStrictEqual(fresh('olympus', 0, 30500), ['asgard']);
+  assert.deepStrictEqual(fresh('asgard', 0, 99999), []);
+});
+
 test('FREE SPIN RUN: won free spins play back to back, keep the board, drop specials and grow the multiplier', () => {
   let sawWin = false;
   for (let s = 1; s <= 30; s++) {

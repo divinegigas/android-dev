@@ -803,7 +803,18 @@ class Game {
 
 // ================================================================== saves
 // sound/vibe settings, the best score and biggest win per machine, and the game in progress (game.<machine>)
-const SAVE_DEFAULT = () => ({ sound: true, music: true, vibe: true, bests: {}, biggest: {}, game: {} });
+// ---------------------------------------------------------------- the tables (machines) and how they unlock
+// Every table plays by the same rules; each has its own gods, symbols, colours and music (art.js / music.js).
+// A table unlocks when your best score on the table before it reaches `score`.
+const TABLE_IDS = ['egypt', 'olympus', 'asgard'];
+const UNLOCKS = { olympus: { after: 'egypt', score: 20000 }, asgard: { after: 'olympus', score: 30000 } };
+function tableUnlocked(id, bests) { const u = UNLOCKS[id]; return !u || (bests[u.after] || 0) >= u.score; }
+/** The tables a new best score of `score` on table `id` unlocks (that weren't open before). */
+function newlyUnlocked(id, oldBest, score) {
+  return TABLE_IDS.filter(t => UNLOCKS[t] && UNLOCKS[t].after === id && oldBest < UNLOCKS[t].score && score >= UNLOCKS[t].score);
+}
+
+const SAVE_DEFAULT = () => ({ sound: true, music: true, vibe: true, bests: {}, biggest: {}, game: {}, table: 'egypt', seen: { egypt: true } });
 const SAVE = (() => {
   let d = {};
   try { d = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(CFG.saveKey)) || '{}') || {}; } catch (e) { d = {}; }
@@ -815,5 +826,6 @@ function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { CFG, W, H, N, REEL_W, REEL_H, REELS_X, REELS_Y, NREELS, REEL_CELLS, NREG, NSYM, WILD, SCATTER, SP_NONE, POWER, ORB, CROSS, SP_NAMES,
-    cx, cy, at, reelOf, adjacent, around, mulberry32, pickWeighted, fits, Board, Game, SAVE, saveNow };
+    cx, cy, at, reelOf, adjacent, around, mulberry32, pickWeighted, fits, Board, Game, SAVE, saveNow,
+    TABLE_IDS, UNLOCKS, tableUnlocked, newlyUnlocked };
 }
