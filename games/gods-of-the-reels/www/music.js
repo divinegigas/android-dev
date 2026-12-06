@@ -1,40 +1,64 @@
 'use strict';
 // Gods of the Reels: background music, played live by a small synth (no audio files).
 //
-// The Egypt theme: a desert drone, an oud-like plucked bass, darbuka drums in the maqsum rhythm
-// (DUM tek - tek DUM - tek -), and a reedy lead (like a mizmar) playing in the Hijaz scale on D
-// (D Eb F# G A Bb C), the scale that sounds "ancient Egypt" to most ears. All original.
+// Each table has its own tune (see SONGS): Egypt (Hijaz scale, darbuka, reedy lead), Olympus (Dorian, plucked lyre)
+// and Asgard (minor, war drums, deep horn). All original.
 // During free spins the music goes up a gear: faster, a tambourine on every 16th and the lead an octave up.
 //
-// MUSIC.sync() starts or stops it to match SAVE.music; MUSIC.setMode('free' | 'normal'); MUSIC.duck(sec) dips it
+// MUSIC.sync() starts or stops it to match SAVE.music; MUSIC.setMode('free' | 'normal'); MUSIC.setTheme(id); MUSIC.duck(sec) dips it
 // under a big fanfare.
 
 const MUSIC = (() => {
-  const BPM = 100, BPM_FREE = 116, VOL = 0.3;
-  // the Hijaz scale on D, by degree: ... -3 A3, -2 Bb3, -1 C4, 0 D4, 1 Eb4, 2 F#4, 3 G4, 4 A4, 5 Bb4, 6 C5, 7 D5, 8 Eb5, 9 F#5
-  const STEPS = [0, 1, 4, 5, 7, 8, 10];      // semitones above D of each degree
+  const VOL = 0.3;
+  // One tune per table. Each: tempo (normal, free spins), the scale (semitones above the key note D of each degree),
+  // melody bars ("degree:length" in 16ths, r = rest, 16 per bar), the bass root of each bar (a degree, two octaves
+  // down), the drum pattern per 16th (D = low drum, T = high drum, . = rest), the bass plucks, the lead's voice and
+  // the drone's notes. All original.
+  const SONGS = {
+    // EGYPT: the Hijaz scale on D (D Eb F# G A Bb C), darbuka drums in maqsum, an oud bass and a reedy lead
+    egypt: {
+      bpm: 100, bpmFree: 116, steps: [0, 1, 4, 5, 7, 8, 10], lead: 'reed', drone: [73.42, 110, 146.83],
+      mel: [
+        '4:4 5:2 4:2 2:4 1:4', '0:8 r:4 1:2 2:2', '3:4 4:2 5:2 4:2 3:2 2:4', '1:2 2:2 1:2 0:2 0:8',
+        '7:6 6:2 5:4 4:4', '5:2 4:2 3:2 2:2 1:8', '2:4 3:2 4:2 5:4 6:4', '7:4 6:2 5:2 4:8',
+        '4:2 4:2 5:2 4:2 2:8', 'r:8 2:2 3:2 4:4', '5:2 6:2 5:2 4:2 3:2 2:2 1:4', '0:12 r:4',
+        'r:16', '-3:4 -2:4 -1:4 0:4', 'r:16', '1:4 0:4 -1:4 0:4',
+      ],
+      roots: [0, 0, 3, 0, 0, -1, 3, 0, 0, 0, -1, 0, 0, 0, 0, 0],
+      drum: 'D...T...T.D.T...', bass: 'x..x..x.x...x.x.',
+    },
+    // OLYMPUS: the Dorian mode on D (D E F G A B C), a bright plucked lyre, a frame drum and a sunny drone
+    olympus: {
+      bpm: 96, bpmFree: 112, steps: [0, 2, 3, 5, 7, 9, 10], lead: 'lyre', drone: [73.42, 110, 220],
+      mel: [
+        '0:2 2:2 4:4 5:2 4:2 2:4', '3:4 2:2 1:2 0:8', '4:2 5:2 6:4 7:4 5:4', '4:8 r:4 2:4',
+        '7:2 7:2 8:4 7:2 5:2 4:4', '5:4 4:2 3:2 2:8', '1:2 2:2 3:2 4:2 5:4 3:4', '2:4 1:4 0:8',
+        '4:4 4:2 5:2 7:8', '6:2 5:2 4:4 r:8', '2:2 3:2 4:2 5:2 6:2 5:2 4:4', '0:12 r:4',
+        'r:16', '-3:4 -1:4 0:8', 'r:16', '2:4 1:4 0:8',
+      ],
+      roots: [0, 3, 2, 4, 0, 3, -2, 0, 4, 2, -2, 0, 0, 0, 0, 0],
+      drum: 'D.....T.D.T.T...', bass: 'x...x...x...x.x.',
+    },
+    // ASGARD: the minor (Aeolian) mode on D, slow war drums, a deep horn lead and a cold, low drone
+    asgard: {
+      bpm: 88, bpmFree: 104, steps: [0, 2, 3, 5, 7, 8, 10], lead: 'horn', drone: [55, 73.42, 110],
+      mel: [
+        '0:8 2:4 4:4', '5:8 4:4 2:4', '3:6 2:2 0:8', '-1:8 0:8',
+        '4:8 5:4 7:4', '8:8 7:4 5:4', '4:4 5:4 4:4 2:4', '0:12 r:4',
+        '7:4 7:4 8:4 7:4', '5:8 4:8', '2:4 3:4 4:4 2:4', '0:16',
+        'r:16', '-3:8 -2:8', 'r:16', '-1:8 0:8',
+      ],
+      roots: [0, 3, -2, -1, 2, 3, 2, 0, 4, 3, -2, 0, 0, -2, 0, -1],
+      drum: 'D...D...D.D.T...', bass: 'x.......x...x...',
+    },
+  };
+  const parse = mel => mel.map(bar => { const out = []; let t = 0; for (const tok of bar.split(' ')) { const [d, l] = tok.split(':'); if (d !== 'r') out.push([t, +d, +l]); t += +l; } return out; });
+  for (const k in SONGS) SONGS[k].parsed = parse(SONGS[k].mel);
+  let song = SONGS.egypt;
   const freq = deg => {
     const o = Math.floor(deg / 7), k = deg - o * 7;
-    return 293.66 * Math.pow(2, o + STEPS[k] / 12);
+    return 293.66 * Math.pow(2, o + song.steps[k] / 12);
   };
-  // melody bars: "degree:length" in 16ths, r = rest. 16 per bar.
-  const MEL = [
-    // A: the theme, low and mysterious
-    '4:4 5:2 4:2 2:4 1:4', '0:8 r:4 1:2 2:2', '3:4 4:2 5:2 4:2 3:2 2:4', '1:2 2:2 1:2 0:2 0:8',
-    // B: it climbs
-    '7:6 6:2 5:4 4:4', '5:2 4:2 3:2 2:2 1:8', '2:4 3:2 4:2 5:4 6:4', '7:4 6:2 5:2 4:8',
-    // C: call and answer
-    '4:2 4:2 5:2 4:2 2:8', 'r:8 2:2 3:2 4:4', '5:2 6:2 5:2 4:2 3:2 2:2 1:4', '0:12 r:4',
-    // D: drums and drone breathe (a few low notes)
-    'r:16', '-3:4 -2:4 -1:4 0:4', 'r:16', '1:4 0:4 -1:4 0:4',
-  ];
-  // the bass root of each bar (a degree, played two octaves down)
-  const ROOTS = [0, 0, 3, 0, 0, -1, 3, 0, 0, 0, -1, 0, 0, 0, 0, 0];
-  // darbuka: D = dum (low), T = tek (high), . = rest, per 16th: maqsum
-  const DRUM = 'D...T...T.D.T...';
-  const BASS = 'x..x..x.x...x.x.'; // the oud plucks
-
-  const parsed = MEL.map(bar => { const out = []; let t = 0; for (const tok of bar.split(' ')) { const [d, l] = tok.split(':'); if (d !== 'r') out.push([t, +d, +l]); t += +l; } return out; });
 
   let bus = null, drone = null, noise = null, timer = null, on = false, mode = 'normal';
   let nextT = 0, step = 0; // step counts 16ths since the start
@@ -52,7 +76,8 @@ const MUSIC = (() => {
     const c = ctx(), g = c.createGain(), lp = c.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 2;
     g.gain.value = 0.045;
-    const oscs = [[73.42, 'sawtooth'], [73.42 * 1.003, 'sawtooth'], [110, 'triangle'], [146.83, 'triangle']].map(([f, type]) => {
+    const [d0, d1, d2] = song.drone;
+    const oscs = [[d0, 'sawtooth'], [d0 * 1.003, 'sawtooth'], [d1, 'triangle'], [d2, 'triangle']].map(([f, type]) => {
       const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.connect(lp); o.start(); return o;
     });
     const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 260; lfo.connect(lg); lg.connect(lp.frequency); lfo.start();
@@ -63,6 +88,8 @@ const MUSIC = (() => {
 
   // ---- instruments (each schedules one note at time t)
   function lead(t, f, dur, vol) {
+    if (song.lead === 'lyre') return lyre(t, f, dur, vol);
+    if (song.lead === 'horn') return horn(t, f, dur, vol);
     const c = ctx(), o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
     o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = f; o2.frequency.value = f * 1.002;
     // vibrato that blooms on long notes, like a reed player
@@ -75,6 +102,27 @@ const MUSIC = (() => {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.025); g.gain.setValueAtTime(vol * 0.85, Math.max(t + 0.03, end - 0.06)); g.gain.linearRampToValueAtTime(0, end);
     o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(bus);
     [o, o2, vib].forEach(x => { x.start(t); x.stop(end + 0.02); });
+  }
+  // a plucked lyre: a bright attack that rings away, with a soft octave shimmer
+  function lyre(t, f, dur, vol) {
+    const c = ctx(), o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
+    o.type = 'triangle'; o2.type = 'sine'; o.frequency.value = f; o2.frequency.value = f * 2.003;
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(5000, t); lp.frequency.exponentialRampToValueAtTime(1200, t + 0.4);
+    const ring = Math.max(0.35, Math.min(1.4, dur * 1.6));
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * 1.5, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + ring);
+    const g2 = c.createGain(); g2.gain.value = 0.35; o2.connect(g2); g2.connect(lp);
+    o.connect(lp); lp.connect(g); g.connect(bus);
+    [o, o2].forEach(x => { x.start(t); x.stop(t + ring + 0.02); });
+  }
+  // a deep horn: a slow swell through a dark filter
+  function horn(t, f, dur, vol) {
+    const c = ctx(), o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
+    o.type = 'sawtooth'; o2.type = 'sawtooth'; o.frequency.value = f / 2; o2.frequency.value = f / 2 * 1.004;
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(400, t); lp.frequency.linearRampToValueAtTime(1300, t + 0.18); lp.frequency.linearRampToValueAtTime(900, t + dur); lp.Q.value = 1.5;
+    const end = t + dur * 0.97;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * 1.2, t + 0.12); g.gain.setValueAtTime(vol, Math.max(t + 0.13, end - 0.12)); g.gain.linearRampToValueAtTime(0, end);
+    o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(bus);
+    [o, o2].forEach(x => { x.start(t); x.stop(end + 0.02); });
   }
   function oud(t, f, vol) {
     const c = ctx(), o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
@@ -101,21 +149,21 @@ const MUSIC = (() => {
   // ---- the sequencer: schedules a little ahead of time so timing stays tight
   function tick() {
     const c = ctx(); if (!c) return;
-    const free = mode === 'free', sp = 60 / (free ? BPM_FREE : BPM) / 4;
+    const free = mode === 'free', sp = 60 / (free ? song.bpmFree : song.bpm) / 4;
     if (nextT < c.currentTime) nextT = c.currentTime + 0.05;
     while (nextT < c.currentTime + 0.2) {
-      const s16 = step % 16, bar = Math.floor(step / 16) % MEL.length, t = nextT;
+      const s16 = step % 16, bar = Math.floor(step / 16) % song.mel.length, t = nextT;
       // drums
-      const dr = DRUM[s16];
-      if (dr === 'D') dum(t, 0.55);
+      const dr = song.drum[s16];
+      if (dr === 'D') dum(t, song.lead === 'horn' ? 0.75 : 0.55);
       else if (dr === 'T') tek(t, 0.22);
       else if (s16 % 2 === 1) tek(t, 0.05); // ghost notes
       if (free) jingle(t, s16 % 4 === 2 ? 0.1 : 0.05);
       else if (s16 % 4 === 2) jingle(t, 0.04);
       // oud bass
-      if (BASS[s16] === 'x') oud(t, freq(ROOTS[bar] + (s16 === 6 ? 4 : 0) - 14) * 1, s16 === 0 ? 0.32 : 0.2);
+      if (song.bass[s16] === 'x') oud(t, freq(song.roots[bar] + (s16 === 6 ? 4 : 0) - 14) * 1, s16 === 0 ? 0.32 : 0.2);
       // lead
-      for (const [st, deg, len] of parsed[bar]) if (st === s16) lead(t, freq(deg + (free ? 7 : 0)), len * sp, free ? 0.07 : 0.08);
+      for (const [st, deg, len] of song.parsed[bar]) if (st === s16) lead(t, freq(deg + (free ? 7 : 0)), len * sp, free ? 0.07 : 0.08);
       step++; nextT += sp;
     }
   }
@@ -136,11 +184,17 @@ const MUSIC = (() => {
   }
   function sync() { if (AUDIO.ctx && SAVE.music && !document.hidden) start(); else stop(); }
   function setMode(m) { mode = m; }
+  /** Switch to a table's tune (restarts the tune from its first bar). */
+  function setTheme(id) {
+    const next = SONGS[id] || SONGS.egypt; if (next === song) return;
+    song = next; step = 0;
+    if (on) { stopDrone(); startDrone(); }
+  }
   function duck(sec) {
     if (!on) return;
     const g = bus.gain, now = ctx().currentTime;
     g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(VOL * 0.35, now + 0.08); g.setValueAtTime(VOL * 0.35, now + sec); g.linearRampToValueAtTime(VOL, now + sec + 0.8);
   }
   document.addEventListener('visibilitychange', () => { if (AUDIO.ctx) { if (document.hidden) { stop(); AUDIO.ctx.suspend(); } else { AUDIO.ctx.resume(); sync(); } } });
-  return { sync, start, stop, setMode, duck, get on() { return on; } };
+  return { sync, start, stop, setMode, setTheme, duck, get on() { return on; } };
 })();

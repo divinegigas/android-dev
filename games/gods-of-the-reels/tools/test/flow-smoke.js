@@ -21,7 +21,7 @@ const path = require('path');
   await shot('00a_title');
   await E(() => { GODS.tapButton('play'); GODS.step(1 / 60, 30); }); menus.tables = await E(() => GODS.S.screen);
   await shot('00b_tables');
-  await E(() => { GODS.tapButton('table'); GODS.step(1 / 60, 70); }); menus.count = await E(() => GODS.S.screen);
+  await E(() => { GODS.tapButton('table:egypt'); GODS.step(1 / 60, 70); }); menus.count = await E(() => GODS.S.screen);
   await shot('00c_count');
   menus.after = await E(() => { GODS.step(1 / 60, 140); return { screen: GODS.S.screen, spins: GODS.game.spins, ph: GODS.S.ph && GODS.S.ph.kind }; });
   console.log('menus', JSON.stringify(menus));
@@ -283,7 +283,7 @@ const path = require('path');
   console.log('restored', restored, JSON.stringify({ saved: { score: saved.score, spins: saved.spins }, back: { score: back.score, spins: back.spins } }));
   // back in through the title and the table: the count-in, then the saved game carries on (out of moves: it spins)
   const resumed = await E(() => {
-    const s0 = GODS.S.screen; GODS.tapButton('play'); GODS.step(1 / 60, 10); GODS.tapButton('table'); GODS.step(1 / 60, 200);
+    const s0 = GODS.S.screen; GODS.tapButton('play'); GODS.step(1 / 60, 10); GODS.tapButton('table:egypt'); GODS.step(1 / 60, 200);
     for (let k = 0; k < 4000 && GODS.busy(); k++) GODS.step(1 / 60, 1);
     return { s0, screen: GODS.S.screen };
   });
@@ -307,10 +307,41 @@ const path = require('path');
   const again = await E(() => ({ overlay: GODS.S.overlay, spins: GODS.game.spinsLeft, moves: GODS.game.movesLeft, score: GODS.game.score }));
   console.log('game over', JSON.stringify({ over, rec, again }));
   await shot('50_play_again');
+  // ---------------------------------------------------------------- the tables: Olympus opens at 20,000 in Egypt, Asgard at 30,000 on Olympus
+  const tables = await E(() => {
+    const r = {};
+    GODS.SAVE.bests = { egypt: 5000 }; GODS.SAVE.seen = { egypt: true }; GODS.S.overlay = null; GODS.S.screen = 'tables'; GODS.step(1 / 60, 5);
+    GODS.tapButton('table:olympus'); GODS.step(1 / 60, 5); r.lockedStays = GODS.S.screen === 'tables' && GODS.SAVE.table === 'egypt';
+    // a 21,000 game in Egypt: the game over shows NEW TABLE UNLOCKED
+    GODS.newGame(11); GODS.game.score = 21000; GODS.game.over = true; GODS.showGameOver(); GODS.step(1 / 60, 200);
+    r.unlocked = GODS.S.overInfo.unlocked.join(',');
+    return r;
+  });
+  await shot('51_table_unlocked');
+  const tables2 = await E(() => {
+    const r = {};
+    GODS.tapButton('tables'); GODS.step(1 / 60, 20); r.screen = GODS.S.screen;
+    return r;
+  });
+  await shot('52_tables_new');
+  const tables3 = await E(() => {
+    const r = {};
+    GODS.tapButton('table:olympus'); GODS.step(1 / 60, 220); r.theme = GODS.SAVE.table; r.screen = GODS.S.screen; r.seen = !!GODS.SAVE.seen.olympus; r.spun = GODS.game.spins;
+    r.asgardOpen = tableUnlocked('asgard', GODS.SAVE.bests);
+    GODS.SAVE.bests.olympus = 30500; r.asgardAfter = tableUnlocked('asgard', GODS.SAVE.bests);
+    return r;
+  });
+  for (let k = 0; k < 40; k++) await E(() => GODS.step(1 / 60, 10));
+  await shot('53_olympus_game');
+  await E(() => { GODS.setTheme('asgard'); GODS.newGame(12); GODS.step(1 / 60, 30); });
+  await shot('54_asgard_game');
+  await E(() => { GODS.setTheme('egypt'); GODS.step(1 / 60, 5); });
+  const tablesOk = tables.lockedStays && tables.unlocked === 'olympus' && tables2.screen === 'tables' && tables3.theme === 'olympus' && tables3.screen === 'game' && tables3.seen && tables3.spun >= 1 && !tables3.asgardOpen && tables3.asgardAfter;
+  console.log('tables', JSON.stringify({ tables, tables2, tables3 }), 'ok', tablesOk);
   const loopOk = menusOk && resumed.s0 === 'title' && resumed.screen === 'game' && first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
   console.log('loop ok', loopOk);
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');
   await b.close();
-  if (errs.length || !built || !splash || !jp || !jpShown || !fr || !fr.big || afterBig || !loopOk || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay || endState.free || !runLen || !runGift || !runSum) process.exit(1);
+  if (errs.length || !tablesOk || !built || !splash || !jp || !jpShown || !fr || !fr.big || afterBig || !loopOk || !after.moves || after.runs || !stuck.sawShuffle || !hint || !spun || !won || !fs || endState.overlay || endState.free || !runLen || !runGift || !runSum) process.exit(1);
 })();

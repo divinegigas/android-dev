@@ -20,25 +20,78 @@ const rgba = (hex, a) => {
   return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${clamp(a, 0, 1)})`;
 };
 
-// ================================================================== the Egypt machine (themes 2 and 3 come in step 6)
-const THEME = {
-  id: 'egypt',     // saves (best score, game in progress) are kept per machine under this id
-  name: 'EGYPT',
-  // per symbol: [base, light, dark]
-  sym: [
-    ['#22b573', '#9af5c4', '#08402a'], // 0 scarab
-    ['#22c4e0', '#c0f6ff', '#08465a'], // 1 ankh
-    ['#3a66f0', '#a8c0ff', '#0c1a5a'], // 2 eye of Horus
-    ['#9450e8', '#dcbcff', '#2a0c55'], // 3 cat statue
-    ['#f08a24', '#ffd8a4', '#6a2e06'], // 4 pyramid
-    ['#ffc928', '#fff4b8', '#7a5000'], // 5 pharaoh mask
-    ['#e4eaf8', '#ffffff', '#3a4a7a'], // 6 sacred lotus
-    ['#ff4a1e', '#fff2a0', '#6a0e00'], // 7 WILD: Ra sun disk
-    ['#e02a6a', '#ffb6d4', '#56062a'], // 8 SCATTER: sarcophagus
-  ],
-  symNames: ['Scarab', 'Ankh', 'Eye of Horus', 'Cat Statue', 'Pyramid', 'Pharaoh Mask', 'Sacred Lotus', 'Ra Sun Disk (WILD)', 'Sarcophagus (SCATTER)'],
-  gold: '#f6c64a', goldLight: '#fff0b0', goldDark: '#7a4c08', lapis: '#10275e', lapisDark: '#071433', night: '#0a0a1e',
+// ================================================================== the three tables (machines)
+// Same rules everywhere; each table has its own symbols, colours, scenery, words and music. Olympus opens when you
+// score 20,000 at the Temple of Ra, Asgard when you score 30,000 on Mount Olympus (the rules are in game.js: UNLOCKS).
+const THEMES = {
+  egypt: {
+    id: 'egypt',   // saves (best score, game in progress) are kept per machine under this id
+    name: 'EGYPT', table: 'TEMPLE OF RA', sub: 'EGYPT · 5×3 REELS · 10 LINES',
+    preview: [[6, 2, 7, 2, 5], [3, 7, 8, 7, 4], [1, 4, 6, 3, 0]],
+    // per symbol: [base, light, dark]
+    sym: [
+      ['#22b573', '#9af5c4', '#08402a'], // 0 scarab
+      ['#22c4e0', '#c0f6ff', '#08465a'], // 1 ankh
+      ['#3a66f0', '#a8c0ff', '#0c1a5a'], // 2 eye of Horus
+      ['#9450e8', '#dcbcff', '#2a0c55'], // 3 cat statue
+      ['#f08a24', '#ffd8a4', '#6a2e06'], // 4 pyramid
+      ['#ffc928', '#fff4b8', '#7a5000'], // 5 pharaoh mask
+      ['#e4eaf8', '#ffffff', '#3a4a7a'], // 6 sacred lotus
+      ['#ff4a1e', '#fff2a0', '#6a0e00'], // 7 WILD: Ra sun disk
+      ['#e02a6a', '#ffb6d4', '#56062a'], // 8 SCATTER: sarcophagus
+    ],
+    symNames: ['Scarab', 'Ankh', 'Eye of Horus', 'Cat Statue', 'Pyramid', 'Pharaoh Mask', 'Sacred Lotus', 'Ra Sun Disk (WILD)', 'Sarcophagus (SCATTER)'],
+    wildWord: 'a Ra sun disk', scatterWord: 'sarcophagus', jackpot: 'TREASURE OF RA', column: 'RISING SUN!',
+    sky: ['#05051a', '#141040', '#3a1a50', '#8a3a3a', '#e08a3a'], hill: '#2a1020', ground: '#1a0816', scenery: 'pyramids',
+    dawn: ['#2a0a40', '#a02a40', '#ff8a2a', '#ffd070'], burst: '#ffb020',
+    board: ['#050c26', '#14317a', '#1a3f92'], band: ['#3a1a08', '#7a2a10', '#3a1a08'], gem: '#1d3aa8',
+    card: ['#1e3a86', '#0a1236', '#160a2a'], tile: ['#0a1440', '#22408e'],
+  },
+  olympus: {
+    id: 'olympus', name: 'OLYMPUS', table: 'MOUNT OLYMPUS', sub: 'GREECE · 5×3 REELS · 10 LINES',
+    preview: [[5, 1, 7, 1, 6], [2, 7, 8, 7, 4], [0, 3, 6, 4, 5]],
+    sym: [
+      ['#5fae3a', '#d4f5a0', '#1c3e0c'], // 0 olive branch
+      ['#2ac8c0', '#c4fff8', '#0a4a48'], // 1 lyre
+      ['#4a78e8', '#bcd0ff', '#10205a'], // 2 owl
+      ['#b05ae0', '#ecc8ff', '#3a0e5a'], // 3 amphora
+      ['#e07a30', '#ffd0a0', '#5a2408'], // 4 bronze helmet
+      ['#ffcc30', '#fff6c0', '#7a5200'], // 5 golden laurel
+      ['#eef0f8', '#ffffff', '#5a6488'], // 6 marble column
+      ['#ffe23a', '#ffffff', '#6a4a00'], // 7 WILD: lightning bolt
+      ['#e0304a', '#ffb8c4', '#5a0618'], // 8 SCATTER: pomegranate
+    ],
+    symNames: ['Olive Branch', 'Lyre', 'Owl', 'Amphora', 'Bronze Helmet', 'Golden Laurel', 'Marble Column', 'Lightning Bolt (WILD)', 'Pomegranate (SCATTER)'],
+    wildWord: 'a lightning bolt', scatterWord: 'pomegranate', jackpot: 'GIFTS OF OLYMPUS', column: 'THUNDERSTRIKE!',
+    sky: ['#0a1440', '#2a3a8a', '#7a5ab0', '#e08ab0', '#ffd0a0'], hill: '#2a2050', ground: '#181030', scenery: 'temple',
+    dawn: ['#101a5a', '#4a3aa0', '#a070e0', '#f0e0ff'], burst: '#fff07a',
+    board: ['#140a30', '#3a2a7a', '#4a3a92'], band: ['#0a1a4a', '#1e3a8a', '#0a1a4a'], gem: '#e8e8ff',
+    card: ['#3a2a86', '#140a40', '#0a0a2a'], tile: ['#1a1040', '#4a3a9a'],
+  },
+  asgard: {
+    id: 'asgard', name: 'ASGARD', table: 'HALLS OF ASGARD', sub: 'NORTHLANDS · 5×3 REELS · 10 LINES',
+    preview: [[6, 1, 7, 1, 5], [3, 7, 8, 7, 4], [0, 2, 6, 4, 5]],
+    sym: [
+      ['#4aa070', '#bff0d0', '#123a24'], // 0 rune stone
+      ['#40d0f0', '#e0fbff', '#0a4a60'], // 1 frost crystal
+      ['#5a64e0', '#c0c6ff', '#12164a'], // 2 raven
+      ['#a050d0', '#e4c0ff', '#34105a'], // 3 battle axe
+      ['#d0702a', '#ffcc98', '#4a1e06'], // 4 round shield
+      ['#f0c030', '#fff2b0', '#6a4a00'], // 5 winged helm
+      ['#dce6f0', '#ffffff', '#4a5a70'], // 6 longship
+      ['#7ac8ff', '#ffffff', '#102a5a'], // 7 WILD: storm hammer
+      ['#e040a0', '#ffc0e8', '#500a3a'], // 8 SCATTER: Bifrost gem
+    ],
+    symNames: ['Rune Stone', 'Frost Crystal', 'Raven', 'Battle Axe', 'Round Shield', 'Winged Helm', 'Longship', 'Storm Hammer (WILD)', 'Bifrost Gem (SCATTER)'],
+    wildWord: 'a storm hammer', scatterWord: 'Bifrost gem', jackpot: 'HOARD OF THE ALLFATHER', column: 'THUNDER ROLLS!',
+    sky: ['#020812', '#06203a', '#0a4a5a', '#1a6a6a', '#2a3a5a'], hill: '#0e2030', ground: '#081420', scenery: 'mountains',
+    dawn: ['#020a1a', '#0a3a5a', '#20a0a0', '#a0ffe0'], burst: '#7affe0',
+    board: ['#04141c', '#0e3a4a', '#16506a'], band: ['#1a1a24', '#3a3a4a', '#1a1a24'], gem: '#40d0f0',
+    card: ['#0e4a5a', '#06202e', '#0a0a1a'], tile: ['#06202a', '#1a5a6a'],
+  },
 };
+const TABLE_ORDER = ['egypt', 'olympus', 'asgard'];
+let THEME = THEMES.egypt;
 
 // ================================================================== state
 const S = {
@@ -274,9 +327,229 @@ const SYMBOL_ART = [
   },
 ];
 
+// ---- Mount Olympus
+const OLYMPUS_ART = [
+  // 0 an olive branch: a curving twig, silver-green leaves and two dark olives
+  (c, col) => {
+    c.beginPath(); c.moveTo(-0.7, 0.85); c.quadraticCurveTo(-0.1, 0.2, 0.55, -0.85); c.lineWidth = 0.16; c.strokeStyle = '#3a2a10'; c.lineCap = 'round'; c.stroke();
+    c.lineWidth = 0.08; c.strokeStyle = '#8a6a30'; c.stroke();
+    const leaf = (x, y, a, l) => c => { c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a - 0.5) * l * 0.6, y + Math.sin(a - 0.5) * l * 0.6, x + Math.cos(a) * l, y + Math.sin(a) * l); c.quadraticCurveTo(x + Math.cos(a + 0.5) * l * 0.6, y + Math.sin(a + 0.5) * l * 0.6, x, y); c.closePath(); };
+    for (const [x, y, a] of [[-0.48, 0.55, -2.6], [-0.36, 0.42, -0.4], [-0.16, 0.12, -2.5], [-0.02, -0.02, -0.3], [0.16, -0.28, -2.4], [0.28, -0.42, -0.2], [0.42, -0.64, -1.6]])
+      shape(c, leaf(x, y, a, 0.5), col, 0.08);
+    for (const [x, y] of [[0.02, 0.32], [0.3, 0.04]]) {
+      c.beginPath(); ell(c, x, y, 0.15, 0.19); c.lineWidth = 0.07; c.strokeStyle = '#100820'; c.stroke();
+      c.fillStyle = lin(c, x - 0.15, y - 0.2, x + 0.15, y + 0.2, ['#8a6ac0', '#3a1a5a', '#140820']); c.fill();
+      c.beginPath(); ell(c, x - 0.05, y - 0.07, 0.04, 0.06); c.fillStyle = 'rgba(255,255,255,0.6)'; c.fill();
+    }
+  },
+  // 1 a lyre: two curling horns, a crossbar and strings
+  (c, col) => {
+    shape(c, c => {
+      c.moveTo(-0.34, 0.8); c.bezierCurveTo(-0.9, 0.5, -0.9, -0.3, -0.5, -0.62); c.quadraticCurveTo(-0.36, -0.86, -0.6, -0.92);
+      c.lineTo(-0.44, -0.98); c.quadraticCurveTo(-0.12, -0.84, -0.32, -0.52); c.bezierCurveTo(-0.62, -0.2, -0.58, 0.4, -0.18, 0.62); c.closePath();
+      c.moveTo(0.34, 0.8); c.bezierCurveTo(0.9, 0.5, 0.9, -0.3, 0.5, -0.62); c.quadraticCurveTo(0.36, -0.86, 0.6, -0.92);
+      c.lineTo(0.44, -0.98); c.quadraticCurveTo(0.12, -0.84, 0.32, -0.52); c.bezierCurveTo(0.62, -0.2, 0.58, 0.4, 0.18, 0.62); c.closePath();
+    }, col, 0.1);
+    shape(c, c => { c.moveTo(-0.6, -0.5); c.lineTo(0.6, -0.5); c.lineTo(0.6, -0.36); c.lineTo(-0.6, -0.36); c.closePath(); }, ['#ffc928', '#fff4b8', '#7a5000'], 0.06);
+    shape(c, c => { c.moveTo(-0.42, 0.6); c.lineTo(0.42, 0.6); c.quadraticCurveTo(0.4, 0.92, 0, 0.92); c.quadraticCurveTo(-0.4, 0.92, -0.42, 0.6); c.closePath(); }, ['#ffc928', '#fff4b8', '#7a5000'], 0.08);
+    for (let k = -2; k <= 2; k++) line(c, [k * 0.1, -0.38, k * 0.12, 0.62], 0.035, '#fffbe0');
+  },
+  // 2 an owl: round body, big golden eyes, ear tufts
+  (c, col) => {
+    shape(c, c => {
+      c.moveTo(-0.5, -0.5); c.lineTo(-0.62, -0.92); c.lineTo(-0.2, -0.66); c.quadraticCurveTo(0, -0.72, 0.2, -0.66); c.lineTo(0.62, -0.92); c.lineTo(0.5, -0.5);
+      c.bezierCurveTo(0.84, -0.1, 0.8, 0.7, 0, 0.92); c.bezierCurveTo(-0.8, 0.7, -0.84, -0.1, -0.5, -0.5); c.closePath();
+    }, col);
+    c.beginPath(); ell(c, 0, 0.42, 0.36, 0.42); c.fillStyle = 'rgba(255,255,255,0.25)'; c.fill();
+    for (const [x, y] of [[-0.24, 0.3], [0.24, 0.3], [0, 0.48], [-0.16, 0.62], [0.16, 0.62]]) line(c, [x - 0.06, y, x, y + 0.06, x + 0.06, y], 0.04, rgba(col[2], 0.7));
+    for (const sx of [-1, 1]) {
+      c.beginPath(); ell(c, sx * 0.25, -0.3, 0.23, 0.23); c.fillStyle = '#fff4d0'; c.fill(); c.lineWidth = 0.06; c.strokeStyle = col[2]; c.stroke();
+      c.beginPath(); ell(c, sx * 0.25, -0.3, 0.14, 0.14); c.fillStyle = lin(c, 0, -0.44, 0, -0.16, ['#ffe060', '#e08a10']); c.fill();
+      c.beginPath(); ell(c, sx * 0.25, -0.3, 0.07, 0.07); c.fillStyle = '#0a0a14'; c.fill();
+      c.beginPath(); ell(c, sx * 0.25 - 0.03, -0.34, 0.025, 0.025); c.fillStyle = '#fff'; c.fill();
+    }
+    c.beginPath(); c.moveTo(-0.07, -0.14); c.lineTo(0.07, -0.14); c.lineTo(0, 0.04); c.closePath(); c.fillStyle = '#f0a020'; c.fill(); c.lineWidth = 0.03; c.strokeStyle = '#5a3000'; c.stroke();
+  },
+  // 3 an amphora: a two-handled jar with a black-figure band
+  (c, col) => {
+    const out = c => { c.moveTo(-0.22, -0.9); c.lineTo(0.22, -0.9); c.lineTo(0.18, -0.6); c.bezierCurveTo(0.7, -0.4, 0.72, 0.3, 0.26, 0.66); c.lineTo(0.34, 0.92); c.lineTo(-0.34, 0.92); c.lineTo(-0.26, 0.66); c.bezierCurveTo(-0.72, 0.3, -0.7, -0.4, -0.18, -0.6); c.closePath(); };
+    for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * 0.18, -0.74); c.bezierCurveTo(sx * 0.7, -0.8, sx * 0.7, -0.4, sx * 0.44, -0.3); c.lineWidth = 0.16; c.strokeStyle = col[2]; c.stroke(); c.lineWidth = 0.08; c.strokeStyle = col[0]; c.stroke(); }
+    shape(c, out, col);
+    c.save(); c.beginPath(); out(c); c.clip();
+    c.fillStyle = '#1a0a14'; c.fillRect(-1, -0.18, 2, 0.4);
+    line(c, [-1, -0.2, 1, -0.2], 0.05, '#ffd34a'); line(c, [-1, 0.24, 1, 0.24], 0.05, '#ffd34a');
+    for (let k = -3; k <= 3; k++) { c.beginPath(); c.moveTo(k * 0.18 - 0.07, 0.16); c.lineTo(k * 0.18, -0.1); c.lineTo(k * 0.18 + 0.07, 0.16); c.fillStyle = col[0]; c.fill(); }
+    line(c, [-1, 0.48, 1, 0.48], 0.04, rgba(col[2], 0.7));
+    c.restore();
+    c.beginPath(); c.ellipse(-0.3, -0.3, 0.06, 0.16, 0.3, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.45)'; c.fill();
+  },
+  // 4 a bronze helmet with a red horsehair crest
+  (c, col) => {
+    shape(c, c => { c.moveTo(-0.7, -0.4); c.bezierCurveTo(-0.6, -1.0, 0.6, -1.0, 0.86, -0.5); c.lineTo(0.8, -0.38); c.bezierCurveTo(0.4, -0.86, -0.4, -0.82, -0.56, -0.36); c.closePath(); }, ['#e03a2a', '#ffb0a0', '#5a0800'], 0.1);
+    for (let k = 0; k < 7; k++) { const a = -2.6 + k * 0.32; line(c, [Math.cos(a) * 0.5, -0.42 + Math.sin(a) * 0.5, Math.cos(a) * 0.72, -0.42 + Math.sin(a) * 0.72], 0.04, '#7a1000'); }
+    const helm = c => { c.moveTo(-0.6, 0.9); c.lineTo(-0.62, -0.1); c.bezierCurveTo(-0.6, -0.66, 0.6, -0.66, 0.62, -0.1); c.lineTo(0.6, 0.9); c.lineTo(0.2, 0.9); c.lineTo(0.12, 0.34); c.lineTo(0.08, 0.9); c.lineTo(-0.08, 0.9); c.lineTo(-0.12, 0.34); c.lineTo(-0.2, 0.9); c.closePath(); };
+    shape(c, helm, col);
+    // the eye slits, a T with the nose guard
+    c.beginPath(); c.moveTo(-0.5, -0.02); c.quadraticCurveTo(-0.3, -0.12, -0.08, -0.02); c.lineTo(-0.1, 0.36); c.lineTo(-0.36, 0.2); c.quadraticCurveTo(-0.5, 0.14, -0.5, -0.02);
+    c.moveTo(0.5, -0.02); c.quadraticCurveTo(0.3, -0.12, 0.08, -0.02); c.lineTo(0.1, 0.36); c.lineTo(0.36, 0.2); c.quadraticCurveTo(0.5, 0.14, 0.5, -0.02);
+    c.fillStyle = '#140a04'; c.fill();
+    line(c, [-0.56, -0.24, 0.56, -0.24], 0.05, rgba(col[1], 0.8));
+    c.beginPath(); c.ellipse(-0.4, -0.36, 0.06, 0.14, 0.5, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.5)'; c.fill();
+  },
+  // 5 a golden laurel wreath with a ribbon
+  (c, col) => {
+    const leaf = (a, sx) => c => { const r = 0.66, x = Math.cos(a) * r * sx, y = Math.sin(a) * r, d = a + Math.PI / 2, l = 0.3, ox = Math.cos(d) * l * sx * 0.8 + Math.cos(a) * sx * 0.12, oy = Math.sin(d) * l * 0.8 + Math.sin(a) * 0.12;
+      c.moveTo(x, y); c.quadraticCurveTo(x + ox * 0.5 - oy * 0.25, y + oy * 0.5 + ox * 0.25, x + ox, y + oy); c.quadraticCurveTo(x + ox * 0.5 + oy * 0.25, y + oy * 0.5 - ox * 0.25, x, y); c.closePath(); };
+    for (const sx of [-1, 1]) {
+      c.beginPath(); c.arc(0, 0, 0.66, sx > 0 ? -1.2 : Math.PI + 1.2, sx > 0 ? 1.4 : Math.PI - 1.4, sx < 0); c.lineWidth = 0.08; c.strokeStyle = col[2]; c.stroke();
+      for (let k = 0; k < 7; k++) { const a = 1.3 - k * 0.38; shape(c, leaf(a, sx), col, 0.06); shape(c, leaf(a - 0.15, sx), col, 0.06); }
+    }
+    shape(c, c => { c.moveTo(0, 0.7); c.lineTo(-0.3, 0.98); c.lineTo(-0.16, 0.98); c.lineTo(0, 0.82); c.lineTo(0.16, 0.98); c.lineTo(0.3, 0.98); c.closePath(); ell(c, 0, 0.7, 0.12, 0.09); }, ['#e03a5a', '#ffb0c0', '#5a0818'], 0.05);
+  },
+  // 6 a marble column: capital, fluted shaft and base
+  (c, col) => {
+    shape(c, c => { c.moveTo(-0.7, -0.86); c.lineTo(0.7, -0.86); c.lineTo(0.7, -0.7); c.lineTo(-0.7, -0.7); c.closePath(); }, col, 0.08);
+    for (const sx of [-1, 1]) { c.beginPath(); ell(c, sx * 0.52, -0.62, 0.16, 0.14); c.lineWidth = 0.06; c.strokeStyle = col[2]; c.stroke(); c.fillStyle = col[1]; c.fill(); c.beginPath(); ell(c, sx * 0.52, -0.62, 0.06, 0.05); c.fillStyle = col[2]; c.fill(); }
+    shape(c, c => { c.moveTo(-0.4, -0.6); c.lineTo(0.4, -0.6); c.lineTo(0.34, 0.66); c.lineTo(-0.34, 0.66); c.closePath(); }, col, 0.08);
+    for (let k = -2; k <= 2; k++) line(c, [k * 0.14, -0.52, k * 0.12, 0.6], 0.045, rgba(col[2], 0.45));
+    shape(c, c => { c.moveTo(-0.52, 0.66); c.lineTo(0.52, 0.66); c.lineTo(0.62, 0.8); c.lineTo(0.62, 0.92); c.lineTo(-0.62, 0.92); c.lineTo(-0.62, 0.8); c.closePath(); }, col, 0.08);
+    line(c, [-0.3, -0.5, -0.26, 0.5], 0.06, 'rgba(255,255,255,0.7)');
+  },
+  // 7 WILD: a lightning bolt crackling with light
+  (c, col) => {
+    const g = c.createRadialGradient(0, 0, 0.1, 0, 0, 1); g.addColorStop(0, 'rgba(255,250,200,0.7)'); g.addColorStop(1, 'rgba(255,220,60,0)');
+    c.fillStyle = g; c.beginPath(); ell(c, 0, 0, 0.98, 0.98); c.fill();
+    for (const [x0, y0, x1, y1, x2, y2] of [[-0.3, -0.3, -0.7, -0.5, -0.9, -0.36], [0.2, 0.2, 0.62, 0.3, 0.86, 0.12], [0.1, -0.5, 0.5, -0.7, 0.66, -0.9]]) line(c, [x0, y0, x1, y1, x2, y2], 0.05, '#fff6a0');
+    const bolt = c => { c.moveTo(0.2, -0.98); c.lineTo(-0.48, 0.12); c.lineTo(-0.06, 0.12); c.lineTo(-0.32, 0.98); c.lineTo(0.52, -0.22); c.lineTo(0.08, -0.22); c.lineTo(0.4, -0.98); c.closePath(); };
+    c.beginPath(); bolt(c); c.lineJoin = 'round'; c.lineWidth = 0.16; c.strokeStyle = col[2]; c.stroke();
+    c.fillStyle = lin(c, -0.4, -0.9, 0.4, 0.9, ['#ffffff', '#fff27a', '#ffc020', '#ff8a00']); c.fill();
+    line(c, [0.24, -0.86, -0.3, 0.04], 0.06, 'rgba(255,255,255,0.85)');
+  },
+  // 8 SCATTER: a split pomegranate full of jewel seeds, with its crown
+  (c, col) => {
+    shape(c, c => { c.moveTo(-0.2, -0.62); c.lineTo(-0.28, -0.92); c.lineTo(-0.1, -0.76); c.lineTo(0, -0.96); c.lineTo(0.1, -0.76); c.lineTo(0.28, -0.92); c.lineTo(0.2, -0.62); c.closePath(); }, col, 0.08);
+    shape(c, c => { ell(c, 0, 0.1, 0.84, 0.8); }, col);
+    c.beginPath(); c.moveTo(-0.5, -0.1); c.quadraticCurveTo(0, -0.36, 0.5, -0.1); c.quadraticCurveTo(0.62, 0.4, 0.1, 0.7); c.quadraticCurveTo(-0.5, 0.6, -0.5, -0.1); c.closePath();
+    c.fillStyle = '#fff0e0'; c.fill(); c.lineWidth = 0.06; c.strokeStyle = col[2]; c.stroke();
+    for (let k = 0; k < 16; k++) { const x = -0.34 + (k % 4) * 0.2 + ((k >> 2) % 2) * 0.08, y = -0.06 + (k >> 2) * 0.17; if (x > 0.42) continue;
+      c.beginPath(); ell(c, x, y, 0.08, 0.08); c.fillStyle = lin(c, x, y - 0.08, x, y + 0.08, ['#ffb0c0', '#e0103a', '#7a0018']); c.fill();
+      c.beginPath(); ell(c, x - 0.025, y - 0.03, 0.022, 0.022); c.fillStyle = '#fff'; c.fill(); }
+    c.beginPath(); c.ellipse(-0.5, -0.2, 0.07, 0.2, 0.4, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.45)'; c.fill();
+  },
+];
+
+// ---- the Halls of Asgard
+const ASGARD_ART = [
+  // 0 a rune stone: a standing stone with a glowing carved rune
+  (c, col) => {
+    shape(c, c => { c.moveTo(-0.5, 0.92); c.lineTo(-0.62, -0.3); c.quadraticCurveTo(-0.6, -0.92, 0, -0.94); c.quadraticCurveTo(0.6, -0.92, 0.6, -0.3); c.lineTo(0.52, 0.92); c.closePath(); }, ['#8a9aa0', '#d8e4e8', '#2a3438']);
+    c.beginPath(); c.moveTo(-0.3, -0.7); c.lineTo(-0.2, -0.5); c.moveTo(0.32, 0.3); c.lineTo(0.42, 0.6); c.lineWidth = 0.03; c.strokeStyle = 'rgba(20,30,30,0.6)'; c.stroke();
+    const rune = [0, -0.62, 0, 0.62, 0, -0.62, 0.3, -0.36, 0, -0.1, 0.3, 0.16];
+    line(c, rune, 0.24, rgba(col[0], 0.45)); line(c, rune, 0.13, col[0]); line(c, rune, 0.05, col[1]);
+    c.beginPath(); c.ellipse(-0.36, -0.3, 0.06, 0.22, 0.1, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.3)'; c.fill();
+  },
+  // 1 a frost crystal: a six-armed ice star
+  (c, col) => {
+    for (let k = 0; k < 6; k++) {
+      const a = k * TAU / 6 - Math.PI / 2, dx = Math.cos(a), dy = Math.sin(a), px = -dy, py = dx;
+      shape(c, c => { c.moveTo(px * 0.13, py * 0.13); c.lineTo(dx * 0.82 + px * 0.1, dy * 0.82 + py * 0.1); c.lineTo(dx * 0.98, dy * 0.98); c.lineTo(dx * 0.82 - px * 0.1, dy * 0.82 - py * 0.1); c.lineTo(-px * 0.13, -py * 0.13); c.closePath(); }, col, 0.08);
+      for (const t of [0.42, 0.64]) for (const sd of [-1, 1]) line(c, [dx * t, dy * t, dx * (t + 0.18) + px * sd * 0.2, dy * (t + 0.18) + py * sd * 0.2], 0.07, col[1]);
+    }
+    shape(c, c => { for (let k = 0; k < 6; k++) { const a = k * TAU / 6; c[k ? 'lineTo' : 'moveTo'](Math.cos(a) * 0.26, Math.sin(a) * 0.26); } c.closePath(); }, col, 0.06);
+    c.beginPath(); ell(c, -0.06, -0.06, 0.08, 0.08); c.fillStyle = '#fff'; c.fill();
+  },
+  // 2 a raven, wings half open
+  (c, col) => {
+    shape(c, c => {
+      c.moveTo(0.62, -0.5); c.lineTo(0.98, -0.42); c.lineTo(0.62, -0.3);
+      c.quadraticCurveTo(0.5, -0.1, 0.36, -0.06); c.lineTo(0.7, 0.1); c.lineTo(0.4, 0.2); c.lineTo(0.66, 0.4); c.lineTo(0.2, 0.36);
+      c.quadraticCurveTo(0.0, 0.6, -0.3, 0.6); c.lineTo(-0.7, 0.92); c.lineTo(-0.56, 0.6); c.lineTo(-0.9, 0.66); c.quadraticCurveTo(-0.6, 0.3, -0.36, 0.2);
+      c.lineTo(-0.94, -0.3); c.lineTo(-0.5, -0.24); c.lineTo(-0.84, -0.62); c.lineTo(-0.3, -0.36); c.lineTo(-0.5, -0.86); c.lineTo(-0.06, -0.3);
+      c.quadraticCurveTo(0.1, -0.7, 0.4, -0.7); c.quadraticCurveTo(0.56, -0.68, 0.62, -0.5); c.closePath();
+    }, col, 0.1);
+    c.beginPath(); ell(c, 0.42, -0.5, 0.06, 0.06); c.fillStyle = '#ffe27a'; c.fill(); c.beginPath(); ell(c, 0.43, -0.5, 0.025, 0.025); c.fillStyle = '#000'; c.fill();
+    line(c, [-0.4, -0.1, 0.1, 0.2], 0.04, rgba(col[1], 0.6)); line(c, [-0.5, 0.1, 0, 0.36], 0.04, rgba(col[1], 0.5));
+  },
+  // 3 a bearded battle axe
+  (c, col) => {
+    line(c, [-0.62, 0.9, 0.36, -0.9], 0.2, '#2a1406'); line(c, [-0.62, 0.9, 0.36, -0.9], 0.12, '#a0662a');
+    for (const t of [0.2, 0.32, 0.44]) { const x = lerp(-0.62, 0.36, t), y = lerp(0.9, -0.9, t); line(c, [x - 0.08, y - 0.04, x + 0.08, y + 0.04], 0.05, '#4a2a10'); }
+    shape(c, c => { c.moveTo(0.1, -0.62); c.quadraticCurveTo(0.5, -0.9, 0.86, -0.7); c.quadraticCurveTo(0.92, -0.1, 0.7, 0.28); c.quadraticCurveTo(0.46, 0.0, 0.28, -0.1); c.lineTo(0.3, -0.34); c.closePath(); }, col);
+    c.beginPath(); c.moveTo(0.84, -0.66); c.quadraticCurveTo(0.9, -0.1, 0.7, 0.24); c.lineWidth = 0.06; c.strokeStyle = '#ffffff'; c.stroke();
+    c.beginPath(); ell(c, 0.5, -0.36, 0.07, 0.07); c.fillStyle = col[2]; c.fill();
+    shape(c, c => { c.moveTo(0.1, -0.62); c.lineTo(-0.08, -0.62); c.lineTo(-0.02, -0.3); c.lineTo(0.3, -0.34); c.closePath(); }, ['#8a8a9a', '#e0e0f0', '#2a2a3a'], 0.05);
+  },
+  // 4 a round shield: painted planks, an iron rim and a gold boss
+  (c, col) => {
+    shape(c, c => { ell(c, 0, 0, 0.92, 0.92); }, ['#6a6a7a', '#d0d0e0', '#1a1a24'], 0.1);
+    c.beginPath(); ell(c, 0, 0, 0.8, 0.8); c.fillStyle = lin(c, -0.8, -0.8, 0.8, 0.8, [col[1], col[0], col[2]]); c.fill();
+    c.save(); c.beginPath(); ell(c, 0, 0, 0.8, 0.8); c.clip();
+    for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 0.8, k * Math.PI / 2, k * Math.PI / 2 + Math.PI / 4); c.closePath(); c.fillStyle = 'rgba(255,255,255,0.22)'; c.fill(); }
+    for (let k = -3; k <= 3; k++) line(c, [k * 0.23, -1, k * 0.23, 1], 0.03, rgba(col[2], 0.5));
+    c.restore();
+    for (let k = 0; k < 12; k++) { const a = k * TAU / 12; c.beginPath(); ell(c, Math.cos(a) * 0.86, Math.sin(a) * 0.86, 0.04, 0.04); c.fillStyle = '#e0e0f0'; c.fill(); }
+    c.beginPath(); ell(c, 0, 0, 0.28, 0.28); c.lineWidth = 0.08; c.strokeStyle = '#5a3a00'; c.stroke();
+    c.fillStyle = lin(c, 0, -0.28, 0, 0.28, ['#fff6c0', '#f6c64a', '#8a5a10']); c.fill();
+    c.beginPath(); ell(c, -0.08, -0.1, 0.07, 0.05); c.fillStyle = '#fff'; c.fill();
+  },
+  // 5 a winged helm
+  (c, col) => {
+    for (const sx of [-1, 1]) shape(c, c => {
+      c.moveTo(sx * 0.42, -0.1); c.quadraticCurveTo(sx * 0.7, -0.6, sx * 0.98, -0.82); c.quadraticCurveTo(sx * 0.9, -0.5, sx * 0.94, -0.42); c.quadraticCurveTo(sx * 0.82, -0.36, sx * 0.88, -0.2);
+      c.quadraticCurveTo(sx * 0.74, -0.16, sx * 0.78, -0.02); c.quadraticCurveTo(sx * 0.6, 0.04, sx * 0.46, 0.12); c.closePath();
+    }, ['#eef2fa', '#ffffff', '#4a5a7a'], 0.07);
+    shape(c, c => { c.moveTo(-0.5, 0.5); c.lineTo(-0.52, 0.0); c.bezierCurveTo(-0.5, -0.66, 0.5, -0.66, 0.52, 0.0); c.lineTo(0.5, 0.5); c.closePath(); }, col);
+    line(c, [-0.54, 0.38, 0.54, 0.38], 0.12, col[2]); line(c, [-0.54, 0.38, 0.54, 0.38], 0.06, col[1]);
+    line(c, [0, -0.5, 0, 0.38], 0.1, col[2]); line(c, [0, -0.5, 0, 0.38], 0.04, col[1]);
+    shape(c, c => { c.moveTo(-0.1, 0.4); c.lineTo(0.1, 0.4); c.lineTo(0.06, 0.86); c.lineTo(-0.06, 0.86); c.closePath(); }, col, 0.06);
+    c.beginPath(); c.ellipse(-0.28, -0.2, 0.06, 0.16, 0.4, 0, TAU); c.fillStyle = 'rgba(255,255,255,0.55)'; c.fill();
+  },
+  // 6 a longship: a curved hull, a striped sail and a dragon prow
+  (c, col) => {
+    line(c, [-0.02, -0.92, -0.02, 0.4], 0.08, '#4a2a10');
+    shape(c, c => { c.moveTo(-0.56, -0.8); c.lineTo(0.52, -0.8); c.quadraticCurveTo(0.6, -0.2, 0.5, 0.26); c.lineTo(-0.54, 0.26); c.quadraticCurveTo(-0.64, -0.2, -0.56, -0.8); c.closePath(); }, col, 0.08);
+    c.save(); c.beginPath(); c.moveTo(-0.56, -0.8); c.lineTo(0.52, -0.8); c.quadraticCurveTo(0.6, -0.2, 0.5, 0.26); c.lineTo(-0.54, 0.26); c.quadraticCurveTo(-0.64, -0.2, -0.56, -0.8); c.clip();
+    for (let k = -2; k <= 2; k += 2) c.fillStyle = '#d02a2a', c.fillRect(k * 0.18 - 0.09, -1, 0.18, 1.4);
+    c.restore();
+    shape(c, c => {
+      c.moveTo(-0.92, -0.04); c.quadraticCurveTo(-0.96, 0.24, -0.76, 0.3); c.lineTo(0.76, 0.3); c.quadraticCurveTo(0.96, 0.24, 0.88, -0.24);
+      c.quadraticCurveTo(0.98, -0.44, 0.82, -0.5); c.lineTo(0.72, -0.4); c.quadraticCurveTo(0.84, -0.3, 0.76, 0.1); c.quadraticCurveTo(0.6, 0.5, 0, 0.62);
+      c.quadraticCurveTo(-0.6, 0.6, -0.92, -0.04); c.closePath();
+    }, ['#b0703a', '#f0c890', '#3a1a06'], 0.08);
+    for (let k = -3; k <= 3; k++) { c.beginPath(); ell(c, k * 0.2, 0.3, 0.08, 0.08); c.fillStyle = k % 2 ? '#ffd34a' : '#2a6ad0'; c.fill(); c.lineWidth = 0.03; c.strokeStyle = '#1a0a00'; c.stroke(); }
+    line(c, [-0.9, 0.82, -0.4, 0.76, 0.1, 0.86, 0.6, 0.78, 0.92, 0.84], 0.07, '#4ab0ff');
+    c.beginPath(); ell(c, 0.82, -0.44, 0.03, 0.03); c.fillStyle = '#ffe27a'; c.fill();
+  },
+  // 7 WILD: the storm hammer, crackling with lightning
+  (c, col) => {
+    const g = c.createRadialGradient(0, -0.2, 0.1, 0, 0, 1); g.addColorStop(0, 'rgba(200,240,255,0.7)'); g.addColorStop(1, 'rgba(80,160,255,0)');
+    c.fillStyle = g; c.beginPath(); ell(c, 0, 0, 0.98, 0.98); c.fill();
+    line(c, [0, -0.2, 0, 0.84], 0.2, '#1a0a04'); line(c, [0, -0.2, 0, 0.84], 0.12, '#8a5a2a');
+    for (const y of [0.2, 0.36, 0.52, 0.68]) line(c, [-0.07, y - 0.05, 0.07, y + 0.05], 0.05, '#3a2008');
+    c.beginPath(); ell(c, 0, 0.9, 0.1, 0.08); c.fillStyle = '#c0c8d8'; c.fill();
+    shape(c, c => { c.moveTo(-0.84, -0.78); c.lineTo(0.84, -0.78); c.lineTo(0.92, -0.62); c.lineTo(0.92, -0.18); c.lineTo(0.84, -0.04); c.lineTo(-0.84, -0.04); c.lineTo(-0.92, -0.18); c.lineTo(-0.92, -0.62); c.closePath(); }, ['#a8b8d0', '#ffffff', '#202a44']);
+    line(c, [-0.84, -0.6, 0.84, -0.6], 0.04, 'rgba(255,255,255,0.8)');
+    const knot = [-0.3, -0.42, 0, -0.62, 0.3, -0.42, 0, -0.22, -0.3, -0.42];
+    line(c, knot, 0.07, col[2]); line(c, knot, 0.03, col[0]);
+    for (const [x0, y0, x1, y1, x2, y2] of [[-0.92, -0.4, -0.98, -0.1, -0.8, 0.1], [0.92, -0.4, 1.0, -0.7, 0.8, -0.9], [0.2, 0.0, 0.5, 0.3, 0.4, 0.6]]) { line(c, [x0, y0, x1, y1, x2, y2], 0.08, rgba(col[0], 0.6)); line(c, [x0, y0, x1, y1, x2, y2], 0.03, '#ffffff'); }
+  },
+  // 8 SCATTER: the Bifrost gem, a faceted stone holding a rainbow
+  (c, col) => {
+    const out = c => { c.moveTo(-0.5, -0.66); c.lineTo(0.5, -0.66); c.lineTo(0.9, -0.2); c.lineTo(0, 0.94); c.lineTo(-0.9, -0.2); c.closePath(); };
+    shape(c, out, col);
+    c.save(); c.beginPath(); out(c); c.clip(); c.globalAlpha = 0.55;
+    ['#ff3a3a', '#ffb020', '#fff04a', '#40e070', '#30c8ff', '#6a5cff'].forEach((h, k) => { c.fillStyle = h; c.fillRect(-1 + k * 0.34, -1, 0.34, 2); });
+    c.restore();
+    c.beginPath(); c.moveTo(-0.9, -0.2); c.lineTo(0.9, -0.2); c.moveTo(-0.5, -0.66); c.lineTo(-0.28, -0.2); c.lineTo(0, -0.66); c.lineTo(0.28, -0.2); c.lineTo(0.5, -0.66);
+    c.moveTo(-0.28, -0.2); c.lineTo(0, 0.94); c.lineTo(0.28, -0.2); c.lineWidth = 0.04; c.strokeStyle = rgba(col[2], 0.8); c.stroke();
+    c.beginPath(); c.moveTo(-0.4, -0.58); c.lineTo(-0.1, -0.58); c.lineTo(-0.3, -0.28); c.closePath(); c.fillStyle = 'rgba(255,255,255,0.75)'; c.fill();
+  },
+];
+const ART = { egypt: SYMBOL_ART, olympus: OLYMPUS_ART, asgard: ASGARD_ART };
+
 /** One symbol drawn into a new square canvas of n pixels. variant: 'plain' | 'power' | 'cross' | 'big' */
 function symbolSprite(s, n, variant = 'plain') {
-  const c = canvas(n, n), x = c.getContext('2d'), col = THEME.sym[s];
+  const c = canvas(n, n), x = c.getContext('2d'), col = THEME.sym[s], art = ART[THEME.id];
   x.translate(n / 2, n / 2);
   const r = n * (variant === 'big' ? 0.44 : 0.4);
   if (variant === 'power') { // a hot glowing halo
@@ -297,7 +570,7 @@ function symbolSprite(s, n, variant = 'plain') {
   x.restore();
   x.save(); x.scale(r, r);
   if (variant === 'power') x.scale(0.86, 0.86);
-  SYMBOL_ART[s](x, col);
+  art[s](x, col);
   x.restore();
   if (variant === 'cross') { // four gold arrowheads pointing out along the row and column
     for (let k = 0; k < 4; k++) {
@@ -349,15 +622,48 @@ function build() {
   BG = backdrop(); BOARDBG = boardBg(); CAB = cabinet();
   BULB = [bulb(Math.round(9 * L.u), false), bulb(Math.round(9 * L.u), true)];
 }
+/** The far-off land for the backdrop, in silhouette (each table has its own). */
+function scenery(x, base, w, h) {
+  x.fillStyle = THEME.hill;
+  if (THEME.scenery === 'pyramids') {
+    for (const [px, pw, ph] of [[0.12, 0.3, 0.16], [0.42, 0.22, 0.1], [0.82, 0.36, 0.2]]) { x.beginPath(); x.moveTo(w * (px - pw / 2), base); x.lineTo(w * px, base - h * ph); x.lineTo(w * (px + pw / 2), base); x.fill(); }
+  } else if (THEME.scenery === 'temple') {
+    x.beginPath(); x.moveTo(w * -0.1, base); x.lineTo(w * 0.3, base - h * 0.2); x.lineTo(w * 0.42, base - h * 0.17); x.lineTo(w * 0.62, base - h * 0.26); x.lineTo(w * 1.1, base); x.fill();
+    // the temple on the top: steps, columns and a roof
+    const tx = w * 0.62, ty = base - h * 0.26, tw = w * 0.2, th = h * 0.06;
+    x.fillRect(tx - tw / 2, ty - h * 0.008, tw, h * 0.01);
+    for (let k = 0; k < 6; k++) x.fillRect(tx - tw * 0.44 + k * tw * 0.168, ty - th, tw * 0.05, th);
+    x.fillRect(tx - tw * 0.5, ty - th - h * 0.008, tw, h * 0.01);
+    x.beginPath(); x.moveTo(tx - tw * 0.54, ty - th - h * 0.008); x.lineTo(tx, ty - th - h * 0.035); x.lineTo(tx + tw * 0.54, ty - th - h * 0.008); x.fill();
+  } else {
+    const peaks = [[-0.05, 0], [0.12, 0.2], [0.24, 0.1], [0.4, 0.26], [0.56, 0.12], [0.72, 0.22], [0.88, 0.08], [1.05, 0.16]];
+    x.beginPath(); x.moveTo(-0.1 * w, base); for (const [px, ph] of peaks) x.lineTo(w * px, base - h * ph); x.lineTo(w * 1.1, base); x.fill();
+    x.fillStyle = 'rgba(220,240,255,0.55)'; // snow caps
+    for (let i = 1; i < peaks.length - 1; i++) { const [px, ph] = peaks[i], d = h * 0.04; if (ph < 0.12) continue;
+      x.beginPath(); x.moveTo(w * px, base - h * ph); x.lineTo(w * px + d * 0.9, base - h * ph + d); x.lineTo(w * px, base - h * ph + d * 0.7); x.lineTo(w * px - d * 0.9, base - h * ph + d); x.fill(); }
+  }
+}
 function backdrop() {
   const c = canvas(L.W, L.H), x = c.getContext('2d');
-  x.fillStyle = lin(x, 0, 0, 0, L.H, ['#05051a', '#141040', '#3a1a50', '#8a3a3a', '#e08a3a']); x.fillRect(0, 0, L.W, L.H);
+  x.fillStyle = lin(x, 0, 0, 0, L.H, THEME.sky); x.fillRect(0, 0, L.W, L.H);
   for (let k = 0; k < 140; k++) { x.fillStyle = `rgba(255,240,220,${rand(0.2, 0.9) * (1 - k / 200)})`; const s = rand(0.5, 1.6) * L.dpr; x.fillRect(rand(0, L.W), rand(0, L.H * 0.6), s, s); }
-  // dunes and distant pyramids
+  if (THEME.id === 'asgard') { // the northern lights
+    for (let k = 0; k < 3; k++) {
+      const y0 = L.H * (0.12 + k * 0.08); x.globalCompositeOperation = 'lighter';
+      x.beginPath(); x.moveTo(0, y0); for (let i = 0; i <= 20; i++) x.lineTo(L.W * i / 20, y0 + Math.sin(i * 0.7 + k * 2) * L.H * 0.04);
+      for (let i = 20; i >= 0; i--) x.lineTo(L.W * i / 20, y0 + L.H * 0.12 + Math.sin(i * 0.5 + k) * L.H * 0.03);
+      x.closePath(); x.fillStyle = lin(x, 0, y0, 0, y0 + L.H * 0.15, [k === 1 ? 'rgba(160,90,255,0.18)' : 'rgba(60,255,170,0.22)', 'rgba(40,200,160,0.05)', 'rgba(0,0,0,0)']); x.fill();
+      x.globalCompositeOperation = 'source-over';
+    }
+  }
+  if (THEME.id === 'olympus') { // soft clouds
+    for (let k = 0; k < 7; k++) { const cx0 = L.W * ((k * 0.37) % 1), cy0 = L.H * (0.62 + (k % 3) * 0.06), r = L.W * (0.12 + (k % 2) * 0.06);
+      x.fillStyle = 'rgba(255,220,240,0.10)'; for (let j = 0; j < 4; j++) { x.beginPath(); x.ellipse(cx0 + (j - 1.5) * r * 0.6, cy0 - (j % 2) * r * 0.2, r * 0.6, r * 0.32, 0, 0, TAU); x.fill(); } }
+  }
+  // the land on the horizon: pyramids, a temple on a mountain or snowy peaks
   const base = L.H * 0.9;
-  x.fillStyle = '#2a1020';
-  for (const [px, w, h] of [[0.12, 0.3, 0.16], [0.42, 0.22, 0.1], [0.82, 0.36, 0.2]]) { x.beginPath(); x.moveTo(L.W * (px - w / 2), base); x.lineTo(L.W * px, base - L.H * h); x.lineTo(L.W * (px + w / 2), base); x.fill(); }
-  x.fillStyle = '#1a0816'; x.beginPath(); x.moveTo(0, base); for (let k = 0; k <= 10; k++) x.lineTo(L.W * k / 10, base - Math.sin(k * 1.3) * L.H * 0.015); x.lineTo(L.W, L.H); x.lineTo(0, L.H); x.fill();
+  scenery(x, base, L.W, L.H);
+  x.fillStyle = THEME.ground; x.beginPath(); x.moveTo(0, base); for (let k = 0; k <= 10; k++) x.lineTo(L.W * k / 10, base - Math.sin(k * 1.3) * L.H * 0.015); x.lineTo(L.W, L.H); x.lineTo(0, L.H); x.fill();
   const vg = x.createRadialGradient(L.W / 2, L.H * 0.4, L.W * 0.2, L.W / 2, L.H * 0.4, L.H * 0.8);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); x.fillStyle = vg; x.fillRect(0, 0, L.W, L.H);
   return c;
@@ -367,7 +673,7 @@ function boardBg() {
   const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), rw = REEL_W * cs, rh = REEL_H * cs;
   for (let k = 0; k < NREELS; k++) {
     const ox = (k % REELS_X) * rw, oy = ((k / REELS_X) | 0) * rh;
-    x.fillStyle = lin(x, 0, oy, 0, oy + rh, ['#050c26', '#14317a', '#1a3f92', '#14317a', '#050c26']);
+    const B = THEME.board; x.fillStyle = lin(x, 0, oy, 0, oy + rh, [B[0], B[1], B[2], B[1], B[0]]);
     x.fillRect(ox, oy, rw, rh);
     for (let gy = 0; gy < REEL_H; gy++) for (let gx = 0; gx < REEL_W; gx++) {
       x.strokeStyle = 'rgba(0,0,20,0.3)'; x.lineWidth = 1; x.strokeRect(ox + gx * cs + 0.5, oy + gy * cs + 0.5, cs - 1, cs - 1);
@@ -392,12 +698,12 @@ function cabinet() {
   rrect(x, 2, 2, w - 4, h - 4, 14 * L.u); x.fillStyle = goldGrad(x, 0, h); x.fill();
   x.shadowBlur = 0;
   rrect(x, pad * 0.3, pad * 0.3, w - pad * 0.6, h - pad * 0.6, 10 * L.u);
-  x.fillStyle = lin(x, 0, 0, 0, h, ['#3a1a08', '#7a2a10', '#3a1a08']); x.fill();
+  x.fillStyle = lin(x, 0, 0, 0, h, THEME.band); x.fill();
   rrect(x, pad * 0.75, pad * 0.75, w - pad * 1.5, h - pad * 1.5, 4 * L.u); x.fillStyle = goldGrad(x, 0, h); x.fill();
   // little lapis-and-gold lozenges in the corners
   for (const [px, py] of [[pad / 2, pad / 2], [w - pad / 2, pad / 2], [pad / 2, h - pad / 2], [w - pad / 2, h - pad / 2]]) {
     x.save(); x.translate(px, py); x.rotate(Math.PI / 4);
-    x.fillStyle = '#1d3aa8'; x.fillRect(-pad * 0.32, -pad * 0.32, pad * 0.64, pad * 0.64);
+    x.fillStyle = THEME.gem; x.fillRect(-pad * 0.32, -pad * 0.32, pad * 0.64, pad * 0.64);
     x.strokeStyle = '#ffe9a0'; x.lineWidth = 2; x.strokeRect(-pad * 0.32, -pad * 0.32, pad * 0.64, pad * 0.64);
     x.restore();
   }
@@ -793,25 +1099,22 @@ function drawSun() {
     const x0 = L.bx + c * rw, cxs = x0 + rw / 2, rise = ease(clamp((a - 0.15) / 1.3, 0, 1));
     const sy = L.by + L.bh + 70 * u - rise * (L.bh * 0.6 + 70 * u);
     // the dawn sky over the column (spilling a little to each side)
-    ctx.fillStyle = lin(ctx, 0, L.by, 0, L.by + L.bh, ['#2a0a40', '#a02a40', '#ff8a2a', '#ffd070']);
+    ctx.fillStyle = lin(ctx, 0, L.by, 0, L.by + L.bh, THEME.dawn);
     ctx.globalAlpha = fade * 0.95; ctx.fillRect(x0 - rw * 0.35, L.by, rw * 1.7, L.bh); ctx.globalAlpha = fade;
     // rays turning behind the sun, then the sun itself, big
-    sunburst(cxs, sy, (220 + 60 * rise) * u, S.now * 0.6, '#ffb020');
+    sunburst(cxs, sy, (220 + 60 * rise) * u, S.now * 0.6, THEME.burst);
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade * (0.5 + 0.3 * Math.sin(S.now * 5));
     ctx.drawImage(SPR.aura, cxs - 130 * u, sy - 130 * u, 260 * u, 260 * u); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = fade;
     const n = (150 + 20 * Math.sin(S.now * 3)) * u * (0.8 + 0.2 * rise);
     ctx.drawImage(hugeSprite(WILD), cxs - n / 2, sy - n / 2, n, n);
-    // the land: pyramids against the dawn
-    const gy = L.by + L.bh;
-    ctx.fillStyle = '#1a0816';
-    ctx.beginPath(); ctx.moveTo(x0 - rw * 0.35, gy); ctx.lineTo(x0 + rw * 0.15, gy - 46 * u); ctx.lineTo(x0 + rw * 0.65, gy);
-    ctx.moveTo(x0 + rw * 0.45, gy); ctx.lineTo(x0 + rw * 0.95, gy - 30 * u); ctx.lineTo(x0 + rw * 1.35, gy); ctx.fill();
+    // the land against the dawn (pyramids, a temple, snowy peaks)
+    ctx.save(); ctx.translate(x0 - rw * 0.35, 0); scenery(ctx, L.by + L.bh, rw * 1.7, L.bh * 0.5); ctx.restore();
   }
   ctx.restore();
   // the title, over the top of the machine
   const ta = clamp((a - 0.6) / 0.35, 0, 1); if (ta <= 0) return;
   ctx.save(); ctx.globalAlpha = fade; ctx.translate(L.W / 2, L.by + 34 * u); const k = easeBack(ta) * (1 + 0.04 * Math.sin(S.now * 8)); ctx.scale(k, k);
-  text(ctx, 'RISING SUN!', 0, 0, 34 * u, { font: F_TITLE, fill: lin(ctx, 0, -18 * u, 0, 18 * u, ['#fff6c8', '#ffb020', '#c04010']), stroke: '#2a0a00', strokeW: 5 * u });
+  text(ctx, THEME.column, 0, 0, (THEME.column.length > 12 ? 28 : 34) * u, { font: F_TITLE, fill: lin(ctx, 0, -18 * u, 0, 18 * u, ['#fff6c8', THEME.burst, '#c04010']), stroke: '#2a0a00', strokeW: 5 * u });
   text(ctx, '+' + Z.points.toLocaleString('en-US'), 0, 30 * u, 18 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 4 * u });
   ctx.restore();
 }
@@ -920,7 +1223,7 @@ function drawJackpotMeter() {
   }
   for (let k = 1; k < S.jp.target; k++) { const tx = x + P.w * k / S.jp.target; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(tx - 0.5 * u, y + 4 * u, 1 * u, P.h - 8 * u); }
   ctx.drawImage(SPR.plain[WILD], x - 12 * u, P.y - 16 * u, 32 * u, 32 * u);
-  text(ctx, 'TREASURE OF RA  ·  ' + Math.min(S.jp.val, S.jp.target) + ' / ' + S.jp.target, P.x + 8 * u, P.y + 0.5 * u, 9 * u, { weight: 900, fill: f > 0.55 ? '#2a0a00' : '#ffe9a0' });
+  text(ctx, THEME.jackpot + '  ·  ' + Math.min(S.jp.val, S.jp.target) + ' / ' + S.jp.target, P.x + 8 * u, P.y + 0.5 * u, 9 * u, { weight: 900, fill: f > 0.55 ? '#2a0a00' : '#ffe9a0' });
   ctx.restore();
 }
 /** The jackpot opens: the board darkens, Ra rises, and lightning turns pieces into specials one by one. */
@@ -967,13 +1270,13 @@ function drawJackpotShow() {
   ctx.fillStyle = `rgba(4,2,12,${0.45 * clamp(a / 0.4, 0, 1)})`; ctx.fillRect(L.bx, L.by, L.bw, L.bh);
   // Ra rises over the top of the machine
   const rise = ease(clamp(a / 0.9, 0, 1)), n = 96 * u * (1 + 0.05 * Math.sin(S.now * 6));
-  sunburst(sx, sy, 170 * u * rise, S.now * 0.9, '#ffb020');
+  sunburst(sx, sy, 170 * u * rise, S.now * 0.9, THEME.burst);
   ctx.drawImage(hugeSprite(WILD), sx - n / 2, sy - n / 2 + (1 - rise) * 60 * u, n, n);
   const ty = L.by + L.bh * 0.3, band = clamp((a - 0.2) / 0.3, 0, 1);
   ctx.fillStyle = `rgba(10,6,30,${0.8 * band})`; ctx.fillRect(0, ty - 28 * u, L.W, 66 * u);
   ctx.fillStyle = goldGrad(ctx, ty - 28 * u, ty + 38 * u); ctx.globalAlpha = band * fade; ctx.fillRect(0, ty - 29 * u, L.W, 2 * u); ctx.fillRect(0, ty + 37 * u, L.W, 2 * u); ctx.globalAlpha = fade;
   ctx.save(); ctx.translate(sx, ty); const k = 0.5 + 0.5 * ease(clamp((a - 0.3) / 0.4, 0, 1)); ctx.scale(k, k);
-  text(ctx, 'TREASURE OF RA!', 0, 0, 28 * u, { font: F_TITLE, fill: goldGrad(ctx, -16 * u, 16 * u), stroke: '#2a0a00', strokeW: 4 * u });
+  text(ctx, THEME.jackpot + '!', 0, 0, (THEME.jackpot.length > 16 ? 20 : 28) * u, { font: F_TITLE, fill: goldGrad(ctx, -16 * u, 16 * u), stroke: '#2a0a00', strokeW: 4 * u });
   text(ctx, 'LEVEL ' + ph.level + ' · ' + ph.transforms.length + ' SPECIALS + ' + CFG.jackpotFreeSpins + ' FREE SPINS', 0, 24 * u, 10 * u, { weight: 900, fill: '#fff6d0', stroke: '#2a0a00' });
   ctx.restore();
   // lightning to each piece as it turns
@@ -1406,8 +1709,8 @@ function drawHud() {
   const ry0 = sy2 + 86 * u, rules = [
     ['meter', 'Clear ' + CFG.respinMeter + ' symbols in a reel: it RE-SPINS'],
     ['pips', 'Match a reel\'s own symbol in it ' + CFG.lockCharge + '×: it LOCKS'],
-    ['wild', 'Match a Ra sun disk: its reel turns WILD'],
-    ['scatter', '3+ sarcophagus reels: FREE SPINS'],
+    ['wild', 'Match ' + THEME.wildWord + ': its reel turns WILD'],
+    ['scatter', '3+ ' + THEME.scatterWord + ' reels: FREE SPINS'],
   ];
   rules.forEach(([icon, s2], k) => {
     const y = ry0 + k * 17 * u, ix = L.W / 2 - 128 * u;
@@ -1417,14 +1720,15 @@ function drawHud() {
     text(ctx, s2, ix + 18 * u, y + 0.5 * u, 9.5 * u, { weight: 600, fill: '#e8dcc0', align: 'left' });
   });
   // small buttons
-  const by = Y(652), bh = 32 * u, bw = 54 * u, gap = 4 * u, x0 = L.W / 2 - (bw * 6 + gap * 5) / 2;
+  const by = Y(652), bh = 32 * u, bw = 46 * u, gap = 4 * u, x0 = L.W / 2 - (bw * 7 + gap * 6) / 2;
+  button('tables', '‹ TABLES', x0 + (bw + gap) * 6, by, bw, bh);
   button('new', 'NEW GAME', x0, by, bw, bh);
   button('gift', 'SPECIALS', x0 + (bw + gap), by, bw, bh);
   button('pays', 'PAYS', x0 + (bw + gap) * 2, by, bw, bh);
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 5C · RISING SUN, RUNS ON THE SLOT SCREEN', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 6 · THREE TABLES TO UNLOCK', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -1477,6 +1781,7 @@ function drawGameOver() {
     ctx.restore();
     S.buttons.push({ id: 'again', r: [bx, by, bw, bh] });
   }
+  drawUnlock(t);
 }
 /** The paytable: what each symbol pays, the 10 lines, and the specials. Tap anywhere to close. */
 function drawPays() {
@@ -1497,7 +1802,7 @@ function drawPays() {
   });
   { const x = x0 + 14 * u + 83 * u, y = y0 + 66 * u + 4 * 38 * u;
     ctx.drawImage(SPR.plain[SCATTER], x, y - 15 * u, 30 * u, 30 * u);
-    text(ctx, 'Sarcophagus (SCATTER)  ', x + 36 * u, y - 7 * u, 8.5 * u, { fill: '#ff8ac0', align: 'left' });
+    text(ctx, THEME.symNames[SCATTER] + '  ', x + 36 * u, y - 7 * u, 8.5 * u, { fill: '#ff8ac0', align: 'left' });
     text(ctx, '+' + CFG.reelMoves[SCATTER] + ' MOVE', x + 186 * u, y - 7 * u, 7.5 * u, { weight: 900, fill: '#8affc0', align: 'left' });
     text(ctx, '3: ' + CFG.freeSpinsFor[3] + ' · 4: ' + CFG.freeSpinsFor[4] + ' · 5+: ' + CFG.freeSpinsFor[5] + ' free spins', x + 36 * u, y + 7 * u, 8 * u, { weight: 600, fill: '#fff', align: 'left' }); }
   // the 10 lines
@@ -1514,8 +1819,8 @@ function drawPays() {
     ['SPIN spins all 15 reels and deals a fresh board.', '#e8dcc0'],
     ['Clear ' + CFG.respinMeter + ' symbols in a reel: it re-spins (chase a line!).', '#e8dcc0'],
     ['Match a reel\'s own symbol in it ' + CFG.lockCharge + '×: it LOCKS (held next spin).', '#e8dcc0'],
-    ['Match a Ra sun disk: its reel is WILD until next spin.', '#e8dcc0'],
-    ['3+ sarcophagus reels: a FREE SPIN RUN that drops specials.', '#e8dcc0'],
+    ['Match ' + THEME.wildWord + ': its reel is WILD until next spin.', '#e8dcc0'],
+    ['3+ ' + THEME.scatterWord + ' reels: a FREE SPIN RUN that drops specials.', '#e8dcc0'],
     ['', ''],
     ['HOW YOU GET MOVES', '#ffe27a'],
     ['Every spin: ' + CFG.movesBase + ' move, plus the green +number of the symbol', '#8affc0'],
@@ -1618,10 +1923,86 @@ function update(dt) {
 }
 
 // ================================================================== title screen, table select, countdown
-// S.screen: 'title' (logo + PLAY) -> 'tables' (choose a table; only the Temple of Ra for now) -> 'count'
+// S.screen: 'title' (logo + PLAY) -> 'tables' (choose a table; the 2nd and 3rd open with high scores) -> 'count'
 // (3, 2, 1 over the blurred machine, the blur fading as it nears zero, then the first spin happens by itself) -> 'game'.
 const COUNT_LEN = 3;
-const TABLES = [{ id: 'egypt', name: 'TEMPLE OF RA', sub: 'EGYPT · 5×3 REELS · 10 LINES', preview: [[6, 2, 7, 2, 5], [3, 7, 8, 7, 4], [1, 4, 6, 3, 0]] }];
+const TSPR = {};
+/** Small symbol pictures of any table (for the table cards and the unlock show), drawn with that table's art. */
+function themeSprites(id) {
+  const n = Math.round(48 * L.u);
+  if (!TSPR[id] || TSPR[id].n !== n) {
+    const keep = THEME; THEME = THEMES[id];
+    const arr = []; for (let s = 0; s < NSYM; s++) arr.push(symbolSprite(s, n));
+    arr.huge = symbolSprite(WILD, Math.round(130 * L.u), 'big'); arr.n = n; TSPR[id] = arr;
+    THEME = keep;
+  }
+  return TSPR[id];
+}
+/** Does this table have a game in progress? */
+function tableSaved(id) {
+  if (id === THEME.id && S.game) return S.game.spins > 0 && !S.game.over;
+  const g = SAVE.game[id]; return !!(g && g.spins > 0 && !g.over);
+}
+function padlock(x, y, s) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.beginPath(); ctx.arc(0, -s * 0.25, s * 0.32, Math.PI, 0); ctx.lineWidth = s * 0.14; ctx.strokeStyle = '#2a1a08'; ctx.stroke(); ctx.lineWidth = s * 0.08; ctx.strokeStyle = '#d8d8e8'; ctx.stroke();
+  rrect(ctx, -s * 0.5, -s * 0.25, s, s * 0.8, s * 0.12); ctx.fillStyle = goldGrad(ctx, -s * 0.25, s * 0.55); ctx.fill(); ctx.lineWidth = s * 0.05; ctx.strokeStyle = '#5a3608'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, s * 0.08, s * 0.1, 0, TAU); ctx.fillStyle = '#2a1a08'; ctx.fill(); ctx.fillRect(-s * 0.04, s * 0.1, s * 0.08, s * 0.2);
+  ctx.restore();
+}
+/** One table on the table screen: open (PLAY / CONTINUE), brand new (NEW! glow) or locked (padlock and progress). */
+function drawTableCard(id, i, y, h) {
+  const u = L.u, t = S.now, T = THEMES[id], x = 22 * u, w = L.W - 44 * u, bid = 'table:' + id, pressed = S.pressed === bid;
+  const open = tableUnlocked(id, SAVE.bests), fresh = open && !SAVE.seen[id], cur = id === THEME.id, spr = themeSprites(id);
+  const lk = S.lockShake && S.lockShake.id === id ? S.now - S.lockShake.t0 : 9, shx = lk < 0.4 ? Math.sin(lk * 50) * 6 * u * (1 - lk / 0.4) : 0;
+  ctx.save(); ctx.translate(shx, 0);
+  const k = pressed ? 0.97 : 1 + (open ? 0.008 * Math.sin(t * 3 + i) : 0); ctx.translate(L.W / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-L.W / 2, -y - h / 2);
+  if (open && (fresh || cur)) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (fresh ? 0.5 : 0.25) + 0.15 * Math.sin(t * (fresh ? 6 : 3));
+    ctx.drawImage(SPR.aura, x - 30 * u, y - 30 * u, w + 60 * u, h + 60 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  rrect(ctx, x, y, w, h, 16 * u); ctx.fillStyle = open ? goldGrad(ctx, y, y + h) : lin(ctx, 0, y, 0, y + h, ['#8a8a9a', '#4a4a5a', '#6a6a7a']); ctx.fill();
+  rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 13 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, T.card); ctx.fill();
+  // the table's wild symbol, big, on the left, rays turning behind it
+  const wx = x + 52 * u, wy = y + 66 * u;
+  if (open) { ctx.save(); ctx.beginPath(); rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 13 * u); ctx.clip(); titleRays(wx, wy, 90 * u, 12, 0.08, t * 0.3 + i); ctx.restore(); }
+  ctx.globalAlpha = open ? 1 : 0.35; const wn = 78 * u * (open ? 1 + 0.04 * Math.sin(t * 2.5 + i) : 1); ctx.drawImage(spr.huge, wx - wn / 2, wy - wn / 2, wn, wn); ctx.globalAlpha = 1;
+  // name and a strip of its symbols
+  const tx = x + 102 * u, tw2 = w - 112 * u, tcx = tx + tw2 / 2;
+  text(ctx, T.table, tcx, y + 26 * u, (T.table.length > 13 ? 16 : 18) * u, { font: F_TITLE, fill: open ? goldGrad(ctx, y + 16 * u, y + 36 * u) : '#b0b0c0', stroke: '#1a0a00', strokeW: 3 * u });
+  text(ctx, T.sub, tcx, y + 45 * u, 7.5 * u, { weight: 900, fill: open ? '#e8c87a' : '#9a9aaa' });
+  const ts = 34 * u, gap = 3 * u, gx = tcx - (ts * 5 + gap * 4) / 2, gy = y + 56 * u;
+  for (let c = 0; c < 5; c++) {
+    const qx = gx + c * (ts + gap); ctx.fillStyle = lin(ctx, 0, gy, 0, gy + ts, [T.tile[0], T.tile[1], T.tile[0]]); ctx.fillRect(qx, gy, ts, ts);
+    const sym = T.preview[1][c], b = open ? Math.sin(t * 2 + c * 0.8 + i) * 1.5 * u : 0, n = ts * 0.86;
+    ctx.globalAlpha = open ? 1 : 0.3; ctx.drawImage(spr[sym], qx + (ts - n) / 2, gy + (ts - n) / 2 + b, n, n); ctx.globalAlpha = 1;
+  }
+  if (open) {
+    const best = SAVE.bests[id] || 0;
+    text(ctx, tableSaved(id) ? 'YOUR GAME IS WAITING' : 'ROUNDS OF ABOUT 5 MINUTES', tcx, gy + ts + 18 * u, 8 * u, { weight: 700, fill: '#c8b48a' });
+    text(ctx, best ? 'BEST  ' + best.toLocaleString('en-US') : 'NO SCORE YET', wx, y + h - 26 * u, 9.5 * u, { weight: 900, fill: '#ffe27a' });
+    const nx = TABLE_ORDER[TABLE_ORDER.indexOf(id) + 1], need = nx && UNLOCKS[nx];
+    if (need && best < need.score) text(ctx, need.score.toLocaleString('en-US') + ' OPENS ' + THEMES[nx].name, wx, y + h - 13 * u, 6.5 * u, { weight: 700, fill: '#c8b48a' });
+  } else {
+    padlock(wx, wy, 34 * u * (1 + (lk < 0.4 ? 0.15 * (1 - lk / 0.4) : 0)));
+    const need = UNLOCKS[id], have = Math.min(SAVE.bests[need.after] || 0, need.score);
+    text(ctx, 'LOCKED', wx, y + h - 22 * u, 10 * u, { font: F_TITLE, fill: '#c0c0d0' });
+    text(ctx, 'SCORE ' + need.score.toLocaleString('en-US') + ' AT ' + THEMES[need.after].table, tcx, y + h - 40 * u, 8 * u, { weight: 900, fill: '#e8c87a' });
+    const bw = tw2 - 20 * u, bx = tcx - bw / 2, byy = y + h - 30 * u, bh = 14 * u;
+    rrect(ctx, bx, byy, bw, bh, bh / 2); ctx.fillStyle = 'rgba(0,0,10,0.6)'; ctx.fill(); ctx.lineWidth = u; ctx.strokeStyle = 'rgba(232,200,122,0.5)'; ctx.stroke();
+    const f = have / need.score; if (f > 0) { rrect(ctx, bx + 2 * u, byy + 2 * u, Math.max(bh - 4 * u, (bw - 4 * u) * f), bh - 4 * u, (bh - 4 * u) / 2); ctx.fillStyle = lin(ctx, bx, 0, bx + bw, 0, ['#ff9a20', '#ffe27a']); ctx.fill(); }
+    text(ctx, have.toLocaleString('en-US') + ' / ' + need.score.toLocaleString('en-US'), tcx, byy + bh / 2 + 0.5 * u, 8 * u, { weight: 900, fill: '#fff', stroke: '#1a0a00', strokeW: 2.5 * u });
+  }
+  if (fresh) { // NEW! badge
+    ctx.save(); ctx.translate(x + 30 * u, y + 10 * u); ctx.rotate(-0.25 + 0.05 * Math.sin(t * 6)); const bk = 1 + 0.1 * Math.sin(t * 8); ctx.scale(bk, bk);
+    rrect(ctx, -26 * u, -11 * u, 52 * u, 22 * u, 11 * u); ctx.fillStyle = lin(ctx, 0, -11 * u, 0, 11 * u, ['#ff6ac8', '#c0186a']); ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#ffe27a'; ctx.stroke();
+    text(ctx, 'NEW!', 0, 1 * u, 12 * u, { font: F_TITLE, fill: '#fff4c0', stroke: '#5a0a2a', strokeW: 2.5 * u });
+    ctx.restore();
+  }
+  ctx.restore();
+  S.buttons.push({ id: bid, r: [x, y, w, h] });
+  if (open) playPill(bid, tableSaved(id) ? 'CONTINUE' : 'PLAY', '', tcx, y + h - 30 * u, 128 * u, 36 * u);
+}
 let BLURC = null;
 function playPill(id, label, sub, cxp, cyp, w, h) {
   const u = L.u, x = cxp - w / 2, y = cyp - h / 2, pressed = S.pressed === id;
@@ -1694,38 +2075,7 @@ function drawTablesScreen() {
   titleRays(L.W / 2, Y(300), 400 * u, 20, 0.04, t * 0.08);
   button('back', '‹ BACK', 14 * u, Y(18), 74 * u, 30 * u);
   text(ctx, 'CHOOSE YOUR TABLE', L.W / 2, Y(82), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(70), Y(94)), stroke: '#3a1400', strokeW: 4 * u });
-  const T = TABLES[0], x = 28 * u, w = L.W - 56 * u, y = Y(118), h = 392 * u, pressed = S.pressed === 'table';
-  ctx.save(); const k = pressed ? 0.97 : 1 + 0.01 * Math.sin(t * 3); ctx.translate(L.W / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-L.W / 2, -y - h / 2);
-  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 + 0.15 * Math.sin(t * 3);
-  ctx.drawImage(SPR.aura, x - 40 * u, y - 40 * u, w + 80 * u, h + 80 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  rrect(ctx, x, y, w, h, 18 * u); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
-  rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 15 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, ['#1e3a86', '#0a1236', '#160a2a']); ctx.fill();
-  text(ctx, T.name, L.W / 2, y + 34 * u, 24 * u, { font: F_TITLE, fill: goldGrad(ctx, y + 22 * u, y + 46 * u), stroke: '#2a0a00', strokeW: 4 * u });
-  text(ctx, T.sub, L.W / 2, y + 60 * u, 9 * u, { weight: 900, fill: '#e8c87a' });
-  // a little machine: 5 x 3 reels, gently bobbing, with a shine running over them
-  const ts = 50 * u, gap = 4 * u, gw = ts * 5 + gap * 4, gx = L.W / 2 - gw / 2, gy = y + 80 * u;
-  rrect(ctx, gx - 6 * u, gy - 6 * u, gw + 12 * u, ts * 3 + gap * 2 + 12 * u, 8 * u); ctx.fillStyle = goldGrad(ctx, gy, gy + ts * 3); ctx.fill();
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
-    const tx = gx + c * (ts + gap), ty = gy + r * (ts + gap);
-    ctx.fillStyle = lin(ctx, 0, ty, 0, ty + ts, ['#0a1440', '#22408e', '#0a1440']); ctx.fillRect(tx, ty, ts, ts);
-    const sym = T.preview[r][c], b = Math.sin(t * 2 + c * 0.8 + r) * 2 * u, n = ts * 0.84;
-    ctx.drawImage(SPR.plain[sym], tx + (ts - n) / 2, ty + (ts - n) / 2 + b, n, n);
-  }
-  ctx.save(); ctx.beginPath(); ctx.rect(gx, gy, gw, ts * 3 + gap * 2); ctx.clip();
-  const shx = gx - gw + ((t * 0.35) % 1.5) * gw * 2; ctx.fillStyle = lin(ctx, shx, 0, shx + 80 * u, 0, ['rgba(255,255,255,0)', 'rgba(255,240,200,0.25)', 'rgba(255,255,255,0)']); ctx.fillRect(shx, gy, 80 * u, ts * 3 + gap * 2); ctx.restore();
-  const best = SAVE.bests[T.id] || 0, saved = S.game.spins > 0 && !S.game.over;
-  text(ctx, best ? 'BEST  ' + best.toLocaleString('en-US') : 'NO SCORE YET', L.W / 2, gy + ts * 3 + gap * 2 + 26 * u, 12 * u, { weight: 900, fill: '#ffe27a' });
-  text(ctx, 'ROUNDS OF ABOUT 5 MINUTES', L.W / 2, gy + ts * 3 + gap * 2 + 44 * u, 8.5 * u, { weight: 600, fill: '#c8b48a' });
-  ctx.restore();
-  S.buttons.push({ id: 'table', r: [x, y, w, h] });
-  playPill('table', saved ? 'CONTINUE' : 'PLAY', saved ? 'YOUR GAME IS WAITING' : '', L.W / 2, y + h - 40 * u, 190 * u, 52 * u);
-  // the tables still to come
-  for (let i = 0; i < 2; i++) {
-    const cw = 146 * u, ch = 76 * u, cx2 = L.W / 2 + (i ? 6 : -152) * u, cy2 = Y(532);
-    rrect(ctx, cx2, cy2, cw, ch, 12 * u); ctx.fillStyle = 'rgba(20,16,40,0.75)'; ctx.fill(); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = 'rgba(232,200,122,0.35)'; ctx.stroke();
-    text(ctx, '?', cx2 + cw / 2, cy2 + 30 * u, 26 * u, { font: F_TITLE, fill: 'rgba(232,200,122,0.45)' });
-    text(ctx, 'COMING SOON', cx2 + cw / 2, cy2 + 60 * u, 8.5 * u, { weight: 900, fill: 'rgba(232,200,122,0.55)' });
-  }
+  TABLE_ORDER.forEach((id, i) => drawTableCard(id, i, Y(112 + i * 200), 186 * u));
   drawFx();
 }
 /** Pick a table: count in 3, 2, 1 over the blurred machine, then spin by itself (or carry on a saved game). */
@@ -1754,7 +2104,7 @@ function drawCount() {
   // a ring bursting out with each number
   ctx.save(); ctx.globalAlpha = (1 - f) * 0.8; ctx.lineWidth = (6 - f * 5) * u; ctx.strokeStyle = '#ffd34a';
   ctx.beginPath(); ctx.arc(L.W / 2, cyp, (50 + f * 110) * u, 0, TAU); ctx.stroke(); ctx.restore();
-  text(ctx, TABLES[0].name, L.W / 2, Y(196), 12 * u, { font: F_TITLE, fill: '#e8c87a', stroke: '#2a0a00', strokeW: 3 * u });
+  text(ctx, THEME.table, L.W / 2, Y(196), 12 * u, { font: F_TITLE, fill: '#e8c87a', stroke: '#2a0a00', strokeW: 3 * u });
   text(ctx, 'GET READY', L.W / 2, Y(222), 17 * u, { font: F_TITLE, fill: '#ffe9a0', stroke: '#2a0a00', strokeW: 3 * u });
   ctx.save(); ctx.globalAlpha = a; ctx.translate(L.W / 2, cyp); ctx.scale(pop, pop);
   text(ctx, String(n), 0, 0, 120 * u, { font: F_TITLE, fill: goldGrad(ctx, -60 * u, 60 * u), stroke: '#3a1400', strokeW: 8 * u });
@@ -1763,14 +2113,38 @@ function drawCount() {
 
 // ================================================================== actions
 function syncHud() { const g = S.game; S.hud = { moves: g.movesLeft, spins: g.spinsLeft, meter: g.meter / g.meterTarget }; S.jp = { val: g.jackpot, target: g.jackpotTarget }; }
-function newGame(seed, test) {
-  S.game = new Game(seed); S.disp = 0; S.ph = null; S.queue = []; S.sel = -1; S.hint = null; S.lastAct = S.now;
+/** Forget everything being shown (animations, effects, popups): used for a new game or a change of table. */
+function clearShow() {
+  S.ph = null; S.queue = []; S.sel = -1; S.hint = null; S.lastAct = S.now;
   S.particles = []; S.fx = []; S.floaters = []; S.timers = []; S.spinA = []; S.winShow = null; S.confirm = null; S.overlay = null;
   S.splash = null; S.big = null; S.bigThen = null; S.flyers = []; S.jpShow = null; S.moveRespins = 0; S.lastMove = null; S.lastSpin = null; S.run = null; S.runGifts = 0; S.runGiftCells = []; S.sun = null;
+  S.banner = null; S.chainText = null; S.build = null; MUSIC.setMode('normal');
+}
+function newGame(seed, test) {
+  clearShow();
+  S.game = new Game(seed); S.disp = 0;
   if (test) Object.assign(S.game, test); // tests: e.g. { spinsLeft: 99, movesLeft: 999 }
   S.rv = S.game.reelsSnapshot(); S.meterShown.fill(0); syncHud(); S.meterDisp = 0;
   saveGame();
   coinShower(40); sfx('special', 0.5);
+}
+/** Load the current table's game in progress (or start a fresh one). */
+function loadGame() {
+  clearShow();
+  S.game = Game.load(SAVE.game[THEME.id]) || new Game();
+  if (S.game.over) S.game = new Game();
+  S.rv = S.game.reelsSnapshot(); syncHud(); S.meterDisp = S.hud.meter; S.disp = S.game.score; S.meterShown.fill(0);
+}
+/** Move to another table: its symbols, scenery and music, and its own game in progress. */
+function setTheme(id) {
+  if (!THEMES[id]) id = 'egypt';
+  if (THEME.id !== id) {
+    if (S.game) saveGame();
+    THEME = THEMES[id];
+    for (const k in HUGE) delete HUGE[k];
+    build(); loadGame();
+  }
+  SAVE.table = id; saveNow(); MUSIC.setTheme(id);
 }
 /** The game in progress is kept in the save so leaving the app (or reloading) picks up where you were. */
 function saveGame() {
@@ -1831,11 +2205,40 @@ function afterSettle(r) {
 }
 function showGameOver() {
   const g = S.game, { prevBest, newBest } = recordBest();
-  S.overInfo = { score: g.score, best: Math.max(prevBest, g.score), prevBest, newBest, biggest: g.biggestWin, moves: g.moves, spins: g.spins, specials: g.specialsMade, chain: g.bestChain };
+  const unlocked = newlyUnlocked(THEME.id, prevBest, g.score);
+  S.overInfo = { score: g.score, best: Math.max(prevBest, g.score), prevBest, newBest, biggest: g.biggestWin, moves: g.moves, spins: g.spins, specials: g.specialsMade, chain: g.bestChain, unlocked };
   S.overlay = 'over'; S.overT0 = S.now; S.sel = -1;
   saveGame();
   sfx('win', 0.6);
   if (newBest) later(1.6, () => { if (S.overlay !== 'over') return; sfx('bigwin', 0.8); buzz([50, 40, 50, 40, 200]); coinShower(140); S.hype = S.now + 3; S.shake = 8 * L.u; });
+  if (unlocked.length) later(UNLOCK_AT, () => { // a whole new table opens: the biggest fanfare there is
+    if (S.overlay !== 'over') return;
+    sfx('jackpot', 0.9); later(0.5, () => sfx('bigwin', 0.8)); buzz([80, 40, 80, 40, 80, 40, 300]); MUSIC.duck(3);
+    coinShower(220); S.hype = S.now + 4; S.shake = 12 * L.u;
+    for (let k = 0; k < 6; k++) later(k * 0.15, () => sparkle(L.W * (0.15 + 0.14 * k), Y(80), k % 2 ? '#ff6ac8' : '#ffe27a', 30));
+  });
+}
+const UNLOCK_AT = 2.4;
+/** NEW TABLE UNLOCKED: a banner over the game over panel with the new table's wild symbol. Tap it to go to the tables. */
+function drawUnlock(t) {
+  const o = S.overInfo; if (!o.unlocked || !o.unlocked.length) return;
+  const a = t - UNLOCK_AT; if (a < 0) return;
+  const u = L.u, id = o.unlocked[0], T = THEMES[id], spr = themeSprites(id), cxm = L.W / 2, y = Y(14), h = 128 * u, w = 320 * u, x = cxm - w / 2;
+  const k = a < 0.35 ? easeBack(a / 0.35) : 1 + 0.02 * Math.sin(S.now * 5);
+  ctx.save(); ctx.translate(cxm, y + h / 2); ctx.scale(k, k); ctx.translate(-cxm, -y - h / 2);
+  titleRays(x + 58 * u, y + h / 2, 200 * u, 16, 0.1, S.now * 0.5);
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 + 0.2 * Math.sin(S.now * 6);
+  ctx.drawImage(SPR.aura, x - 30 * u, y - 30 * u, w + 60 * u, h + 60 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  rrect(ctx, x, y, w, h, 16 * u); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
+  rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 13 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, T.card); ctx.fill();
+  const wn = 100 * u * (1 + 0.06 * Math.sin(S.now * 4)); ctx.drawImage(spr.huge, x + 58 * u - wn / 2, y + h / 2 - wn / 2, wn, wn);
+  const tcx = x + 202 * u;
+  text(ctx, '★ NEW TABLE UNLOCKED! ★', tcx, y + 24 * u, 11 * u, { weight: 900, fill: '#ff8ae0', stroke: '#2a0a20', strokeW: 3 * u });
+  text(ctx, T.table, tcx, y + 56 * u, (T.table.length > 13 ? 18 : 21) * u, { font: F_TITLE, fill: goldGrad(ctx, y + 44 * u, y + 68 * u), stroke: '#1a0a00', strokeW: 4 * u });
+  text(ctx, T.sub, tcx, y + 80 * u, 7.5 * u, { weight: 900, fill: '#e8c87a' });
+  text(ctx, 'TAP TO GO THERE ›', tcx, y + 104 * u, 10 * u, { weight: 900, fill: '#ffffff', stroke: '#1a0a00', strokeW: 2.5 * u });
+  ctx.restore();
+  S.buttons.push({ id: 'tables', r: [x, y, w, h] });
 }
 function trySwap(a, b) {
   if (busy() || S.overlay || a < 0 || b < 0 || !S.game.board.swappable(a, b)) return false;
@@ -1914,7 +2317,14 @@ function onUp(x, y) {
 function pressButton(id) {
   if (id === 'play') { S.screen = 'tables'; sfx('special', 0.5); buzz(15); }
   else if (id === 'back') { S.screen = 'title'; sfx('pop', 0.5); }
-  else if (id === 'table') { sfx('lever', 0.5); buzz(25); startCount(); }
+  else if (id.startsWith('table:')) {
+    const tid = id.slice(6);
+    if (!tableUnlocked(tid, SAVE.bests)) { S.lockShake = { id: tid, t0: S.now }; sfx('bad', 0.5); buzz([30, 30, 30]); return; }
+    SAVE.seen[tid] = true; setTheme(tid);
+    if (S.game.over) newGame();
+    sfx('lever', 0.5); buzz(25); startCount();
+  }
+  else if (id === 'tables') { if (S.overlay === 'over' || !busy()) { if (!S.game.over) saveGame(); S.overlay = null; S.confirm = null; S.screen = 'tables'; sfx('pop', 0.5); } }
   else if (id === 'spin') doSpin();
   else if (id === 'again') { if (S.overlay === 'over') { newGame(); startCount(); } }
   else if (id === 'pays') S.overlay = 'pays';
@@ -1946,9 +2356,9 @@ function frame(ts) {
   draw();
   requestAnimationFrame(frame);
 }
-S.game = Game.load(SAVE.game[THEME.id]) || new Game();
-if (S.game.over) S.game = new Game();
-S.rv = S.game.reelsSnapshot(); syncHud(); S.meterDisp = S.hud.meter; S.disp = S.game.score;
+THEME = THEMES[THEMES[SAVE.table] && tableUnlocked(SAVE.table, SAVE.bests) ? SAVE.table : 'egypt'];
+MUSIC.setTheme(THEME.id);
+loadGame();
 S.screen = 'title';
 window.addEventListener('resize', resize);
 resize();
@@ -1966,7 +2376,7 @@ window.GODS = {
   cellCenter(i) { return { x: cellX(i), y: cellY(i) }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
   newGame(seed, test) { S.screen = 'game'; S.count = null; newGame(seed, test); },
-  startCount, busy, trySwap, giftSpecials, doSpin, showGameOver, saveGame, SAVE,
+  startCount, setTheme, busy, trySwap, giftSpecials, doSpin, showGameOver, saveGame, SAVE,
   /** Set the reels by hand (rows of 5 symbols, top to bottom) for tests. */
   setReels(rows) { rows.flat().forEach((sym, k) => Object.assign(S.game.board.reels[k], { sym, meter: 0, charge: 0, locked: false, wild: false })); S.game.paid = {}; S.game.lastScatter = 0; S.rv = S.game.reelsSnapshot(); },
   frozen: false,

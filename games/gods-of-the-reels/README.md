@@ -3,7 +3,8 @@
 A slot machine and a match-3 game fused into one board. The machine is a classic **5-reel slot with 3 rows: 15
 reels**. Each reel is a 2-wide, 3-tall grid of match-3 cells, and its slot symbol is drawn big behind those cells,
 like the picture on a reel. The whole playfield is one 10 x 9 match-3 board. Reel frames are only looks: matching,
-swapping and gravity all work across them. Three machines are planned (Egypt, Viking, Chinese), each with its own symbols, look and sound.
+swapping and gravity all work across them. There are three tables (machines): the **Temple of Ra** (Egypt), **Mount Olympus** (Greece) and the **Halls of
+Asgard** (the Northlands), each with its own symbols, scenery, words and music. The second and third are unlocked with high scores.
 No ads, no purchases, no real money: all currency is points. Everything (symbols, cabinet, every sound) is drawn or
 synthesized in code.
 
@@ -27,7 +28,8 @@ synthesized in code.
    "dun… duun… duuun" stabs as matching reels land, and background music. ← **done**. Then: slower, bigger reels,
    the line-win splash, the Treasure of Ra jackpot, REEL FRENZY and BIG / MEGA / EPIC WIN. ← **done (this step)**
 5. Egypt fully polished with all the juice (win tiers, coin showers, music, settings, main menu).
-6. Viking and Chinese machines.
+6. **Three tables**: Mount Olympus (unlocked by scoring 20,000 at the Temple of Ra) and the Halls of Asgard
+   (unlocked by scoring 30,000 on Mount Olympus). ← **done (this step)**
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -103,11 +105,27 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - Balance (simulated, random moves, 10 x 9 board with 7 symbols): about 13 possible moves on a board (it was 44
   on the old 15 x 12 board with 6 symbols), about 0.7 re-spins and 0.2 line wins per move.
 
+## The three tables (step 6)
+| Table | Opens when | Symbols (low → high), WILD, SCATTER | Jackpot / column moment | Music |
+|---|---|---|---|---|
+| **Temple of Ra** (Egypt) | from the start | scarab, ankh, eye of Horus, cat statue, pyramid, pharaoh mask, sacred lotus; WILD Ra sun disk; SCATTER sarcophagus | TREASURE OF RA / RISING SUN! | Hijaz scale, darbuka, reedy lead, 100 BPM |
+| **Mount Olympus** (Greece) | you score **20,000** in one game at the Temple of Ra | olive branch, lyre, owl, amphora, bronze helmet, golden laurel, marble column; WILD lightning bolt; SCATTER pomegranate | GIFTS OF OLYMPUS / THUNDERSTRIKE! | Dorian mode, plucked lyre, frame drum, 96 BPM |
+| **Halls of Asgard** (Northlands) | you score **30,000** in one game on Mount Olympus | rune stone, frost crystal, raven, battle axe, round shield, winged helm, longship; WILD storm hammer; SCATTER Bifrost gem | HOARD OF THE ALLFATHER / THUNDER ROLLS! | minor mode, war drums, deep horn, 88 BPM |
+- The rules and numbers are the same on every table; symbol *n* on one table pays and gives moves like symbol *n* on the others.
+- Each table keeps its own best score, record win and game in progress (switching tables saves your game there).
+- Unlocks use each table's **best score** (`UNLOCKS` in `game.js`), so they are permanent. When a game crosses the
+  mark, the game over screen shows a **NEW TABLE UNLOCKED!** banner with the new table's WILD, a fanfare and a
+  coin storm; tap it to go to the tables. The new table's card shows a **NEW!** badge until you play it.
+- Locked cards show a padlock, what to score and where, and a progress bar of your best so far (e.g. 12,000 / 20,000).
+  Tapping a locked card shakes it. Open cards show your best and what score opens the next table.
+- **‹ TABLES** (bottom row in the game) goes back to the table screen; the game is saved.
+- Balance (simulated, random play): about 45% of games reach 20,000 and a third reach 30,000.
+
 ## Title screen, table select and count-in (step 5)
 - The app opens on the **title screen**: the logo floating over the turning rays of Ra's sun disk, the gods' symbols
   circling it and drifting up through the night, a pulsing **PLAY** button and your best score.
-- **PLAY** opens **CHOOSE YOUR TABLE**: one table for now, the **Temple of Ra** (a little 5 x 3 machine on a gold card,
-  its best score and "ROUNDS OF ABOUT 5 MINUTES"; the button says CONTINUE when a game is saved), and two "COMING SOON" cards.
+- **PLAY** opens **CHOOSE YOUR TABLE**: three cards (see step 6), each with the table's WILD symbol, a strip of its
+  symbols, its best score and PLAY (CONTINUE when a game is saved there).
   **‹ BACK** returns to the title.
 - Tapping the table **counts you in: 3, 2, 1** (big gold numbers with a bursting ring and a brass hit each) over the
   machine, blurred and darkened at first and clearing as it nears zero. At zero the first spin happens by itself
@@ -159,7 +177,9 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - Balance (simulated, random moves): about 1.6 jackpots, 3.5 frenzies and 7 big wins (2.3 MEGA, 0.3 EPIC) a game.
 
 ## Music (`www/music.js`)
-- Played live by a small synth: a desert drone (D and A), an oud-like plucked bass, darbuka drums in the maqsum
+- Each table has its own tune (`SONGS`): Egypt below; Olympus is a Dorian tune on a bright plucked lyre over a frame
+  drum (96 BPM); Asgard is a slow minor tune on a deep horn over heavy war drums and a low drone (88 BPM).
+- Egypt: played live by a small synth: a desert drone (D and A), an oud-like plucked bass, darbuka drums in the maqsum
   rhythm (DUM tek - tek DUM - tek -) with ghost notes and a soft tambourine, and a reedy lead with vibrato playing a
   16-bar original tune in the Hijaz scale on D (D Eb F# G A Bb C). 100 BPM.
 - **Free spins** go up a gear: 116 BPM, tambourine on every 16th, the tune an octave higher.
