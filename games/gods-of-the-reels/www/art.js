@@ -479,7 +479,7 @@ const FRONT_FADE = 0.5;
 function reelFront(k) {
   const a = S.spinA[k]; if (!a) return 0;
   if (a.mini && S.now < a.t0) return 0;
-  const age = S.now - (a.t0 + a.dur);
+  const age = S.now - Math.max(a.t0 + a.dur, a.hold || 0);
   return age < 0 ? 1 : age < FRONT_FADE ? 1 - ease(age / FRONT_FADE) : 0;
 }
 /** Turning reels, in front: the symbols behind fade under a dark veil while the reel picture spins over them. */
@@ -664,11 +664,13 @@ function beginSpin(ph) {
   // after the last stop, every reel that gives moves is counted one at a time (MOVE_STEP apart), then the result
   const givers = ph.moves ? ph.moves.per.filter(v => v > 0).length : 0;
   ph.countAt = stops[REELS_X - 1] + 0.45;
-  ph.dur = ph.moves ? ph.countAt + givers * MOVE_STEP + (ph.moves.topUp > 0 ? 0.6 : 0) + 0.8 : stops[REELS_X - 1] + 0.55; ph.nextTick = 0;
+  // a normal spin keeps the big reel symbols in front until its moves are counted; then the board deals in under them
+  ph.dropAt = ph.moves ? ph.countAt + givers * MOVE_STEP + (ph.moves.topUp > 0 ? 0.6 : 0.1) + 0.45 : 0;
+  ph.dur = ph.moves ? ph.dropAt + 0.75 : stops[REELS_X - 1] + 0.55; ph.nextTick = 0;
   ph.stops = stops;
   S.hype = Math.max(S.hype, S.now + ph.dur); // the cabinet lights chase the whole spin
   S.rv = ph.reelsAfter; S.winShow = null;
-  S.spinA = ph.reels.map(r => r.held ? null : { t0: S.now + 0.12, dur: stops[r.k % REELS_X] - 0.12, from: r.from, to: r.to });
+  S.spinA = ph.reels.map(r => r.held ? null : { t0: S.now + 0.12, dur: stops[r.k % REELS_X] - 0.12, from: r.from, to: r.to, hold: ph.moves ? S.now + ph.dropAt - 0.1 : 0 });
   sfx('lever', 0.7); buzz(25);
   // as each column lands: if a line is still alive through it, a brass stab that gets louder and longer
   // (dun ... duun ... duuun ... DUUUUN); each sarcophagus that lands rings a chime a step higher
@@ -1079,7 +1081,7 @@ function drawPieces() {
     const t = S.phT;
     if (t < 0.3) for (let i = 0; i < N; i++) if (ph.before[i]) drawPiece(ph.before[i], cellX(i), cellY(i), 1 - 0.8 * ease(t / 0.3), 1 - t / 0.3);
     for (let i = 0; i < N; i++) {
-      const st = ph.stops[(cx(i) / REEL_W) | 0] + 0.08 + (H - 1 - cy(i)) * 0.018, f = (t - st) / 0.28;
+      const col = (cx(i) / REEL_W) | 0, st = (ph.dropAt ? ph.dropAt + col * 0.05 : ph.stops[col] + 0.08) + (H - 1 - cy(i)) * 0.018, f = (t - st) / 0.28;
       if (f <= 0) continue;
       drawPiece(ph.after[i], cellX(i), cellY(i) - (1 - ease(f)) * cs * 2.5, 1, clamp(f * 2, 0, 1));
     }
@@ -1271,11 +1273,7 @@ function drawHud() {
   text(ctx, 'GODS OF THE REELS', L.W / 2, Y(26), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(14), Y(38)), stroke: '#3a1400', strokeW: 4 * u });
   ctx.restore();
   const best = Math.max(SAVE.bests[THEME.id] || 0, g.score);
-  // the round clock (and the best score): red and throbbing in the last minute
-  const left = Math.max(0, Math.ceil(CFG.roundSecs - g.clock)), clk = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), late = left <= 60 && g.spins > 0 && !g.over;
-  ctx.save(); ctx.translate(L.W / 2, Y(48)); const ck = late ? 1 + 0.06 * Math.sin(S.now * 8) + (S.now - (S.clockFx || -9) < 0.3 ? 0.15 : 0) : 1; ctx.scale(ck, ck);
-  text(ctx, 'BEST ' + best.toLocaleString('en-US') + '   ·   TIME ' + clk, 0, 0, (late ? 11 : 10) * u, { weight: late ? 900 : 700, fill: late ? '#ff6a5a' : '#e8c87a' });
-  ctx.restore();
+  text(ctx, '— ' + THEME.name + ' · BEST ' + best.toLocaleString('en-US') + ' —', L.W / 2, Y(48), 10 * u, { fill: '#e8c87a' });
   // score (rolls up, never snaps)
   const sx = L.W / 2, sy = Y(80);
   rrect(ctx, sx - 96 * u, sy - 20 * u, 192 * u, 40 * u, 10 * u); ctx.fillStyle = goldGrad(ctx, sy - 20 * u, sy + 20 * u); ctx.fill();
@@ -1302,6 +1300,17 @@ function drawHud() {
   if (f > 0.01) { rrect(ctx, mx + 1.5 * u, my + 1.5 * u, Math.max(mh - 3 * u, (mw - 3 * u) * f), mh - 3 * u, (mh - 3 * u) / 2); ctx.fillStyle = flash ? '#fff6c8' : lin(ctx, mx, 0, mx + mw, 0, ['#c06a10', '#ffd34a', '#fff0a0']); ctx.fill(); }
   text(ctx, flash ? '+1 SPIN!' : 'SPIN METER', sx, my + mh / 2 + 0.5 * u, 6.5 * u, { weight: 900, fill: f > 0.5 || flash ? '#3a1400' : '#e8dcc0' });
   // free spins: a ribbon on the cabinet
+  // while a spin counts its moves: a green ribbon on the cabinet adds them up
+  const cph = S.ph && S.ph.kind === 'spin' && S.ph.moves && S.phT >= S.ph.countAt - 0.2 && S.phT < S.ph.dropAt + 0.3 ? S.ph : null;
+  if (cph) {
+    const ry = L.by - 9 * u, label = 'THE REELS GIVE YOU  ' + S.hud.moves + '  MOVES', k = 1 + (S.now - S.movesFx < 0.2 ? 0.06 : 0);
+    ctx.font = `900 ${Math.round(10 * u)}px ${F_UI}`; const w = ctx.measureText(label).width + 28 * u;
+    ctx.save(); ctx.translate(L.W / 2, ry); ctx.scale(k, k);
+    rrect(ctx, -w / 2, -10 * u, w, 20 * u, 10 * u); ctx.fillStyle = lin(ctx, 0, -10 * u, 0, 10 * u, ['#2aa070', '#0a4a30']); ctx.fill();
+    ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
+    text(ctx, label, 0, 1 * u, 10 * u, { weight: 900, fill: '#eafff4' });
+    ctx.restore();
+  }
   if (S.run) {
     const ry = L.by - 9 * u, label = 'FREE SPIN ' + S.run.n + ' / ' + S.run.of + '  ·  WINS ×' + S.run.mult + '  ·  ' + (S.runGifts || 0) + ' SPECIALS';
     ctx.font = `900 ${Math.round(10 * u)}px ${F_UI}`; const w = ctx.measureText(label).width + 24 * u;
@@ -1331,6 +1340,7 @@ function drawHud() {
   // what to do now
   let prompt = 'Swipe to match · Lines pay 3, 4, 5 in a row from the left', loud = false;
   if (S.confirm && S.confirm.id === 'new') { prompt = 'TAP NEW GAME AGAIN TO START OVER'; loud = true; }
+  else if (S.ph && S.ph.kind === 'spin' && S.ph.moves && S.phT >= S.ph.countAt - 0.2 && S.phT < S.ph.dropAt) { prompt = 'MOVES: ' + CFG.movesBase + ' + EACH REEL\'S SYMBOL (+0 / +1 / +2 · SEE PAYS)'; loud = true; }
   else if (!busy() && !g.over) {
     if (g.spins === 0) { prompt = 'TAP SPIN TO START  ·  THE REELS GIVE YOU MOVES'; loud = true; }
     else if (g.stuck) { prompt = 'NO MOVES ON THE BOARD · SPIN!'; loud = true; }
@@ -1360,7 +1370,7 @@ function drawHud() {
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 5 · TITLE SCREEN, TABLES, COUNTDOWN', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 5B · FREE SPIN RUNS, MOVES ON THE REELS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -1435,7 +1445,7 @@ function drawPays() {
     ctx.drawImage(SPR.plain[SCATTER], x, y - 15 * u, 30 * u, 30 * u);
     text(ctx, 'Sarcophagus (SCATTER)  ', x + 36 * u, y - 7 * u, 8.5 * u, { fill: '#ff8ac0', align: 'left' });
     text(ctx, '+' + CFG.reelMoves[SCATTER] + ' MOVE', x + 186 * u, y - 7 * u, 7.5 * u, { weight: 900, fill: '#8affc0', align: 'left' });
-    text(ctx, '3: 5 · 4: 8 · 5+: 12 free spins', x + 36 * u, y + 7 * u, 8 * u, { weight: 600, fill: '#fff', align: 'left' }); }
+    text(ctx, '3: ' + CFG.freeSpinsFor[3] + ' · 4: ' + CFG.freeSpinsFor[4] + ' · 5+: ' + CFG.freeSpinsFor[5] + ' free spins', x + 36 * u, y + 7 * u, 8 * u, { weight: 600, fill: '#fff', align: 'left' }); }
   // the 10 lines
   const ly = y0 + 262 * u;
   text(ctx, 'THE 10 PAYLINES', L.W / 2, ly, 11 * u, { weight: 900, fill: '#ffe27a' });
@@ -1448,21 +1458,23 @@ function drawPays() {
   const ty = y0 + 396 * u, lines2 = [
     ['THE REELS', '#ffe27a'],
     ['SPIN spins all 15 reels and deals a fresh board.', '#e8dcc0'],
-    ['Moves: ' + CFG.movesBase + ', plus the green number of every reel (min ' + CFG.movesMin + ').', '#8affc0'],
-    ['Every symbol you clear inside a reel fills its meter.', '#e8dcc0'],
-    ['A full meter (' + CFG.respinMeter + ') mini re-spins that reel: chase the missing', '#e8dcc0'],
-    ['symbol on a line! A dashed frame marks a reel that', '#e8dcc0'],
-    ['would finish a line: 2 in a row are waiting for it.', '#e8dcc0'],
-    ['Match a reel\'s own symbol inside it ' + CFG.lockCharge + ' times: it LOCKS.', '#e8dcc0'],
-    ['Locked reels can\'t re-spin and are HELD next spin.', '#e8dcc0'],
+    ['Clear ' + CFG.respinMeter + ' symbols in a reel: it re-spins (chase a line!).', '#e8dcc0'],
+    ['Match a reel\'s own symbol in it ' + CFG.lockCharge + '×: it LOCKS (held next spin).', '#e8dcc0'],
     ['Match a Ra sun disk: its reel is WILD until next spin.', '#e8dcc0'],
+    ['3+ sarcophagus reels: a FREE SPIN RUN that drops specials.', '#e8dcc0'],
+    ['', ''],
+    ['HOW YOU GET MOVES', '#ffe27a'],
+    ['Every spin: ' + CFG.movesBase + ' move, plus the green +number of the symbol', '#8affc0'],
+    ['each reel lands on (shown above), never fewer than ' + CFG.movesMin + '.', '#8affc0'],
+    ['Bonus: +' + CFG.bonusSpecial + ' for each special you make, +' + CFG.bonusCombo + ' for swapping', '#8affc0'],
+    ['two specials, +1 for a cascade of 5 or 6, +2 for 7+.', '#8affc0'],
     ['', ''],
     ['SPECIALS', '#ffe27a'],
     ['Match 4: POWER (blasts 3×3) · L or T: CROSS (row +', '#e8dcc0'],
     ['column) · Match 5: WILD ORB (swap it to clear a kind).', '#e8dcc0'],
     ['Swap two specials together for a bigger blast.', '#e8dcc0'],
   ];
-  lines2.forEach(([t2, col], k) => text(ctx, t2, L.W / 2, ty + k * 16 * u, (col === '#ffe27a' ? 11 : 9) * u, { weight: col === '#ffe27a' ? 900 : 600, fill: col }));
+  lines2.forEach(([t2, col], k) => text(ctx, t2, L.W / 2, ty + k * 15 * u, (col === '#ffe27a' ? 11 : 9) * u, { weight: col === '#ffe27a' ? 900 : 600, fill: col }));
   text(ctx, 'TAP ANYWHERE TO CLOSE', L.W / 2, y0 + h - 16 * u, 9 * u, { weight: 900, fill: '#c8b48a' });
 }
 function drawHint() {
@@ -1524,7 +1536,6 @@ function draw() {
 function update(dt) {
   S.now += dt;
   if (S.screen === 'count') updateCount();
-  updateClock(dt);
   if (S.timers.length) { const due = S.timers.filter(t => t.at <= S.now); S.timers = S.timers.filter(t => t.at > S.now); due.forEach(t => t.fn()); }
   if (S.ph) {
     S.phT += dt;
@@ -1648,7 +1659,7 @@ function drawTablesScreen() {
   const shx = gx - gw + ((t * 0.35) % 1.5) * gw * 2; ctx.fillStyle = lin(ctx, shx, 0, shx + 80 * u, 0, ['rgba(255,255,255,0)', 'rgba(255,240,200,0.25)', 'rgba(255,255,255,0)']); ctx.fillRect(shx, gy, 80 * u, ts * 3 + gap * 2); ctx.restore();
   const best = SAVE.bests[T.id] || 0, saved = S.game.spins > 0 && !S.game.over;
   text(ctx, best ? 'BEST  ' + best.toLocaleString('en-US') : 'NO SCORE YET', L.W / 2, gy + ts * 3 + gap * 2 + 26 * u, 12 * u, { weight: 900, fill: '#ffe27a' });
-  text(ctx, '7-MINUTE ROUNDS', L.W / 2, gy + ts * 3 + gap * 2 + 44 * u, 8.5 * u, { weight: 600, fill: '#c8b48a' });
+  text(ctx, 'ROUNDS OF ABOUT 5 MINUTES', L.W / 2, gy + ts * 3 + gap * 2 + 44 * u, 8.5 * u, { weight: 600, fill: '#c8b48a' });
   ctx.restore();
   S.buttons.push({ id: 'table', r: [x, y, w, h] });
   playPill('table', saved ? 'CONTINUE' : 'PLAY', saved ? 'YOUR GAME IS WAITING' : '', L.W / 2, y + h - 40 * u, 190 * u, 52 * u);
@@ -1660,21 +1671,6 @@ function drawTablesScreen() {
     text(ctx, 'COMING SOON', cx2 + cw / 2, cy2 + 60 * u, 8.5 * u, { weight: 900, fill: 'rgba(232,200,122,0.55)' });
   }
   drawFx();
-}
-/** The round clock runs while you play (not on menus, overlays or before the first spin); at zero the round ends. */
-function updateClock(dt) {
-  const g = S.game;
-  if (S.screen !== 'game' || S.overlay || g.over || g.spins === 0) return;
-  const before = CFG.roundSecs - g.clock;
-  g.clock += dt;
-  const left = CFG.roundSecs - g.clock;
-  if (left <= 10 && Math.ceil(left) !== Math.ceil(before) && left > 0) { sfx('tick', 0.6, 1.4); S.clockFx = S.now; }
-  if (before > 60 && left <= 60) { banner('ONE MINUTE LEFT', 'MAKE IT COUNT'); sfx('tease', 0.5); }
-  if (left <= 0 && !busy()) {
-    g.clock = CFG.roundSecs; g.endByTime(); S.hint = null; S.sel = -1; syncHud(); saveGame();
-    banner("TIME'S UP!", 'THE ROUND IS OVER'); sfx('lock', 0.7); buzz([60, 40, 160]); S.shake = 8 * L.u;
-    later(1.6, () => { if (S.game === g && S.overlay !== 'over') showGameOver(); });
-  }
 }
 /** Pick a table: count in 3, 2, 1 over the blurred machine, then spin by itself (or carry on a saved game). */
 function startCount() { S.screen = 'count'; S.count = { t0: S.now, n: 0 }; S.sel = -1; S.hint = null; }
@@ -1761,7 +1757,7 @@ function afterSettle(r) {
   const spinsKept = S.hud.spins;
   syncHud(); if (r && r.spinsEarned > 0) { S.hud.spins = spinsKept; S.hud.meter = 1; }
   saveGame();
-  if (g.over && !g.timeUp) {
+  if (g.over) {
     S.hint = null;
     later(r && r.spinsEarned ? 1.2 : 0.7, () => {
       if (S.game !== g || S.overlay === 'over') return;

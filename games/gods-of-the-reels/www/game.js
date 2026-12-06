@@ -53,8 +53,7 @@ const CFG = {
   runGifts: [0, 0, 0, 1, 3, 2], // special per line length (POWER=1, ORB=2, CROSS=3)
 
   // ---- the game loop: SPIN gives you moves; run out of spins and moves and the game is over
-  startSpins: 4,         // spins you start a game with
-  roundSecs: 420,        // the round clock: 7 minutes of play, then TIME'S UP ends the game (most games end sooner)
+  startSpins: 3,         // spins you start a game with
   // The spin decides your moves: movesBase, plus what every one of the 15 reels lands on (rarer = more), at least movesMin.
   // Moves are counted up on screen as each column stops. Unused moves are lost when you spin again.
   movesBase: 1,
@@ -69,7 +68,7 @@ const CFG = {
 
   // ---- the Treasure of Ra (jackpot): every special you make adds to it; when it fills, pieces turn into specials
   jackpotWorth: [0, 1, 3, 2],  // what making a special adds: none, POWER, ORB, CROSS
-  jackpotStart: 6,             // to fill it the first time
+  jackpotStart: 5,             // to fill it the first time
   jackpotGrow: 1.25,           // each payout makes the next one bigger
   jackpotGives: [1, 1, 1, 3, 3, 2], // the specials it creates: 3 POWER (1), 2 CROSS (3), 1 WILD ORB (2)
   jackpotPoints: 1500,         // points for filling it (x the number of times it has filled)
@@ -491,8 +490,6 @@ class Game {
     this.stuck = false;               // no move left on the board: spin to deal a new one
     this.jackpot = 0; this.jackpotTarget = CFG.jackpotStart; this.jackpots = 0;
     this.frenzies = 0;
-    this.clock = 0;        // seconds of play so far (art.js runs it; CFG.roundSecs ends the round)
-    this.timeUp = false;
     this.over = false;
     this.paid = {};        // line -> 'symbol:count' already paid since the last full spin
     this.lastScatter = 0;  // scatter reels already rewarded since the last full spin
@@ -767,14 +764,12 @@ class Game {
   /** Moves you can still make before you must spin. */
   canMove() { return !this.over && !this.stuck && this.movesLeft > 0; }
   checkOver() { if (!this.canMove() && !this.canSpin()) this.over = true; return this.over; }
-  /** The round clock ran out: no more spins or moves, the game is over. */
-  endByTime() { this.timeUp = true; this.spinsLeft = 0; this.freeSpins = 0; this.movesLeft = 0; this.over = true; }
 
   // ---------------------------------------------------------------- saving a game in progress
   toSave() {
     const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
       'paid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
-      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'clock', 'timeUp'];
+      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies'];
     const o = {}; for (const k of keys) o[k] = this[k];
     o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);
     o.reels = this.reelsSnapshot();

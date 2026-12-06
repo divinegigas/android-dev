@@ -554,13 +554,4 @@ test('one move that re-spins ' + G.CFG.frenzyAt + '+ reels is a REEL FRENZY with
   assert.ok(seen);
 });
 
-test('the round clock: TIME UP ends the game, and the clock is saved', () => {
-  const g = new G.Game(21); g.spin(); g.clock = 123.5;
-  const back = G.Game.load(JSON.parse(JSON.stringify(g.toSave())));
-  assert.strictEqual(back.clock, 123.5);
-  g.endByTime();
-  assert.ok(g.over && g.timeUp && !g.canSpin() && !g.canMove());
-  assert.ok(G.CFG.roundSecs > 0 && G.CFG.roundSecs <= 420, 'a round is 7 minutes or less');
-});
-
 console.log(`\n${passed} tests passed`);

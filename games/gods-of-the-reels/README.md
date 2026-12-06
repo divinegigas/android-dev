@@ -101,20 +101,23 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - The app opens on the **title screen**: the logo floating over the turning rays of Ra's sun disk, the gods' symbols
   circling it and drifting up through the night, a pulsing **PLAY** button and your best score.
 - **PLAY** opens **CHOOSE YOUR TABLE**: one table for now, the **Temple of Ra** (a little 5 x 3 machine on a gold card,
-  its best score and "7-MINUTE ROUNDS"; the button says CONTINUE when a game is saved), and two "COMING SOON" cards.
+  its best score and "ROUNDS OF ABOUT 5 MINUTES"; the button says CONTINUE when a game is saved), and two "COMING SOON" cards.
   **‹ BACK** returns to the title.
 - Tapping the table **counts you in: 3, 2, 1** (big gold numbers with a bursting ring and a brass hit each) over the
   machine, blurred and darkened at first and clearing as it nears zero. At zero the first spin happens by itself
   (a saved game just carries on with "WELCOME BACK"). PLAY AGAIN and NEW GAME count in the same way.
 
 ## The game loop (step 4)
-- A game starts with **4 SPINS** and no moves (the count-in spins the first one for you). Each spin re-deals the board and gives
+- A game starts with **3 SPINS** and no moves (the count-in spins the first one for you). Each spin re-deals the board and gives
   **moves decided by the spin itself**: 1 move, plus every one of the 15 reels adds moves for the symbol it lands on
   (scarab, ankh and eye 0; cat, pyramid, pharaoh mask, lotus and sarcophagus 1; Ra sun disk 2), never fewer than 5.
-  Once the last column stops, the reels that give moves light up one at a time, left to right (0.24 s apart), each popping
-  a green "+1 / +2" with a coin that rises in pitch while the MOVES counter (green while counting) climbs; a haul of
-  12+ gets a "THE GODS ARE GENEROUS" banner and a bell. Usually 6 to 12, about 8.5 on average. The paytable shows each
-  symbol's moves. Unused moves are lost: tapping SPIN with moves left asks "SURE?" first; tap again to spin.
+  The count is part of the reel payout: the big reel symbols **stay in front** after the last column stops, and the
+  reels that give moves light up one at a time, left to right (0.24 s apart), each popping a green "+1 / +2" with a coin
+  that rises in pitch, while a green ribbon on the machine reads "THE REELS GIVE YOU 6 MOVES" and the line under the
+  board explains it ("MOVES: 1 + EACH REEL'S SYMBOL (+0 / +1 / +2 · SEE PAYS)"). Only then do the reels fade back and the
+  new board deals in, column by column. A haul of 12+ gets a "THE GODS ARE GENEROUS" banner and a bell. Usually 6 to 12,
+  about 8.5 on average. The paytable shows each symbol's moves and has a **HOW YOU GET MOVES** section (spin moves and
+  bonus moves). Unused moves are lost: tapping SPIN with moves left asks "SURE?" first; tap again to spin.
   Free spins work the same way.
 - **SPINS** (left of the score) and **MOVES** (right) count down; MOVES turns red and throbs at 3 or less.
 - **Spin meter** (the gold bar under the score): points from matches fill it; a full meter gives **+1 SPIN** (a big
@@ -122,11 +125,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - **Bonus moves:** +1 for each special you make, +1 for swapping two specials (or an orb), +1 for a cascade of 5
   or 6, +2 for 7+.
 - **Out of moves** or **no moves left on the board**: a banner, the board dims and SPIN glows and calls you.
-- **The round clock:** 7 minutes (`roundSecs`), shown as "TIME 6:42" under the logo. It runs only while you play (not
-  on menus, overlays like the paytable or a big win, or before the first spin) and is saved with the game. At one minute
-  left: "ONE MINUTE LEFT" and the clock turns red and throbs; the last 10 seconds tick. At zero (once the current move
-  has finished) **TIME'S UP!** ends the round and the game-over screen follows.
-- **Game over** when you have no moves, no spins and no free spins (or the clock runs out): "OUT OF SPINS", then the game-over screen:
+- **Game over** when you have no moves, no spins and no free spins: "OUT OF SPINS", then the game-over screen:
   the final score rolls up, **NEW BEST!** bursts with coins if it's a record, then the best score, biggest win,
   the machine's record win, spins, moves, specials made, best cascade and **PLAY AGAIN**.
 - **NEW GAME** in the middle of a game asks you to tap it again.
@@ -134,8 +133,9 @@ neighbour). A swap must make a line of 3+ or it bounces back.
   shows "WELCOME BACK" and carries on. The best score and the biggest win are kept per machine (shown as
   "BEST ... · TIME ..." under the title).
 - Balance (simulated, random moves, counting about 5 s a move including thinking and 9 s a spin): a typical game
-  lasts about 5.5 minutes (most between 4 and 7), with about 6 spins and 60 moves and 1.3 free spin runs (3 spins, about
-  3.4 specials each; a real player makes more specials, so more runs); about 1 game in 5 reaches the 7-minute clock.
+  lasts about 4.5 minutes (most between 2.5 and 7), with about 5 spins and 50 moves and 1.2 free spin runs (3 spins, about
+  3.4 specials each; a real player makes more specials and more meter fills, so a bit longer and more runs). There is no
+  clock: the pace comes from the numbers (3 starting spins, ~8.5 moves a spin, the meter doubling every fill).
   Free spins re-triggering more free spins was what made the longest games run 15 minutes, so that's off. The sarcophagus
   is a little more common on the reels (weight 6, was 4).
 
@@ -144,7 +144,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
   WILD ORB 3). When it fills: the board darkens, Ra rises over the machine with rays and a gong and choir,
   "TREASURE OF RA!", and lightning strikes 6 pieces one by one with thunder, turning them into 3 POWER, 2 CROSS
   and a WILD ORB. It pays 1,500 × how many times it has filled, **and gives 3 free spins** (`jackpotFreeSpins`) that play
-  straight after as a FREE SPIN RUN. The next one needs more (6, then 8, 9, ...).
+  straight after as a FREE SPIN RUN. The next one needs more (5, then 6, 8, ...).
 - **REEL FRENZY:** when one move's matches and cascades re-spin **4 or more reels**. As the 4th re-spin starts:
   "REEL FRENZY!" banner, the bell, coins, the music speeds up. Every re-spun reel pays 250 × the cascade length.
 - **BIG WIN / MEGA WIN / EPIC WIN:** when a move (or a spin) wins 2,500 / 6,000 / 15,000+ in all (matches, lines,
@@ -176,12 +176,11 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 | Line pays for 3 / 4 / 5 (`pays`): scarab, ankh, eye, cat, pyramid, mask, lotus, WILD | 150/400/1200, 200/500/1500, 250/700/2000, 300/900/2500, 400/1200/4000, 600/2000/6000, 500/1500/5000, 1000/3000/10000 |
 | Free spins for 3 / 4 / 5+ scatter reels (`freeSpinsFor`); re-trigger (`freeSpinRetrigger`) | 3 / 4 / 5; off |
 | Line wins during free spins (`freeSpinMult`) | ×2 |
-| Spins at the start (`startSpins`) | 4 |
-| Round clock (`roundSecs`) | 420 s (7 minutes) |
+| Spins at the start (`startSpins`) | 3 |
 | Moves per spin: base, per symbol, minimum (`movesBase`, `reelMoves`, `movesMin`) | 1; 0,0,0,1,1,1,1,2 (WILD),1 (scatter); 5 |
 | Spin meter: points for the first fill / growth per fill (`meterStart`, `meterGrow`) | 3,000 / ×2 (doubles every fill) |
 | Bonus moves: special made / two specials swapped / cascade 1, 2, 3, ... (`bonusSpecial`, `bonusCombo`, `bonusChain`) | 1 / 1 / 0, 0, 0, 0, 1, 1, 2 |
-| Treasure of Ra: worth of POWER / ORB / CROSS (`jackpotWorth`); first fill, growth (`jackpotStart`, `jackpotGrow`) | 1 / 3 / 2; 6, ×1.25 |
+| Treasure of Ra: worth of POWER / ORB / CROSS (`jackpotWorth`); first fill, growth (`jackpotStart`, `jackpotGrow`) | 1 / 3 / 2; 5, ×1.25 |
 | Treasure of Ra: free spins it gives (`jackpotFreeSpins`) | 3 |
 | Free spin run: multiplier start, step per winning spin (`freeSpinMult`, `runMultStep`); special per line length (`runGifts`) | ×2, +1; 3: POWER, 4: CROSS, 5: WILD ORB |
 | Treasure of Ra: what it creates (`jackpotGives`), points (`jackpotPoints`, × level) | 3 POWER, 2 CROSS, 1 ORB; 1,500 |
