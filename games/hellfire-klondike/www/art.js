@@ -493,11 +493,11 @@ function afterMove(from, to, r) {
   else if (from[0] === 'f') S.style.penalty(30);
   const combo = S.style.combo;
   // points: x2 per style rank (rank after this move's style, so ranking up pays off at once)
-  const mult = S.style.mult, pts = g.scoreMove(to, r.cards, mult);
+  const mult = scoreMult(), pts = g.scoreMove(to, r.cards, mult);
   if (pts > 0 && (r.toFoundation || mult >= 4)) {
     const tp = to[0] === 'f' ? foundationPos(+to[1]) : targetFor(to, g.pile(to).length - 1);
     popup('+' + fmtNum(pts), tp.x + L.cw / 2, tp.y + L.ch * 0.6, mult >= 16 ? STYLE_COLORS[S.style.rank] : PAL.goldLight,
-      (15 + Math.min(6, S.style.rank) * 2) * u, 0.8, mult > 1 ? '\u00D7' + mult : null, 'pts');
+      (15 + Math.min(6, S.style.rank) * 2) * u, 0.8, mult !== 1 ? '\u00D7' + mult : null, 'pts');
   }
   if (r.toFoundation) {
     const f = foundationPos(+to[1]);
@@ -811,6 +811,18 @@ function drawCard(c, card, x, y, lifted) {
   } else c.drawImage(img, x, y);
 }
 
+// points per card right now: style rank (x2 each) times the difficulty's scoreMult
+const diffMult = () => (S.gameDiff && S.gameDiff.scoreMult) || 1;
+const scoreMult = () => S.style.mult * diffMult();
+
+// score penalty: red "-500" drops off the SCORE plate
+function losePoints(base) {
+  const p = Math.round(base * diffMult());
+  S.game.losePoints(p);
+  popup('\u2212' + fmtNum(p), L.W / 2, (S.scoreY || 0) + 96 * L.u, '#ff3a3a', 16 * L.u, 1.1, null, 'lose');
+  return p;
+}
+
 // ---- HINT: costs a full style rank and the combo, then shows a good move
 function useHint() {
   const g = S.game;
@@ -821,6 +833,7 @@ function useHint() {
   S.hints = (S.hints || 0) + 1;
   const before = S.style.rank;
   S.style.dropRank();
+  losePoints(CFG.scoreHintPenalty);
   sfx('bad', 0.45); sfx('flip', 0.6); buzz([30, 40, 30]);
   FX.shake = Math.max(FX.shake, 6);
   popup(before > 0 ? '\u22121 RANK' : 'HINT', L.W / 2, L.H * 0.5, '#ff3a3a', 44 * L.u, 1.3,
@@ -887,7 +900,7 @@ function drawScorePlate(c, g, y) {
   c.fillStyle = goldGrad(c, -18 * u, 0); c.fillText(txt, 0, 0);
   c.restore();
   // multiplier badge
-  const m = '\u00D7' + S.style.mult, b = [cx + 42 * u, y + 28 * u, 40 * u, 16 * u];
+  const m = '\u00D7' + scoreMult(), b = [cx + 42 * u, y + 28 * u, 40 * u, 16 * u];
   slantPath(c, b); c.fillStyle = STYLE_COLORS[rank]; c.fill();
   c.strokeStyle = '#000'; c.lineWidth = 1.2 * u; c.stroke();
   c.font = `700 ${11 * u}px ${F_UI}`; c.fillStyle = '#120006';
@@ -897,8 +910,8 @@ function drawScorePlate(c, g, y) {
 function drawHud(c, g) {
   // HINT button along the bottom, with its price on it
   if (!S.win && !S.fail) {
-    const u = L.u, bw = 150 * u, bh = 38 * u;
-    button(c, 'hint', [L.W / 2 - bw / 2, L.H - L.safeBottom - bh - 8 * u, bw, bh], 'HINT  \u2022  \u22121 RANK', 13 * u,
+    const u = L.u, bw = 200 * u, bh = 38 * u;
+    button(c, 'hint', [L.W / 2 - bw / 2, L.H - L.safeBottom - bh - 8 * u, bw, bh], 'HINT  \u2022  \u22121 RANK  \u2022  \u2212' + fmtNum(Math.round(CFG.scoreHintPenalty * diffMult())), 13 * u,
       { enabled: !busy() && !S.hint }, useHint);
   }
   const u = L.u, y = L.hudTop, W = L.W;
@@ -910,7 +923,7 @@ function drawHud(c, g) {
   const tw = c.measureText(fmtTime(S.elapsed)).width;
   c.fillStyle = 'rgba(232,184,80,0.7)';
   c.fillText('  \u2022  ' + g.moves + (g.moves === 1 ? ' MOVE' : ' MOVES'), 12 * u + tw, y + 50 * u);
-  drawScorePlate(c, g, y);
+  S.scoreY = y; drawScorePlate(c, g, y);
 
   // style rank letter, bar and name on the right
   const rank = S.style.rank, rx = W - 8 * u;
@@ -1112,7 +1125,10 @@ function drawTitle(c) {
     c.fillText(d.blurb, r[0] + 26 * u, top + 39 * u);
     c.textAlign = 'right'; c.font = `900 ${15 * u}px ${F_SERIF}`;
     c.fillStyle = sel ? PAL.gold : 'rgba(232,184,80,0.5)';
-    c.fillText(d.verified ? '✦'.repeat(i + 1) : '?', r[0] + r[2] - 22 * u, top + 30 * u);
+    c.fillText(d.verified ? '✦'.repeat(i + 1) : '?', r[0] + r[2] - 22 * u, top + 23 * u);
+    // what every point is worth here
+    c.font = `700 ${10 * u}px ${F_UI}`; c.fillStyle = sel ? '#fff' : 'rgba(255,255,255,0.55)';
+    c.fillText('SCORE \u00D7' + d.scoreMult, r[0] + r[2] - 22 * u, top + 39 * u);
   });
 
   // the look: DECK | TABLE tabs share one picker
@@ -1388,6 +1404,7 @@ function nope(drag) {
   for (const card of drag.cards) S.wiggle.set(card, S.now);
   sfx('bad', 0.6);
   S.style.penalty(CFG.styleMiss);
+  losePoints(CFG.scoreMissPenalty);
 }
 
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture && cv.setPointerCapture(e.pointerId); onDown(...pt(e)); e.preventDefault(); });

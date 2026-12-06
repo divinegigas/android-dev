@@ -71,8 +71,9 @@ that just follows the HINT button):
   ("CURTAIN CALL!").
 
 ### Hint
-The **HINT • −1 RANK** button sits under the tableau. It's harsh on purpose: your style meter drops a full rank
-(to the bottom of the rank below; at D it empties) and your combo breaks, with a red **−1 RANK** slam ("A → B"),
+The **HINT • −1 RANK • −500** button sits under the tableau (the points shown are for that difficulty). It's harsh
+on purpose: it costs **500 points × the difficulty's score multiplier** (Rookie −250 … Inferno −3,000), your style
+meter drops a full rank (to the bottom of the rank below; at D it empties) and your combo breaks, with a red **−1 RANK** slam ("A → B"),
 a buzz and a shake. Then it shows a good move for 4 seconds, or until you move: the cards pulse gold, a dashed arrow
 curves to their target and the target glows. If turning the deck is the only option, the deck glows ("TURN THE
 DECK"). `Klondike.hint()` picks, in order: a foundation play that also turns a card over, moves that turn
@@ -95,21 +96,29 @@ breaks your win streak.
 - Points for real progress only: a card to a foundation **34**, a play from the waste **12**, turning a face-down
   card up **+24**. Moving runs between columns earns nothing (no farming).
 - Combo: good moves within 3 s of each other multiply points (+15% per step, up to +150%), with rising notes.
-- The meter drains after 1.5 s of idling, faster at high ranks. Undo −60, an illegal drop −8, taking a card off a
-  foundation −30.
+- The meter drains after 1.5 s of idling, faster at high ranks. Undo −60, a "no match" (tapping a card with nowhere
+  to go, or an illegal drop) −8, taking a card off a foundation −30.
 - Rank thresholds: 60 / 140 / 240 / 360 / 500 / 660 points.
 
 ### Score
 Points are earned per card and multiplied by your style rank **right after the move** (so ranking up pays at once):
-**D ×1, C ×2, B ×4, A ×8, S ×16, SS ×32, SSS ×64** (`StyleMeter.mult`).
+**D ×1, C ×2, B ×4, A ×8, S ×16, SS ×32, SSS ×64** (`StyleMeter.mult`), and then by the **difficulty multiplier**
+(`DIFFS[].scoreMult`, shown on the title as SCORE ×N): **Rookie ×0.5 · Hunter ×1 · Legend ×3 · Inferno ×6 ·
+True Chaos ×6**. So an SSS card on Inferno is ×384. The badge on the score plate shows the combined multiplier;
+points are rounded per move. This is what stops easy runs topping the Hall of Infamy: combos are easier on Rookie,
+but its points are worth a twelfth of Inferno's.
 - each card moved onto a column: **1** point (from the waste or another column; a run counts every card in it)
 - each card put up on a foundation: **10** points
 - **each card scores each kind only once** (`creditCol` / `creditFound` in the game state), so moving cards up and
   down or back and forth can't farm points. The score lives in the game state, so **undo takes points back**.
+- **penalties** (× the difficulty multiplier, and **undo doesn't refund them**; `Klondike.losePoints` /
+  `lost`): HINT **−500**, a "no match" (tap with nowhere to go, or an illegal drop) **−25**. A red number drops
+  under the score plate.
 - the auto finish ("CURTAIN CALL!") can raise the style meter **one rank at most** (`StyleMeter.maxRank`)
 - winning adds the **difficulty bonus**: Rookie 1,000 · Hunter 2,500 · Legend 5,000 · Inferno 10,000 · True Chaos 7,500
 - then **time in seconds × 5** comes off. The final score **can be negative**.
-Numbers live in `CFG` (`scoreColumn`, `scoreFoundation`, `scoreTimePenalty`) and `DIFFS[].bonus`.
+Numbers live in `CFG` (`scoreColumn`, `scoreFoundation`, `scoreTimePenalty`, `scoreHintPenalty`,
+`scoreMissPenalty`) and `DIFFS[].bonus` / `DIFFS[].scoreMult`.
 The **score counter** sits top centre: a gold SCORE plate whose number rolls up to the real score, pulses and glows
 in your rank colour when points land, with a ×multiplier badge in your rank colour on its corner. Time and moves
 sit on a slim line under MENU / UNDO; the style bar and rank name sit under the rank letter on the right. Bigger

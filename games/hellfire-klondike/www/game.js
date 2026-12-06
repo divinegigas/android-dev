@@ -19,6 +19,9 @@ const CFG = {
   scoreColumn: 1,        // a card moved onto a column
   scoreFoundation: 10,   // a card put up on a foundation
   scoreTimePenalty: 5,   // points taken off per second when you win
+  // Penalties come off the score (times the difficulty's scoreMult) and undo does NOT give them back.
+  scoreHintPenalty: 500, // using HINT (it also drops a style rank)
+  scoreMissPenalty: 25,  // a "no match": tapping a card with nowhere to go, or an illegal drop
   // Everything a win can unlock ('back:N' = card back N, 'track:id' = music track). Tables join later.
   // "Random but fair": wins take turns between the types in unlockTypes, and pick a random item of that type.
   unlockPool: [
@@ -43,12 +46,13 @@ const isRed = c => { const s = suitOf(c); return s === 1 || s === 2; };
 // maxPasses 0 = unlimited trips through the stock.
 // stack: how much the deal is tilted (1 = low cards always on top, 0 = fair, negative = against you).
 // pickHardest: find this many winnable deals and hand out the one the solver found hardest.
+// scoreMult: every card point (and penalty) is worth this much on this difficulty, on top of the style rank.
 const DIFFS = [
-  { id: 'rookie',  title: 'ROOKIE',     blurb: 'Draw 1 • Unlimited passes • Winnable deal', draw: 1, maxPasses: 0, verified: true, bonus: 1000, stack: 0.6, pickHardest: 1 },
-  { id: 'hunter',  title: 'HUNTER',     blurb: 'Draw 1 • 3 passes • Winnable deal',         draw: 1, maxPasses: 3, verified: true, bonus: 2500, stack: 0.3, pickHardest: 1 },
-  { id: 'legend',  title: 'LEGEND',     blurb: 'Draw 3 • Unlimited passes • Winnable deal', draw: 3, maxPasses: 0, verified: true, bonus: 5000, stack: 0, pickHardest: 2 },
-  { id: 'inferno', title: 'INFERNO',    blurb: 'Draw 3 • 3 passes • Winnable deal',         draw: 3, maxPasses: 3, verified: true, bonus: 10000, stack: -0.12, pickHardest: 3 },
-  { id: 'chaos',   title: 'TRUE CHAOS', blurb: 'Draw 1 • Pure random shuffle, no promises',      draw: 1, maxPasses: 0, verified: false, bonus: 7500 },
+  { id: 'rookie',  title: 'ROOKIE',     blurb: 'Draw 1 • Unlimited passes • Winnable deal', draw: 1, maxPasses: 0, verified: true, bonus: 1000, scoreMult: 0.5, stack: 0.6, pickHardest: 1 },
+  { id: 'hunter',  title: 'HUNTER',     blurb: 'Draw 1 • 3 passes • Winnable deal',         draw: 1, maxPasses: 3, verified: true, bonus: 2500, scoreMult: 1, stack: 0.3, pickHardest: 1 },
+  { id: 'legend',  title: 'LEGEND',     blurb: 'Draw 3 • Unlimited passes • Winnable deal', draw: 3, maxPasses: 0, verified: true, bonus: 5000, scoreMult: 3, stack: 0, pickHardest: 2 },
+  { id: 'inferno', title: 'INFERNO',    blurb: 'Draw 3 • 3 passes • Winnable deal',         draw: 3, maxPasses: 3, verified: true, bonus: 10000, scoreMult: 6, stack: -0.12, pickHardest: 3 },
+  { id: 'chaos',   title: 'TRUE CHAOS', blurb: 'Draw 1 • Pure random shuffle, no promises',      draw: 1, maxPasses: 0, verified: false, bonus: 7500, scoreMult: 6 },
 ];
 
 // ---------------------------------------------------------------- random
@@ -96,7 +100,7 @@ class Klondike {
     this.stock = []; this.waste = []; this.found = [[], [], [], []];
     this.tab = [[], [], [], [], [], [], []];
     this.history = []; this.pass = 1; this.moves = 0;
-    this.score = 0; this.creditCol = new Array(52).fill(0); this.creditFound = new Array(52).fill(0);
+    this.score = 0; this.lost = 0; this.creditCol = new Array(52).fill(0); this.creditFound = new Array(52).fill(0);
     let k = 0;
     for (let row = 0; row < 7; row++) for (let col = row; col < 7; col++) this.tab[col].push(order[k++]);
     for (let c = 0; c < 7; c++) this.down[c] = c;
@@ -307,7 +311,8 @@ class Klondike {
 
   /**
    * Points for a move that just happened (call right after move()): each card moved onto a column scores
-   * CFG.scoreColumn once, each card put up scores CFG.scoreFoundation once, times `mult` (2 ^ style rank).
+   * CFG.scoreColumn once, each card put up scores CFG.scoreFoundation once, times `mult`
+   * (2 ^ style rank x the difficulty's scoreMult), rounded.
    * Stored in the game state, so undo takes the points back too.
    */
   scoreMove(to, cards, mult) {
@@ -317,14 +322,21 @@ class Klondike {
       if (to[0] === 'f' && !this.creditFound[card]) { this.creditFound[card] = 1; pts += CFG.scoreFoundation; }
       if (to[0] === 't' && !this.creditCol[card]) { this.creditCol[card] = 1; pts += CFG.scoreColumn; }
     }
-    this.score += pts * mult;
-    return pts * mult;
+    const got = Math.round(pts * mult);
+    this.score += got;
+    return got;
   }
+
+  /** Takes points off for a hint or a miss. Undo doesn't give these back (see undo()). */
+  losePoints(p) { this.score -= p; this.lost += p; return p; }
 
   undo() {
     const s = this.history.pop();
     if (!s) return false;
+    const lost = this.lost;
     Object.assign(this, JSON.parse(s));
+    // penalties since that snapshot stay paid
+    this.score -= lost - this.lost; this.lost = lost;
     return true;
   }
 
@@ -332,7 +344,7 @@ class Klondike {
     this.history.push(JSON.stringify({
       stock: this.stock, waste: this.waste, found: this.found, tab: this.tab,
       down: this.down, pass: this.pass, moves: this.moves,
-      score: this.score, creditCol: this.creditCol, creditFound: this.creditFound,
+      score: this.score, lost: this.lost, creditCol: this.creditCol, creditFound: this.creditFound,
     }));
     if (this.history.length > 500) this.history.shift();
   }

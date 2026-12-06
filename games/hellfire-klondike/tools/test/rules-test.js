@@ -206,6 +206,28 @@ test('scoring: once per card, multiplied, undone by undo', () => {
   g.move('t1', 1, 't3'); assert.equal(g.scoreMove('t3', 1, 64), 0);
 });
 
+test('difficulty multipliers, and hint / miss penalties that undo does not refund', () => {
+  const C = (s, r) => s * 13 + r - 1;
+  const mult = id => DIFFS.find(d => d.id === id).scoreMult;
+  assert.deepEqual(['rookie', 'hunter', 'legend', 'inferno', 'chaos'].map(mult), [0.5, 1, 3, 6, 6]);
+  const g = new Klondike({ draw: 1, maxPasses: 0 });
+  g.deal(shuffled(mulberry32(9)));
+  g.tab = [[C(0, 1)], [C(0, 9)], [C(1, 8)], [], [], [], []]; g.down = [0, 0, 0, 0, 0, 0, 0]; g.stock = []; g.waste = [];
+  // Inferno at rank B (x4): ace up = 10 x 4 x 6
+  g.move('t0', 0, 'f0'); assert.equal(g.scoreMove('f0', 1, 4 * 6), 240);
+  // Rookie at D: a column card is half a point, rounded
+  g.move('t2', 0, 't1'); assert.equal(g.scoreMove('t1', 1, 0.5), 1);
+  assert.equal(g.score, 241);
+  g.losePoints(CFG.scoreHintPenalty * 6);
+  assert.equal(g.score, 241 - 3000);
+  // undo takes the last move's point back, but the hint stays paid
+  g.undo(); assert.equal(g.score, 240 - 3000);
+  g.undo(); assert.equal(g.score, -3000);
+  assert.equal(g.undo(), false);
+  // a fresh deal starts clean
+  g.deal(shuffled(mulberry32(9))); assert.equal(g.score, 0); assert.equal(g.lost, 0);
+});
+
 test('auto-complete can only climb one style rank', () => {
   const m = new StyleMeter();
   m.maxRank = m.rank + 1;
