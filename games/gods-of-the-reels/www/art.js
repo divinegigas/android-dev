@@ -678,6 +678,12 @@ function beginSpin(ph) {
     for (let row = 0; row < REELS_Y; row++) { const k = row * REELS_X + c; if (S.rv[k].sym === SCATTER && !S.rv[k].wild) { n++; scat++; S.hitFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff6ab0', 14); } }
     if (n) sfx('chime', 0.5 + 0.1 * scat, [1, 1.26, 1.5, 2, 2.52][Math.min(scat, 5) - 1]);
     if (c + 1 < REELS_X && ph.tease[c + 1]) sfx('tease', 0.45);
+    // moves: each reel in this column adds its symbol's moves, flying up as a green +N, and the counter climbs
+    let got = 0;
+    for (let row = 0; row < REELS_Y; row++) { const k = row * REELS_X + c, v = ph.moves.per[k]; if (!v) continue; got += v; floater('+' + v, reelCX(k), reelCY(k) + 6 * L.u, '#8affc0', 18 + v * 5, 1.2); }
+    if (got) { S.hud.moves += got; S.movesFx = S.now + 0.1; sfx('coin', 0.3 + got * 0.06, 1 + (S.hud.moves - ph.moves.base) * 0.025); }
+    if (c === REELS_X - 1 && ph.moves.topUp > 0) later(0.45, () => { if (S.ph !== ph) return; S.hud.moves += ph.moves.topUp; S.movesFx = S.now; floater('+' + ph.moves.topUp + ' (MIN ' + CFG.movesMin + ')', L.W / 2 + 120 * L.u, Y(128), '#8affc0', 10, 1.2); sfx('charge', 0.4, 1.1); });
+    if (c === REELS_X - 1) later(ph.moves.topUp > 0 ? 0.9 : 0.4, () => { if (S.ph !== ph) return; S.movesFx = S.now; if (ph.moves.total >= 18 && !(S.lastSpin && S.lastSpin.points)) { banner(ph.moves.total + ' MOVES!', 'THE GODS ARE GENEROUS'); sfx('bell', 0.5); sparkle(L.W / 2 + 132 * L.u, Y(118), '#8affc0', 24); } });
   }));
   if (ph.free) banner('FREE SPIN', S.game.freeSpins + ' LEFT AFTER THIS · LINE WINS ×' + CFG.freeSpinMult);
 }
@@ -1213,7 +1219,8 @@ function drawHud() {
   rrect(ctx, sx - 93 * u, sy - 17 * u, 186 * u, 34 * u, 8 * u); ctx.fillStyle = '#0c0820'; ctx.fill();
   text(ctx, 'SCORE', sx, sy - 10 * u, 7 * u, { fill: '#c8b48a' });
   text(ctx, Math.round(S.disp).toLocaleString('en-US'), sx, sy + 5 * u, 19 * u, { font: F_UI, weight: 900, fill: '#ffe27a' });
-  // SPINS left (left) and MOVES (right): moves are secret, so it shows a pulsing ? (0 once they run out)
+  // SPINS left (left) and MOVES left (right): they pop when they change, MOVES glows red when nearly out
+  // (during a spin MOVES counts up from 0 as each column lands)
   const pop = t0 => { const a = S.now - t0; return a >= 0 && a < 0.5 ? 1 + 0.35 * Math.sin(a / 0.5 * Math.PI) : 1; };
   const counter = (label, n, x, col, fx, warn) => {
     text(ctx, label, x, sy - 11 * u, 8.5 * u, { fill: warn ? '#ff8a7a' : '#c8b48a', weight: 900 });
@@ -1223,8 +1230,9 @@ function drawHud() {
   };
   const free = g.freeSpins > 0;
   counter(free ? 'SPINS +FREE' : 'SPINS', S.hud.spins + (free ? '+' + g.freeSpins : ''), sx - 132 * u, '#ffe27a', S.spinsFx, false);
-  const outOf = g.spins > 0 && S.hud.moves <= 0 && !g.over;
-  counter('MOVES', outOf || g.over ? '0' : '?', sx + 132 * u, '#ffffff', S.movesFx, outOf);
+  const counting = S.ph && S.ph.kind === 'spin';
+  const outOf = g.spins > 0 && S.hud.moves <= 3 && !g.over && !counting;
+  counter('MOVES', S.hud.moves, sx + 132 * u, counting ? '#8affc0' : '#ffffff', S.movesFx, outOf);
   // the spin meter: match points fill it, a full meter is +1 SPIN
   const mx = sx - 96 * u, my = sy + 24 * u, mw = 192 * u, mh = 9 * u, f = clamp(S.meterDisp, 0, 1), flash = S.now - S.meterFx < 0.6;
   rrect(ctx, mx, my, mw, mh, mh / 2); ctx.fillStyle = 'rgba(0,0,20,0.75)'; ctx.fill(); ctx.lineWidth = 1 * u; ctx.strokeStyle = 'rgba(246,198,74,0.7)'; ctx.stroke();
@@ -1252,7 +1260,7 @@ function drawHud() {
   ctx.fillStyle = !can ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#5a4a3a', '#2a2018']) : free ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff6ac8', '#a01870', '#600a40']) : lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff7a3a', '#c02a10', '#700a00']);
   ctx.fill();
   const big = asking ? 'SURE?' : free ? 'FREE SPIN' : 'SPIN';
-  const sub = asking ? 'TAP AGAIN · LOSE YOUR MOVES' : free ? g.freeSpins + ' LEFT · WINS ×' + CFG.freeSpinMult : !g.canSpin() && !g.over ? 'NO SPINS LEFT' : g.over ? 'GAME OVER' : g.spinsLeft + ' LEFT';
+  const sub = asking ? 'TAP AGAIN · LOSE ' + S.hud.moves + ' MOVES' : free ? g.freeSpins + ' LEFT · WINS ×' + CFG.freeSpinMult : !g.canSpin() && !g.over ? 'NO SPINS LEFT' : g.over ? 'GAME OVER' : g.spinsLeft + ' LEFT';
   text(ctx, big, L.W / 2, sy2 - 4 * u, (free ? 20 : 24) * u, { font: F_TITLE, fill: can ? '#fff4c0' : '#a89880', stroke: '#3a0a00', strokeW: 4 * u });
   text(ctx, sub, L.W / 2, sy2 + 15 * u, 8.5 * u, { weight: 900, fill: free ? '#ffe0f0' : '#ffe0c0' });
   ctx.restore();
@@ -1261,7 +1269,7 @@ function drawHud() {
   let prompt = 'Swipe to match · Lines pay 3, 4, 5 in a row from the left', loud = false;
   if (S.confirm && S.confirm.id === 'new') { prompt = 'TAP NEW GAME AGAIN TO START OVER'; loud = true; }
   else if (!busy() && !g.over) {
-    if (g.spins === 0) { prompt = 'TAP SPIN TO START  ·  HOW MANY MOVES? A SECRET'; loud = true; }
+    if (g.spins === 0) { prompt = 'TAP SPIN TO START  ·  THE REELS GIVE YOU MOVES'; loud = true; }
     else if (g.stuck) { prompt = 'NO MOVES ON THE BOARD · SPIN!'; loud = true; }
     else if (g.movesLeft === 0) { prompt = 'OUT OF MOVES · SPIN!'; loud = true; }
   }
@@ -1358,10 +1366,12 @@ function drawPays() {
     const pays = CFG.pays[sym];
     text(ctx, THEME.symNames[sym].replace(' (WILD)', ''), x + 36 * u, y - 7 * u, 8.5 * u, { fill: sym === WILD ? '#ffb84a' : '#c8b48a', align: 'left' });
     text(ctx, '3: ' + pays[0] + '   4: ' + pays[1] + '   5: ' + pays[2], x + 36 * u, y + 7 * u, 8 * u, { weight: 600, fill: '#fff', align: 'left' });
+    text(ctx, CFG.reelMoves[sym] ? '+' + CFG.reelMoves[sym] + ' MOVE' + (CFG.reelMoves[sym] > 1 ? 'S' : '') : '', x + 156 * u, y - 7 * u, 7.5 * u, { weight: 900, fill: '#8affc0', align: 'right' });
   });
   { const x = x0 + 14 * u + 83 * u, y = y0 + 66 * u + 4 * 38 * u;
     ctx.drawImage(SPR.plain[SCATTER], x, y - 15 * u, 30 * u, 30 * u);
-    text(ctx, 'Sarcophagus (SCATTER)', x + 36 * u, y - 7 * u, 8.5 * u, { fill: '#ff8ac0', align: 'left' });
+    text(ctx, 'Sarcophagus (SCATTER)  ', x + 36 * u, y - 7 * u, 8.5 * u, { fill: '#ff8ac0', align: 'left' });
+    text(ctx, '+' + CFG.reelMoves[SCATTER] + ' MOVE', x + 186 * u, y - 7 * u, 7.5 * u, { weight: 900, fill: '#8affc0', align: 'left' });
     text(ctx, '3: 5 · 4: 8 · 5+: 12 free spins', x + 36 * u, y + 7 * u, 8 * u, { weight: 600, fill: '#fff', align: 'left' }); }
   // the 10 lines
   const ly = y0 + 262 * u;
@@ -1375,6 +1385,7 @@ function drawPays() {
   const ty = y0 + 396 * u, lines2 = [
     ['THE REELS', '#ffe27a'],
     ['SPIN spins all 15 reels and deals a fresh board.', '#e8dcc0'],
+    ['Moves: ' + CFG.movesBase + ', plus the green number of every reel (min ' + CFG.movesMin + ').', '#8affc0'],
     ['Every symbol you clear inside a reel fills its meter.', '#e8dcc0'],
     ['A full meter (' + CFG.respinMeter + ') mini re-spins that reel: chase the missing', '#e8dcc0'],
     ['symbol on a line! A dashed frame marks a reel that', '#e8dcc0'],
@@ -1532,6 +1543,7 @@ function afterSettle(r) {
     });
   } else if (g.stuck) { banner('NO MOVES LEFT', 'SPIN FOR A FRESH BOARD'); sfx('bad', 0.5); buzz(30); }
   else if (r && r.ok && g.movesLeft === 0) { banner('OUT OF MOVES', 'SPIN FOR MORE'); sfx('bad', 0.4); }
+  else if (r && r.ok && g.movesLeft <= 3) sfx('tick', 0.5, 0.7);
 }
 function showGameOver() {
   const g = S.game, { prevBest, newBest } = recordBest();
@@ -1563,7 +1575,7 @@ function doSpin(force) {
   S.confirm = null;
   const r = g.spin();
   S.sel = -1; S.hint = null; S.lastAct = S.now; S.winShow = null; S.lastMove = null;
-  syncHud();
+  syncHud(); S.hud.moves = r.phases[0].moves.base; S.movesFx = S.now;
   S.lastSpin = r;
   S.queue = r.phases.slice(1); startPhase(r.phases[0]);
   saveGame();

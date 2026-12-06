@@ -48,8 +48,11 @@ const CFG = {
 
   // ---- the game loop: SPIN gives you moves; run out of spins and moves and the game is over
   startSpins: 3,         // spins you start a game with
-  movesMin: 8,           // each spin secretly gives a random number of match-3 moves, from movesMin ...
-  movesMax: 20,          // ... to movesMax (the player never sees it; unused moves are lost when you spin again)
+  // The spin decides your moves: movesBase, plus what every one of the 15 reels lands on (rarer = more), at least movesMin.
+  // Moves are counted up on screen as each column stops. Unused moves are lost when you spin again.
+  movesBase: 2,
+  reelMoves: [0, 0, 1, 1, 1, 2, 2, 3, 1], // per symbol: scarab, ankh, eye, cat, pyramid, pharaoh, lotus, WILD, sarcophagus
+  movesMin: 8,           // a dud spin still gives this many (averages about 14.5, usually 10 to 20)
   meterStart: 2500,      // match points needed to fill the spin meter the first time (fills give +1 SPIN)
   meterGrow: 2,          // each fill doubles the next one (2,500, 5,000, 10,000 ...), so spins dry up and the game ends
   bonusSpecial: 1,       // extra moves for making a special piece
@@ -557,8 +560,7 @@ class Game {
     const free = this.freeSpins > 0;
     if (free) this.freeSpins--; else this.spinsLeft--;
     this.spinFree = free; this.spins++;
-    this.movesLeft = CFG.movesMin + Math.floor(this.rng() * (CFG.movesMax - CFG.movesMin + 1)); this.stuck = false;
-    this.movesGiven = this.movesLeft;
+    this.stuck = false;
     const reels = b.reels.map((r, k) => {
       const from = this.effSym(k), held = r.locked;
       r.wild = false; r.charge = 0; r.locked = false;
@@ -566,6 +568,10 @@ class Game {
       return { k, from, to: r.sym, held };
     });
     b.deal();
+    // the moves this spin gives: each reel adds its symbol's moves
+    const per = b.reels.map(r => CFG.reelMoves[r.sym]), sum = CFG.movesBase + per.reduce((a, v) => a + v, 0);
+    this.movesLeft = this.movesGiven = Math.max(CFG.movesMin, sum);
+    const moves = { base: CFG.movesBase, per, topUp: this.movesGiven - sum, total: this.movesGiven };
     this.paid = {}; this.lastScatter = 0;
     // which columns stop slowly to tease: a line already running into them, or 2+ scatters before them
     const tease = [false, false, false, false, false];
@@ -578,7 +584,7 @@ class Game {
       });
       tease[c] = running || sc >= 2;
     }
-    const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, reelsAfter: this.reelsSnapshot() }];
+    const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, moves, reelsAfter: this.reelsSnapshot() }];
     const wins = this.payLines(), scatter = this.checkScatter();
     const points = wins.reduce((t, w) => t + w.pay, 0);
     if (wins.length || scatter) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, after: this.reelsSnapshot() });

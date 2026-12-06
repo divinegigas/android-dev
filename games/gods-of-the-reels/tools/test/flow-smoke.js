@@ -236,7 +236,7 @@ const path = require('path');
   const first = await E(() => { const ok = GODS.tapButton('spin'); GODS.step(1 / 60, 40); return ok; });
   await shot('41_first_spin_front');
   await settle();
-  const loop1 = await E(() => ({ moves: GODS.game.movesLeft, spins: GODS.game.spinsLeft, hud: GODS.S.hud, min: CFG.movesMin, max: CFG.movesMax }));
+  const loop1 = await E(() => ({ moves: GODS.game.movesLeft, spins: GODS.game.spinsLeft, hud: GODS.S.hud, min: CFG.movesMin, max: 99 }));
   const CFG_MIN = loop1.min, CFG_MAX = loop1.max;
   console.log('after first spin', JSON.stringify(loop1));
   await shot('42_moves_ready');

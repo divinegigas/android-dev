@@ -406,10 +406,16 @@ test('a game starts with 3 spins and no moves: you must SPIN first; a spin gives
   assert.strictEqual(g.movesLeft, given - 1 + r.bonusMoves);
   g.spin(); // spinning early throws the rest of the moves away
   assert.strictEqual(g.movesLeft, g.movesGiven);
-  // every spin gives a random number of moves, movesMin to movesMax, and over many spins all of them turn up
-  const seen = new Set(), h = new G.Game(11);
-  for (let k = 0; k < 400; k++) { h.spinsLeft = 5; h.spin(); seen.add(h.movesLeft); assert.ok(h.movesLeft >= G.CFG.movesMin && h.movesLeft <= G.CFG.movesMax); }
-  assert.strictEqual(seen.size, G.CFG.movesMax - G.CFG.movesMin + 1);
+  // the spin decides the moves: base + every reel's symbol moves, never below movesMin; the spin phase says how
+  const h = new G.Game(11); let lo = 99, hi = 0;
+  for (let k = 0; k < 400; k++) {
+    h.spinsLeft = 5; const ph = h.spin().phases[0], want = G.CFG.movesBase + h.board.reels.reduce((a, r) => a + G.CFG.reelMoves[r.sym], 0);
+    assert.strictEqual(h.movesLeft, Math.max(G.CFG.movesMin, want));
+    assert.strictEqual(ph.moves.total, h.movesLeft); assert.strictEqual(ph.moves.base + ph.moves.per.reduce((a, v) => a + v, 0) + ph.moves.topUp, h.movesLeft);
+    lo = Math.min(lo, h.movesLeft); hi = Math.max(hi, h.movesLeft);
+  }
+  assert.ok(lo >= G.CFG.movesMin && hi > lo + 6, 'spins give different numbers of moves: ' + lo + '..' + hi);
+  assert.strictEqual(G.CFG.reelMoves.length, G.NSYM);
 });
 
 test('free spins are used before regular spins', () => {
