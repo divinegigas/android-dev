@@ -50,7 +50,7 @@ const CFG = {
   startSpins: 3,         // spins you start a game with
   movesPerSpin: 15,      // match-3 moves each spin gives you (unused moves are lost when you spin again)
   meterStart: 2500,      // match points needed to fill the spin meter the first time (fills give +1 SPIN)
-  meterGrow: 1.5,        // each fill makes the next one this much bigger
+  meterGrow: 2,          // each fill doubles the next one (2,500, 5,000, 10,000 ...), so spins dry up and the game ends
   bonusSpecial: 1,       // extra moves for making a special piece
   bonusCombo: 1,         // extra moves for swapping two specials together
   bonusChain: [0, 0, 0, 0, 1, 1, 2], // extra moves for a cascade of 1, 2, 3, ... (last repeats)

@@ -104,7 +104,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - **Saving:** the game in progress is saved after every move and spin and when you leave the app; coming back
   shows "WELCOME BACK" and carries on. The best score and the biggest win are kept per machine (shown as
   "EGYPT · BEST ..." under the title).
-- Balance (simulated, random moves): about 8 spins and 135 moves a game, the meter filling about 3 times.
+- Balance (simulated, random moves): about 7.5 spins and 130 moves a game, the meter filling 2–3 times. The meter target doubles on every fill (2,500 → 5,000 → 10,000 → 20,000 …), so even a strong player runs out of spins.
 
 ## The Treasure of Ra (jackpot), REEL FRENZY and big wins
 - **Treasure of Ra:** the gold bar under SPIN. Every special you make flies into it (POWER adds 1, CROSS 2,
@@ -144,7 +144,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 | Line wins during free spins (`freeSpinMult`) | ×2 |
 | Spins at the start (`startSpins`) | 3 |
 | Moves per spin (`movesPerSpin`) | 15 |
-| Spin meter: points for the first fill / growth per fill (`meterStart`, `meterGrow`) | 2,500 / ×1.5 |
+| Spin meter: points for the first fill / growth per fill (`meterStart`, `meterGrow`) | 2,500 / ×2 (doubles every fill) |
 | Bonus moves: special made / two specials swapped / cascade 1, 2, 3, ... (`bonusSpecial`, `bonusCombo`, `bonusChain`) | 1 / 1 / 0, 0, 0, 0, 1, 1, 2 |
 | Treasure of Ra: worth of POWER / ORB / CROSS (`jackpotWorth`); first fill, growth (`jackpotStart`, `jackpotGrow`) | 1 / 3 / 2; 8, ×1.25 |
 | Treasure of Ra: what it creates (`jackpotGives`), points (`jackpotPoints`, × level) | 3 POWER, 2 CROSS, 1 ORB; 1,500 |
