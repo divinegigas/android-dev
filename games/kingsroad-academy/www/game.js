@@ -294,8 +294,8 @@ function campaignState(variant, lessons) {
 }
 
 // ================================================================== cosmetics: boards, piece sets, music
-// Boards unlock by completing a tier (beating its boss), music tracks with stars (all lessons, all variants).
-// Piece sets will unlock through boss challenges in a later step, so they are listed but not yet available.
+// Boards unlock by completing a tier (beating its boss), music tracks with stars (all lessons, all variants),
+// piece sets by beating each computer level once (vs computer, or the Lesson 6 game for Pupil).
 const COSMETICS = {
   boards: [
     { id: 'wood', name: 'Classic Wood', desc: 'Polished academy oak' },
@@ -305,8 +305,10 @@ const COSMETICS = {
   ],
   pieces: [
     { id: 'wood', name: 'Classic Wood', desc: 'Hand-turned on the lathe' },
-    { id: 'cartoony', name: 'Cartoony', desc: 'Big eyes, bouncy shapes', soon: 'Boss challenge' },
-    { id: 'cgi', name: '90s CGI', desc: 'Chrome and glass', soon: 'Boss challenge' },
+    { id: 'cartoony', name: 'Cartoony', desc: 'Big eyes, bouncy shapes', level: 'beginner' },
+    { id: 'marble', name: 'Ivory & Onyx', desc: 'Polished marble and black stone', level: 'casual' },
+    { id: 'royal', name: 'Royal Gold', desc: 'Gold against royal purple', level: 'club' },
+    { id: 'cgi', name: '90s CGI', desc: 'Mirror chrome against candy-red glass', level: 'expert' },
   ],
   music: [
     { id: 'hall', name: 'Study Hall', desc: 'Lo-fi beats, warm keys and harp', stars: 0 },
@@ -314,24 +316,32 @@ const COSMETICS = {
     { id: 'arcade', name: 'Night Arcade', desc: 'Synthwave: pulsing bass, neon arpeggios', stars: 16 },
   ],
 };
-/** Is a cosmetic available? lessons = SAVE.lessons. */
-function cosmeticOpen(kind, id, lessons) {
+/** Is a cosmetic available? lessons = SAVE.lessons, beaten = SAVE.beaten ({ levelId: true }). */
+function cosmeticOpen(kind, id, lessons, beaten = SAVE.beaten) {
   const item = COSMETICS[kind].find(x => x.id === id);
   if (!item || item.soon) return false;
+  if (item.level) return !!(beaten && beaten[item.level]);
   if (item.stars !== undefined) return starTotal(lessons) >= item.stars;
   if (item.tier === undefined) return true;
   return campaignState('chess', lessons).tiers[item.tier].complete;
+}
+/** Records a win against a computer level. Returns the piece set it unlocks if this is the first win, else null. */
+function recordWin(levelIdx) {
+  const lv = CFG.aiLevels[levelIdx];
+  if (!lv || SAVE.beaten[lv.id]) return null;
+  SAVE.beaten[lv.id] = true; saveNow();
+  return COSMETICS.pieces.find(p => p.level === lv.id) || null;
 }
 /** Every star earned in every lesson. */
 function starTotal(lessons) { let n = 0; for (const k in lessons) n += lessons[k].stars || 0; return n; }
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall' };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {} };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
-  return Object.assign({}, SAVE_DEFAULTS, s, { games: Object.assign({}, s.games), lessons: Object.assign({}, s.lessons), rewards: Object.assign({}, s.rewards) });
+  return Object.assign({}, SAVE_DEFAULTS, s, { games: Object.assign({}, s.games), lessons: Object.assign({}, s.lessons), rewards: Object.assign({}, s.rewards), beaten: Object.assign({}, s.beaten) });
 })();
 function saveNow() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* storage full or blocked */ }
@@ -345,5 +355,5 @@ function storeGame(slot, session) {
 const loadGame = slot => Session.restore(SAVE.games[slot]);
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, cosmeticOpen, starTotal, Session, SAVE, saveNow, storeGame, loadGame };
+  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, cosmeticOpen, starTotal, recordWin, Session, SAVE, saveNow, storeGame, loadGame };
 }

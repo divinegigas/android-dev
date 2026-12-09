@@ -16,7 +16,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 - **Hnefatafl:** Copenhagen 11×11, plus a 7×7 Brandubh board for quick games.
 - **Cosmetics** unlock through campaign progress only, chosen separately in the STYLE menu (mix and match):
   **boards** unlock by completing a tier (Tier 1 Cartoony Candy, Tier 2 Neon Arcade, Tier 3 90s CGI Chrome; Classic
-  Wood is the default), **piece sets** (Cartoony, 90s CGI) through boss challenges, **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
+  Wood is the default), **piece sets** by beating each computer level for the first time (Pupil → Cartoony, Squire → Ivory & Onyx, Knight → Royal Gold, Master → 90s CGI), **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
 - **Shogi pieces:** a toggle between kanji and learner icons, icons by default (assumed, not yet asked).
 
 ## Build stages
@@ -28,7 +28,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    (2) Tier 1 basics, lessons 2–6 ✔; (3) the campaign map, progress, skipping to the boss and tier rewards ✔; (4) Tier 2 guided puzzles and the
    puzzle checker; (5) Tier 3 challenges.
    Inserted: **the STYLE menu** (boards, piece sets, music) — step 1, the menu and the four boards ✔; step 2,
-   background music ✔; next: piece sets (won in boss challenges).
+   background music ✔; step 3, four piece sets won by beating each computer level ✔.
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -75,6 +75,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   skipping ahead to the boss, the tier ceremony (once only), a finished lesson's card.
 - `tools/test/style-smoke.js <folder>`: the STYLE menu: tabs, a locked board, unlocking Candy, the choice saved,
   every board in a real game, USE IT NOW in the ceremony.
+- `tools/test/pieces-smoke.js <folder>`: a close-up sheet of every piece set, the PIECES tab locked and won, a first
+  win over Squire winning Ivory & Onyx (USE IT NOW), no second unlock, the setup panel lines, each set on a board.
 - `tools/test/music-smoke.js <folder>`: renders each track offline for a full cycle (loudness per section, peaks,
   no clipping, writes WAVs), then live: starts on the first tap, the toggles, locked tracks, ducking.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
@@ -98,9 +100,16 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   Candy** (bubblegum pink and sky blue with glossy bubbles, purple frosting frame with sprinkles), **Neon Arcade**
   (indigo squares with scanlines, glowing magenta and cyan tubes), **90s CGI Chrome** (bevelled glossy white and
   cobalt tiles, a chrome frame with a horizon band). Each also sets its own highlight colours (last move,
-  selection, dots). PIECES and MUSIC list what's coming, locked. The tier ceremony on the map shows the new board
+  selection, dots). The tier ceremony on the map shows the new board
   with USE IT NOW / MAYBE LATER. The board choice is saved (`board`); a board that is no longer unlocked falls back
   to Classic Wood.
+- **Piece sets** (STYLE → PIECES, `PIECE_STYLES` in art.js, all drawn in code): **Classic Wood** (default),
+  **Cartoony** (chunky shapes, thick purple outlines, flat cel shading, big eyes and a smile; cream v violet),
+  **Ivory & Onyx** (polished marble with veins), **Royal Gold** (gold v royal purple with gold trim), **90s CGI**
+  (mirror chrome v candy-red glass). Each is won the first time you beat that computer level (Pupil, Squire,
+  Knight, Master) in Freeplay or in a lesson game (Lesson 6's win over Pupil counts). The win screen then shows a
+  "NEW PIECES WON" panel with USE IT NOW. The VS COMPUTER panel says under each level which set it gives, or
+  "✓ BEATEN · … PIECES WON". Saved in `beaten` and `pieces`; a set no longer unlocked falls back to Classic Wood.
 - **Tier 1 lessons:** 1 The Rook · 2 Bishop & Queen · 3 Knight & King · 4 The Pawn (incl. promotion) · 5 Check &
   Mate (check, escaping check, checkmate, stalemate, castling, en passant) · 6 First Game (a real game against
   Pupil; win by checkmate. HINT asks a quick 3-move search for a good move and shows it with an arrow; UNDO and

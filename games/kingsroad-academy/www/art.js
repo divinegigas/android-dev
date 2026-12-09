@@ -25,10 +25,7 @@ const SKIN = {
   select: 'rgba(255,214,90,0.55)',
   dot: 'rgba(40,20,8,0.32)',
   check: '#ff3a20',
-  pieces: {
-    white: { stops: ['#7a4a1f', '#d9ad6e', '#fbe9c4', '#f2d49e', '#c99254', '#6a3e18'], line: '#4a2a10', groove: 'rgba(110,60,20,0.55)', shine: 'rgba(255,255,240,0.55)' },
-    black: { stops: ['#080302', '#3a2012', '#6b3d22', '#4c2a17', '#21110a', '#050201'], line: '#000000', groove: 'rgba(0,0,0,0.6)', shine: 'rgba(255,210,160,0.32)', rim: 'rgba(255,214,160,0.45)' },
-  },
+  pieces: null, // set from PIECE_STYLES below
 };
 
 const rgba = (hex, a) => {
@@ -152,15 +149,50 @@ function lathePath(x, prof, extraTop) {
   x.closePath();
 }
 
+// Piece sets (COSMETICS.pieces in game.js). Each side: gradient `stops` (colours, or [position, colour] pairs for
+// hard cartoon edges), outline `line`, `groove`, `shine`, optional `rim` (helps dark pieces on dark squares).
+// Set-wide options: chunky (wider, rounder), eyes (cartoon eyes), veins (marble), vertical (chrome reflections
+// run top to bottom), lineW (outline width), eye/nostril colours via `feature`.
+const PIECE_STYLES = {
+  wood: {
+    white: { stops: ['#7a4a1f', '#d9ad6e', '#fbe9c4', '#f2d49e', '#c99254', '#6a3e18'], line: '#4a2a10', groove: 'rgba(110,60,20,0.55)', shine: 'rgba(255,255,240,0.55)', feature: '#2a160a' },
+    black: { stops: ['#080302', '#3a2012', '#6b3d22', '#4c2a17', '#21110a', '#050201'], line: '#000000', groove: 'rgba(0,0,0,0.6)', shine: 'rgba(255,210,160,0.32)', rim: 'rgba(255,214,160,0.45)', feature: '#d8b88a' },
+  },
+  cartoony: {
+    chunky: 1.13, eyes: true, lineW: 3.4, grooves: false,
+    white: { stops: [[0, '#fff8e6'], [0.62, '#fff8e6'], [0.62, '#ffd98a'], [1, '#ffd98a']], line: '#3a1c4a', groove: 'rgba(58,28,74,0.4)', shine: 'rgba(255,255,255,0.7)', feature: '#3a1c4a' },
+    black: { stops: [[0, '#6a4cc8'], [0.62, '#6a4cc8'], [0.62, '#46309a'], [1, '#46309a']], line: '#1c0e30', groove: 'rgba(20,8,40,0.5)', shine: 'rgba(200,180,255,0.6)', rim: 'rgba(255,255,255,0.55)', feature: '#ffffff' },
+  },
+  marble: {
+    veins: true,
+    white: { stops: ['#b8b2a8', '#ece8e0', '#fffefa', '#f4f1ea', '#d6d0c4', '#a49e92'], line: '#5a554c', groove: 'rgba(90,85,76,0.45)', shine: 'rgba(255,255,255,0.8)', vein: 'rgba(120,115,105,0.45)', feature: '#3a3630' },
+    black: { stops: ['#050507', '#1e1e24', '#3c3c46', '#2a2a32', '#121216', '#020203'], line: '#000000', groove: 'rgba(0,0,0,0.6)', shine: 'rgba(220,230,255,0.45)', rim: 'rgba(210,220,240,0.45)', vein: 'rgba(200,190,160,0.35)', feature: '#d8d8e0' },
+  },
+  royal: {
+    white: { stops: ['#7a4a08', '#e0a82a', '#fff1b0', '#f6cf5a', '#b77a12', '#5a3404'], line: '#5a3404', groove: 'rgba(120,70,0,0.55)', shine: 'rgba(255,255,230,0.75)', feature: '#4a2a04' },
+    black: { stops: ['#0a0418', '#2a1450', '#4a2a80', '#321a60', '#180a30', '#06020e'], line: '#e3b55a', groove: 'rgba(227,181,90,0.7)', shine: 'rgba(220,200,255,0.35)', rim: 'rgba(255,214,120,0.6)', feature: '#f0c96a' },
+  },
+  cgi: {
+    vertical: true, lineW: 1.2,
+    white: { stops: [[0, '#ffffff'], [0.3, '#bfd6f2'], [0.46, '#5a6e8c'], [0.5, '#1e2638'], [0.56, '#c8b088'], [0.75, '#fff6e6'], [1, '#8a8a96']], line: '#2a3448', groove: 'rgba(30,40,60,0.5)', shine: 'rgba(255,255,255,0.9)', feature: '#1e2638' },
+    black: { stops: [[0, '#ff8a9a'], [0.3, '#d01838'], [0.46, '#7a0018'], [0.5, '#30000a'], [0.56, '#a0102a'], [0.75, '#ff5a72'], [1, '#40000c']], line: '#200006', groove: 'rgba(40,0,10,0.6)', shine: 'rgba(255,230,235,0.8)', rim: 'rgba(255,200,210,0.5)', feature: '#ffe0e6' },
+  },
+};
+
+SKIN.pieces = PIECE_STYLES.wood;
+
 const KNIGHT_PATH = 'M73 79 C76 62 72 46 63 37 C69 30 66 17 57 11 L55 3 L49 11 C38 12 26 22 18 37 C15 43 18 49 26 48 C33 47 38 45 45 44 C38 53 30 64 28 79 Z';
 
-function drawPiece(x, type, side) {
-  const P = SKIN.pieces[side ? 'black' : 'white'], prof = PROFILES[type];
+function drawPiece(x, type, side, style = SKIN.pieces) {
+  const P = style[side ? 'black' : 'white'], prof = PROFILES[type];
   const fillGrad = () => {
-    const g = x.createLinearGradient(14, 0, 86, 0);
-    P.stops.forEach((c, i) => g.addColorStop(i / (P.stops.length - 1), c));
+    const g = style.vertical ? x.createLinearGradient(0, 4, 0, 96) : x.createLinearGradient(14, 0, 86, 0);
+    P.stops.forEach((c, i) => Array.isArray(c) ? g.addColorStop(c[0], c[1]) : g.addColorStop(i / (P.stops.length - 1), c));
     return g;
   };
+  if (style.chunky) { // wider and rounder, standing on the same foot line
+    x.save(); x.translate(50, 93); x.scale(style.chunky, 1.02); x.translate(-50, -93);
+  }
   // build the silhouette as one path list so fill, grain and outline share it
   const shapes = [];
   if (type === 'n') {
@@ -194,7 +226,7 @@ function drawPiece(x, type, side) {
     }
     return 0;
   };
-  (prof.grooves || []).forEach(gy => {
+  (style.grooves === false ? [] : prof.grooves || []).forEach(gy => {
     const w = widthAt(gy) - 1.5;
     if (w <= 0) return;
     x.lineWidth = 1.2; x.strokeStyle = P.groove;
@@ -209,11 +241,12 @@ function drawPiece(x, type, side) {
     x.lineWidth = 1.4; x.strokeStyle = P.groove;
     for (let k = 0; k < 5; k++) { x.beginPath(); x.moveTo(60 + k * 2.2, 14 + k * 9); x.quadraticCurveTo(70 + k, 20 + k * 9, 66 + k * 1.6, 26 + k * 9); x.stroke(); }
     x.restore();
-    x.fillStyle = side ? '#d8b88a' : '#2a160a';
-    x.beginPath(); x.ellipse(41, 24, 3.2, 2.2, -0.5, 0, Math.PI * 2); x.fill();
+    x.fillStyle = P.feature;
+    if (!style.eyes) { x.beginPath(); x.ellipse(41, 24, 3.2, 2.2, -0.5, 0, Math.PI * 2); x.fill(); }
     x.beginPath(); x.ellipse(23, 42, 1.8, 1.4, 0, 0, Math.PI * 2); x.fill();
-    x.strokeStyle = side ? 'rgba(216,184,138,0.6)' : 'rgba(42,22,10,0.6)'; x.lineWidth = 1.2;
+    x.strokeStyle = P.feature; x.globalAlpha = 0.6; x.lineWidth = 1.2;
     x.beginPath(); x.moveTo(28, 47); x.quadraticCurveTo(33, 44, 37, 45); x.stroke();
+    x.globalAlpha = 1;
   }
   // bishop's mitre slit
   if (prof.slit) {
@@ -225,6 +258,17 @@ function drawPiece(x, type, side) {
   // shine: a soft vertical highlight on the left of every turned part
   x.save();
   x.globalCompositeOperation = 'source-atop';
+  if (style.veins) { // marble: a few wandering veins
+    const r = seeded(type.charCodeAt(0) * 31 + side * 7);
+    x.strokeStyle = P.vein; x.lineCap = 'round';
+    for (let k = 0; k < 6; k++) {
+      x.lineWidth = 0.5 + r() * 1.1;
+      let vx = 15 + r() * 70, vy = r() * 95;
+      x.beginPath(); x.moveTo(vx, vy);
+      for (let j = 0; j < 5; j++) { const nx = vx + (r() - 0.3) * 22, ny = vy + (r() - 0.5) * 22; x.quadraticCurveTo(vx + (r() - 0.5) * 14, vy + (r() - 0.5) * 14, nx, ny); vx = nx; vy = ny; }
+      x.stroke();
+    }
+  }
   const sh = x.createLinearGradient(30, 0, 50, 0);
   sh.addColorStop(0, rgba('#ffffff', 0)); sh.addColorStop(0.55, P.shine); sh.addColorStop(1, rgba('#ffffff', 0));
   x.fillStyle = sh; x.fillRect(30, 0, 20, 100);
@@ -234,17 +278,51 @@ function drawPiece(x, type, side) {
   x.fillStyle = ft; x.fillRect(0, 70, 100, 30);
   x.restore();
   // outline
-  x.lineWidth = 1.6; x.strokeStyle = P.line; x.lineJoin = 'round';
+  x.lineWidth = style.lineW || 1.6; x.strokeStyle = P.line; x.lineJoin = 'round';
   shapes.forEach(fn => strokeShape(fn));
+  if (style.chunky) x.restore();
+  if (style.eyes) drawEyes(x, type, P, style);
+}
+/** Cartoon eyes: two big ovals with pupils glancing to one side and a glint. */
+const EYE_Y = { p: 37, r: 30, b: 33, q: 36, k: 33, n: 22 };
+function drawEyes(x, type, P, style) {
+  const y = EYE_Y[type], cx = type === 'n' ? 38 : 50, gap = type === 'n' ? 5 : 6.2, rw = type === 'p' ? 4.6 : 4.8, rh = rw * 1.3;
+  for (const s of type === 'n' ? [-1, 0.4] : [-1, 1]) {
+    const ex = cx + s * gap;
+    x.fillStyle = '#ffffff'; x.strokeStyle = P.line; x.lineWidth = 1.6;
+    x.beginPath(); x.ellipse(ex, y, rw, rh, 0, 0, Math.PI * 2); x.fill(); x.stroke();
+    x.fillStyle = '#1a0c24'; x.beginPath(); x.ellipse(ex - 1.3, y + 0.8, rw * 0.52, rh * 0.55, 0, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#ffffff'; x.beginPath(); x.arc(ex - 2.2, y - 1.2, 1.2, 0, Math.PI * 2); x.fill();
+  }
+  if (type !== 'n') { // a small smile
+    x.strokeStyle = P.line; x.lineWidth = 1.5; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(46.5, y + rh + 3); x.quadraticCurveTo(50, y + rh + 5.5, 53.5, y + rh + 3); x.stroke();
+  }
 }
 
-function makePieceSprite(letter, size) {
+function makePieceSprite(letter, size, styleId) {
   const side = letter === letter.toLowerCase() ? 1 : 0, type = letter.toLowerCase();
   const c = canvas(size, size), x = c.getContext('2d');
   x.scale(size / 100, size / 100);
   x.translate(2.5, 2); x.scale(0.95, 0.95); // a little breathing room in the square
-  drawPiece(x, type, side);
+  drawPiece(x, type, side, styleId ? PIECE_STYLES[styleId] : SKIN.pieces);
   return c;
+}
+let PIECES_ID = 'wood';
+/** Puts a piece set on and redraws every piece sprite. */
+function setPieces(id) {
+  if (!PIECE_STYLES[id]) id = 'wood';
+  PIECES_ID = id; SAVE.pieces = id; saveNow();
+  SKIN.pieces = PIECE_STYLES[id];
+  for (const k in PREVIEWS) delete PREVIEWS[k];
+  for (const k in BIGCACHE) delete BIGCACHE[k];
+  if (ART) ART = makeArt();
+}
+/** A sprite in any set, cached (for menus and the unlock show). */
+const SET_SPRITES = {};
+function setSprite(styleId, letter, size) {
+  const k = styleId + letter + size;
+  return SET_SPRITES[k] || (SET_SPRITES[k] = makePieceSprite(letter, size, styleId));
 }
 
 function makeShadow(size) {
@@ -472,7 +550,7 @@ function makeArt() {
     A.small[ch] = makePieceSprite(ch, Math.round(18 * L.u));
     A.big[ch] = makePieceSprite(ch, Math.round(64 * L.u));
   }
-  A.crest = makePieceSprite('K', Math.round(110 * L.u));
+  A.crest = makePieceSprite('K', Math.round(110 * L.u), 'wood'); // the academy crest stays wooden
   return A;
 }
 
@@ -1077,24 +1155,37 @@ function drawStyle(c) {
       } });
     });
   } else if (St.tab === 'pieces') {
-    // piece sets: listed, not ready yet
+    // piece sets: each won by beating a computer level once
     const cw = Math.min(330 * u, W - 24 * u), ch = 84 * u, x = W / 2 - cw / 2;
     items.forEach((it, i) => {
-      const y = y0 + i * (ch + 10 * u), on = it.id === 'wood', open = on;
-      const appear = ease((S.now - St.t0 - i * 0.06) / 0.3);
+      const y = y0 + i * (ch + 8 * u), open = cosmeticOpen('pieces', it.id, lessons), on = PIECES_ID === it.id;
+      const lv = it.level && CFG.aiLevels.find(l => l.id === it.level);
+      const appear = ease((S.now - St.t0 - i * 0.05) / 0.3);
       c.save(); c.globalAlpha = appear; c.translate(0, (1 - appear) * 20 * u);
       woodPanel(c, x, y, cw, ch, 12 * u, { edge: on ? PAL.gold : 'rgba(227,181,90,0.4)', lw: on ? 2.5 : 1.2, top: on ? '#5a2e16' : '#3a1e0e', bottom: '#1e0e06' });
-      const ix = x + 44 * u, iy = y + ch / 2;
-      c.save(); if (!open) c.globalAlpha *= 0.25;
-      c.drawImage(ART.big.N, ix - 40 * u, iy - 30 * u, 56 * u, 56 * u); c.drawImage(ART.big.k, ix - 12 * u, iy - 32 * u, 56 * u, 56 * u);
+      // a little line-up: white king, black queen, white knight
+      const ps = Math.round(52 * u);
+      c.save(); if (!open) c.globalAlpha *= 0.3;
+      c.drawImage(setSprite(it.id, 'K', ps), x + 4 * u, y + 14 * u, ps, ps);
+      c.drawImage(setSprite(it.id, 'q', ps), x + 34 * u, y + 14 * u, ps, ps);
+      c.drawImage(setSprite(it.id, 'N', ps), x + 64 * u, y + 14 * u, ps, ps);
       c.restore();
-      if (!open) text(c, '?', ix + 2 * u, iy, 30 * u, { color: 'rgba(227,181,90,0.7)' });
-      text(c, it.name.toUpperCase(), x + 88 * u, y + 26 * u, 15 * u, { align: 'left', color: open ? PAL.goldLight : 'rgba(246,230,196,0.6)', spacing: 1 * u });
-      text(c, it.desc, x + 88 * u, y + 46 * u, 11.5 * u, { align: 'left', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.6)' });
-      text(c, on ? 'EQUIPPED ✓' : `🔒 ${it.soon.toUpperCase()} · COMING SOON`, x + 88 * u, y + 66 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: on ? '#bfe08a' : 'rgba(227,181,90,0.6)', spacing: 1 * u });
+      if (!open) drawLock(c, x + 60 * u, y + ch / 2, 14 * u);
+      const tx = x + 124 * u;
+      text(c, it.name.toUpperCase(), tx, y + 24 * u, 14 * u, { align: 'left', color: open ? PAL.goldLight : 'rgba(246,230,196,0.55)', spacing: 1 * u });
+      text(c, it.desc, tx, y + 44 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: open ? 'rgba(246,230,196,0.75)' : 'rgba(246,230,196,0.45)' });
+      const status = on ? 'EQUIPPED ✓' : open ? 'TAP TO USE' : `🔒 BEAT ${lv.name.toUpperCase()} (VS COMPUTER)`;
+      text(c, status, tx, y + 64 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: on ? '#bfe08a' : open ? PAL.gold : 'rgba(227,181,90,0.6)', spacing: 1 * u });
       c.restore();
+      S.buttons.push({ id: 'pieces_' + it.id, r: [x, y, cw, ch], fn: () => {
+        if (!open) { St.pop = { text: `Beat ${lv.name} in VS COMPUTER to win these.`, t0: S.now }; sfx('nope', 0.6); return; }
+        if (on) return;
+        setPieces(it.id); sfx('promote', 0.8); buzz(25);
+        burst([x + 60 * u, y + ch / 2], 26, ['#fff0c2', '#e3b55a', '#ffffff'], 1.1);
+        St.pop = { text: `${it.name} pieces equipped!`, t0: S.now, good: true };
+      } });
     });
-    text(c, 'New piece sets are won in boss challenges. They arrive in a coming step.', W / 2, y0 + items.length * (ch + 10 * u) + 16 * u, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.55)' });
+    text(c, 'Each computer level you beat for the first time wins a new set.', W / 2, y0 + items.length * (ch + 8 * u) + 12 * u, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.55)' });
   } else {
     // music: tap a track to play it; more unlock with stars
     const cw = Math.min(330 * u, W - 24 * u), ch = 84 * u, x = W / 2 - cw / 2, have = starTotal(lessons);
@@ -1240,6 +1331,9 @@ function beginOver(instant) {
     lost: isAI() && r.winner !== null && r.winner !== S.session.meta.human,
     king: S.session.pos.kings[r.winner === null ? 0 : 1 - r.winner],
   };
+  // a first win against a computer level wins its piece set
+  if (isAI() && r.winner !== null && r.winner === S.session.meta.human) S.over.unlock = recordWin(S.session.meta.level | 0);
+  if (S.over.unlock) setTimeoutFx((instant ? 0 : CFG.overDelay) + 2.2, () => { sfx('star2'); buzz([30, 40, 30]); });
 }
 function updateOver(dt) {
   const o = S.over;
@@ -1438,7 +1532,7 @@ function drawSetup(c) {
   c.fillStyle = `rgba(8,4,2,${0.7 * t})`; c.fillRect(0, 0, W, L.H);
   // tapping outside the panel closes it (registered first, so the panel's buttons sit on top)
   S.buttons.push({ id: 'setup_close_bg', r: [0, 0, W, L.H], fn: () => { S.setup = null; sfx('tick'); } });
-  const pw = 336 * u, ph = 548 * u, px = (W - pw) / 2, py = L.safeTop + Math.max(10 * u, (L.H - L.safeTop - L.safeBottom - ph) / 2);
+  const pw = 336 * u, ph = 584 * u, px = (W - pw) / 2, py = L.safeTop + Math.max(10 * u, (L.H - L.safeTop - L.safeBottom - ph) / 2);
   c.save(); c.globalAlpha = t; c.translate(0, (1 - t) * 30 * u);
   woodPanel(c, px, py, pw, ph, 16 * u, { edge: PAL.gold, lw: 2, top: '#4e2814', bottom: '#24100a' });
   S.buttons.push({ id: 'setup_panel', r: [px, py, pw, ph], fn: null });
@@ -1463,7 +1557,7 @@ function drawSetup(c) {
   });
   // level
   text(c, 'OPPONENT', W / 2, py + 192 * u, 11 * u, { font: F_UI, weight: 600, color: 'rgba(227,181,90,0.8)', spacing: 2 * u });
-  const lw = pw - 36 * u, lx = px + 18 * u, lh = 56 * u;
+  const lw = pw - 36 * u, lx = px + 18 * u, lh = 64 * u;
   CFG.aiLevels.forEach((lv, i) => {
     const y = py + 204 * u + i * (lh + 8 * u), on = st.level === i, pressed = S.pressed === 'level' + i;
     c.save();
@@ -1472,7 +1566,11 @@ function drawSetup(c) {
     c.beginPath(); c.roundRect(lx, y, lw, lh, 10 * u); c.fill();
     c.lineWidth = (on ? 2 : 1) * u; c.strokeStyle = on ? PAL.gold : 'rgba(227,181,90,0.3)'; c.stroke();
     text(c, lv.name.toUpperCase(), lx + 16 * u, y + 20 * u, 16 * u, { align: 'left', color: on ? PAL.goldLight : PAL.cream, spacing: 1 * u });
-    text(c, lv.desc, lx + 16 * u, y + 39 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.7)' });
+    text(c, lv.desc, lx + 16 * u, y + 38 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.7)' });
+    // the boss challenge: beat this level once to win a piece set
+    const set = COSMETICS.pieces.find(p => p.level === lv.id), won = SAVE.beaten[lv.id];
+    if (set) text(c, won ? `✓ BEATEN · ${set.name.toUpperCase()} PIECES WON` : `BEAT ${lv.name.toUpperCase()} TO WIN ${set.name.toUpperCase()} PIECES`, lx + 16 * u, y + 53 * u, 9 * u,
+      { align: 'left', font: F_UI, weight: 600, color: won ? '#bfe08a' : 'rgba(227,181,90,0.75)', spacing: 0.8 * u });
     // strength: a row of little crowns (filled up to this level)
     for (let k = 0; k < 4; k++) crown(c, lx + lw - 86 * u + k * 19 * u, y + lh / 2, 7 * u, k <= i, on);
     c.restore();
@@ -2045,6 +2143,24 @@ function drawOver(c) {
     else button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MENU', 17 * u, {}, () => { sfx('click'); toTitle(); });
     button(c, 'review', [W / 2 - 80 * u, by + 58 * u, 160 * u, 34 * u], 'SEE THE BOARD', 12 * u, {}, () => { o.shown = false; sfx('click'); });
   }
+  if (o.unlock && t > 2.2) drawUnlock(c, o, cy + 200 * u, t - 2.2);
+}
+/** The piece set a first win earns: its king and queen, the name, and USE IT NOW. */
+function drawUnlock(c, o, y, t) {
+  const u = L.u, W = L.W, set = o.unlock, a = ease(t / 0.4), pw = 320 * u, ph = 96 * u, x = W / 2 - pw / 2;
+  const pop = 1 + 0.25 * Math.max(0, 1 - t * 4), pulse = 0.5 + 0.5 * Math.sin(S.now * 4);
+  c.save(); c.globalAlpha = a; c.translate(W / 2, y + ph / 2); c.scale(pop, pop); c.translate(-W / 2, -y - ph / 2);
+  woodPanel(c, x, y, pw, ph, 14 * u, { edge: `rgba(255,214,120,${0.6 + 0.4 * pulse})`, lw: 2.5, top: '#5a2e16', bottom: '#24100a' });
+  const ps = 58 * u;
+  c.drawImage(setSprite(set.id, 'Q', Math.round(ps)), x + 8 * u, y + 6 * u, ps, ps);
+  c.drawImage(setSprite(set.id, 'k', Math.round(ps)), x + 40 * u, y + 6 * u, ps, ps);
+  text(c, 'NEW PIECES WON', x + 112 * u, y + 20 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: PAL.gold, spacing: 2 * u });
+  text(c, set.name.toUpperCase(), x + 112 * u, y + 42 * u, 17 * u, { align: 'left', color: PAL.goldLight, spacing: 1 * u });
+  c.restore();
+  if (t > 0.3) {
+    if (PIECES_ID === set.id) text(c, 'EQUIPPED ✓', W / 2 + 50 * u, y + 74 * u, 12 * u, { font: F_UI, weight: 600, color: '#bfe08a', spacing: 1 * u });
+    else button(c, 'unlock_use', [x + 112 * u, y + 56 * u, pw - 124 * u, 32 * u], 'USE IT NOW', 13 * u, { hot: true }, () => { setPieces(set.id); sfx('promote'); burst([W / 2, y + ph / 2], 30, ['#fff0c2', '#e3b55a', '#ffffff'], 1.3); });
+  }
 }
 const BIGCACHE = {};
 function makeBigCached(ch) {
@@ -2161,6 +2277,10 @@ window.addEventListener('resize', resize);
   const b = cosmeticOpen('boards', SAVE.board, SAVE.lessons) ? SAVE.board : 'wood';
   BOARD_ID = b; Object.assign(SKIN, BOARD_STYLES[b].marks);
 }
+{ // the saved piece set, if it's still unlocked
+  const p = cosmeticOpen('pieces', SAVE.pieces, SAVE.lessons) ? SAVE.pieces : 'wood';
+  PIECES_ID = p; SKIN.pieces = PIECE_STYLES[p];
+}
 resize();
 // the board coordinates use the display font: redraw once the fonts arrive
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ART = makeArt(); });
@@ -2177,5 +2297,5 @@ window.KINGSROAD = {
   tapCell(name) { const [x, y] = cellCenter(Chess.grid.cellOf(name)); this.tap(x, y); },
   move(id) { this.tapCell(id.slice(0, 2)); this.tapCell(id.slice(2, 4)); },
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, openMap, mapLayout, openStyle, setBoard, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
+  startGame, newGame, toTitle, openMap, mapLayout, openStyle, setBoard, setPieces, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
 };

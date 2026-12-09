@@ -310,7 +310,15 @@ ok(cosmeticOpen('boards', 'wood', {}), 'Classic Wood is always open');
 ok(!cosmeticOpen('boards', 'candy', {}), 'Candy is locked at the start');
 ok(cosmeticOpen('boards', 'candy', { c06: { stars: 1 } }), 'beating the Basics boss opens Candy');
 ok(!cosmeticOpen('boards', 'neon', { c06: { stars: 1 } }), 'Neon waits for Tier 2');
-ok(!cosmeticOpen('pieces', 'cartoony', {}), 'piece sets are not ready yet');
+ok(cosmeticOpen('pieces', 'wood', {}, {}) && !cosmeticOpen('pieces', 'cartoony', {}, {}), 'only wooden pieces at the start');
+ok(cosmeticOpen('pieces', 'cartoony', {}, { beginner: true }) && !cosmeticOpen('pieces', 'cgi', {}, { beginner: true }), 'beating Pupil opens Cartoony');
+CFG.aiLevels.forEach(lv => ok(COSMETICS.pieces.find(p => p.level === lv.id), `beating ${lv.name} unlocks a piece set`));
+{
+  const keep = SAVE.beaten; SAVE.beaten = {};
+  eq(recordWin(1) && recordWin.length >= 0 ? SAVE.beaten.casual : null, true, 'a win is recorded');
+  eq(recordWin(1), null, 'the second win unlocks nothing new');
+  SAVE.beaten = keep;
+}
 ok(cosmeticOpen('music', 'hall', {}), 'Study Hall plays from the start');
 ok(!cosmeticOpen('music', 'tourney', { c01: { stars: 3 }, c02: { stars: 3 } }) && cosmeticOpen('music', 'tourney', { c01: { stars: 3 }, c02: { stars: 3 }, c03: { stars: 2 } }), 'Grand Tourney opens at 8 stars');
 eq(starTotal({ a: { stars: 3 }, b: { stars: 1 } }), 4, 'star total');
