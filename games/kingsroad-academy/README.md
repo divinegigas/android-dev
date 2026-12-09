@@ -22,7 +22,9 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    Wood, save and resume.
 2. **Chess AI and Freeplay** ✔, in three steps: (a) the computer plays, with side choice, four levels and
    undo ✔; (b) tuning the levels ✔ (measured below); (c) the full move list ✔.
-3. Campaign system and the 20 chess lessons ← *next*.
+3. Campaign system and the 20 chess lessons ← *now*, in steps: (1) the lesson engine and Lesson 1, the rook ✔;
+   (2) Tier 1 basics, lessons 2–6; (3) the campaign map, progress and tier rewards; (4) Tier 2 guided puzzles and the
+   puzzle checker; (5) Tier 3 challenges.
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -42,6 +44,10 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `www/art.js`: everything you see: the Classic Wood skin (`SKIN`), the turned wooden pieces (drawn as lathe
   profiles in code), the board, title screen, plates, promotion picker, the checkmate and draw shows, input, main
   loop. Test hook: `window.KINGSROAD`.
+- `www/lessons-chess.js`: the chess lessons as data (`LESSONS.chess`). The format is documented at the top of the
+  file: each step has an instruction, glowing squares, and either nothing (a CONTINUE step), the expected move(s),
+  or a goal (reach a square / capture everything) with a solution and a par. `LessonRun` in game.js runs any of
+  them; art.js only draws it.
 - `www/audio.js`: sounds, synthesized: wooden knocks for moves, captures and castling, a bell for check, a sparkle
   for promotion, a brass fanfare for checkmate, a soft chord for draws.
 - `tools/test/rules-test.js`: rules tests (perft on five standard positions, every draw rule, special moves, SAN,
@@ -52,11 +58,23 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   while it thinks, its replies, undo, continue, a win and a loss show, rematch, Expert's think time.
 - `tools/test/moves-smoke.js <folder>`: a 40-move game played through the board, then the move list (scrolling,
   drag vs tap), looking back and stepping, START, and the computer waiting while you look back.
+- `tools/test/lesson-smoke.js <folder>`: Lesson 1 in headless Chromium: reading, a wrong move sliding back, a
+  hint, a detour and RESTART, the LESSON COMPLETE show, stars saved, then a flawless replay for three stars.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
   stand-in players (results above). `LEVELS='{"casual":{"margin":100}}'` tries settings without editing the game.
 - `tools/make-icon.js`: draws the launcher icons from the game's own king.
 
 ## How it plays
+- **Campaign (lessons):** CAMPAIGN on the title starts Lesson 1, The Rook (9 steps). The gems under the title show
+  your progress through the steps. A card under the board gives the instruction. "Read" steps show a piece's
+  moves as dots appearing one by one; tap CONTINUE. "Move" steps make a square glow: play the move there. A wrong
+  move turns the card red, buzzes, and slides back. Goal steps ("reach the corner", "capture all three") let you
+  move freely; the other side's pieces stay frozen (they pass). HINT shows the move with an arrow; RESTART resets a
+  goal step. A right answer turns the card green with a word of praise and a burst of sparkles, then the next step
+  arrives on its own. At the end: LESSON COMPLETE (the letters slam in), turning rays, up to three stars popping in
+  with rising bells, a fanfare and confetti. **Stars:** 3 with no slips, 2 with one or two, 1 with more. A slip is
+  a wrong move, a hint, or taking more moves than the step's par. The best stars are saved and shown on the
+  CAMPAIGN button.
 - **Vs Computer:** pick White, Black or Random and one of four levels (the little crowns show strength). The board
   faces your side. The computer's plate says its level and pulses THINKING... while it searches; it never answers
   faster than `aiMinThink` (0.5 s). You can only touch the board on your turn. UNDO takes back your move and its
@@ -97,6 +115,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 | `moveListShown` | 6 | moves in the ticker under the board |
 | `aiSliceMs` | 10 ms | computer thinking per frame |
 | `aiMinThink` | 0.5 s | shortest time the computer takes to reply |
+| `lessonReplyDelay` | 0.55 s | pause before the other side's scripted reply in a lesson |
+| `lessonStepPause` | 1.5 s | how long the praise shows before the next lesson step |
 
 ### Computer levels (`CFG.aiLevels`)
 Named after academy ranks: **Pupil, Squire, Knight, Master** (internal ids `beginner`, `casual`, `club`, `expert`).

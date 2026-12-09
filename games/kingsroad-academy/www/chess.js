@@ -73,6 +73,7 @@ class Chess {
   // ------------------------------------------------------------ attacks
   /** Is `cell` attacked by any piece of `side`? */
   attacked(cell, side) {
+    if (cell < 0) return false; // no king on the board (a lesson diagram)
     const b = this.board, add = side ? BLACK : 0;
     // pawns attack diagonally forward, so look one step "backward" from the cell
     for (const c of side ? T.pawnFromBlack[cell] : T.pawnFromWhite[cell]) if (b[c] === (PAWN | add)) return true;
@@ -192,6 +193,8 @@ class Chess {
   // ------------------------------------------------------------ game over
   /** null while the game goes on, otherwise { winner: 0 white | 1 black | null draw, reason }. */
   result() {
+    // lesson diagrams can leave out the kings: then nothing ends the game
+    if (this.kings[0] < 0 || this.kings[1] < 0) return null;
     if (!this.legalMoves().length) {
       return this.inCheck() ? { winner: 1 - this.turn, reason: 'checkmate' } : { winner: null, reason: 'stalemate' };
     }
@@ -246,6 +249,8 @@ class Chess {
     this._undo();
     return s;
   }
+  /** Hands the move to the other side without a move (lessons where only one side plays). */
+  passTurn() { this.turn = 1 - this.turn; this.ep = -1; this.keys.push(this.key()); }
   /** The piece on a cell as a letter ('P' white pawn, 'q' black queen, '' empty). */
   pieceAt(c) { const p = this.board[c]; if (!p) return ''; const ch = PIECE_CHARS[typeOf(p)]; return sideOf(p) ? ch : ch.toUpperCase(); }
 

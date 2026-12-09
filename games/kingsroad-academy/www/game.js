@@ -17,6 +17,9 @@ const CFG = {
   checkToast: 1.1,       // seconds the "CHECK!" banner shows
   overDelay: 0.9,        // pause between the final move and the game-over show
   moveListShown: 6,      // moves shown in the ticker under the board
+  // ---- lessons
+  lessonReplyDelay: 0.55, // seconds before the other side's scripted reply
+  lessonStepPause: 1.5,   // seconds the praise shows before the next step
   // ---- the computer opponent (ai.js)
   aiSliceMs: 10,         // thinking time per animation frame, so the board never freezes
   aiMinThink: 0.5,       // seconds: never reply faster than this (instant replies feel rude)
@@ -137,6 +140,8 @@ class Session {
     this.result = this.pos.result();
     return { move, san };
   }
+  /** Lessons: gives the turn straight back to the player (the other side "passes"). */
+  passTurn() { this.pos.passTurn(); this.result = this.pos.result(); }
   /** Takes back the last move. Returns false if there's nothing to undo. */
   undo() {
     if (!this.moves.length) return false;
@@ -155,13 +160,78 @@ class Session {
   }
 }
 
+// ================================================================== lessons
+// Lessons are data, one file per variant (lessons-chess.js fills LESSONS.chess). See that file for the format.
+const LESSONS = {};
+
+/** Plays one lesson: which step we're on, checking the player's moves, slips and stars. No drawing (art.js shows it). */
+class LessonRun {
+  constructor(variant, def) {
+    this.variant = variant; this.def = def;
+    this.i = -1; this.slips = 0; this.complete = false; this.session = null;
+    this.next();
+  }
+  get step() { return this.def.steps[this.i]; }
+  /** 'read' (tap CONTINUE), 'move' (one right move) or 'goal' (play until the goal is met). */
+  get kind() { const st = this.step; return st.expect ? 'move' : st.goal ? 'goal' : 'read'; }
+  get stars() { return this.slips === 0 ? 3 : this.slips <= 2 ? 2 : 1; }
+  /** Moves on to the next step (or finishes). Returns true when the position changed to a new one. */
+  next() {
+    this.i++;
+    if (this.i >= this.def.steps.length) { this.complete = true; this.i = this.def.steps.length - 1; return false; }
+    const st = this.step;
+    let fresh = false;
+    if (st.fen) { this.session = new Session(this.variant, st.fen, 'lesson'); this.side = this.session.turn; fresh = true; }
+    this.stepStart = this.session.serialize(); this.stepMoves = 0; this.offTrack = false; this.stepDone = false;
+    return fresh;
+  }
+  /** Puts the board back to how this step began. */
+  restartStep() {
+    this.session = Session.restore(this.stepStart); this.stepMoves = 0; this.offTrack = false;
+  }
+  /** Call after the player's move `id` has been played on the session.
+   *  Returns 'wrong' (take it back), 'progress' (keep going) or 'done' (step complete). */
+  played(id) {
+    const st = this.step;
+    if (this.kind === 'move') {
+      if (!st.expect.includes(id)) { this.slips++; return 'wrong'; }
+      this.stepDone = true; return 'done';
+    }
+    if (this.kind !== 'goal') return 'wrong';
+    if (st.solution[this.stepMoves] !== id) this.offTrack = true;
+    this.stepMoves++;
+    if (this.goalMet()) { if (this.stepMoves > st.par) this.slips++; this.stepDone = true; return 'done'; }
+    if (this.stepMoves === st.par) this.slips++; // used up the moves without finishing
+    return 'progress';
+  }
+  /** After a right move: the scripted reply to play, or null (then the other side passes). */
+  reply() { return this.step.reply || null; }
+  goalMet() {
+    const g = this.step.goal, pos = this.session.pos, G = VARIANTS[this.variant].grid;
+    if (g === 'captureAll') { for (let c = 0; c < G.size; c++) { const ch = pos.pieceAt(c); if (ch && (ch === ch.toLowerCase() ? 1 : 0) !== this.side) return false; } return true; }
+    if (g && g.reach) { const ch = pos.pieceAt(G.cellOf(g.reach)); return !!ch && (ch === ch.toLowerCase() ? 1 : 0) === this.side; }
+    return false;
+  }
+  /** The move to suggest, as an id. Costs a slip. In a goal step you've wandered from, the step restarts first. */
+  hint() {
+    this.slips++;
+    const st = this.step;
+    if (this.kind === 'move') return st.expect[0];
+    if (this.kind === 'goal') {
+      if (this.offTrack) this.restartStep();
+      return st.solution[this.stepMoves];
+    }
+    return null;
+  }
+}
+
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {} };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {} };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
-  return Object.assign({}, SAVE_DEFAULTS, s, { games: Object.assign({}, s.games) });
+  return Object.assign({}, SAVE_DEFAULTS, s, { games: Object.assign({}, s.games), lessons: Object.assign({}, s.lessons) });
 })();
 function saveNow() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* storage full or blocked */ }
@@ -175,5 +245,5 @@ function storeGame(slot, session) {
 const loadGame = slot => Session.restore(SAVE.games[slot]);
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, Session, SAVE, saveNow, storeGame, loadGame };
+  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, Session, SAVE, saveNow, storeGame, loadGame };
 }

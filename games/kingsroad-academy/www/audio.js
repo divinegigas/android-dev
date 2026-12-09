@@ -125,6 +125,9 @@ function buildSounds() {
     [0, 3, 7, 10].forEach((n, k) => brass(d, r, N(n), k * 0.08, 2.2, 0.035));
     bell(880, 1, 0.05)(d, r, Math.floor(0.3 * r));
   });
+  // lessons: a bright two-note "correct!" and a rising ding for each star
+  B.good = make(0.9, (d, r) => { bell(1318.5, 1, 0.1)(d, r); bell(1760, 1, 0.12)(d, r, Math.floor(0.1 * r)); });
+  [0, 4, 7].forEach((n, k) => { B['star' + k] = make(1.1, (d, r) => { bell(880 * Math.pow(2, n / 12), 1, 0.14)(d, r); bell(1760 * Math.pow(2, n / 12), 1, 0.05)(d, r); }); });
   // whoosh for the board turning around
   B.whoosh = make(0.45, (d, r) => {
     let lp = 0;

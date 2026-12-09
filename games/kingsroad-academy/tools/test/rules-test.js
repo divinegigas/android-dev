@@ -8,6 +8,7 @@ const { Chess } = require(path.resolve(__dirname, '../../www/chess.js'));
 const G8 = Chess.grid;
 Object.assign(globalThis, require(path.resolve(__dirname, '../../www/chess.js')));
 const { aiThinkNow, AISearch } = require(path.resolve(__dirname, '../../www/ai.js'));
+require(path.resolve(__dirname, '../../www/lessons-chess.js'));
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL', msg); } };
@@ -206,6 +207,48 @@ insuff('8/8/4k3/8/8/2KP4/8/8 w - - 0 1', false, 'K+P v K');
     ok(slices > 20, `thinking came in slices (${slices})`);
     ok(longest < 40, `no slice froze the board (longest ${longest} ms)`);
   }
+}
+
+// ---- lessons: every lesson plays through with its own answers, for 3 stars
+/** Plays the player's move and, like the lesson screen, the scripted reply or a pass. */
+function lessonMove(run, id) {
+  ok(run.session.play(id), `${run.def.id} step ${run.i + 1}: ${id} is legal`);
+  const r = run.played(id);
+  if (r !== 'wrong') { if (run.reply()) ok(run.session.play(run.reply()), `${run.def.id} step ${run.i + 1}: reply ${run.reply()} is legal`); else run.session.passTurn(); }
+  return r;
+}
+for (const def of LESSONS.chess) {
+  ok(def.steps[0].fen, `${def.id} starts with a position`);
+  const run = new LessonRun('chess', def);
+  while (!run.complete) {
+    const st = run.step;
+    ok(typeof st.say === 'string' && st.say.length > 0, `${def.id} step ${run.i + 1} has text`);
+    for (const sq of (st.show || []).concat(st.showMoves || [])) ok(G8.cellOf(sq) >= 0, `${def.id} step ${run.i + 1}: square ${sq}`);
+    if (st.showMoves) ok(run.session.pos.pieceAt(G8.cellOf(st.showMoves)), `${def.id} step ${run.i + 1}: a piece on ${st.showMoves}`);
+    if (run.kind === 'move') eq(lessonMove(run, st.expect[0]), 'done', `${def.id} step ${run.i + 1}: the expected move completes it`);
+    if (run.kind === 'goal') {
+      ok(Array.isArray(st.solution) && st.solution.length === st.par, `${def.id} step ${run.i + 1}: solution fits par`);
+      let r;
+      for (const id of st.solution) r = lessonMove(run, id);
+      eq(r, 'done', `${def.id} step ${run.i + 1}: the solution reaches the goal`);
+    }
+    run.next();
+  }
+  eq(run.stars, 3, `${def.id}: perfect play earns 3 stars`);
+}
+{ // a wrong move is a slip; a hint is a slip; wandering off in a goal step, the hint restarts it
+  const run = new LessonRun('chess', LESSONS.chess[0]);
+  run.next();
+  run.session.play('d4d1');
+  eq(run.played('d4d1'), 'wrong', 'wrong move in a move step');
+  run.session.undo();
+  eq(run.hint(), 'd4d8', 'hint names the move');
+  eq(run.slips, 2, 'wrong move + hint = 2 slips');
+  while (run.kind !== 'goal') run.next();
+  lessonMove(run, 'a1b1');
+  ok(run.offTrack, 'off the solution path');
+  eq(run.hint(), 'a1a3', 'hint restarts the step and gives the first move');
+  eq(run.session.pos.pieceAt(G8.cellOf('a1')), 'R', 'the step was reset');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

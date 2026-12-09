@@ -32,8 +32,9 @@ const path = require('path');
   const sc = await K(() => KINGSROAD.S.list.scroll);
   check(sc > 0, `list opens scrolled to the end (${Math.round(sc)})`);
   // drag to scroll to the top: the drag must not count as a tap on a row
-  await K(() => { const R = KINGSROAD.listRect(); const x = R.x + R.w * 0.7, y = R.y + R.head + 40; KINGSROAD.drag(x, y, x, y + 3000); });
-  check(await K(() => KINGSROAD.S.list && KINGSROAD.S.list.scroll === 0 && !KINGSROAD.S.review), 'dragged to the top, no row tapped');
+  await K(() => { KINGSROAD.step(1 / 60, 1); const R = KINGSROAD.listRect(); const x = R.x + R.w * 0.7, y = R.y + R.head + 40; KINGSROAD.drag(x, y, x, y + 3000); });
+  const dr = await K(() => ({ list: !!KINGSROAD.S.list, sc: KINGSROAD.S.list && KINGSROAD.S.list.scroll, rev: !!KINGSROAD.S.review }));
+  check(dr.list && dr.sc === 0 && !dr.rev, 'dragged to the top, no row tapped ' + JSON.stringify(dr));
   await pg.waitForTimeout(100); await shot('m03_list_top');
   // tap Black's 4th move (a7a6 is ply 6 -> 'mv5')
   check(await K(() => KINGSROAD.button('mv5')), 'tap a move in the list');
@@ -42,9 +43,8 @@ const path = require('path');
   check(r1.fen.startsWith('r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R'), 'the reviewed position is right');
   await pg.waitForTimeout(150); await shot('m04_review');
   // step forward: the move slides in
-  await K(() => KINGSROAD.button('rev_next'));
+  check(await K(() => { KINGSROAD.button('rev_next'); return KINGSROAD.S.review.ply === 7 && KINGSROAD.S.anims.length > 0; }), 'step forward plays the move out');
   await pg.waitForTimeout(90); await shot('m05_review_step');
-  check(await K(() => KINGSROAD.S.review.ply === 7 && KINGSROAD.S.anims.length > 0), 'step forward plays the move out');
   // the board can't be moved on while looking back
   await K(() => { KINGSROAD.tapCell('d2'); KINGSROAD.tapCell('d4'); });
   check(await K(() => KINGSROAD.S.session.moves.length === 40), 'no moves while looking back');

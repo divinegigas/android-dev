@@ -411,15 +411,15 @@ const sideName = side => isAI() ? (side === S.session.meta.human ? 'YOU' : 'COMP
 function startGame(session) {
   S.session = session || new Session('chess', null, 'pass');
   S.slot = S.session.variant + '.' + S.session.mode;
-  S.screen = 'game'; S.setup = null; S.ai = null; S.review = null; S.list = null;
+  S.screen = 'game'; S.setup = null; S.ai = null; S.review = null; S.list = null; S.lesson = null;
   S.sel = -1; S.targets = []; S.drag = null; S.anims = []; S.fades = []; S.promo = null; S.over = null; S.fx = []; S.toast = null;
   S.orient = isAI() ? S.session.meta.human : SAVE.autoFlip ? S.session.turn : 0; S.flip = null; S.autoFlipAt = 0;
   if (S.session.result) beginOver(true);
   else maybeStartAI();
 }
 function toTitle() {
-  if (S.session) storeGame(S.slot, S.session);
-  S.screen = 'title'; S.over = null; S.promo = null; S.ai = null;
+  if (S.session && !S.lesson) storeGame(S.slot, S.session);
+  S.screen = 'title'; S.over = null; S.promo = null; S.ai = null; S.lesson = null;
 }
 /** A fresh game with the same settings as the current one (pass & play, or the same computer level and side). */
 function newGame() {
@@ -514,6 +514,7 @@ function commitMove(m, dropPx) {
   if (capPiece && !(m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q)) { buzz(18); burst(cellCenter(capCell), 14, ['#e8c792', '#9a6136', '#fff0c2'], 1); }
   if (m.promo) { sfx('promote', 0.9, 0.05); burst(cellCenter(m.to), 30, ['#fff0c2', '#e3b55a', '#ffffff'], 1.4); showToast('PROMOTED!', PAL.goldLight); }
   if (check && !s.result) { sfx('check', 1, 0.08); buzz([20, 40, 20]); showToast('CHECK!', '#ff8a6a'); S.shake = 0.25; }
+  if (S.lesson) { if (!S.lesson.replying) lessonMoved(m, s.moves[s.moves.length - 1]); return; }
   storeGame(S.slot, s);
   if (s.result) beginOver(false);
   else if (SAVE.autoFlip && s.mode === 'pass') S.autoFlipAt = S.now + CFG.autoFlipDelay + dur;
@@ -522,7 +523,7 @@ function commitMove(m, dropPx) {
 
 function undoMove() {
   const s = S.session;
-  if (!s || !s.moves.length) { sfx('nope'); return; }
+  if (!s || !s.moves.length || S.lesson) { sfx('nope'); return; }
   // against the computer: stop its thinking and take back to your own turn (your move and its reply)
   S.ai = null; S.review = null; S.list = null;
   s.undo();
@@ -532,6 +533,94 @@ function undoMove() {
   storeGame(S.slot, s);
   if (SAVE.autoFlip && s.mode === 'pass') S.autoFlipAt = S.now + 0.15;
   maybeStartAI();
+}
+
+// ================================================================== lessons (the runner's rules are LessonRun in game.js)
+function startLesson(idx) {
+  const run = new LessonRun('chess', LESSONS.chess[idx]);
+  S.lesson = { run, idx, phase: 'read', msg: null, hint: null, done: null, stepT0: S.now };
+  S.screen = 'game'; S.setup = null; S.ai = null; S.review = null; S.list = null; S.over = null; S.promo = null;
+  S.fx = []; S.toast = null; S.orient = 0; S.flip = null; S.autoFlipAt = 0;
+  enterLessonStep(true);
+  sfx('castle', 0.8);
+}
+function enterLessonStep(fresh) {
+  const Ls = S.lesson, run = Ls.run;
+  if (fresh) { S.session = run.session; S.anims = []; S.fades = []; }
+  select(-1); S.drag = null;
+  Ls.phase = run.kind === 'read' ? 'read' : 'play';
+  Ls.stepT0 = S.now; Ls.msg = null; Ls.hint = null;
+}
+function advanceLesson() {
+  const run = S.lesson.run, fresh = run.next();
+  if (run.complete) finishLesson(); else enterLessonStep(fresh);
+}
+/** The player's move in a lesson: right, wrong (slides back), or progress toward a goal. */
+function lessonMoved(m, id) {
+  const Ls = S.lesson, run = Ls.run, s = S.session;
+  Ls.hint = null;
+  const r = run.played(id);
+  if (r === 'wrong') {
+    Ls.phase = 'wrong';
+    Ls.msg = { text: run.step.show ? 'Not quite. Aim for the glowing square.' : 'Not that one. Have another go.', bad: true, t0: S.now };
+    sfx('nope', 0.7); buzz(40);
+    setTimeoutFx(0.6, () => {
+      if (S.lesson !== Ls || S.session !== s) return;
+      const piece = s.pos.pieceAt(m.to);
+      s.undo();
+      S.anims = [{ piece, from: m.to, to: m.from, t0: S.now, dur: 0.2 }]; S.fades = [];
+      Ls.phase = 'play';
+    });
+    return;
+  }
+  const finish = () => {
+    if (r === 'done') {
+      Ls.phase = 'good'; Ls.msg = { text: run.step.good || 'Well done!', t0: S.now };
+      sfx('good', 0.9, 0.12); buzz(25);
+      burst(cellCenter(m.to), 28, ['#fff0c2', '#e3b55a', '#ffffff'], 1.2);
+      setTimeoutFx(CFG.lessonStepPause, () => { if (S.lesson === Ls) advanceLesson(); });
+    } else {
+      Ls.phase = 'play';
+      if (run.step.par && run.stepMoves === run.step.par) Ls.msg = { text: `That's ${run.step.par} moves already. Keep going, or tap RESTART to try a shorter way.`, bad: true, t0: S.now };
+    }
+  };
+  const reply = run.reply();
+  if (reply) {
+    Ls.phase = 'reply';
+    setTimeoutFx(CFG.lessonReplyDelay, () => {
+      if (S.lesson !== Ls || S.session !== s) return;
+      const rm = s.legal().find(x => s.pos.moveId(x) === reply);
+      Ls.replying = true; commitMove(rm); Ls.replying = false;
+      finish();
+    });
+  } else { s.passTurn(); finish(); }
+}
+function lessonHint() {
+  const Ls = S.lesson, run = Ls.run;
+  if (Ls.phase !== 'play') return;
+  const id = run.hint();
+  if (S.session !== run.session) { S.session = run.session; S.anims = []; S.fades = []; select(-1); }
+  const G = Chess.grid, from = G.cellOf(id.slice(0, 2)), to = G.cellOf(id.slice(2, 4));
+  Ls.hint = { from, to, t0: S.now };
+  Ls.msg = { text: `Hint: move the piece on ${id.slice(0, 2)} to ${id.slice(2, 4)}.`, t0: S.now, hint: true };
+  sfx('tick');
+}
+function lessonRestart() {
+  const Ls = S.lesson;
+  if (Ls.phase !== 'play' && Ls.phase !== 'wrong') return;
+  Ls.run.restartStep();
+  S.session = Ls.run.session; S.anims = []; S.fades = []; select(-1);
+  Ls.msg = null; Ls.hint = null; Ls.phase = 'play';
+  sfx('whoosh', 0.6);
+}
+function finishLesson() {
+  const Ls = S.lesson, run = Ls.run, id = run.def.id;
+  const prev = (SAVE.lessons[id] || {}).stars || 0;
+  SAVE.lessons[id] = { stars: Math.max(prev, run.stars) }; saveNow();
+  Ls.phase = 'done';
+  Ls.done = { t0: S.now + 0.4, stars: run.stars };
+  setTimeoutFx(0.4, () => { sfx('fanfare', 0.9); buzz([40, 60, 40, 60, 160]); for (let k = 0; k < 3; k++) setTimeoutFx(k * 0.3, () => confetti(70)); });
+  for (let k = 0; k < run.stars; k++) setTimeoutFx(1.6 + k * 0.38, () => { sfx('star' + k); buzz(30); const p = starPos(k); burst(p, 22, ['#fff0c2', '#ffd27a', '#ffffff'], 1.1); });
 }
 
 // ================================================================== looking back: the move list and review
@@ -809,7 +898,8 @@ function drawTitle(c) {
     storeGame('chess.pass', null); startGame(new Session('chess', null, 'pass')); sfx('castle', 0.8);
   });
   by += bh + 10 * u;
-  button(c, 'camp', [bx, by, bw, 42 * u], 'CAMPAIGN', 14 * u, { disabled: true, sub: 'coming in stage 3' }, null);
+  const l1 = LESSONS.chess[0], got = (SAVE.lessons[l1.id] || {}).stars || 0;
+  button(c, 'camp', [bx, by, bw, 42 * u], 'CAMPAIGN', 14 * u, { sub: `lesson 1 · ${l1.title.toLowerCase()}${got ? '  ' + '★'.repeat(got) + '☆'.repeat(3 - got) : ''}` }, () => startLesson(0));
   by += 42 * u + 16 * u;
   // settings
   const sw = (bw - 20 * u) / 3;
@@ -942,9 +1032,11 @@ function drawGame(c) {
   const u = L.u, W = L.W, s = S.session;
   // top bar
   button(c, 'menu', [10 * u, L.top + 4 * u, 74 * u, 34 * u], '◂ MENU', 13 * u, {}, () => { sfx('click'); toTitle(); });
-  button(c, 'flip', [W - 84 * u, L.top + 4 * u, 74 * u, 34 * u], 'FLIP ⟲', 13 * u, {}, flipBoard);
-  text(c, 'CHESS', W / 2, L.top + 15 * u, 16 * u, { color: PAL.goldLight, spacing: 3 * u });
-  text(c, isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : 'PASS & PLAY', W / 2, L.top + 31 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 1.5 * u });
+  const Ls = S.lesson;
+  if (!Ls) button(c, 'flip', [W - 84 * u, L.top + 4 * u, 74 * u, 34 * u], 'FLIP ⟲', 13 * u, {}, flipBoard);
+  text(c, Ls ? 'LESSON ' + (Ls.idx + 1) : 'CHESS', W / 2, L.top + 15 * u, 16 * u, { color: PAL.goldLight, spacing: 3 * u });
+  if (Ls) text(c, Ls.run.def.title.toUpperCase(), W / 2, L.top + 31 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 1.5 * u });
+  else text(c, isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : 'PASS & PLAY', W / 2, L.top + 31 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 1.5 * u });
 
   // board (squashes through the middle while it turns around)
   let squash = 1;
@@ -965,6 +1057,7 @@ function drawGame(c) {
   }
   c.restore();
 
+  if (Ls) { drawLessonUI(c); drawToast(c); if (S.promo) drawPromo(c); if (Ls.phase === 'done') drawLessonDone(c); return; }
   // plates: the side at the bottom of the board sits below it
   drawPlate(c, 1 - S.orient, L.plateTop + 4 * u, squash);
   drawPlate(c, S.orient, L.plateBot + 6 * u, squash);
@@ -997,6 +1090,170 @@ function drawGame(c) {
   if (S.list) drawMoveList(c);
 }
 
+// ------------------------------------------------------------------ lesson screen
+function wrapLines(c, str, maxW) {
+  const out = []; let line = '';
+  for (const w of str.split(' ')) {
+    const t = line ? line + ' ' + w : w;
+    if (c.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+function drawLessonMarks(c) {
+  const Ls = S.lesson, st = Ls.run.step, u = L.u, pulse = 0.5 + 0.5 * Math.sin(S.now * 5);
+  // glowing target squares
+  if (Ls.phase !== 'done') for (const name of st.show || []) {
+    const r = cellRect(Chess.grid.cellOf(name)), x = r[0] + r[2] / 2, y = r[1] + r[3] / 2;
+    const g = c.createRadialGradient(x, y, 0, x, y, L.sq * 0.75);
+    g.addColorStop(0, `rgba(255,236,150,${0.75 + 0.2 * pulse})`); g.addColorStop(0.6, `rgba(255,200,70,${0.45 + 0.2 * pulse})`); g.addColorStop(1, 'rgba(255,190,60,0.15)');
+    c.fillStyle = g; c.fillRect(r[0], r[1], r[2], r[3]);
+    c.lineWidth = 3 * u; c.strokeStyle = `rgba(255,250,220,${0.7 + 0.3 * pulse})`;
+    c.strokeRect(r[0] + 1.5 * u, r[1] + 1.5 * u, r[2] - 3 * u, r[3] - 3 * u);
+  }
+  // a piece showing off its moves: the dots appear one by one
+  if (st.showMoves && Ls.phase === 'read') {
+    const from = Chess.grid.cellOf(st.showMoves), pos = S.session.pos;
+    const r = cellRect(from); c.fillStyle = SKIN.select; c.fillRect(r[0], r[1], r[2], r[3]);
+    const seen = new Set(); let i = 0;
+    for (const m of pos.legalMoves()) {
+      if (m.from !== from || seen.has(m.to)) continue; seen.add(m.to);
+      const [x, y] = cellCenter(m.to), a = clamp((S.now - Ls.stepT0) * 4 - i++ * 0.15, 0, 1);
+      c.globalAlpha = a;
+      if (m.cap) { c.strokeStyle = SKIN.dot; c.lineWidth = L.sq * 0.09; c.beginPath(); c.arc(x, y, L.sq * 0.44, 0, Math.PI * 2); c.stroke(); }
+      else { c.fillStyle = SKIN.dot; c.beginPath(); c.arc(x, y, L.sq * 0.15 * (0.6 + 0.4 * a), 0, Math.PI * 2); c.fill(); }
+      c.globalAlpha = 1;
+    }
+  }
+  // hint: the piece and its destination glow, with an arrow between them
+  if (Ls.hint) {
+    const h = Ls.hint, [x0, y0] = cellCenter(h.from), [x1, y1] = cellCenter(h.to);
+    for (const cell of [h.from, h.to]) { const r = cellRect(cell); c.fillStyle = `rgba(255,255,230,${0.2 + 0.25 * pulse})`; c.fillRect(r[0], r[1], r[2], r[3]); }
+    const ang = Math.atan2(y1 - y0, x1 - x0), len = Math.hypot(x1 - x0, y1 - y0) - L.sq * 0.3;
+    c.save(); c.translate(x0, y0); c.rotate(ang);
+    c.strokeStyle = `rgba(255,236,170,${0.7 + 0.3 * pulse})`; c.lineWidth = L.sq * 0.14; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(L.sq * 0.25, 0); c.lineTo(len - L.sq * 0.2, 0); c.stroke();
+    c.fillStyle = c.strokeStyle; c.beginPath(); c.moveTo(len + L.sq * 0.12, 0); c.lineTo(len - L.sq * 0.3, -L.sq * 0.25); c.lineTo(len - L.sq * 0.3, L.sq * 0.25); c.closePath(); c.fill();
+    c.restore();
+  }
+}
+function drawLessonUI(c) {
+  const Ls = S.lesson, run = Ls.run, u = L.u, W = L.W, n = run.def.steps.length;
+  // progress: one gem per step
+  const py = L.plateTop + 30 * u, gap = Math.min(28 * u, (L.bw - 40 * u) / n), gx = W / 2 - gap * (n - 1) / 2;
+  text(c, `STEP ${Math.min(run.i + 1, n)} OF ${n}`, W / 2, L.plateTop + 10 * u, 10 * u, { font: F_UI, weight: 600, color: 'rgba(227,181,90,0.85)', spacing: 2 * u });
+  c.strokeStyle = 'rgba(227,181,90,0.35)'; c.lineWidth = 2 * u;
+  c.beginPath(); c.moveTo(gx, py); c.lineTo(gx + gap * (n - 1), py); c.stroke();
+  for (let k = 0; k < n; k++) {
+    const cur = k === run.i && Ls.phase !== 'done', done = k < run.i || Ls.phase === 'done' || (k === run.i && Ls.phase === 'good');
+    const r = (cur ? 6.5 : 5) * u * (cur ? 1 + 0.12 * Math.sin(S.now * 5) : 1);
+    c.save(); c.translate(gx + k * gap, py); c.rotate(Math.PI / 4);
+    c.fillStyle = done ? PAL.gold : cur ? '#7a4a20' : '#3a2010';
+    c.fillRect(-r, -r, r * 2, r * 2);
+    c.lineWidth = 1.5 * u; c.strokeStyle = cur || done ? PAL.goldLight : 'rgba(227,181,90,0.4)'; c.strokeRect(-r, -r, r * 2, r * 2);
+    c.restore();
+  }
+  if (Ls.phase === 'done') return;
+  // the instruction card (or the latest feedback)
+  const cx = L.bx, cy = L.plateBot + 6 * u, cw = L.bw, ch = L.btnY - cy - 2 * u;
+  const m0 = Ls.msg, msg = m0 && (Ls.phase === 'good' || Ls.phase === 'wrong' || m0.hint || S.now - m0.t0 < 3) ? m0 : null;
+  const good = msg && !msg.bad && !msg.hint, bad = msg && msg.bad;
+  const pop = msg ? 1 + 0.06 * Math.max(0, 1 - (S.now - msg.t0) * 6) : 1;
+  c.save(); c.translate(cx + cw / 2, cy + ch / 2); c.scale(pop, pop); c.translate(-cx - cw / 2, -cy - ch / 2);
+  woodPanel(c, cx, cy, cw, ch, 12 * u, { edge: good ? '#bfe08a' : bad ? '#ff8a6a' : 'rgba(227,181,90,0.6)', lw: msg ? 2 : 1.2,
+    top: good ? '#3e4a1c' : bad ? '#4a1e12' : '#4a2614', bottom: good ? '#1f2a0e' : bad ? '#260c06' : '#2a140a' });
+  const str = msg ? msg.text : run.step.say, icon = good ? '✓' : bad ? '✗' : msg && msg.hint ? '?' : '';
+  const tx = cx + (icon ? 48 : 16) * u, tw = cw - (icon ? 62 : 32) * u;
+  if (icon) {
+    c.fillStyle = good ? '#9fd060' : bad ? '#ff8a6a' : PAL.gold;
+    c.beginPath(); c.arc(cx + 25 * u, cy + ch / 2, 14 * u, 0, Math.PI * 2); c.fill();
+    text(c, icon, cx + 25 * u, cy + ch / 2 + 1 * u, 17 * u, { font: F_UI, weight: 700, color: '#1a0c04' });
+  }
+  let size = 15 * u, lines;
+  for (;;) { c.font = `500 ${size}px ${F_UI}`; lines = wrapLines(c, str, tw); if (lines.length * size * 1.25 <= ch - 10 * u || size < 11 * u) break; size -= 0.5 * u; }
+  const lh = size * 1.25, ty = cy + ch / 2 - (lines.length - 1) * lh / 2;
+  lines.forEach((ln, i) => text(c, ln, tx, ty + i * lh, size, { align: 'left', font: F_UI, weight: 500, color: good ? '#e8f5c8' : bad ? '#ffd8c8' : PAL.cream }));
+  c.restore();
+  // buttons
+  const by = L.btnY + 4 * u;
+  if (Ls.phase === 'read') {
+    const ready = S.now - Ls.stepT0 > 0.35; // no accidental double-tap skipping
+    button(c, 'l_continue', [W / 2 - 150 * u, by, 300 * u, 46 * u], 'CONTINUE  ▸', 18 * u, { hot: true }, () => { if (!ready) return; sfx('click'); advanceLesson(); });
+  } else if (Ls.phase === 'play' || Ls.phase === 'wrong' || Ls.phase === 'reply') {
+    const bw = 150 * u, gap = 10 * u, busy = Ls.phase !== 'play', goal = run.kind === 'goal';
+    // HINT alone for single moves; HINT + RESTART when the step takes several moves
+    button(c, 'l_hint', goal ? [W / 2 - bw - gap / 2, by, bw, 44 * u] : [W / 2 - bw / 2, by, bw, 44 * u], 'HINT', 15 * u, { disabled: busy || !!Ls.hint, sub: '' }, lessonHint);
+    if (goal) button(c, 'l_restart', [W / 2 + gap / 2, by, bw, 44 * u], '↺ RESTART', 15 * u, { disabled: busy || !run.stepMoves }, lessonRestart);
+  } else if (Ls.phase === 'good') {
+    text(c, 'Next step coming up…', W / 2, by + 22 * u, 12 * u, { font: F_UI, weight: 500, color: 'rgba(227,181,90,0.7)', spacing: 1 * u });
+  }
+}
+function starPos(k) { const u = L.u, cy = L.by + L.bw * 0.2; return [L.W / 2 + (k - 1) * 72 * u, cy + 70 * u + (k === 1 ? -12 : 0) * u]; }
+function drawStar(c, x, y, r, fill) {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  c.closePath();
+  c.lineWidth = 2 * L.u; c.lineJoin = 'round';
+  if (fill) { c.fillStyle = goldFill(c, y - r, y + r); c.fill(); c.strokeStyle = '#fff6d6'; c.stroke(); }
+  else { c.fillStyle = 'rgba(0,0,0,0.4)'; c.fill(); c.strokeStyle = 'rgba(227,181,90,0.45)'; c.stroke(); }
+}
+function drawLessonDone(c) {
+  const Ls = S.lesson, d = Ls.done, u = L.u, W = L.W, t = S.now - d.t0;
+  if (t < 0) return;
+  const fade = ease(t / 0.5), cy = L.by + L.bw * 0.2;
+  c.fillStyle = `rgba(8,4,2,${0.72 * fade})`; c.fillRect(0, 0, W, L.H);
+  // turning rays behind the stars
+  c.save(); c.translate(W / 2, cy + 64 * u); c.rotate(S.now * 0.25); c.globalAlpha = fade;
+  for (let i = 0; i < 16; i++) {
+    c.rotate(Math.PI / 8);
+    const rg = c.createLinearGradient(0, 0, 0, -W * 0.9);
+    rg.addColorStop(0, 'rgba(255,214,120,0.3)'); rg.addColorStop(1, 'rgba(255,214,120,0)');
+    c.fillStyle = rg; c.beginPath(); c.moveTo(0, 0); c.lineTo(-W * 0.08, -W * 0.9); c.lineTo(W * 0.08, -W * 0.9); c.closePath(); c.fill();
+  }
+  c.restore();
+  c.globalAlpha = ease((t - 0.1) / 0.4);
+  text(c, `LESSON ${Ls.idx + 1}`, W / 2, cy - 34 * u, 16 * u, { color: PAL.cream, spacing: 6 * u, shadow: 'rgba(0,0,0,0.6)' });
+  c.globalAlpha = 1;
+  // COMPLETE: the letters slam in one by one
+  const word = 'COMPLETE', size = 40 * u;
+  c.save(); c.font = `900 ${size}px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  let x = W / 2 - c.measureText(word).width / 2;
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i], cw = c.measureText(ch).width, lt = clamp((t - 0.3 - i * 0.06) / 0.18, 0, 1);
+    if (lt > 0) {
+      const sc = 1 + 1.4 * (1 - ease(lt));
+      c.save(); c.translate(x + cw / 2, cy); c.scale(sc, sc); c.globalAlpha = lt;
+      c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillText(ch, 0, 4 * u);
+      c.fillStyle = goldFill(c, -size / 2, size / 2); c.fillText(ch, 0, 0);
+      c.restore();
+    }
+    x += cw;
+  }
+  c.restore();
+  // stars pop in one by one
+  for (let k = 0; k < 3; k++) {
+    const [sx, sy] = starPos(k), st = t - 1.2 - k * 0.38, on = k < d.stars;
+    if (t < 1.0) continue;
+    if (st < 0 || !on) { drawStar(c, sx, sy, 26 * u, false); continue; }
+    drawStar(c, sx, sy, 26 * u * (1 + 0.8 * Math.max(0, 1 - st * 4)), true);
+  }
+  const at = ease((t - 2.4) / 0.4);
+  if (at > 0) {
+    c.globalAlpha = at;
+    const slips = Ls.run.slips;
+    text(c, Ls.run.def.title.toUpperCase() + ' LEARNED', W / 2, cy + 122 * u, 15 * u, { color: PAL.goldLight, spacing: 3 * u, shadow: 'rgba(0,0,0,0.6)' });
+    text(c, slips ? `${slips} slip${slips > 1 ? 's' : ''} (wrong moves, hints, long ways round). Replay for ${d.stars < 3 ? 'more stars' : 'fun'}.` : 'Flawless: not a single slip!', W / 2, cy + 144 * u, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.75)' });
+    c.globalAlpha = 1;
+  }
+  if (t > 2.6) {
+    const by = cy + 170 * u, nextIdx = Ls.idx + 1, hasNext = nextIdx < LESSONS.chess.length;
+    button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], hasNext ? `NEXT: LESSON ${nextIdx + 1}` : 'NEXT LESSON', 17 * u,
+      { hot: hasNext, disabled: !hasNext, sub: hasNext ? '' : 'lesson 2 arrives in the next step' }, () => startLesson(nextIdx));
+    button(c, 'l_replay', [W / 2 - 150 * u, by + 62 * u, 145 * u, 42 * u], '↺ REPLAY', 14 * u, {}, () => startLesson(Ls.idx));
+    button(c, 'l_menu', [W / 2 + 5 * u, by + 62 * u, 145 * u, 42 * u], 'MENU', 14 * u, {}, () => { sfx('click'); toTitle(); });
+  }
+}
+
 function drawBoardMarks(c) {
   const s = S.session, u = L.u, moves = viewMoves();
   // last move
@@ -1015,6 +1272,7 @@ function drawBoardMarks(c) {
     g.addColorStop(0, rgba(SKIN.check, 0.85 * pulse)); g.addColorStop(0.5, rgba(SKIN.check, 0.45 * pulse)); g.addColorStop(1, rgba(SKIN.check, 0));
     c.fillStyle = g; c.fillRect(x - L.sq, y - L.sq, L.sq * 2, L.sq * 2);
   }
+  if (S.lesson) drawLessonMarks(c);
   // selection and where it can go
   if (S.sel >= 0) {
     const r = cellRect(S.sel); c.fillStyle = SKIN.select; c.fillRect(r[0], r[1], r[2], r[3]);
@@ -1281,6 +1539,7 @@ function onDown(x, y) {
   if (S.list) { const R = listRect(); if (x >= R.x && x <= R.x + R.w && y >= R.y + R.head && y <= R.y + R.h) S.list.drag = { y0: y, s0: S.list.scroll, moved: false }; }
   if (b) { S.pressed = b.id; return; }
   if (S.screen !== 'game' || S.flip || S.review) return;
+  if (S.lesson && S.lesson.phase !== 'play') return;
   const s = S.session;
   if (s.result || S.promo || !humanTurn()) return;
   const cell = cellAt(x, y);
@@ -1302,7 +1561,7 @@ function onMove(x, y) {
   const ld = S.list && S.list.drag;
   if (ld) {
     if (!ld.moved && Math.abs(y - ld.y0) > 8 * L.u) { ld.moved = true; S.pressed = null; }
-    if (ld.moved) S.list.scroll = ld.s0 - (y - ld.y0);
+    if (ld.moved) S.list.scroll = Math.max(0, ld.s0 - (y - ld.y0));
     return;
   }
   const d = S.drag;
@@ -1373,5 +1632,5 @@ window.KINGSROAD = {
   tapCell(name) { const [x, y] = cellCenter(Chess.grid.cellOf(name)); this.tap(x, y); },
   move(id) { this.tapCell(id.slice(0, 2)); this.tapCell(id.slice(2, 4)); },
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, flipBoard, undoMove, startAIGame, openReview, closeReview, stepReview, openMoveList, listRect,
+  startGame, newGame, toTitle, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, openReview, closeReview, stepReview, openMoveList, listRect,
 };
