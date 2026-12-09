@@ -8,6 +8,7 @@ How this repo works (for people and for Claude): see [CLAUDE.md](CLAUDE.md).
 | Game | What it is | Folder |
 |---|---|---|
 | **Hellfire Klondike** | Klondike solitaire with a gothic rock style, style ranks and an over-the-top victory | [games/hellfire-klondike](games/hellfire-klondike) |
+| **Kingsroad Academy** | Learn and play chess (then shogi, hnefatafl and hex chess) on a classic wooden board | [games/kingsroad-academy](games/kingsroad-academy) |
 
 ## Install a game on your Android phone
 

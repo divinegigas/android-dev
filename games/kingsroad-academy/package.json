@@ -1,0 +1,17 @@
+{
+  "name": "kingsroad-academy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kingsroad Academy: learn and play chess, shogi, hnefatafl and hex chess on Android",
+  "scripts": {
+    "sync": "cap sync android",
+    "test": "node tools/test/rules-test.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.1",
+    "@capacitor/core": "6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.1"
+  }
+}

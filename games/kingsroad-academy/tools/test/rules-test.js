@@ -1,0 +1,183 @@
+// Rules tests for Kingsroad Academy. Run from the game folder: node tools/test/rules-test.js
+// Perft counts every legal move sequence to a given depth and compares with well-known totals:
+// if castling, en passant, promotion or check handling were wrong anywhere, the numbers would differ.
+'use strict';
+const path = require('path');
+Object.assign(globalThis, require(path.resolve(__dirname, '../../www/game.js')));
+const { Chess } = require(path.resolve(__dirname, '../../www/chess.js'));
+const G8 = Chess.grid;
+
+let pass = 0, fail = 0;
+const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL', msg); } };
+const eq = (a, b, msg) => ok(a === b, `${msg}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
+
+function perft(pos, depth) {
+  if (depth === 0) return 1;
+  const moves = pos.legalMoves();
+  if (depth === 1) return moves.length;
+  let n = 0;
+  for (const m of moves) { pos._do(m); n += perft(pos, depth - 1); pos._undo(); }
+  return n;
+}
+const PERFT = [
+  ['start', Chess.START, [20, 400, 8902, 197281]],
+  ['kiwipete', 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', [48, 2039, 97862]],
+  ['pos3', '8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', [14, 191, 2812, 43238]],
+  ['pos4', 'r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1', [6, 264, 9467]],
+  ['pos5', 'rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8', [44, 1486, 62379]],
+];
+const t0 = Date.now();
+for (const [name, fen, counts] of PERFT) {
+  const pos = new Chess(fen);
+  counts.forEach((want, i) => eq(perft(pos, i + 1), want, `perft ${name} depth ${i + 1}`));
+  eq(pos.toString(), new Chess(fen).toString(), `perft ${name} leaves the position unchanged`);
+}
+console.log(`perft done in ${Date.now() - t0} ms`);
+
+// ---- FEN round trip
+for (const [, fen] of PERFT) eq(new Chess(fen).toString(), fen, 'FEN round trip');
+
+// ---- session plays a game, saves and restores
+const play = (s, list) => list.split(' ').forEach(id => ok(s.play(id), 'legal move ' + id));
+{
+  const s = new Session('chess');
+  play(s, 'f2f3 e7e5 g2g4 d8h4');
+  eq(s.result && s.result.reason, 'checkmate', "fool's mate is checkmate");
+  eq(s.result && s.result.winner, 1, "fool's mate: black wins");
+  eq(s.sans.join(' '), 'f3 e5 g4 Qh4#', "fool's mate SAN");
+  eq(s.play('a2a3'), null, 'no moves after the game ends');
+  ok(s.undo(), 'undo after mate');
+  eq(s.result, null, 'undo clears the result');
+}
+{
+  const s = new Session('chess');
+  eq(s.play('e2e5'), null, 'illegal move refused');
+  play(s, 'e2e4 d7d5 e4d5 g8f6');
+  const data = JSON.parse(JSON.stringify(s.serialize()));
+  const r = Session.restore(data);
+  eq(r.pos.toString(), s.pos.toString(), 'restore gives the same position');
+  eq(r.sans.join(' '), 'e4 d5 exd5 Nf6', 'restore gives the same move list');
+  eq(Session.restore({ v: 'chess', start: Chess.START, moves: ['e2e4', 'e2e4'] }), null, 'bad save is refused');
+}
+
+// ---- stalemate
+{
+  const s = new Session('chess', '7k/5Q2/6K1/8/8/8/8/8 w - - 0 1');
+  play(s, 'f7g7');
+  eq(s.result && s.result.reason, 'checkmate', 'Qg7 is mate (guarded by the king)');
+  const t = new Session('chess', '7k/8/6K1/8/8/8/8/5Q2 w - - 0 1');
+  eq(t.play('f1f7').san, 'Qf7', 'a quiet queen move');
+  eq(t.result && t.result.reason, 'stalemate', 'Qf7 leaves the h8 king no move: stalemate');
+  const v = new Session('chess', 'k7/8/2Q5/8/8/8/8/7K w - - 0 1');
+  play(v, 'c6b6');
+  eq(v.result && v.result.reason, 'stalemate', 'Qb6 stalemates');
+  eq(v.result && v.result.winner, null, 'stalemate is a draw');
+}
+
+// ---- insufficient material
+const insuff = (fen, want, msg) => eq(!!(new Chess(fen).result() || {}).reason && new Chess(fen).result().reason === 'material', want, msg);
+insuff('8/8/4k3/8/8/2K5/8/8 w - - 0 1', true, 'K v K');
+insuff('8/8/4k3/8/8/2KB4/8/8 w - - 0 1', true, 'K+B v K');
+insuff('8/8/4k3/8/8/2KN4/8/8 w - - 0 1', true, 'K+N v K');
+insuff('8/8/4k1b1/8/8/2KB4/8/8 w - - 0 1', true, 'K+B v K+B, bishops on the same colour (d3, g6)');
+insuff('8/8/4kb2/8/8/2KB4/8/8 w - - 0 1', false, 'K+B v K+B, opposite colours (d3, f6)');
+insuff('8/8/4k3/8/8/2KNN3/8/8 w - - 0 1', false, 'K+N+N v K');
+insuff('8/8/4k3/8/8/2KP4/8/8 w - - 0 1', false, 'K+P v K');
+{ // capturing down to bare kings ends the game
+  const s = new Session('chess', '8/8/4k3/8/8/2K5/3r4/8 w - - 0 1');
+  play(s, 'c3d2');
+  eq(s.result && s.result.reason, 'material', 'king takes the last rook: draw');
+}
+
+// ---- fifty-move rule
+{
+  const s = new Session('chess', '8/8/4k3/8/8/2K5/8/R7 w - - 98 80');
+  play(s, 'a1a2');
+  eq(s.result, null, '99 half-moves: game goes on');
+  play(s, 'e6e5');
+  eq(s.result && s.result.reason, 'fifty', '100 half-moves: draw');
+  const t = new Session('chess', '8/8/4k3/8/8/2K5/P7/8 w - - 99 80');
+  play(t, 'a2a3');
+  eq(t.result, null, 'a pawn move resets the count');
+  eq(t.pos.half, 0, 'half-move clock reset');
+}
+
+// ---- threefold repetition
+{
+  const s = new Session('chess');
+  play(s, 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1');
+  eq(s.result, null, 'start position seen twice: not yet');
+  play(s, 'f6g8');
+  eq(s.result && s.result.reason, 'repetition', 'start position a third time: draw');
+  // castling rights make positions different
+  const t = new Session('chess', 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
+  play(t, 'e1d1 e8d8 d1e1 d8e8 e1d1 e8d8 d1e1 d8e8');
+  eq(t.result, null, 'same pieces, but castling rights were lost after the first visit');
+  play(t, 'e1d1 e8d8');
+  eq(t.result && t.result.reason, 'repetition', 'without rights, the third repeat draws');
+}
+
+// ---- special moves
+{
+  const s = new Session('chess', 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
+  const ids = s.legal().map(m => s.pos.moveId(m));
+  ok(ids.includes('e1g1') && ids.includes('e1c1'), 'both castles available');
+  const r = s.play('e1g1');
+  eq(r.san, 'O-O', 'castle SAN');
+  eq(s.pos.pieceAt(G8.cellOf('f1')), 'R', 'rook jumped to f1');
+  // can't castle through check
+  const t = new Session('chess', 'r3k2r/8/8/8/8/8/5r2/R3K2R w KQkq - 0 1');
+  const tid = t.legal().map(m => t.pos.moveId(m));
+  ok(!tid.includes('e1g1'), 'no castling out of / through check (f2 rook attacks f1 and e1)');
+  // en passant
+  const e = new Session('chess');
+  play(e, 'e2e4 a7a6 e4e5 d7d5');
+  const ep = e.play('e5d6');
+  eq(ep && ep.san, 'exd6', 'en passant SAN');
+  eq(e.pos.pieceAt(G8.cellOf('d5')), '', 'en passant removes the pawn');
+  // promotion
+  const p = new Session('chess', '8/P6k/8/8/8/8/8/K7 w - - 0 1');
+  eq(p.legal().filter(m => m.from === G8.cellOf('a7')).length, 4, 'four promotion choices');
+  eq(p.play('a7a8n').san, 'a8=N', 'under-promotion to a knight');
+  // SAN disambiguation
+  const d = new Session('chess', '4k3/8/8/8/8/8/R6R/4K3 w - - 0 1');
+  eq(d.play('a2d2').san, 'Rad2', 'rooks on the same rank: file letter');
+  const d2 = new Session('chess', '4k3/8/R7/8/8/8/8/R3K3 w - - 0 1');
+  eq(d2.play('a1a3').san, 'R1a3', 'rooks on the same file: rank number');
+}
+
+// ---- hex geometry (Gliński's board, used from Stage 6)
+{
+  const H = new HexGrid(5);
+  eq(H.size, 91, 'hex board has 91 cells');
+  const shades = [0, 0, 0]; for (let c = 0; c < H.size; c++) shades[H.colorOf(c)]++;
+  eq(shades.slice().sort().join(','), '30,30,31', 'three cell shades: 30, 30, 31');
+  let clash = 0, diagSame = true;
+  for (let c = 0; c < H.size; c++) {
+    for (const d of H.dirs.orth) { const n = H.step(c, d); if (n >= 0 && H.colorOf(n) === H.colorOf(c)) clash++; }
+    for (const d of H.dirs.diag) { const n = H.step(c, d); if (n >= 0 && H.colorOf(n) !== H.colorOf(c)) diagSame = false; }
+  }
+  eq(clash, 0, 'neighbouring hexes never share a shade');
+  ok(diagSame, 'hex diagonal steps keep the shade (one bishop per shade)');
+  eq(H.cellOf('f6'), H.at(0, 0), 'f6 is the centre');
+  eq(H.name(H.cellOf('a1')), 'a1', 'hex names round trip');
+  eq(H.cellOf('a7'), -1, 'file a has only 6 cells');
+  eq(H.cellOf('f11') >= 0 && H.cellOf('f12') < 0, true, 'file f has 11 cells');
+  eq(H.cellOf('j1'), -1, 'no j file');
+  const ctr = H.at(0, 0);
+  eq(H.dirs.orth.filter(d => H.step(ctr, d) >= 0).length + H.dirs.diag.filter(d => H.step(ctr, d) >= 0).length, 12, 'centre has 12 neighbours');
+  // neighbour distances are equal on screen
+  const dist = (a, b) => Math.hypot(H.xy(a)[0] - H.xy(b)[0], H.xy(a)[1] - H.xy(b)[1]);
+  ok(H.dirs.orth.every(d => Math.abs(dist(ctr, H.step(ctr, d)) - Math.sqrt(3)) < 1e-9), 'orthogonal neighbours all sqrt(3) apart');
+  ok(H.dirs.diag.every(d => Math.abs(dist(ctr, H.step(ctr, d)) - 3) < 1e-9), 'diagonal neighbours all 3 apart');
+}
+// square geometry
+{
+  const Q = new SquareGrid(9, 9);
+  eq(Q.size, 81, '9x9 board');
+  eq(Q.name(Q.cellOf('i9')), 'i9', 'square names round trip');
+  eq(Q.ray(Q.cellOf('a1'), [1, 1]).length, 8, 'long diagonal');
+}
+
+console.log(`${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

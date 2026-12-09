@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<title>Kingsroad Academy</title>
+<meta name="claude:search" content="Kingsroad Academy is a chess game on a classic wooden board with turned wooden pieces, played pass-and-play by two people on one phone. Tap or drag pieces; check, castling, en passant, promotion and every draw rule are enforced, and checkmate ends in a gold fanfare. A board-game academy that will grow to shogi, hnefatafl and hex chess.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Oswald:wght@500;600&display=block">
+<style>
+/* the viewer pads :root for the phone's safe areas, so the game itself needs no extra inset */
+:root { color-scheme: dark; background: #120a06; box-sizing: border-box; --sat: 0px; --sab: 0px; }
+html, body { margin: 0; height: 100%; background: #120a06; color: #f6e6c4;
+  overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+canvas { display: block; touch-action: none; }
+#fontwarm { position: absolute; left: -999px; top: 0; visibility: hidden; }
+</style>
+<div id="fontwarm"><span style="font-family:Cinzel;font-weight:900">Aa</span><span style="font-family:Oswald;font-weight:600">Aa</span></div>
+<canvas id="game"></canvas>
+<script src="game.js"></script>
+<script src="chess.js"></script>
+<script src="audio.js"></script>
+<script src="art.js"></script>

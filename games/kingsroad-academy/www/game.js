@@ -1,0 +1,165 @@
+'use strict';
+// Kingsroad Academy: the shared core every variant plugs into.
+//   CFG        the numbers to tweak
+//   SquareGrid / HexGrid   board geometry: cells and the directions between them (one interface)
+//   VARIANTS   the rules modules (chess.js registers Chess; shogi, hnefatafl, glinski come later)
+//   Session    one game: holds the position and history, checks every move, saves and resumes
+//   SAVE       settings and saved games in localStorage
+// No drawing here: that's art.js.
+
+// ================================================================== TUNING
+const CFG = {
+  moveAnim: 0.22,        // seconds a piece takes to slide to its new square
+  captureFade: 0.3,      // seconds a captured piece takes to vanish
+  dragLift: 1.25,        // how much bigger a piece gets while you drag it
+  flipAnim: 0.5,         // seconds the board takes to turn around
+  autoFlipDelay: 0.45,   // pass-and-play auto-flip: pause after a move before the board turns
+  checkToast: 1.1,       // seconds the "CHECK!" banner shows
+  overDelay: 0.9,        // pause between the final move and the game-over show
+  moveListShown: 6,      // moves shown in the ticker under the board
+};
+
+// ================================================================== geometry
+// Every board is a list of cells numbered 0..size-1. Rules code only uses:
+//   size, step(cell, dir), ray(cell, dir), name(cell), cellOf(name), colorOf(cell), xy(cell)
+// so it never assumes squares.
+
+/** A rectangular board. Cell = y * files + x, with x = file (0 = a) and y = rank (0 = rank 1, at the bottom). */
+class SquareGrid {
+  constructor(files, ranks) {
+    this.kind = 'square';
+    this.files = files; this.ranks = ranks; this.size = files * ranks;
+    this.colors = 2;
+    this.dirs = {
+      orth: [[1, 0], [-1, 0], [0, 1], [0, -1]],
+      diag: [[1, 1], [1, -1], [-1, 1], [-1, -1]],
+      knight: [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]],
+    };
+  }
+  x(c) { return c % this.files; }
+  y(c) { return Math.floor(c / this.files); }
+  at(x, y) { return x >= 0 && y >= 0 && x < this.files && y < this.ranks ? y * this.files + x : -1; }
+  step(c, d) { return this.at(this.x(c) + d[0], this.y(c) + d[1]); }
+  ray(c, d) { const out = []; for (let n = this.step(c, d); n >= 0; n = this.step(n, d)) out.push(n); return out; }
+  /** 0 = dark square, 1 = light square (a1 is dark). */
+  colorOf(c) { return (this.x(c) + this.y(c)) % 2; }
+  name(c) { return 'abcdefghijklmnopqrstuvwxyz'[this.x(c)] + (this.y(c) + 1); }
+  cellOf(s) { const m = /^([a-z])(\d+)$/.exec(s || ''); return m ? this.at(m[1].charCodeAt(0) - 97, +m[2] - 1) : -1; }
+  /** Centre of a cell in board units (one cell = 1 unit; y grows upward). */
+  xy(c) { return [this.x(c) + 0.5, this.y(c) + 0.5]; }
+}
+
+/** A hexagon of hexagons with flat-topped cells (Gliński's board has radius 5 = 91 cells).
+ *  Axial coordinates (q, r): q is the file (left to right), r goes up the file.
+ *  The six orthogonal neighbours are (0,±1), (±1,0), (1,-1), (-1,1); the six diagonals sit between them. */
+class HexGrid {
+  constructor(radius) {
+    this.kind = 'hex';
+    this.radius = radius; this.colors = 3;
+    this.q = []; this.r = []; this.index = new Map();
+    for (let q = -radius; q <= radius; q++) {
+      for (let r = Math.max(-radius, -radius - q); r <= Math.min(radius, radius - q); r++) {
+        this.index.set(q + ',' + r, this.q.length);
+        this.q.push(q); this.r.push(r);
+      }
+    }
+    this.size = this.q.length;
+    this.dirs = {
+      orth: [[0, 1], [1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1]],
+      diag: [[1, 1], [2, -1], [1, -2], [-1, -1], [-2, 1], [-1, 2]],
+    };
+  }
+  at(q, r) { const v = this.index.get(q + ',' + r); return v === undefined ? -1 : v; }
+  step(c, d) { return this.at(this.q[c] + d[0], this.r[c] + d[1]); }
+  ray(c, d) { const out = []; for (let n = this.step(c, d); n >= 0; n = this.step(n, d)) out.push(n); return out; }
+  /** Three cell shades: 0, 1, 2. Neighbours never share a shade; diagonal steps keep it. */
+  colorOf(c) { return (((this.q[c] - this.r[c]) % 3) + 3) % 3; }
+  /** Gliński names: files a..l without j, ranks counted from the bottom of each file. */
+  name(c) {
+    const q = this.q[c], rmin = Math.max(-this.radius, -this.radius - q);
+    return 'abcdefghiklmnopq'[q + this.radius] + (this.r[c] - rmin + 1);
+  }
+  cellOf(s) {
+    const m = /^([a-z])(\d+)$/.exec(s || ''); if (!m) return -1;
+    const f = 'abcdefghiklmnopq'.indexOf(m[1]); if (f < 0) return -1;
+    const q = f - this.radius, rmin = Math.max(-this.radius, -this.radius - q);
+    return this.at(q, rmin + +m[2] - 1);
+  }
+  /** Centre in board units: neighbouring centres are sqrt(3) apart (hex side = 1). */
+  xy(c) { return [1.5 * this.q[c], Math.sqrt(3) * (this.r[c] + this.q[c] / 2)]; }
+}
+
+// ================================================================== variants
+// Each rules module registers itself here with the same interface:
+//   new V(posString?)  .load(str) .toString()  .turn  .legalMoves()  .make(m)  .undo()
+//   .result() -> null | { winner: 0|1|null, reason }   .moveId(m) / .parseMove(str)   .san(m)
+//   static id, name, grid, START
+const VARIANTS = {};
+
+// ================================================================== session
+/** One game, whoever is moving: touch, AI or (later) another phone all go through play(). */
+class Session {
+  constructor(variantId, start, mode = 'pass') {
+    const V = VARIANTS[variantId];
+    if (!V) throw new Error('unknown variant ' + variantId);
+    this.variant = variantId; this.mode = mode;
+    this.start = start || V.START;
+    this.pos = new V(this.start);
+    this.moves = [];   // move ids ('e2e4', 'e7e8q')
+    this.sans = [];    // the same moves in algebraic notation ('e4', 'e8=Q+')
+    this.result = this.pos.result();
+  }
+  get turn() { return this.pos.turn; }
+  legal() { return this.result ? [] : this.pos.legalMoves(); }
+  /** Plays a move (a move object from legal(), or its id). Returns { move, san } or null if it isn't legal. */
+  play(m) {
+    if (this.result) return null;
+    const id = typeof m === 'string' ? m : this.pos.moveId(m);
+    const move = this.pos.legalMoves().find(x => this.pos.moveId(x) === id);
+    if (!move) return null;
+    const san = this.pos.san(move);
+    this.pos.make(move);
+    this.moves.push(id); this.sans.push(san);
+    this.result = this.pos.result();
+    return { move, san };
+  }
+  /** Takes back the last move. Returns false if there's nothing to undo. */
+  undo() {
+    if (!this.moves.length) return false;
+    this.pos.undo(); this.moves.pop(); this.sans.pop();
+    this.result = this.pos.result();
+    return true;
+  }
+  serialize() { return { v: this.variant, mode: this.mode, start: this.start, moves: this.moves.slice() }; }
+  static restore(data) {
+    if (!data || !VARIANTS[data.v]) return null;
+    try {
+      const s = new Session(data.v, data.start, data.mode);
+      for (const id of data.moves || []) if (!s.play(id)) return null;
+      return s;
+    } catch (e) { return null; }
+  }
+}
+
+// ================================================================== saves
+const SAVE_KEY = 'kingsroad.v1';
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, games: {} };
+const SAVE = (() => {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
+  return Object.assign({}, SAVE_DEFAULTS, s, { games: Object.assign({}, s.games) });
+})();
+function saveNow() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* storage full or blocked */ }
+}
+/** Saves (or clears, when the game is over) the game in a slot such as 'chess.pass'. */
+function storeGame(slot, session) {
+  if (session && !session.result && session.moves.length) SAVE.games[slot] = session.serialize();
+  else delete SAVE.games[slot];
+  saveNow();
+}
+const loadGame = slot => Session.restore(SAVE.games[slot]);
+
+if (typeof module !== 'undefined') {
+  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, Session, SAVE, saveNow, storeGame, loadGame };
+}
