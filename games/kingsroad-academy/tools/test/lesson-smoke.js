@@ -20,7 +20,9 @@ const path = require('path');
   const L = () => K(() => { const l = KINGSROAD.S.lesson; return l && { i: l.run.i, phase: l.phase, slips: l.run.slips, moves: l.run.stepMoves, fen: KINGSROAD.S.session.pos.toString() }; });
 
   await shot('l00_title');
-  check(await K(() => KINGSROAD.button('camp')), 'CAMPAIGN starts lesson 1');
+  check(await K(() => KINGSROAD.button('camp') && KINGSROAD.S.screen === 'map'), 'CAMPAIGN opens the map');
+  await wait(0.3);
+  check(await K(() => KINGSROAD.button('node0') && KINGSROAD.button('card_play')), 'lesson 1 from the map');
   await wait(1.2); await shot('l01_read');
   check((await L()).phase === 'read', 'first step is a read step');
   // tapping the board does nothing while reading
@@ -75,12 +77,12 @@ const path = require('path');
   await wait(3); await shot('l11_complete');
   const saved = await K(() => JSON.parse(localStorage.getItem('kingsroad.v1')).lessons);
   check(saved.c01 && saved.c01.stars === 2, `stars saved (${JSON.stringify(saved)})`);
-  check(await K(() => KINGSROAD.button('l_menu')), 'MENU');
-  await wait(0.5); await shot('l12_title_stars');
-  check(await K(() => KINGSROAD.S.screen === 'title' && !KINGSROAD.S.lesson), 'back on the title');
+  check(await K(() => KINGSROAD.button('l_menu')), 'MAP');
+  await wait(0.5); await shot('l12_map_stars');
+  check(await K(() => KINGSROAD.S.screen === 'map' && !KINGSROAD.S.lesson), 'back on the map');
 
   // a flawless replay gives three stars
-  check(await K(() => KINGSROAD.S.lesson === null), 'title'); await K(() => KINGSROAD.startLesson(0)); // CAMPAIGN now offers lesson 2
+  await K(() => KINGSROAD.startLesson(0));
   const ids = ['', 'd4d8', 'd8a8', 'a8a1', '', 'a1a3 a3h3 h3h8', '', 'd1d6', 'a1a6 a6f6 f6f2'];
   for (const st of ids) {
     if (!st) { await wait(0.4); await K(() => KINGSROAD.button('l_continue')); continue; }

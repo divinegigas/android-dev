@@ -258,13 +258,48 @@ class LessonRun {
   }
 }
 
+// ================================================================== the campaign: 20 lessons in three tiers
+// Each tier ends with a boss lesson. A tier's boss can be challenged as soon as the tier is reached, which skips
+// the lessons before it; beating the boss completes the tier, opens the next one, and leaves every lesson in it
+// open to play for stars.
+const CAMPAIGN = {
+  size: 20,
+  tiers: [
+    { n: 1, name: 'Basics', desc: 'How every piece moves', from: 0, to: 5, boss: 'Beat Pupil in a full game', reward: 'cartoony' },
+    { n: 2, name: 'Guided Puzzles', desc: 'Tactics, with hints', from: 6, to: 14, boss: 'The review set' },
+    { n: 3, name: 'Challenges', desc: 'No hints. Prove it.', from: 15, to: 19, boss: 'The final position', reward: 'cgi' },
+  ],
+};
+/** Where the player stands in a variant's campaign. `lessons` is SAVE.lessons ({ id: { stars } }).
+ *  Returns { nodes: [{ i, def, tier, boss, done, stars, open, skip }], tiers: [{ reached, complete }], current }. */
+function campaignState(variant, lessons) {
+  const defs = LESSONS[variant] || [];
+  const done = i => !!(defs[i] && lessons[defs[i].id] && lessons[defs[i].id].stars > 0);
+  const tiers = [];
+  CAMPAIGN.tiers.forEach((t, k) => {
+    const reached = k === 0 || tiers[k - 1].complete;
+    tiers.push({ reached, complete: reached && done(t.to) });
+  });
+  const nodes = [];
+  for (let i = 0; i < CAMPAIGN.size; i++) {
+    const k = CAMPAIGN.tiers.findIndex(t => i >= t.from && i <= t.to), t = CAMPAIGN.tiers[k], ts = tiers[k];
+    const def = defs[i] || null, boss = i === t.to;
+    const inOrder = i === t.from || done(i - 1);
+    const open = !!def && ts.reached && (inOrder || ts.complete || done(i) || boss);
+    nodes.push({ i, def, tier: k, boss, done: done(i), stars: def && lessons[def.id] ? lessons[def.id].stars : 0, open,
+      skip: open && boss && !inOrder && !ts.complete && !done(i) });
+  }
+  const cur = nodes.find(n => n.open && !n.done && !n.skip);
+  return { nodes, tiers, current: cur ? cur.i : -1 };
+}
+
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {} };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {} };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
-  return Object.assign({}, SAVE_DEFAULTS, s, { games: Object.assign({}, s.games), lessons: Object.assign({}, s.lessons) });
+  return Object.assign({}, SAVE_DEFAULTS, s, { games: Object.assign({}, s.games), lessons: Object.assign({}, s.lessons), rewards: Object.assign({}, s.rewards) });
 })();
 function saveNow() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* storage full or blocked */ }
@@ -278,5 +313,5 @@ function storeGame(slot, session) {
 const loadGame = slot => Session.restore(SAVE.games[slot]);
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, Session, SAVE, saveNow, storeGame, loadGame };
+  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, Session, SAVE, saveNow, storeGame, loadGame };
 }

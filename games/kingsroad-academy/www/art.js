@@ -418,7 +418,7 @@ function startGame(session) {
   else maybeStartAI();
 }
 function toTitle() {
-  if (S.session && !S.lesson) storeGame(S.slot, S.session);
+  if (S.session && !S.lesson && S.screen === 'game') storeGame(S.slot, S.session);
   S.screen = 'title'; S.over = null; S.promo = null; S.ai = null; S.lesson = null;
 }
 /** A fresh game with the same settings as the current one (pass & play, or the same computer level and side). */
@@ -557,11 +557,6 @@ function startLesson(idx) {
   enterLessonStep(true);
   sfx('castle', 0.8);
 }
-/** The first lesson not finished yet (or the last one, when all are done). Until the campaign map arrives. */
-function nextLessonIdx() {
-  const i = LESSONS.chess.findIndex(d => !SAVE.lessons[d.id]);
-  return i < 0 ? LESSONS.chess.length - 1 : i;
-}
 function enterLessonStep(fresh) {
   const Ls = S.lesson, run = Ls.run;
   if (fresh) { S.session = run.session; S.anims = []; S.fades = []; }
@@ -662,6 +657,252 @@ function finishLesson() {
   Ls.done = { t0: S.now + 0.4, stars: run.stars };
   setTimeoutFx(0.4, () => { sfx('fanfare', 0.9); buzz([40, 60, 40, 60, 160]); for (let k = 0; k < 3; k++) setTimeoutFx(k * 0.3, () => confetti(70)); });
   for (let k = 0; k < run.stars; k++) setTimeoutFx(1.6 + k * 0.38, () => { sfx('star' + k); buzz(30); const p = starPos(k); burst(p, 22, ['#fff0c2', '#ffd27a', '#ffffff'], 1.1); });
+}
+
+// ================================================================== the campaign map
+// A winding path down through the three tiers. Tap a lesson for its card; the Basics boss can be challenged early.
+const MAP_ROW = 86, MAP_BANNER = 96, MAP_BOSS = 104; // heights in units
+function openMap(focus) {
+  S.screen = 'map'; S.lesson = null; S.over = null; S.ai = null; S.review = null; S.list = null; S.promo = null; S.setup = null;
+  S.toast = null; S.anims = []; S.fades = [];
+  const st = campaignState('chess', SAVE.lessons);
+  S.map = { scroll: 0, drag: null, sel: -1, selT0: 0, reward: null, t0: S.now };
+  const lay = mapLayout();
+  const fi = focus !== undefined ? focus : st.current >= 0 ? st.current : 0;
+  S.map.scroll = clamp(lay.nodes[fi].y - lay.viewH * 0.45, 0, lay.maxScroll);
+  // a tier finished for the first time: its reward ceremony
+  st.tiers.forEach((t, k) => {
+    const key = 'tier' + (k + 1);
+    if (t.complete && !SAVE.rewards[key] && !S.map.reward) {
+      SAVE.rewards[key] = true; saveNow();
+      S.map.reward = { tier: k, t0: S.now + 0.3 };
+      setTimeoutFx(0.3, () => { sfx('fanfare', 1); buzz([40, 60, 40, 60, 200]); for (let i = 0; i < 4; i++) setTimeoutFx(i * 0.3, () => confetti(80)); });
+      setTimeoutFx(1.9, () => { sfx('star2'); burst([L.W / 2, L.H * 0.42], 40, ['#fff0c2', '#ffd27a', '#ffffff'], 1.6); });
+    }
+  });
+}
+/** Node and banner positions in content space (y measured from the top of the scrolling area). */
+function mapLayout() {
+  const u = L.u, W = L.W, top = L.safeTop + 64 * u, bottom = L.H - L.safeBottom;
+  const viewH = bottom - top;
+  const nodes = [], banners = [];
+  let y = 10 * u, j = 0;
+  CAMPAIGN.tiers.forEach((t, k) => {
+    banners.push({ k, y }); y += MAP_BANNER * u;
+    for (let i = t.from; i <= t.to; i++) {
+      const boss = i === t.to;
+      if (boss) y += 14 * u;
+      const x = boss ? W / 2 : W / 2 + Math.sin(j * 1.05 + 0.6) * Math.min(96 * u, W * 0.26);
+      nodes.push({ i, x, y: y + (boss ? 40 : 34) * u, r: (boss ? 34 : 24) * u });
+      y += (boss ? MAP_BOSS + 20 : MAP_ROW) * u; j++;
+    }
+    y += 10 * u;
+  });
+  return { top, viewH, nodes, banners, height: y, maxScroll: Math.max(0, y - viewH + 170 * u) };
+}
+function mapStarTotal(st) { return st.nodes.reduce((a, n) => a + n.stars, 0); }
+
+function drawMap(c) {
+  const u = L.u, W = L.W, M = S.map, st = campaignState('chess', SAVE.lessons), lay = mapLayout();
+  M.scroll = clamp(M.scroll, 0, lay.maxScroll);
+  const top = lay.top, sy = y => top + y - M.scroll; // content y -> screen y
+  // tap anywhere empty to close the card
+  S.buttons.push({ id: 'map_bg', r: [0, top, W, lay.viewH], fn: () => { if (M.sel >= 0) { M.sel = -1; sfx('tick', 0.5); } } });
+  c.save(); c.beginPath(); c.rect(0, top, W, lay.viewH); c.clip();
+  // the path between lessons: gold where you've been, dashed ahead
+  for (let n = 1; n < lay.nodes.length; n++) {
+    const a = lay.nodes[n - 1], b = lay.nodes[n], walked = st.nodes[n - 1].done && (st.nodes[n].done || st.nodes[n].open);
+    const ay = sy(a.y), by = sy(b.y);
+    if (by < top - 60 * u || ay > top + lay.viewH + 60 * u) continue;
+    const mx = (a.x + b.x) / 2 + (b.x > a.x ? -1 : 1) * 20 * u, my = (ay + by) / 2;
+    c.beginPath(); c.moveTo(a.x, ay); c.quadraticCurveTo(mx, my, b.x, by);
+    if (walked) { c.setLineDash([]); c.lineWidth = 5 * u; c.strokeStyle = 'rgba(227,181,90,0.75)'; }
+    else { c.setLineDash([3 * u, 7 * u]); c.lineWidth = 4 * u; c.strokeStyle = 'rgba(227,181,90,0.28)'; }
+    c.lineCap = 'round'; c.stroke();
+  }
+  c.setLineDash([]);
+  // tier banners
+  for (const b of lay.banners) {
+    const y = sy(b.y), t = CAMPAIGN.tiers[b.k], ts = st.tiers[b.k];
+    if (y > top + lay.viewH || y + MAP_BANNER * u < top) continue;
+    const bw = Math.min(W - 24 * u, 330 * u), bx = W / 2 - bw / 2, bh = 70 * u;
+    woodPanel(c, bx, y, bw, bh, 12 * u, { edge: ts.complete ? PAL.gold : ts.reached ? 'rgba(227,181,90,0.6)' : 'rgba(227,181,90,0.25)', lw: ts.complete ? 2 : 1.2,
+      top: ts.reached ? '#5a2e16' : '#2e180c', bottom: ts.reached ? '#2a140a' : '#1a0d06' });
+    const tierStars = st.nodes.filter(n => n.tier === b.k).reduce((a, n) => a + n.stars, 0), max = (t.to - t.from + 1) * 3;
+    text(c, `TIER ${t.n}`, bx + 16 * u, y + 18 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.85)', spacing: 2 * u });
+    text(c, t.name.toUpperCase(), bx + 16 * u, y + 39 * u, 19 * u, { align: 'left', color: ts.reached ? PAL.goldLight : 'rgba(246,230,196,0.4)', spacing: 1.5 * u });
+    text(c, t.desc, bx + 16 * u, y + 58 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: ts.reached ? 'rgba(246,230,196,0.7)' : 'rgba(246,230,196,0.35)' });
+    const right = ts.complete ? 'COMPLETE ✓' : ts.reached ? `★ ${tierStars} / ${max}` : '🔒 LOCKED';
+    text(c, right, bx + bw - 14 * u, y + 20 * u, 11 * u, { align: 'right', font: F_UI, weight: 600, color: ts.complete ? '#bfe08a' : ts.reached ? PAL.gold : 'rgba(246,230,196,0.4)', spacing: 1 * u });
+    if (!ts.reached) text(c, `Beat the Tier ${t.n - 1} boss`, bx + bw - 14 * u, y + 40 * u, 10 * u, { align: 'right', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.4)' });
+  }
+  // lessons
+  for (const p of lay.nodes) {
+    const n = st.nodes[p.i], y = sy(p.y);
+    if (y < top - 80 * u || y > top + lay.viewH + 80 * u) continue;
+    drawMapNode(c, p.x, y, p.r, n, p.i === st.current, M.sel === p.i);
+    if (y > top && y < top + lay.viewH) S.buttons.push({ id: 'node' + p.i, r: [p.x - p.r - 8 * u, y - p.r - 8 * u, (p.r + 8 * u) * 2, (p.r + 8 * u) * 2 + 16 * u], fn: () => selectNode(p.i) });
+    // label beside the node (or under the boss)
+    const def = n.def, name = def ? def.title.toUpperCase() : 'COMING SOON';
+    const dim = n.open ? 1 : def ? 0.45 : 0.3;
+    if (n.boss) {
+      text(c, (def ? 'BOSS · ' : '') + name, W / 2, y + p.r + 22 * u, 13 * u, { color: `rgba(255,240,194,${dim})`, spacing: 2 * u });
+      if (n.skip) {
+        const pulse = 0.5 + 0.5 * Math.sin(S.now * 4);
+        c.fillStyle = `rgba(200,60,30,${0.75 + 0.25 * pulse})`; c.beginPath(); c.roundRect(W / 2 - 56 * u, y + p.r + 34 * u, 112 * u, 20 * u, 10 * u); c.fill();
+        text(c, 'SKIP AHEAD?', W / 2, y + p.r + 44.5 * u, 10 * u, { font: F_UI, weight: 600, color: '#fff0e0', spacing: 1.5 * u });
+      } else if (n.done) drawStarRow(c, W / 2, y + p.r + 42 * u, n.stars, 7 * u);
+    } else {
+      const right = p.x < W / 2 + 10 * u, lx = right ? p.x + p.r + 12 * u : p.x - p.r - 12 * u;
+      text(c, `LESSON ${p.i + 1}`, lx, y - 9 * u, 9.5 * u, { align: right ? 'left' : 'right', font: F_UI, weight: 600, color: `rgba(227,181,90,${0.85 * dim})`, spacing: 1.5 * u });
+      text(c, name, lx, y + 8 * u, 13 * u, { align: right ? 'left' : 'right', color: `rgba(246,230,196,${dim})`, spacing: 0.5 * u });
+      if (n.done) drawStarRow(c, right ? lx + 21 * u : lx - 21 * u, y + 26 * u, n.stars, 6 * u);
+    }
+  }
+  c.restore();
+  // fades at the top and bottom of the scrolling area
+  const fg = c.createLinearGradient(0, top, 0, top + 24 * u); fg.addColorStop(0, 'rgba(18,9,4,0.9)'); fg.addColorStop(1, 'rgba(18,9,4,0)');
+  c.fillStyle = fg; c.fillRect(0, top, W, 24 * u);
+  // header
+  button(c, 'map_menu', [10 * u, L.safeTop + 12 * u, 74 * u, 34 * u], '◂ MENU', 13 * u, {}, () => { sfx('click'); toTitle(); });
+  text(c, 'CAMPAIGN', W / 2, L.safeTop + 24 * u, 17 * u, { color: PAL.goldLight, spacing: 3 * u });
+  text(c, 'CHESS', W / 2, L.safeTop + 42 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 2 * u });
+  drawStar(c, W - 66 * u, L.safeTop + 29 * u, 9 * u, true);
+  text(c, `${mapStarTotal(st)}`, W - 52 * u, L.safeTop + 30 * u, 15 * u, { align: 'left', font: F_UI, weight: 600, color: PAL.goldLight });
+  text(c, `/ ${CAMPAIGN.size * 3}`, W - 52 * u, L.safeTop + 46 * u, 9 * u, { align: 'left', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.55)' });
+  if (M.sel >= 0) drawNodeCard(c, st);
+  if (M.reward) drawTierReward(c);
+}
+function drawStarRow(c, x, y, n, r) {
+  for (let k = 0; k < 3; k++) drawStar(c, x + (k - 1) * r * 2.4, y, r, k < n);
+}
+function drawMapNode(c, x, y, r, n, current, sel) {
+  const u = L.u, pulse = 0.5 + 0.5 * Math.sin(S.now * 4);
+  if (current || sel) { // a warm glow under the lesson to play next
+    const g = c.createRadialGradient(x, y, r * 0.5, x, y, r * 2.2);
+    g.addColorStop(0, `rgba(255,210,110,${sel ? 0.55 : 0.3 + 0.25 * pulse})`); g.addColorStop(1, 'rgba(255,210,110,0)');
+    c.fillStyle = g; c.fillRect(x - r * 2.2, y - r * 2.2, r * 4.4, r * 4.4);
+  }
+  if (n.boss) {
+    c.save(); if (!n.open && !n.done) c.globalAlpha = 0.45;
+    shield(c, x, y - 2 * u, r * 0.95);
+    const ks = r * 1.45; c.drawImage(ART.crest, x - ks / 2, y - ks / 2 - 4 * u, ks, ks);
+    c.restore();
+    if (!n.open) drawLock(c, x + r * 0.7, y + r * 0.6, 9 * u);
+    if (n.done) { c.fillStyle = '#9fd060'; c.beginPath(); c.arc(x + r * 0.75, y + r * 0.65, 10 * u, 0, Math.PI * 2); c.fill(); text(c, '✓', x + r * 0.75, y + r * 0.65 + 0.5 * u, 12 * u, { font: F_UI, weight: 700, color: '#1a0c04' }); }
+    return;
+  }
+  const bounce = current ? Math.abs(Math.sin(S.now * 3)) * 3 * u : 0;
+  y -= bounce;
+  c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.ellipse(x, y + r + bounce + 2 * u, r * 0.8, 4 * u, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+  if (n.done) c.fillStyle = goldFill(c, y - r, y + r);
+  else if (n.open) { const g = c.createLinearGradient(0, y - r, 0, y + r); g.addColorStop(0, '#7a4220'); g.addColorStop(1, '#3a1c0c'); c.fillStyle = g; }
+  else c.fillStyle = '#24130a';
+  c.fill();
+  c.lineWidth = (n.open || n.done ? 3 : 1.5) * u; c.strokeStyle = n.done ? '#fff6d6' : n.open ? PAL.gold : 'rgba(227,181,90,0.3)';
+  if (!n.def) c.setLineDash([3 * u, 4 * u]);
+  c.stroke(); c.setLineDash([]);
+  if (n.def && !n.open) drawLock(c, x, y, 8 * u);
+  else text(c, n.def ? String(n.i + 1) : '?', x, y + 1 * u, 18 * u, { color: n.done ? '#3a1c06' : n.def ? PAL.goldLight : 'rgba(246,230,196,0.3)' });
+}
+function drawLock(c, x, y, s) {
+  c.save(); c.strokeStyle = 'rgba(227,181,90,0.7)'; c.fillStyle = 'rgba(227,181,90,0.7)'; c.lineWidth = s * 0.28;
+  c.beginPath(); c.arc(x, y - s * 0.25, s * 0.5, Math.PI, 0); c.stroke();
+  c.beginPath(); c.roundRect(x - s * 0.75, y - s * 0.25, s * 1.5, s * 1.1, s * 0.2); c.fill();
+  c.restore();
+}
+function selectNode(i) {
+  const M = S.map;
+  if (M.sel === i) { M.sel = -1; sfx('tick', 0.5); return; }
+  M.sel = i; M.selT0 = S.now; sfx('click');
+  // keep the chosen lesson above the card
+  const lay = mapLayout(), p = lay.nodes[i], sy = lay.top + p.y - M.scroll, cardTop = L.H - L.safeBottom - 190 * L.u;
+  if (sy + p.r + 40 * L.u > cardTop) M.scroll = clamp(M.scroll + sy + p.r + 40 * L.u - cardTop, 0, lay.maxScroll);
+}
+/** The card that slides up for the chosen lesson: what it is, your stars, and PLAY (or why it's locked). */
+function drawNodeCard(c, st) {
+  const u = L.u, W = L.W, M = S.map, n = st.nodes[M.sel], def = n.def, t = CAMPAIGN.tiers[n.tier];
+  const ch = 184 * u, slide = 1 - ease((S.now - M.selT0) / 0.25);
+  const x = 10 * u, w = W - 20 * u, y = L.H - L.safeBottom - ch - 8 * u + slide * (ch + 20 * u);
+  S.buttons.push({ id: 'card_bg', r: [x, y, w, ch], fn: null }); // taps on the card don't close it
+  woodPanel(c, x, y, w, ch, 16 * u, { edge: n.skip ? '#ff8a6a' : PAL.gold, lw: 2, top: '#5a2e16', bottom: '#24100a' });
+  const cx = W / 2;
+  let kicker = `TIER ${t.n} · LESSON ${n.i + 1}`;
+  if (n.boss) kicker = `TIER ${t.n} BOSS · LESSON ${n.i + 1}`;
+  text(c, kicker, cx, y + 20 * u, 10 * u, { font: F_UI, weight: 600, color: n.skip ? '#ffb89a' : 'rgba(227,181,90,0.9)', spacing: 2 * u });
+  text(c, def ? def.title.toUpperCase() : 'COMING SOON', cx, y + 46 * u, 22 * u, { color: PAL.goldLight, spacing: 1.5 * u });
+  let line = def ? def.subtitle : 'This lesson is still being written.', line2 = '';
+  if (n.skip) { line = 'Already know how the pieces move? Skip the Basics:'; line2 = `${t.boss[0].toLowerCase() + t.boss.slice(1)} to complete Tier ${t.n}. The lessons stay open.`; }
+  else if (def && !n.open) {
+    const ts = st.tiers[n.tier];
+    line = ts.reached ? `Finish lesson ${n.i} to open this one.` : `Complete Tier ${t.n - 1} to open this tier.`;
+    line2 = ts.reached && n.tier === 0 ? `Or skip ahead: challenge the boss, lesson ${t.to + 1}.` : '';
+  }
+  text(c, line, cx, y + 72 * u, 12.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.8)' });
+  if (line2) text(c, line2, cx, y + 90 * u, 12.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.8)' });
+  else if (def && n.open) drawStarRow(c, cx, y + 96 * u, n.stars, 10 * u);
+  const by = y + ch - 66 * u;
+  if (n.open) {
+    const label = n.skip ? 'CHALLENGE THE BOSS' : n.done ? '↺ PLAY AGAIN' : n.boss ? 'FACE THE BOSS' : 'PLAY  ▸';
+    button(c, 'card_play', [cx - 140 * u, by, 280 * u, 50 * u], label, 17 * u, { hot: true }, () => startLesson(n.i));
+  } else button(c, 'card_play', [cx - 140 * u, by, 280 * u, 50 * u], def ? '🔒 LOCKED' : 'COMING SOON', 16 * u, { disabled: true }, null);
+}
+/** A tier finished for the first time: big banner, the shield, and what it unlocked. */
+function drawTierReward(c) {
+  const u = L.u, W = L.W, R = S.map.reward, t = S.now - R.t0, tier = CAMPAIGN.tiers[R.tier];
+  if (t < 0) return;
+  S.buttons.push({ id: 'reward_bg', r: [0, 0, W, L.H], fn: null });
+  const fade = ease(t / 0.4), cy = L.H * 0.42;
+  c.fillStyle = `rgba(8,4,2,${0.85 * fade})`; c.fillRect(0, 0, W, L.H);
+  c.save(); c.translate(W / 2, cy - 40 * u); c.rotate(S.now * 0.3); c.globalAlpha = fade;
+  for (let i = 0; i < 20; i++) {
+    c.rotate(Math.PI / 10);
+    const rg = c.createLinearGradient(0, 0, 0, -L.H * 0.7);
+    rg.addColorStop(0, 'rgba(255,214,120,0.34)'); rg.addColorStop(1, 'rgba(255,214,120,0)');
+    c.fillStyle = rg; c.beginPath(); c.moveTo(0, 0); c.lineTo(-W * 0.07, -L.H * 0.7); c.lineTo(W * 0.07, -L.H * 0.7); c.closePath(); c.fill();
+  }
+  c.restore();
+  // the shield drops in
+  const st = ease((t - 0.2) / 0.5), sc = 0.4 + 0.6 * st;
+  c.save(); c.globalAlpha = st; c.translate(W / 2, cy - 130 * u); c.scale(sc, sc);
+  shield(c, 0, 0, 62 * u); const ks = ART.crest.width; c.drawImage(ART.crest, -ks / 2, -ks / 2 - 2 * u);
+  c.restore();
+  c.globalAlpha = ease((t - 0.5) / 0.4);
+  text(c, `TIER ${tier.n}`, W / 2, cy - 22 * u, 16 * u, { color: PAL.cream, spacing: 8 * u, shadow: 'rgba(0,0,0,0.6)' });
+  c.globalAlpha = 1;
+  const word = 'COMPLETE', size = 42 * u;
+  c.save(); c.font = `900 ${size}px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  let x = W / 2 - c.measureText(word).width / 2;
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i], cw = c.measureText(ch).width, lt = clamp((t - 0.7 - i * 0.06) / 0.18, 0, 1);
+    if (lt > 0) {
+      const s2 = 1 + 1.4 * (1 - ease(lt));
+      c.save(); c.translate(x + cw / 2, cy + 18 * u); c.scale(s2, s2); c.globalAlpha = lt;
+      c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillText(ch, 0, 4 * u); c.fillStyle = goldFill(c, -size / 2, size / 2); c.fillText(ch, 0, 0);
+      c.restore();
+    }
+    x += cw;
+  }
+  c.restore();
+  const a2 = ease((t - 1.6) / 0.4);
+  if (a2 > 0) {
+    c.globalAlpha = a2;
+    text(c, `${tier.name.toUpperCase()} MASTERED`, W / 2, cy + 58 * u, 15 * u, { color: PAL.goldLight, spacing: 3 * u, shadow: 'rgba(0,0,0,0.6)' });
+    let y = cy + 92 * u;
+    if (tier.reward) {
+      const pulse = 0.5 + 0.5 * Math.sin(S.now * 4), bw = 290 * u;
+      woodPanel(c, W / 2 - bw / 2, y - 22 * u, bw, 54 * u, 12 * u, { edge: `rgba(255,214,120,${0.6 + 0.4 * pulse})`, lw: 2 });
+      text(c, 'UNLOCKED', W / 2, y - 8 * u, 10 * u, { font: F_UI, weight: 600, color: PAL.gold, spacing: 3 * u });
+      text(c, tier.reward === 'cartoony' ? 'THE CARTOONY SKIN' : 'THE 90s CGI SKIN', W / 2, y + 13 * u, 17 * u, { color: PAL.goldLight, spacing: 1.5 * u });
+      text(c, 'skins arrive in a later stage', W / 2, y + 44 * u, 10 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.5)' });
+      y += 66 * u;
+    }
+    const next = CAMPAIGN.tiers[R.tier + 1];
+    if (next) text(c, `TIER ${next.n} · ${next.name.toUpperCase()} IS OPEN`, W / 2, y + 6 * u, 12 * u, { font: F_UI, weight: 600, color: '#bfe08a', spacing: 1.5 * u });
+    c.globalAlpha = 1;
+  }
+  if (t > 2.2) button(c, 'reward_ok', [W / 2 - 120 * u, cy + 190 * u, 240 * u, 50 * u], 'ONWARD  ▸', 18 * u, { hot: true }, () => { S.map.reward = null; sfx('click'); });
 }
 
 // ================================================================== looking back: the move list and review
@@ -832,6 +1073,7 @@ function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(BG, 0, 0);
   if (S.screen === 'title') { drawTitle(ctx); if (S.setup) drawSetup(ctx); }
+  else if (S.screen === 'map') drawMap(ctx);
   else drawGame(ctx);
   drawFx(ctx);
 }
@@ -906,7 +1148,7 @@ function drawTitle(c) {
     text(c, v.name, x + 64 * u, y + th / 2 - 10 * u, (v.name.length > 7 ? 13 : 16) * u, { align: 'left', color: v.ready ? PAL.goldLight : 'rgba(246,230,196,0.5)' });
     text(c, v.sub, x + 64 * u, y + th / 2 + 8 * u, 10 * u, { align: 'left', font: F_UI, weight: 500, color: v.ready ? 'rgba(246,230,196,0.8)' : 'rgba(246,230,196,0.35)' });
     if (!v.ready) text(c, 'COMING SOON', x + 64 * u, y + th / 2 + 23 * u, 9 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.55)', spacing: 1 * u });
-    else text(c, '20 LESSONS SOON', x + 64 * u, y + th / 2 + 23 * u, 9 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.75)', spacing: 1 * u });
+    else text(c, `${LESSONS.chess.length} OF ${CAMPAIGN.size} LESSONS`, x + 64 * u, y + th / 2 + 23 * u, 9 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.75)', spacing: 1 * u });
     c.restore();
     S.buttons.push({ id: 'v_' + v.id, r: [x, y, tw, th], fn: () => {
       if (v.ready) { sfx('tick'); return; }
@@ -939,8 +1181,8 @@ function drawTitle(c) {
     storeGame('chess.pass', null); startGame(new Session('chess', null, 'pass')); sfx('castle', 0.8);
   });
   by += bh + 10 * u;
-  const li = nextLessonIdx(), l1 = LESSONS.chess[li], got = (SAVE.lessons[l1.id] || {}).stars || 0;
-  button(c, 'camp', [bx, by, bw, 42 * u], 'CAMPAIGN', 14 * u, { sub: `lesson ${li + 1} · ${l1.title.toLowerCase()}${got ? '  ' + '★'.repeat(got) + '☆'.repeat(3 - got) : ''}` }, () => startLesson(li));
+  const cst = campaignState('chess', SAVE.lessons), cur = cst.current >= 0 ? LESSONS.chess[cst.current] : null;
+  button(c, 'camp', [bx, by, bw, 42 * u], 'CAMPAIGN', 14 * u, { sub: `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · next: ${cur.title.toLowerCase()}` : ''}` }, () => openMap());
   by += 42 * u + 16 * u;
   // settings
   const sw = (bw - 20 * u) / 3;
@@ -1072,8 +1314,9 @@ function variantIcon(c, id, x, y, on) {
 function drawGame(c) {
   const u = L.u, W = L.W, s = S.session;
   // top bar
-  button(c, 'menu', [10 * u, L.top + 4 * u, 74 * u, 34 * u], '◂ MENU', 13 * u, {}, () => { sfx('click'); toTitle(); });
   const Ls = S.lesson;
+  if (Ls) button(c, 'menu', [10 * u, L.top + 4 * u, 74 * u, 34 * u], '◂ MAP', 13 * u, {}, () => { sfx('click'); openMap(Ls.idx); });
+  else button(c, 'menu', [10 * u, L.top + 4 * u, 74 * u, 34 * u], '◂ MENU', 13 * u, {}, () => { sfx('click'); toTitle(); });
   if (!Ls) button(c, 'flip', [W - 84 * u, L.top + 4 * u, 74 * u, 34 * u], 'FLIP ⟲', 13 * u, {}, flipBoard);
   text(c, Ls ? 'LESSON ' + (Ls.idx + 1) : 'CHESS', W / 2, L.top + 15 * u, 16 * u, { color: PAL.goldLight, spacing: 3 * u });
   if (Ls) text(c, Ls.run.def.title.toUpperCase(), W / 2, L.top + 31 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 1.5 * u });
@@ -1289,11 +1532,13 @@ function drawLessonDone(c) {
     c.globalAlpha = 1;
   }
   if (t > 2.6) {
-    const by = cy + 170 * u, nextIdx = Ls.idx + 1, hasNext = nextIdx < LESSONS.chess.length;
-    button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], hasNext ? `NEXT: LESSON ${nextIdx + 1}` : 'NEXT LESSON', 17 * u,
-      { hot: hasNext, disabled: !hasNext, sub: hasNext ? '' : 'more lessons coming soon' }, () => startLesson(nextIdx));
+    // next: the lesson after this one if it's open, else (a tier just finished, or nothing written yet) the map
+    const by = cy + 170 * u, cst = campaignState('chess', SAVE.lessons), tierDone = cst.tiers.some((t, k) => t.complete && !SAVE.rewards['tier' + (k + 1)]);
+    const nx = cst.nodes[Ls.idx + 1], hasNext = !tierDone && nx && nx.open && !nx.skip;
+    if (hasNext) button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], `NEXT: LESSON ${nx.i + 1}`, 17 * u, { hot: true }, () => startLesson(nx.i));
+    else button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], tierDone ? 'TIER COMPLETE  ▸' : 'TO THE MAP  ▸', 17 * u, { hot: true }, () => { sfx('click'); openMap(Ls.idx); });
     button(c, 'l_replay', [W / 2 - 150 * u, by + 62 * u, 145 * u, 42 * u], '↺ REPLAY', 14 * u, {}, () => startLesson(Ls.idx));
-    button(c, 'l_menu', [W / 2 + 5 * u, by + 62 * u, 145 * u, 42 * u], 'MENU', 14 * u, {}, () => { sfx('click'); toTitle(); });
+    button(c, 'l_menu', [W / 2 + 5 * u, by + 62 * u, 145 * u, 42 * u], 'MAP', 14 * u, {}, () => { sfx('click'); openMap(Ls.idx); });
   }
 }
 
@@ -1557,7 +1802,8 @@ function drawOver(c) {
     if (S.lesson && win) button(c, 'l_collect', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'FINISH ★', 17 * u, { hot: true }, finishLesson);
     else if (S.lesson) button(c, 'l_retry', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'TRY AGAIN', 17 * u, { hot: true }, lessonGameRetry);
     else button(c, 'rematch', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'REMATCH', 17 * u, { hot: true }, newGame);
-    button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MENU', 17 * u, {}, () => { sfx('click'); toTitle(); });
+    if (S.lesson) button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MAP', 17 * u, {}, () => { sfx('click'); openMap(S.lesson.idx); });
+    else button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MENU', 17 * u, {}, () => { sfx('click'); toTitle(); });
     button(c, 'review', [W / 2 - 80 * u, by + 58 * u, 160 * u, 34 * u], 'SEE THE BOARD', 12 * u, {}, () => { o.shown = false; sfx('click'); });
   }
 }
@@ -1583,6 +1829,7 @@ function onDown(x, y) {
   const b = hitButton(x, y);
   // the move list scrolls by dragging (a drag cancels the tap on a row)
   if (S.list) { const R = listRect(); if (x >= R.x && x <= R.x + R.w && y >= R.y + R.head && y <= R.y + R.h) S.list.drag = { y0: y, s0: S.list.scroll, moved: false }; }
+  if (S.screen === 'map' && !S.map.reward && !(b && /^(card|map_menu)/.test(b.id))) S.map.drag = { y0: y, s0: S.map.scroll, moved: false };
   if (b) { S.pressed = b.id; return; }
   if (S.screen !== 'game' || S.flip || S.review) return;
   if (S.lesson && S.lesson.phase !== 'play') return;
@@ -1604,6 +1851,12 @@ function onDown(x, y) {
 }
 function onMove(x, y) {
   S.touch.x = x; S.touch.y = y;
+  const md = S.screen === 'map' && S.map.drag;
+  if (md) {
+    if (!md.moved && Math.abs(y - md.y0) > 8 * L.u) { md.moved = true; S.pressed = null; }
+    if (md.moved) S.map.scroll = Math.max(0, md.s0 - (y - md.y0));
+    return;
+  }
   const ld = S.list && S.list.drag;
   if (ld) {
     if (!ld.moved && Math.abs(y - ld.y0) > 8 * L.u) { ld.moved = true; S.pressed = null; }
@@ -1618,6 +1871,7 @@ function onMove(x, y) {
 function onUp(x, y) {
   S.touch.down = false;
   if (S.list && S.list.drag) { const moved = S.list.drag.moved; S.list.drag = null; if (moved) return; }
+  if (S.screen === 'map' && S.map.drag) { const moved = S.map.drag.moved; S.map.drag = null; if (moved) return; }
   if (S.pressed) {
     const b = hitButton(x, y), id = S.pressed;
     S.pressed = null;
@@ -1640,6 +1894,7 @@ cv.addEventListener('pointermove', e => { onMove(...pt(e)); e.preventDefault(); 
 cv.addEventListener('pointerup', e => { onUp(...pt(e)); e.preventDefault(); });
 cv.addEventListener('pointercancel', () => { S.touch.down = false; S.drag = null; S.pressed = null; });
 window.addEventListener('keydown', e => {
+  if (S.screen === 'map' && e.key === 'Escape') { if (S.map.reward) S.map.reward = null; else if (S.map.sel >= 0) S.map.sel = -1; else toTitle(); }
   if (S.screen !== 'game') return;
   if (e.key === 'ArrowLeft') stepReview(-1);
   else if (e.key === 'ArrowRight') { if (S.review && S.review.ply === S.session.moves.length) closeReview(); else stepReview(1); }
@@ -1665,7 +1920,7 @@ window.addEventListener('resize', resize);
 resize();
 // the board coordinates use the display font: redraw once the fonts arrive
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ART = makeArt(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { last = 0; if (S.session && S.screen === 'game') storeGame(S.slot, S.session); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { last = 0; if (S.session && S.screen === 'game' && !S.lesson) storeGame(S.slot, S.session); } });
 requestAnimationFrame(frame);
 
 // Test hook for headless runs: step the game without real time passing.
@@ -1678,5 +1933,5 @@ window.KINGSROAD = {
   tapCell(name) { const [x, y] = cellCenter(Chess.grid.cellOf(name)); this.tap(x, y); },
   move(id) { this.tapCell(id.slice(0, 2)); this.tapCell(id.slice(2, 4)); },
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
+  startGame, newGame, toTitle, openMap, mapLayout, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
 };

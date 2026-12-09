@@ -23,7 +23,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 2. **Chess AI and Freeplay** ✔, in three steps: (a) the computer plays, with side choice, four levels and
    undo ✔; (b) tuning the levels ✔ (measured below); (c) the full move list ✔.
 3. Campaign system and the 20 chess lessons ← *now*, in steps: (1) the lesson engine and Lesson 1, the rook ✔;
-   (2) Tier 1 basics, lessons 2–6 ✔; (3) the campaign map, progress and tier rewards; (4) Tier 2 guided puzzles and the
+   (2) Tier 1 basics, lessons 2–6 ✔; (3) the campaign map, progress, skipping to the boss and tier rewards ✔; (4) Tier 2 guided puzzles and the
    puzzle checker; (5) Tier 3 challenges.
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
@@ -63,6 +63,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `tools/test/tier1-smoke.js <folder>`: all six Tier 1 lessons on the real screen with the right answers (promotion
   through the picker, the en passant intro), then beats Pupil with HINT, FINISH and the saved stars, and a loss
   offering TRY AGAIN.
+- `tools/test/map-smoke.js <folder>`: the campaign map: a fresh map, a locked lesson's card, scrolling vs tapping,
+  skipping ahead to the boss, the tier ceremony (once only), a finished lesson's card.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
   stand-in players (results above). `LEVELS='{"casual":{"margin":100}}'` tries settings without editing the game.
 - `tools/make-icon.js`: draws the launcher icons from the game's own king.
@@ -72,8 +74,20 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   Mate (check, escaping check, checkmate, stalemate, castling, en passant) · 6 First Game (a real game against
   Pupil; win by checkmate. HINT asks a quick 3-move search for a good move and shows it with an arrow; UNDO and
   HINT each cost a slip; losing or drawing offers TRY AGAIN; winning shows FINISH ★, then LESSON COMPLETE with
-  "FIRST VICTORY!"). Until the campaign map arrives, CAMPAIGN opens the first lesson you haven't finished, and
-  NEXT LESSON on the complete screen leads on.
+  "FIRST VICTORY!").
+- **Campaign map:** CAMPAIGN on the title (its line shows your stars and the next lesson) opens a winding path
+  through the 20 lessons: three tier banners (Basics, Guided Puzzles, Challenges) with stars per tier, then the
+  lessons. Finished lessons are gold with their stars; the next one to play bounces and glows; locked ones show a
+  padlock; unwritten ones are dashed "?" spots. Drag to scroll. Tap a lesson for its card (title, subtitle, stars,
+  PLAY / PLAY AGAIN, or why it's locked); tap empty space to close it. A lesson opens when the one before it is
+  done. Each tier ends with a **boss** (a shield with the king). **Skipping ahead:** a tier's boss can be
+  challenged as soon as the tier is reached ("SKIP AHEAD?" tag, CHALLENGE THE BOSS). Beating the boss completes
+  the tier, opens the next one, and leaves every lesson in the tier open to play for stars. **Tier reward:** the
+  first time a tier is complete, the map plays a ceremony (TIER 1 COMPLETE, BASICS MASTERED, "UNLOCKED: THE
+  CARTOONY SKIN", TIER 2 IS OPEN, fanfare, confetti, ONWARD). The skins themselves come in Stage 7. In a lesson,
+  ◂ MAP goes back to the map; the complete screen offers NEXT (or TO THE MAP / TIER COMPLETE), REPLAY and MAP.
+  The tiers (which lessons, the boss, the reward) are `CAMPAIGN` in game.js; `campaignState()` works out what's
+  open. Rewards given are remembered in the save (`rewards`).
 - **Campaign (lessons):** CAMPAIGN on the title starts a lesson, e.g. Lesson 1, The Rook (9 steps). The gems under the title show
   your progress through the steps. A card under the board gives the instruction. "Read" steps show a piece's
   moves as dots appearing one by one; tap CONTINUE. "Move" steps make a square glow: play the move there. A wrong

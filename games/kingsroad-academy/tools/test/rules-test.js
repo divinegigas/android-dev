@@ -282,5 +282,28 @@ eq(new Set(LESSONS.chess.map(d => d.id)).size, LESSONS.chess.length, 'lesson ids
   eq(run.session.pos.pieceAt(G8.cellOf('a1')), 'R', 'the step was reset');
 }
 
+// ---- the campaign map: unlocking, tiers and skipping ahead to the boss
+{
+  const st = (lessons) => campaignState('chess', lessons);
+  let c = st({});
+  eq(c.nodes.length, 20, '20 lessons on the map');
+  ok(c.nodes[0].open && !c.nodes[1].open, 'only lesson 1 is open at the start');
+  eq(c.current, 0, 'lesson 1 is next');
+  ok(c.nodes[5].open && c.nodes[5].skip, 'the Basics boss can be challenged straight away (skip)');
+  ok(!c.tiers[1].reached && !c.nodes[6].open, 'Tier 2 is locked');
+  c = st({ c01: { stars: 2 } });
+  ok(c.nodes[1].open && !c.nodes[2].open && c.current === 1, 'finishing lesson 1 opens lesson 2');
+  c = st({ c01: { stars: 3 }, c02: { stars: 3 }, c03: { stars: 1 }, c04: { stars: 3 }, c05: { stars: 2 } });
+  ok(c.nodes[5].open && !c.nodes[5].skip && c.current === 5, 'after lesson 5 the boss is the next lesson, not a skip');
+  c = st({ c06: { stars: 1 } });
+  ok(c.tiers[0].complete && c.tiers[1].reached, 'beating the boss early completes the Basics');
+  ok([0, 1, 2, 3, 4].every(i => c.nodes[i].open && !c.nodes[i].done), 'the skipped lessons stay open');
+  eq(c.current, 0, 'the next suggestion is the first skipped lesson');
+  ok(st({ c01: { stars: 1 } }).nodes[5].skip, 'after one lesson the boss is still a skip');
+  ok(!c.nodes[6].open, 'Tier 2 lessons that are not written yet stay closed');
+  CAMPAIGN.tiers.forEach(t => ok(t.to - t.from >= 4, `tier ${t.n} has its lessons`));
+  eq(CAMPAIGN.tiers[2].to + 1, CAMPAIGN.size, 'the tiers cover all 20 lessons');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

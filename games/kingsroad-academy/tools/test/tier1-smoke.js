@@ -72,7 +72,10 @@ const path = require('path');
   await wait(4); await shot('t_c06_complete');
   const saved = await K(() => JSON.parse(localStorage.getItem('kingsroad.v1')).lessons);
   check(Object.keys(saved).length === 6 && saved.c06.stars === 1, `all six lessons saved (${JSON.stringify(saved)})`);
-  await K(() => KINGSROAD.button('l_menu')); await wait(0.3); await shot('t_title');
+  check(await K(() => KINGSROAD.button('l_next') && KINGSROAD.S.screen === 'map'), 'TIER COMPLETE leads to the map');
+  await wait(0.3); await shot('t_reward_start'); await wait(2.6); await shot('t_reward');
+  check(await K(() => KINGSROAD.button('reward_ok') && !KINGSROAD.S.map.reward), 'ONWARD closes the ceremony');
+  await wait(0.3); await shot('t_map_after');
 
   // losing the game offers TRY AGAIN, which resets the board
   await K(() => KINGSROAD.startLesson(5)); await wait(0.5); await K(() => KINGSROAD.button('l_continue')); await wait(0.3);
