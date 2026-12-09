@@ -806,8 +806,9 @@ class Game {
 // ---------------------------------------------------------------- the tables (machines) and how they unlock
 // Every table plays by the same rules; each has its own gods, symbols, colours and music (art.js / music.js).
 // A table unlocks when your best score on the table before it reaches `score`.
-const TABLE_IDS = ['egypt', 'olympus', 'asgard'];
-const UNLOCKS = { olympus: { after: 'egypt', score: 20000 }, asgard: { after: 'olympus', score: 30000 } };
+const TABLE_IDS = ['egypt', 'olympus', 'asgard', 'china', 'japan'];
+const UNLOCKS = { olympus: { after: 'egypt', score: 20000 }, asgard: { after: 'olympus', score: 30000 },
+  china: { after: 'asgard', score: 40000 }, japan: { after: 'china', score: 50000 } };
 function tableUnlocked(id, bests) { const u = UNLOCKS[id]; return !u || (bests[u.after] || 0) >= u.score; }
 /** The tables a new best score of `score` on table `id` unlocks (that weren't open before). */
 function newlyUnlocked(id, oldBest, score) {

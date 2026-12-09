@@ -335,9 +335,13 @@ const path = require('path');
   await shot('53_olympus_game');
   await E(() => { GODS.setTheme('asgard'); GODS.newGame(12); GODS.step(1 / 60, 30); });
   await shot('54_asgard_game');
+  for (const id of ['china', 'japan']) { await E(id => { GODS.setTheme(id); GODS.newGame(13); GODS.step(1 / 60, 30); }, id); await shot('55_' + id + '_game'); }
+  const higher = await E(() => ({ china: tableUnlocked('china', { asgard: 40000 }), noChina: tableUnlocked('china', { asgard: 39999 }), japan: tableUnlocked('japan', { china: 50000 }), fresh: newlyUnlocked('asgard', 0, 45000).join(',') }));
+  await E(() => { GODS.SAVE.bests = { egypt: 25000, olympus: 35000, asgard: 41000 }; GODS.S.screen = 'tables'; GODS.step(1 / 60, 10); });
+  await shot('56_five_tables');
   await E(() => { GODS.setTheme('egypt'); GODS.step(1 / 60, 5); });
-  const tablesOk = tables.lockedStays && tables.unlocked === 'olympus' && tables2.screen === 'tables' && tables3.theme === 'olympus' && tables3.screen === 'game' && tables3.seen && tables3.spun >= 1 && !tables3.asgardOpen && tables3.asgardAfter;
-  console.log('tables', JSON.stringify({ tables, tables2, tables3 }), 'ok', tablesOk);
+  const tablesOk = higher.china && !higher.noChina && higher.japan && higher.fresh === 'china' && tables.lockedStays && tables.unlocked === 'olympus' && tables2.screen === 'tables' && tables3.theme === 'olympus' && tables3.screen === 'game' && tables3.seen && tables3.spun >= 1 && !tables3.asgardOpen && tables3.asgardAfter;
+  console.log('tables', JSON.stringify({ tables, tables2, tables3, higher }), 'ok', tablesOk);
   const loopOk = menusOk && resumed.s0 === 'title' && resumed.screen === 'game' && first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
   console.log('loop ok', loopOk);
 

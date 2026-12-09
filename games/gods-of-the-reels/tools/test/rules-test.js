@@ -377,7 +377,7 @@ test('RISING SUN: a whole reel column of Ra sun disks pays once, and again only 
   assert.strictEqual(f.risingSuns().points, G.CFG.risingSunPoints * 3);
 });
 
-test('tables unlock: Olympus at 20,000 in Egypt, Asgard at 30,000 on Olympus', () => {
+test('tables unlock: Olympus 20,000 in Egypt, Asgard 30,000 on Olympus, China 40,000 in Asgard, Japan 50,000 in China', () => {
   const { tableUnlocked: open, newlyUnlocked: fresh } = G;
   assert.ok(open('egypt', {}));
   assert.ok(!open('olympus', { egypt: 19999 })); assert.ok(open('olympus', { egypt: 20000 }));
@@ -385,7 +385,11 @@ test('tables unlock: Olympus at 20,000 in Egypt, Asgard at 30,000 on Olympus', (
   assert.deepStrictEqual(fresh('egypt', 15000, 21000), ['olympus']);
   assert.deepStrictEqual(fresh('egypt', 25000, 40000), [], 'already open');
   assert.deepStrictEqual(fresh('olympus', 0, 30500), ['asgard']);
-  assert.deepStrictEqual(fresh('asgard', 0, 99999), []);
+  assert.deepStrictEqual(fresh('asgard', 0, 41000), ['china']);
+  assert.ok(!open('china', { asgard: 39999 })); assert.ok(open('china', { asgard: 40000 }));
+  assert.ok(!open('japan', { asgard: 99999, china: 49999 })); assert.ok(open('japan', { china: 50000 }));
+  assert.deepStrictEqual(fresh('china', 10000, 50000), ['japan']);
+  assert.deepStrictEqual(fresh('japan', 0, 999999), []);
 });
 
 test('FREE SPIN RUN: won free spins play back to back, keep the board, drop specials and grow the multiplier', () => {

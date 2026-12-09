@@ -2,7 +2,8 @@
 // Gods of the Reels: background music, played live by a small synth (no audio files).
 //
 // Each table has its own tune (see SONGS): Egypt (Hijaz scale, darbuka, reedy lead), Olympus (Dorian, plucked lyre)
-// and Asgard (minor, war drums, deep horn). All original.
+// Asgard (minor, war drums, deep horn), China (five-note scale, plucked zither) and Japan (miyako-bushi scale,
+// bamboo flute, taiko). All original.
 // During free spins the music goes up a gear: faster, a tambourine on every 16th and the lead an octave up.
 //
 // MUSIC.sync() starts or stops it to match SAVE.music; MUSIC.setMode('free' | 'normal'); MUSIC.setTheme(id); MUSIC.duck(sec) dips it
@@ -51,12 +52,36 @@ const MUSIC = (() => {
       roots: [0, 3, -2, -1, 2, 3, 2, 0, 4, 3, -2, 0, 0, -2, 0, -1],
       drum: 'D...D...D.D.T...', bass: 'x.......x...x...',
     },
+    // CHINA: the five-note scale on D (D E F# A B), a plucked zither lead that bends into its notes, a big drum and woodblock
+    china: {
+      bpm: 104, bpmFree: 120, steps: [0, 2, 4, 7, 9], lead: 'zheng', drone: [73.42, 110, 146.83],
+      mel: [
+        '2:2 3:2 4:4 3:2 2:2 1:4', '0:4 1:2 2:2 0:8', '4:2 5:2 6:4 5:2 4:2 3:4', '2:8 r:4 1:2 2:2',
+        '5:4 4:2 5:2 7:4 6:4', '5:2 4:2 3:2 2:2 3:8', '2:2 1:2 0:2 1:2 2:4 3:4', '2:12 r:4',
+        '4:2 4:2 5:4 4:2 3:2 2:4', '3:4 2:2 1:2 2:8', '0:2 1:2 2:2 3:2 4:2 5:2 6:4', '5:12 r:4',
+        'r:16', '-2:4 -1:4 0:8', 'r:16', '1:4 0:4 -1:4 0:4',
+      ],
+      roots: [0, 0, 3, 0, 3, 2, 0, 0, 3, 1, 0, 3, 0, -2, 0, 0],
+      drum: 'D.....T.D...T.T.', bass: 'x...x..xx...x...',
+    },
+    // JAPAN: the miyako-bushi scale on D (D Eb G A Bb), a breathy bamboo flute lead and taiko drums
+    japan: {
+      bpm: 92, bpmFree: 108, steps: [0, 1, 5, 7, 8], lead: 'flute', drone: [73.42, 110, 146.83],
+      mel: [
+        '3:6 4:2 3:4 2:4', '1:4 2:2 1:2 0:8', '2:4 3:4 4:4 5:4', '4:8 3:4 r:4',
+        '5:6 6:2 5:4 4:4', '3:2 4:2 3:2 2:2 3:8', '2:4 1:4 2:4 3:4', '0:12 r:4',
+        '3:2 3:2 4:4 3:2 2:2 1:4', '2:8 r:4 3:4', '5:2 4:2 3:2 2:2 1:4 2:4', '0:12 r:4',
+        'r:16', '-1:8 0:8', 'r:16', '1:4 0:4 -1:8',
+      ],
+      roots: [0, 0, 2, 3, 3, 2, 0, 0, 2, 0, 3, 0, 0, -2, 0, 0],
+      drum: 'D.....D.D...T.T.', bass: 'x.......x.....x.',
+    },
   };
   const parse = mel => mel.map(bar => { const out = []; let t = 0; for (const tok of bar.split(' ')) { const [d, l] = tok.split(':'); if (d !== 'r') out.push([t, +d, +l]); t += +l; } return out; });
   for (const k in SONGS) SONGS[k].parsed = parse(SONGS[k].mel);
   let song = SONGS.egypt;
   const freq = deg => {
-    const o = Math.floor(deg / 7), k = deg - o * 7;
+    const n = song.steps.length, o = Math.floor(deg / n), k = deg - o * n;
     return 293.66 * Math.pow(2, o + song.steps[k] / 12);
   };
 
@@ -90,6 +115,8 @@ const MUSIC = (() => {
   function lead(t, f, dur, vol) {
     if (song.lead === 'lyre') return lyre(t, f, dur, vol);
     if (song.lead === 'horn') return horn(t, f, dur, vol);
+    if (song.lead === 'zheng') return lyre(t, f, dur, vol, true);
+    if (song.lead === 'flute') return flute(t, f, dur, vol);
     const c = ctx(), o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
     o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = f; o2.frequency.value = f * 1.002;
     // vibrato that blooms on long notes, like a reed player
@@ -104,15 +131,32 @@ const MUSIC = (() => {
     [o, o2, vib].forEach(x => { x.start(t); x.stop(end + 0.02); });
   }
   // a plucked lyre: a bright attack that rings away, with a soft octave shimmer
-  function lyre(t, f, dur, vol) {
+  function lyre(t, f, dur, vol, bend) {
     const c = ctx(), o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
     o.type = 'triangle'; o2.type = 'sine'; o.frequency.value = f; o2.frequency.value = f * 2.003;
+    if (bend) { // a zither player pressing the string: the note slides up into place
+      o.frequency.setValueAtTime(f * 0.94, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.09);
+      o2.frequency.setValueAtTime(f * 1.88, t); o2.frequency.exponentialRampToValueAtTime(f * 2.003, t + 0.09);
+    }
     lp.type = 'lowpass'; lp.frequency.setValueAtTime(5000, t); lp.frequency.exponentialRampToValueAtTime(1200, t + 0.4);
     const ring = Math.max(0.35, Math.min(1.4, dur * 1.6));
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * 1.5, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + ring);
     const g2 = c.createGain(); g2.gain.value = 0.35; o2.connect(g2); g2.connect(lp);
     o.connect(lp); lp.connect(g); g.connect(bus);
     [o, o2].forEach(x => { x.start(t); x.stop(t + ring + 0.02); });
+  }
+  // a bamboo flute: a soft sine with breath noise and a slow vibrato
+  function flute(t, f, dur, vol) {
+    const c = ctx(), o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = f * 2;
+    const vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = 4.5; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * 0.025, t + Math.min(0.5, dur));
+    vib.connect(vg); vg.connect(o.frequency);
+    o.frequency.setValueAtTime(f * 1.9, t); o.frequency.exponentialRampToValueAtTime(f * 2, t + 0.08);
+    const end = t + dur * 0.95;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * 1.3, t + 0.06); g.gain.setValueAtTime(vol, Math.max(t + 0.07, end - 0.1)); g.gain.linearRampToValueAtTime(0, end);
+    o.connect(g); g.connect(bus);
+    [o, vib].forEach(x => { x.start(t); x.stop(end + 0.02); });
+    hiss(t, vol * 0.5, 'bandpass', f * 2, 2, Math.min(0.25, dur)); // the breath
   }
   // a deep horn: a slow swell through a dark filter
   function horn(t, f, dur, vol) {
@@ -155,7 +199,7 @@ const MUSIC = (() => {
       const s16 = step % 16, bar = Math.floor(step / 16) % song.mel.length, t = nextT;
       // drums
       const dr = song.drum[s16];
-      if (dr === 'D') dum(t, song.lead === 'horn' ? 0.75 : 0.55);
+      if (dr === 'D') dum(t, song.lead === 'horn' || song.lead === 'flute' ? 0.75 : 0.55);
       else if (dr === 'T') tek(t, 0.22);
       else if (s16 % 2 === 1) tek(t, 0.05); // ghost notes
       if (free) jingle(t, s16 % 4 === 2 ? 0.1 : 0.05);
