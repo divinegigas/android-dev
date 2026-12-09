@@ -1,6 +1,7 @@
 // Measures the computer levels by having them play each other (and two simple stand-in players).
 // Run from the game folder: node tools/test/ai-tournament.js [games per pairing] [speed] [pairings]
 //   speed: thinking-time factor, default 0.25 = roughly a phone (4x slower than a desktop core)
+//   LEVELS env var: JSON patch of CFG.aiLevels to try settings, e.g. LEVELS='{"casual":{"margin":100}}'
 //   pairings: comma list like "random-beginner,beginner-casual" (default: all)
 // Games run 4 at a time in worker threads. Each pairing alternates colours and starts from varied openings.
 'use strict';
@@ -12,6 +13,8 @@ function load() {
   Object.assign(globalThis, require(WWW + '/game.js'));
   Object.assign(globalThis, require(WWW + '/chess.js'));
   Object.assign(globalThis, require(WWW + '/ai.js'));
+  // try settings without editing the game: LEVELS='{"casual":{"depth":1,"margin":100}}'
+  if (process.env.LEVELS) for (const [id, patch] of Object.entries(JSON.parse(process.env.LEVELS))) Object.assign(CFG.aiLevels.find(l => l.id === id), patch);
 }
 
 // stand-ins for people: a total beginner (random moves) and someone a few lessons in (grabs material,

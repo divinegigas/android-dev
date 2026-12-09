@@ -25,7 +25,7 @@ const CFG = {
   // blunder: chance of a plain random move
   aiLevels: [
     { id: 'beginner', name: 'Beginner', depth: 1, timeMs: 400, margin: 250, blunder: 0.25, desc: 'Makes plenty of mistakes' },
-    { id: 'casual', name: 'Casual', depth: 2, timeMs: 800, margin: 60, blunder: 0.05, desc: 'Sensible, with the odd slip' },
+    { id: 'casual', name: 'Casual', depth: 1, timeMs: 800, margin: 80, blunder: 0.08, desc: 'Sensible, with the odd slip' },
     { id: 'club', name: 'Club', depth: 5, timeMs: 1500, margin: 0, blunder: 0, desc: 'No gifts. Looks ahead' },
     { id: 'expert', name: 'Expert', depth: 40, timeMs: 4000, margin: 0, blunder: 0, desc: 'Thinks up to 4 seconds a move' },
   ],
