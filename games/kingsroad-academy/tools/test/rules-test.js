@@ -6,6 +6,8 @@ const path = require('path');
 Object.assign(globalThis, require(path.resolve(__dirname, '../../www/game.js')));
 const { Chess } = require(path.resolve(__dirname, '../../www/chess.js'));
 const G8 = Chess.grid;
+Object.assign(globalThis, require(path.resolve(__dirname, '../../www/chess.js')));
+const { aiThinkNow, AISearch } = require(path.resolve(__dirname, '../../www/ai.js'));
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL', msg); } };
@@ -177,6 +179,33 @@ insuff('8/8/4k3/8/8/2KP4/8/8 w - - 0 1', false, 'K+P v K');
   eq(Q.size, 81, '9x9 board');
   eq(Q.name(Q.cellOf('i9')), 'i9', 'square names round trip');
   eq(Q.ray(Q.cellOf('a1'), [1, 1]).length, 8, 'long diagonal');
+}
+
+// ---- the AI player
+{
+  const strong = { depth: 6, timeMs: 1500, margin: 0, blunder: 0 };
+  const best = (fen, lv = strong, hist) => { const p = new Chess(fen); const s = aiThinkNow(p, lv, hist); eq(p.toString(), new Chess(fen).toString(), 'search leaves the position unchanged'); return p.moveId(s.best); };
+  eq(best('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1'), 'a1a8', 'AI finds a back-rank mate in one');
+  eq(best('4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1'), 'd2d5', 'AI takes a free queen');
+  eq(best('rnb1kbnr/pppp1ppp/8/4p3/4P2q/5N2/PPPP1PPP/RNBQKB1R b KQkq - 0 1').slice(0, 2), 'h4', 'AI rescues its attacked queen');
+  eq(best('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'), 'h5f7', "AI plays Scholar's mate when offered");
+  // every level returns a legal move from the start, from a middlegame, and when only one move is legal
+  for (const lv of CFG.aiLevels) {
+    for (const fen of [Chess.START, 'r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8', '7k/8/8/8/8/8/6q1/7K w - - 0 1']) {
+      const p = new Chess(fen), lvq = Object.assign({}, lv, { timeMs: Math.min(lv.timeMs, 500) });
+      const id = p.moveId(aiThinkNow(p, lvq, []).best);
+      ok(new Chess(fen).legalMoves().some(m => p.moveId(m) === id), `${lv.name} plays a legal move (${id})`);
+    }
+  }
+  // the time limit holds, and the search pauses in slices
+  {
+    const p = new Chess(Chess.START), s = new AISearch(p, { depth: 40, timeMs: 600, margin: 0, blunder: 0 }), g = s.run();
+    s.sliceMs = 8; let slices = 0, longest = 0; const t0 = Date.now();
+    for (;;) { const a = Date.now(); s.sliceStart = performance.now(); if (g.next().done) break; slices++; longest = Math.max(longest, Date.now() - a); }
+    ok(Date.now() - t0 < 900, `600 ms limit respected (${Date.now() - t0} ms)`);
+    ok(slices > 20, `thinking came in slices (${slices})`);
+    ok(longest < 40, `no slice froze the board (longest ${longest} ms)`);
+  }
 }
 
 console.log(`${pass} passed, ${fail} failed`);

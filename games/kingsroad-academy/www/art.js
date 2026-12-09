@@ -400,18 +400,67 @@ function button(c, id, r, label, size, opts, onTap) {
 }
 
 // ================================================================== game flow
+const isAI = () => S.session && S.session.mode === 'ai';
+const aiSide = () => 1 - S.session.meta.human;
+const aiLevel = () => CFG.aiLevels[clamp(S.session.meta.level | 0, 0, CFG.aiLevels.length - 1)];
+/** Whose turn it is to touch the board: everyone's in pass & play, only yours against the computer. */
+const humanTurn = () => !isAI() || S.session.turn === S.session.meta.human;
+/** Names on the plates and in the result: WHITE / BLACK, or YOU / COMPUTER. */
+const sideName = side => isAI() ? (side === S.session.meta.human ? 'YOU' : 'COMPUTER') : SIDE_NAMES[side];
+
 function startGame(session) {
   S.session = session || new Session('chess', null, 'pass');
-  S.screen = 'game';
+  S.slot = S.session.variant + '.' + S.session.mode;
+  S.screen = 'game'; S.setup = null; S.ai = null;
   S.sel = -1; S.targets = []; S.drag = null; S.anims = []; S.fades = []; S.promo = null; S.over = null; S.fx = []; S.toast = null;
-  S.orient = SAVE.autoFlip ? S.session.turn : 0; S.flip = null; S.autoFlipAt = 0;
+  S.orient = isAI() ? S.session.meta.human : SAVE.autoFlip ? S.session.turn : 0; S.flip = null; S.autoFlipAt = 0;
   if (S.session.result) beginOver(true);
+  else maybeStartAI();
 }
 function toTitle() {
   if (S.session) storeGame(S.slot, S.session);
-  S.screen = 'title'; S.over = null; S.promo = null;
+  S.screen = 'title'; S.over = null; S.promo = null; S.ai = null;
 }
-function newGame() { S.session = null; storeGame(S.slot, null); startGame(); sfx('castle', 0.8); }
+/** A fresh game with the same settings as the current one (pass & play, or the same computer level and side). */
+function newGame() {
+  const old = S.session;
+  if (old && old.mode === 'ai') { startAIGame(old.meta.level, old.meta.pick); return; }
+  storeGame('chess.pass', null); startGame(new Session('chess', null, 'pass')); sfx('castle', 0.8);
+}
+/** side: 0 white, 1 black, 2 random. */
+function startAIGame(level, side) {
+  const human = side === 2 ? (Math.random() < 0.5 ? 0 : 1) : side;
+  storeGame('chess.ai', null);
+  startGame(new Session('chess', null, 'ai', { level, human, pick: side }));
+  sfx('castle', 0.8);
+}
+
+// ================================================================== the computer's turn
+// The search runs a slice per frame (CFG.aiSliceMs); when it's done and the pieces have stopped moving,
+// its move goes through the same commitMove() as a tap.
+function maybeStartAI() {
+  const s = S.session;
+  if (!isAI() || s.result || s.turn !== aiSide() || S.ai) return;
+  const pos = new Chess(s.pos.toString());
+  const search = new AISearch(pos, aiLevel(), s.pos.historyHashes());
+  search.sliceMs = CFG.aiSliceMs;
+  S.ai = { search, gen: search.run(), t0: S.now, session: s };
+}
+function updateAI() {
+  const a = S.ai;
+  if (!a) return;
+  if (a.session !== S.session || S.screen !== 'game') { S.ai = null; return; }
+  if (!a.search.done) {
+    a.search.sliceStart = aiNow();
+    a.gen.next();
+    return;
+  }
+  if (S.now - a.t0 < CFG.aiMinThink || S.anims.length || S.flip) return;
+  S.ai = null;
+  const best = a.search.best, s = S.session;
+  const m = best && s.legal().find(x => s.pos.sameMove(x, best));
+  if (m) commitMove(m);
+}
 
 function select(cell) {
   const s = S.session;
@@ -455,16 +504,21 @@ function commitMove(m, dropPx) {
   storeGame(S.slot, s);
   if (s.result) beginOver(false);
   else if (SAVE.autoFlip && s.mode === 'pass') S.autoFlipAt = S.now + CFG.autoFlipDelay + dur;
+  maybeStartAI();
 }
 
 function undoMove() {
   const s = S.session;
   if (!s || !s.moves.length) { sfx('nope'); return; }
+  // against the computer: stop its thinking and take back to your own turn (your move and its reply)
+  S.ai = null;
   s.undo();
+  if (isAI() && s.turn !== s.meta.human && s.moves.length) s.undo();
   S.over = null; S.anims = []; S.fades = []; select(-1); S.promo = null; S.fx = [];
   sfx('move', 0.6);
   storeGame(S.slot, s);
   if (SAVE.autoFlip && s.mode === 'pass') S.autoFlipAt = S.now + 0.15;
+  maybeStartAI();
 }
 
 function flipBoard() {
@@ -480,6 +534,7 @@ function beginOver(instant) {
   const r = S.session.result;
   S.over = {
     r, t0: S.now + (instant ? -5 : CFG.overDelay), shown: true, played: instant,
+    lost: isAI() && r.winner !== null && r.winner !== S.session.meta.human,
     king: S.session.pos.kings[r.winner === null ? 0 : 1 - r.winner],
   };
 }
@@ -489,12 +544,13 @@ function updateOver(dt) {
   const t = S.now - o.t0;
   if (!o.played && t >= 0) {
     o.played = true;
-    if (o.r.winner !== null) {
+    if (o.lost) { sfx('drawChord'); buzz(120); }
+    else if (o.r.winner !== null) {
       sfx('fanfare'); buzz([40, 60, 40, 60, 160]);
       for (let k = 0; k < 3; k++) setTimeoutFx(k * 0.35, () => confetti(90));
     } else { sfx('drawChord'); buzz(60); confetti(30, true); }
   }
-  if (o.r.winner !== null && t > 0 && t < 4 && Math.random() < dt * 6) {
+  if (o.r.winner !== null && !o.lost && t > 0 && t < 4 && Math.random() < dt * 6) {
     burst([rand(0.15, 0.85) * L.W, rand(0.2, 0.5) * L.H], 24, ['#fff0c2', '#e3b55a', '#ffd27a', '#ffffff'], 1.6);
   }
 }
@@ -532,6 +588,7 @@ function update(dt) {
     S.autoFlipAt = 0;
     if (S.session && S.orient !== S.session.turn && !S.session.result) flipBoard();
   }
+  updateAI();
   updateOver(dt);
   const g = 520 * L.u;
   S.fx = S.fx.filter(p => {
@@ -548,7 +605,7 @@ function draw() {
   S.buttons = [];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(BG, 0, 0);
-  if (S.screen === 'title') drawTitle(ctx);
+  if (S.screen === 'title') { drawTitle(ctx); if (S.setup) drawSetup(ctx); }
   else drawGame(ctx);
   drawFx(ctx);
 }
@@ -639,19 +696,24 @@ function drawTitle(c) {
   // modes
   let by = gy + 2 * th + gap + 34 * u;
   const bw = 300 * u, bx = cx - bw / 2, bh = 50 * u;
-  const saved = SAVE.games[S.slot];
+  const slot = SAVE.games[SAVE.lastSlot] ? SAVE.lastSlot : Object.keys(SAVE.games).find(k => SAVE.games[k]);
+  const saved = slot && SAVE.games[slot];
   if (saved) {
-    button(c, 'continue', [bx, by, bw, bh], 'CONTINUE GAME', 19 * u, { hot: true, sub: `pass & play · move ${Math.floor(saved.moves.length / 2) + 1}` }, () => {
-      const s = loadGame(S.slot);
-      if (s) { startGame(s); sfx('castle', 0.8); } else { storeGame(S.slot, null); sfx('nope'); }
+    const lvName = saved.mode === 'ai' ? (CFG.aiLevels[saved.meta && saved.meta.level] || CFG.aiLevels[0]).name.toLowerCase() : '';
+    const where = saved.mode === 'ai' ? `vs computer (${lvName})` : 'pass & play';
+    button(c, 'continue', [bx, by, bw, bh], 'CONTINUE GAME', 19 * u, { hot: true, sub: `${where} · move ${Math.floor(saved.moves.length / 2) + 1}` }, () => {
+      const s = loadGame(slot);
+      if (s) { startGame(s); sfx('castle', 0.8); } else { storeGame(slot, null); sfx('nope'); }
     });
     by += bh + 10 * u;
   }
-  button(c, 'pass', [bx, by, bw, bh], saved ? 'NEW PASS & PLAY' : 'PASS & PLAY', 19 * u, { hot: !saved, sub: 'two players, one phone' }, newGame);
-  by += bh + 10 * u;
   const hw = (bw - 10 * u) / 2;
-  button(c, 'ai', [bx, by, hw, 42 * u], 'VS COMPUTER', 14 * u, { disabled: true, sub: 'stage 2' }, null);
-  button(c, 'camp', [bx + hw + 10 * u, by, hw, 42 * u], 'CAMPAIGN', 14 * u, { disabled: true, sub: 'stage 3' }, null);
+  button(c, 'ai', [bx, by, hw, bh], 'VS COMPUTER', 16 * u, { hot: !saved, sub: 'four levels' }, () => { S.setup = { t0: S.now, level: SAVE.aiLevel, side: SAVE.aiSide }; sfx('click'); });
+  button(c, 'pass', [bx + hw + 10 * u, by, hw, bh], 'PASS & PLAY', 16 * u, { hot: !saved, sub: 'two players, one phone' }, () => {
+    storeGame('chess.pass', null); startGame(new Session('chess', null, 'pass')); sfx('castle', 0.8);
+  });
+  by += bh + 10 * u;
+  button(c, 'camp', [bx, by, bw, 42 * u], 'CAMPAIGN', 14 * u, { disabled: true, sub: 'coming in stage 3' }, null);
   by += 42 * u + 16 * u;
   // settings
   const sw = (bw - 20 * u) / 3;
@@ -660,6 +722,66 @@ function drawTitle(c) {
       SAVE[k] = !SAVE[k]; saveNow(); sfx('click'); if (k === 'vibe') buzz(30);
     });
   });
+}
+
+// ------------------------------------------------------------------ vs computer: pick a side and a level
+function drawSetup(c) {
+  const u = L.u, W = L.W, st = S.setup, t = ease((S.now - st.t0) / 0.25);
+  c.fillStyle = `rgba(8,4,2,${0.7 * t})`; c.fillRect(0, 0, W, L.H);
+  // tapping outside the panel closes it (registered first, so the panel's buttons sit on top)
+  S.buttons.push({ id: 'setup_close_bg', r: [0, 0, W, L.H], fn: () => { S.setup = null; sfx('tick'); } });
+  const pw = 336 * u, ph = 548 * u, px = (W - pw) / 2, py = L.safeTop + Math.max(10 * u, (L.H - L.safeTop - L.safeBottom - ph) / 2);
+  c.save(); c.globalAlpha = t; c.translate(0, (1 - t) * 30 * u);
+  woodPanel(c, px, py, pw, ph, 16 * u, { edge: PAL.gold, lw: 2, top: '#4e2814', bottom: '#24100a' });
+  S.buttons.push({ id: 'setup_panel', r: [px, py, pw, ph], fn: null });
+  text(c, 'VS COMPUTER', W / 2, py + 30 * u, 22 * u, { color: PAL.goldLight, spacing: 3 * u, shadow: 'rgba(0,0,0,0.5)' });
+  button(c, 'setup_x', [px + pw - 44 * u, py + 10 * u, 34 * u, 34 * u], '✕', 15 * u, {}, () => { S.setup = null; sfx('tick'); });
+  // side
+  text(c, 'YOU PLAY', W / 2, py + 64 * u, 11 * u, { font: F_UI, weight: 600, color: 'rgba(227,181,90,0.8)', spacing: 2 * u });
+  const sw = 96 * u, sgap = 10 * u, sx = W / 2 - (sw * 3 + sgap * 2) / 2, sy = py + 76 * u, sh = 92 * u;
+  ['WHITE', 'BLACK', 'RANDOM'].forEach((name, i) => {
+    const x = sx + i * (sw + sgap), on = st.side === i, pressed = S.pressed === 'side' + i;
+    c.save();
+    if (pressed) { c.translate(x + sw / 2, sy + sh / 2); c.scale(0.96, 0.96); c.translate(-x - sw / 2, -sy - sh / 2); }
+    c.fillStyle = on ? 'rgba(255,214,120,0.16)' : 'rgba(0,0,0,0.25)';
+    c.beginPath(); c.roundRect(x, sy, sw, sh, 10 * u); c.fill();
+    c.lineWidth = (on ? 2 : 1) * u; c.strokeStyle = on ? PAL.gold : 'rgba(227,181,90,0.3)'; c.stroke();
+    const ks = 54 * u;
+    if (i < 2) c.drawImage(ART.big[i ? 'k' : 'K'], x + (sw - ks) / 2, sy + 6 * u, ks, ks);
+    else { c.drawImage(ART.big.K, x + sw / 2 - ks * 0.78, sy + 8 * u, ks * 0.85, ks * 0.85); c.drawImage(ART.big.k, x + sw / 2 - ks * 0.08, sy + 8 * u, ks * 0.85, ks * 0.85); }
+    text(c, name, x + sw / 2, sy + sh - 16 * u, 12 * u, { color: on ? PAL.goldLight : PAL.cream, spacing: 1 * u });
+    c.restore();
+    S.buttons.push({ id: 'side' + i, r: [x, sy, sw, sh], fn: () => { st.side = i; sfx('tick'); } });
+  });
+  // level
+  text(c, 'OPPONENT', W / 2, py + 192 * u, 11 * u, { font: F_UI, weight: 600, color: 'rgba(227,181,90,0.8)', spacing: 2 * u });
+  const lw = pw - 36 * u, lx = px + 18 * u, lh = 56 * u;
+  CFG.aiLevels.forEach((lv, i) => {
+    const y = py + 204 * u + i * (lh + 8 * u), on = st.level === i, pressed = S.pressed === 'level' + i;
+    c.save();
+    if (pressed) { c.translate(lx + lw / 2, y + lh / 2); c.scale(0.97, 0.97); c.translate(-lx - lw / 2, -y - lh / 2); }
+    c.fillStyle = on ? 'rgba(255,214,120,0.16)' : 'rgba(0,0,0,0.25)';
+    c.beginPath(); c.roundRect(lx, y, lw, lh, 10 * u); c.fill();
+    c.lineWidth = (on ? 2 : 1) * u; c.strokeStyle = on ? PAL.gold : 'rgba(227,181,90,0.3)'; c.stroke();
+    text(c, lv.name.toUpperCase(), lx + 16 * u, y + 20 * u, 16 * u, { align: 'left', color: on ? PAL.goldLight : PAL.cream, spacing: 1 * u });
+    text(c, lv.desc, lx + 16 * u, y + 39 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.7)' });
+    // strength: a row of little crowns (filled up to this level)
+    for (let k = 0; k < 4; k++) crown(c, lx + lw - 86 * u + k * 19 * u, y + lh / 2, 7 * u, k <= i, on);
+    c.restore();
+    S.buttons.push({ id: 'level' + i, r: [lx, y, lw, lh], fn: () => { st.level = i; sfx('tick'); } });
+  });
+  button(c, 'start_ai', [px + 18 * u, py + ph - 72 * u, pw - 36 * u, 54 * u], 'PLAY', 22 * u, { hot: true }, () => {
+    SAVE.aiLevel = st.level; SAVE.aiSide = st.side; saveNow();
+    startAIGame(st.level, st.side);
+  });
+  c.restore();
+}
+function crown(c, x, y, r, filled, on) {
+  c.beginPath();
+  c.moveTo(x - r, y + r * 0.7); c.lineTo(x - r, y - r * 0.5); c.lineTo(x - r * 0.5, y); c.lineTo(x, y - r * 0.8);
+  c.lineTo(x + r * 0.5, y); c.lineTo(x + r, y - r * 0.5); c.lineTo(x + r, y + r * 0.7); c.closePath();
+  if (filled) { c.fillStyle = on ? PAL.gold : 'rgba(227,181,90,0.75)'; c.fill(); }
+  else { c.lineWidth = 1 * L.u; c.strokeStyle = 'rgba(227,181,90,0.35)'; c.stroke(); }
 }
 
 function shield(c, x, y, r) {
@@ -726,7 +848,7 @@ function drawGame(c) {
   button(c, 'menu', [10 * u, L.top + 4 * u, 74 * u, 34 * u], '◂ MENU', 13 * u, {}, () => { sfx('click'); toTitle(); });
   button(c, 'flip', [W - 84 * u, L.top + 4 * u, 74 * u, 34 * u], 'FLIP ⟲', 13 * u, {}, flipBoard);
   text(c, 'CHESS', W / 2, L.top + 15 * u, 16 * u, { color: PAL.goldLight, spacing: 3 * u });
-  text(c, 'PASS & PLAY', W / 2, L.top + 31 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 1.5 * u });
+  text(c, isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : 'PASS & PLAY', W / 2, L.top + 31 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 1.5 * u });
 
   // board (squashes through the middle while it turns around)
   let squash = 1;
@@ -871,8 +993,12 @@ function drawPlate(c, side, y, squash) {
   // king badge
   const ks = 30 * u;
   c.drawImage(ART.big[side ? 'k' : 'K'], x + 8 * u, y + (h - ks) / 2 - 1 * u, ks, ks);
-  text(c, SIDE_NAMES[side], x + 44 * u, y + 14 * u, 13 * u, { align: 'left', color: toMove || won ? PAL.goldLight : PAL.cream, spacing: 1.5 * u });
-  const status = won ? 'WINNER' : s.result ? (s.result.winner === null ? 'DRAW' : '') : inCheck ? 'IN CHECK!' : toMove ? 'TO MOVE' : '';
+  text(c, sideName(side), x + 44 * u, y + 14 * u, 13 * u, { align: 'left', color: toMove || won ? PAL.goldLight : PAL.cream, spacing: 1.5 * u });
+  const thinking = isAI() && toMove && side === aiSide();
+  const extra = won ? 'WINNER' : s.result ? (s.result.winner === null ? 'DRAW' : '') : inCheck ? 'IN CHECK!'
+    : thinking ? 'THINKING' + '.'.repeat(1 + Math.floor(S.now * 3) % 3) : toMove ? (isAI() ? 'YOUR MOVE' : 'TO MOVE') : '';
+  // the computer's plate always says which level it is
+  const status = isAI() && side === aiSide() ? aiLevel().name.toUpperCase() + (extra ? ' · ' + extra : '') : extra;
   text(c, status, x + 44 * u, y + 29 * u, 9.5 * u, { align: 'left', font: F_UI, weight: 600, color: inCheck ? '#ff9a7a' : 'rgba(246,230,196,0.7)', spacing: 1 * u });
   // pieces this side has taken, and the material lead
   const caps = capturedBy(side), ss = 17 * u;
@@ -889,7 +1015,7 @@ function drawPlate(c, side, y, squash) {
 
 function drawTicker(c) {
   const u = L.u, s = S.session, y = L.ticker + 15 * u;
-  if (!s.sans.length) { text(c, 'White moves first. Tap a piece, then tap where it goes.', L.W / 2, y, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.6)' }); return; }
+  if (!s.sans.length) { text(c, isAI() ? (s.meta.human ? 'You play Black. The computer opens.' : 'You play White. Tap a piece, then where it goes.') : 'White moves first. Tap a piece, then tap where it goes.', L.W / 2, y, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.6)' }); return; }
   // the last few moves, newest on the right
   const parts = [];
   const from = Math.max(0, s.sans.length - CFG.moveListShown);
@@ -952,7 +1078,7 @@ function drawOver(c) {
     if (!o.shown) button(c, 'show', [W / 2 - 80 * u, L.btnY + 52 * u, 160 * u, 30 * u], 'SHOW RESULT', 12 * u, {}, () => { o.shown = true; o.t0 = S.now - 1.2; sfx('click'); });
     return;
   }
-  const win = o.r.winner !== null;
+  const win = o.r.winner !== null && !o.lost;
   const fade = ease(t / 0.5);
   c.fillStyle = `rgba(8,4,2,${0.62 * fade})`; c.fillRect(0, 0, W, L.H);
   const cy = L.by + L.bw * 0.42;
@@ -974,7 +1100,7 @@ function drawOver(c) {
     c.globalAlpha = 1;
   }
   // banner word, letters slam in one by one
-  const word = win ? 'CHECKMATE' : o.r.reason === 'stalemate' ? 'STALEMATE' : 'DRAW';
+  const word = o.r.reason === 'checkmate' ? 'CHECKMATE' : o.r.reason === 'stalemate' ? 'STALEMATE' : 'DRAW';
   const size = (word.length > 6 ? 40 : 50) * u;
   c.save();
   c.font = `900 ${size}px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -997,7 +1123,7 @@ function drawOver(c) {
   const st = ease((t - 0.25 - word.length * 0.06 - 0.1) / 0.4);
   if (st > 0) {
     c.globalAlpha = st;
-    const sub = win ? `${SIDE_NAMES[o.r.winner]} WINS` : o.r.reason === 'stalemate' ? `${SIDE_NAMES[S.session.turn]} HAS NO MOVE · DRAW` : REASONS[o.r.reason].toUpperCase();
+    const sub = o.lost ? 'THE COMPUTER WINS' : win ? (isAI() ? 'YOU WIN!' : `${SIDE_NAMES[o.r.winner]} WINS`) : o.r.reason === 'stalemate' ? `${sideName(S.session.turn)} ${isAI() && S.session.turn === S.session.meta.human ? 'HAVE' : 'HAS'} NO MOVE · DRAW` : REASONS[o.r.reason].toUpperCase();
     text(c, sub, W / 2, cy + 42 * u, (sub.length > 18 ? 14 : 18) * u, { color: win ? PAL.goldLight : PAL.cream, spacing: 4 * u, shadow: 'rgba(0,0,0,0.6)' });
     const nm = Math.ceil(S.session.moves.length / 2);
     text(c, `${nm} move${nm === 1 ? '' : 's'}`, W / 2, cy + 66 * u, 12 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)' });
@@ -1034,7 +1160,7 @@ function onDown(x, y) {
   if (b) { S.pressed = b.id; return; }
   if (S.screen !== 'game' || S.flip) return;
   const s = S.session;
-  if (s.result || S.promo) return;
+  if (s.result || S.promo || !humanTurn()) return;
   const cell = cellAt(x, y);
   if (cell < 0) { select(-1); return; }
   // a legal target of the selected piece: move there
@@ -1112,5 +1238,5 @@ window.KINGSROAD = {
   tapCell(name) { const [x, y] = cellCenter(Chess.grid.cellOf(name)); this.tap(x, y); },
   move(id) { this.tapCell(id.slice(0, 2)); this.tapCell(id.slice(2, 4)); },
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, flipBoard, undoMove,
+  startGame, newGame, toTitle, flipBoard, undoMove, startAIGame,
 };

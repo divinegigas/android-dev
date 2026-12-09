@@ -248,7 +248,112 @@ class Chess {
   }
   /** The piece on a cell as a letter ('P' white pawn, 'q' black queen, '' empty). */
   pieceAt(c) { const p = this.board[c]; if (!p) return ''; const ch = PIECE_CHARS[typeOf(p)]; return sideOf(p) ? ch : ch.toUpperCase(); }
+
+  // ------------------------------------------------------------ what the AI player needs (see ai.js)
+  aiMoves() { return this.legalMoves(); }
+  /** Legal captures and promotions only, for the "quiet down" search at the end of each line. */
+  aiCaptures() {
+    const me = this.turn, out = [];
+    for (const m of this.pseudoMoves()) {
+      if (!m.cap && !m.promo) continue;
+      this._do(m);
+      if (!this.attacked(this.kings[me], 1 - me)) out.push(m);
+      this._undo();
+    }
+    return out;
+  }
+  aiDo(m) { this._do(m); }
+  aiUndo() { this._undo(); }
+  /** "Pass" a turn, used by the search to test whether a position is overwhelmingly good. */
+  aiNull() { this.stack.push({ m: null, castle: this.castle, ep: this.ep, half: this.half, full: this.full }); this.ep = -1; this.turn = 1 - this.turn; }
+  aiUnnull() { const s = this.stack.pop(); this.ep = s.ep; this.turn = 1 - this.turn; }
+  /** Passing is only a fair test when the side to move has more than pawns (otherwise zugzwang fools it). */
+  aiNullOk() {
+    const add = this.turn ? BLACK : 0;
+    for (let c = 0; c < 64; c++) { const p = this.board[c]; if (p && (p & BLACK) === add && typeOf(p) > PAWN && typeOf(p) < KING) return true; }
+    return false;
+  }
+  /** Game-ending draws the search must see: fifty moves, or no mating material left. */
+  aiDrawn() { return this.half >= 100 || this.insufficient(); }
+  /** Score when the side to move has no legal move: being mated (sooner is worse) or stalemate (a draw). */
+  noMovesScore(ply) { return this.inCheck() ? -AI_MATE + ply : 0; }
+  /** Ordering hint: grab the most valuable piece with the least valuable attacker first; promotions are big. */
+  moveOrder(m) { return (m.cap ? EVAL_VALUE[typeOf(m.cap)] * 10 - EVAL_VALUE[typeOf(m.p)] / 10 : 0) + (m.promo ? EVAL_VALUE[typeOf(m.promo)] * 10 : 0); }
+  moveKey(m) { return m.from * 64 + m.to; }
+  sameMove(a, b) { return a.from === b.from && a.to === b.to && a.promo === b.promo; }
+  /** A number that (almost certainly) differs for every different position: pieces, side, castling, en passant. */
+  hash() {
+    let h1 = this.turn ? 0x2545f491 : 0, h2 = this.turn ? 0x1b873593 : 0;
+    const b = this.board;
+    for (let c = 0; c < 64; c++) { const p = b[c]; if (p) { const i = p * 64 + c; h1 ^= ZOB1[i]; h2 ^= ZOB2[i]; } }
+    h1 ^= ZOB1[16 * 64 + this.castle]; h2 ^= ZOB2[16 * 64 + this.castle];
+    if (this.ep >= 0) { h1 ^= ZOB1[16 * 64 + 16 + (this.ep & 7)]; h2 ^= ZOB2[16 * 64 + 16 + (this.ep & 7)]; }
+    return (h1 >>> 0) + (h2 & 0x1fffff) * 4294967296;
+  }
+  /** Hashes of every earlier position of this game, so the search can see repetition draws coming. */
+  historyHashes() {
+    const moves = this.stack.map(e => e.m), out = [];
+    for (let i = moves.length - 1; i >= 0; i--) { this._undo(); out.push(this.hash()); }
+    for (const m of moves) this._do(m);
+    return out;
+  }
+  /** How good the position is for the side to move, in hundredths of a pawn.
+   *  Material, where each piece stands (tables below), and in won endgames: drive the lone king to the edge. */
+  evaluate() {
+    const b = this.board;
+    let mg = 0, eg = 0, phase = 0, matW = 0, matB = 0;
+    for (let c = 0; c < 64; c++) {
+      const p = b[c];
+      if (!p) continue;
+      const t = typeOf(p), white = !(p & BLACK);
+      const i = white ? ((7 - (c >> 3)) << 3) | (c & 7) : c; // tables are written from White's side, rank 8 first
+      let v;
+      if (t === KING) { mg += white ? PST_KING_MG[i] : -PST_KING_MG[i]; eg += white ? PST_KING_EG[i] : -PST_KING_EG[i]; continue; }
+      v = EVAL_VALUE[t] + PST[t][i];
+      if (white) { mg += v; eg += v; matW += EVAL_VALUE[t]; } else { mg -= v; eg -= v; matB += EVAL_VALUE[t]; }
+      phase += PHASE[t];
+    }
+    phase = Math.min(24, phase);
+    let score = (mg * phase + eg * (24 - phase)) / 24;
+    // mop-up: when one side is well ahead in an endgame, herd the other king to the edge and bring the kings together
+    if (phase <= 8 && Math.abs(matW - matB) >= 300) {
+      const winner = matW > matB ? 0 : 1, lk = this.kings[1 - winner], wk = this.kings[winner];
+      const cx = lk & 7, cy = lk >> 3;
+      const edge = Math.max(3 - cx, cx - 4) + Math.max(3 - cy, cy - 4);
+      const near = 14 - (Math.abs(cx - (wk & 7)) + Math.abs(cy - (wk >> 3)));
+      score += (winner === 0 ? 1 : -1) * (12 * edge + 5 * near);
+    }
+    score += this.turn === WHITE_SIDE ? 10 : -10; // a small bonus for having the move
+    return Math.round(this.turn === WHITE_SIDE ? score : -score);
+  }
 }
+
+// ------------------------------------------------------------ evaluation tables (for the AI)
+const AI_MATE = 100000;
+const EVAL_VALUE = [0, 100, 320, 330, 500, 900, 0];
+const PHASE = [0, 0, 1, 1, 2, 4, 0];
+// piece-square tables: bonus (in hundredths of a pawn) for a piece on each square, from White's side, rank 8 first
+const PST = [null,
+  [0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10, 25, 25, 10, 5, 5,
+    0, 0, 0, 20, 20, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -20, -20, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0],
+  [-50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 0, 0, 0, -20, -40, -30, 0, 10, 15, 15, 10, 0, -30, -30, 5, 15, 20, 20, 15, 5, -30,
+    -30, 0, 15, 20, 20, 15, 0, -30, -30, 5, 10, 15, 15, 10, 5, -30, -40, -20, 0, 5, 5, 0, -20, -40, -50, -40, -30, -30, -30, -30, -40, -50],
+  [-20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5, 0, -10, -10, 5, 5, 10, 10, 5, 5, -10,
+    -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10, 10, 10, -10, -10, 5, 0, 0, 0, 0, 5, -10, -20, -10, -10, -10, -10, -10, -10, -20],
+  [0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 5, 5, 0, 0, 0],
+  [-20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0, -10, -5, 0, 5, 5, 5, 5, 0, -5,
+    0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10, -10, -20],
+];
+const PST_KING_MG = [-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30,
+  -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10,
+  20, 20, 0, 0, 0, 0, 20, 20, 20, 30, 10, 0, 0, 10, 30, 20];
+const PST_KING_EG = [-50, -40, -30, -20, -20, -30, -40, -50, -30, -20, -10, 0, 0, -10, -20, -30, -30, -10, 20, 30, 30, 20, -10, -30,
+  -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 20, 30, 30, 20, -10, -30,
+  -30, -30, 0, 0, 0, 0, -30, -30, -50, -30, -30, -30, -30, -30, -30, -50];
+// random numbers for position hashes (fixed seed, so hashes are the same every run)
+const ZOB1 = new Int32Array(16 * 64 + 32), ZOB2 = new Int32Array(16 * 64 + 32);
+{ let s = 0x9e3779b9; const r = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return s | 0; }; for (let i = 0; i < ZOB1.length; i++) { ZOB1[i] = r(); ZOB2[i] = r(); } }
 
 // ------------------------------------------------------------ lookup tables (built once from the geometry)
 const G8 = new SquareGrid(8, 8);
@@ -280,5 +385,5 @@ Chess.SIDES = ['White', 'Black'];
 VARIANTS.chess = Chess;
 
 if (typeof module !== 'undefined') {
-  module.exports = { Chess, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, BLACK, typeOf, sideOf, MV_EP, MV_CASTLE_K, MV_CASTLE_Q, MV_DOUBLE };
+  module.exports = { AI_MATE, Chess, PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, BLACK, typeOf, sideOf, MV_EP, MV_CASTLE_K, MV_CASTLE_Q, MV_DOUBLE };
 }

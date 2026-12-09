@@ -17,6 +17,18 @@ const CFG = {
   checkToast: 1.1,       // seconds the "CHECK!" banner shows
   overDelay: 0.9,        // pause between the final move and the game-over show
   moveListShown: 6,      // moves shown in the ticker under the board
+  // ---- the computer opponent (ai.js)
+  aiSliceMs: 10,         // thinking time per animation frame, so the board never freezes
+  aiMinThink: 0.5,       // seconds: never reply faster than this (instant replies feel rude)
+  // depth: how many moves ahead it looks; timeMs: thinking limit per move;
+  // margin: picks at random among moves within this many hundredths of a pawn of its best (deliberate slips);
+  // blunder: chance of a plain random move
+  aiLevels: [
+    { id: 'beginner', name: 'Beginner', depth: 1, timeMs: 400, margin: 250, blunder: 0.25, desc: 'Makes plenty of mistakes' },
+    { id: 'casual', name: 'Casual', depth: 2, timeMs: 800, margin: 60, blunder: 0.05, desc: 'Sensible, with the odd slip' },
+    { id: 'club', name: 'Club', depth: 5, timeMs: 1500, margin: 0, blunder: 0, desc: 'No gifts. Looks ahead' },
+    { id: 'expert', name: 'Expert', depth: 40, timeMs: 4000, margin: 0, blunder: 0, desc: 'Thinks up to 4 seconds a move' },
+  ],
 };
 
 // ================================================================== geometry
@@ -99,10 +111,11 @@ const VARIANTS = {};
 // ================================================================== session
 /** One game, whoever is moving: touch, AI or (later) another phone all go through play(). */
 class Session {
-  constructor(variantId, start, mode = 'pass') {
+  /** mode: 'pass' (two players, one phone) or 'ai' (meta = { level, human: 0 white | 1 black }). */
+  constructor(variantId, start, mode = 'pass', meta = {}) {
     const V = VARIANTS[variantId];
     if (!V) throw new Error('unknown variant ' + variantId);
-    this.variant = variantId; this.mode = mode;
+    this.variant = variantId; this.mode = mode; this.meta = Object.assign({}, meta);
     this.start = start || V.START;
     this.pos = new V(this.start);
     this.moves = [];   // move ids ('e2e4', 'e7e8q')
@@ -130,11 +143,11 @@ class Session {
     this.result = this.pos.result();
     return true;
   }
-  serialize() { return { v: this.variant, mode: this.mode, start: this.start, moves: this.moves.slice() }; }
+  serialize() { return { v: this.variant, mode: this.mode, meta: this.meta, start: this.start, moves: this.moves.slice() }; }
   static restore(data) {
     if (!data || !VARIANTS[data.v]) return null;
     try {
-      const s = new Session(data.v, data.start, data.mode);
+      const s = new Session(data.v, data.start, data.mode, data.meta);
       for (const id of data.moves || []) if (!s.play(id)) return null;
       return s;
     } catch (e) { return null; }
@@ -143,7 +156,7 @@ class Session {
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, games: {} };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {} };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
@@ -154,7 +167,7 @@ function saveNow() {
 }
 /** Saves (or clears, when the game is over) the game in a slot such as 'chess.pass'. */
 function storeGame(slot, session) {
-  if (session && !session.result && session.moves.length) SAVE.games[slot] = session.serialize();
+  if (session && !session.result && session.moves.length) { SAVE.games[slot] = session.serialize(); SAVE.lastSlot = slot; }
   else delete SAVE.games[slot];
   saveNow();
 }
