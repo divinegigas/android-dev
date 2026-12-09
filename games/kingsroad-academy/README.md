@@ -16,7 +16,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 - **Hnefatafl:** Copenhagen 11×11, plus a 7×7 Brandubh board for quick games.
 - **Cosmetics** unlock through campaign progress only, chosen separately in the STYLE menu (mix and match):
   **boards** unlock by completing a tier (Tier 1 Cartoony Candy, Tier 2 Neon Arcade, Tier 3 90s CGI Chrome; Classic
-  Wood is the default), **piece sets** (Cartoony, 90s CGI) through boss challenges, **music** with stars.
+  Wood is the default), **piece sets** (Cartoony, 90s CGI) through boss challenges, **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
 - **Shogi pieces:** a toggle between kanji and learner icons, icons by default (assumed, not yet asked).
 
 ## Build stages
@@ -27,8 +27,8 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 3. Campaign system and the 20 chess lessons ← *now*, in steps: (1) the lesson engine and Lesson 1, the rook ✔;
    (2) Tier 1 basics, lessons 2–6 ✔; (3) the campaign map, progress, skipping to the boss and tier rewards ✔; (4) Tier 2 guided puzzles and the
    puzzle checker; (5) Tier 3 challenges.
-   Inserted: **the STYLE menu** (boards, piece sets, music) — step 1, the menu and the four boards ✔; next: piece
-   sets (won in boss challenges) and background music (unlocked with stars).
+   Inserted: **the STYLE menu** (boards, piece sets, music) — step 1, the menu and the four boards ✔; step 2,
+   background music ✔; next: piece sets (won in boss challenges).
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -52,6 +52,10 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   file: each step has an instruction, glowing squares, and either nothing (a CONTINUE step), the expected move(s),
   or a goal (reach a square / capture everything) with a solution and a par. `LessonRun` in game.js runs any of
   them; art.js only draws it.
+- `www/music.js`: background music, played live by a small Web Audio synth (no files). Each track (`TRACKS`) is a
+  4-chord progression with patterns for drums, bass, chords and a melody, arranged over a 16-bar cycle (intro,
+  full section with the melody, breakdown) with swing, a shared reverb and per-track tone. Notes are scheduled
+  0.3 s ahead. `musicRenderOffline()` renders a track for the tests.
 - `www/audio.js`: sounds, synthesized: wooden knocks for moves, captures and castling, a bell for check, a sparkle
   for promotion, a brass fanfare for checkmate, a soft chord for draws.
 - `tools/test/rules-test.js`: rules tests (perft on five standard positions, every draw rule, special moves, SAN,
@@ -71,11 +75,22 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   skipping ahead to the boss, the tier ceremony (once only), a finished lesson's card.
 - `tools/test/style-smoke.js <folder>`: the STYLE menu: tabs, a locked board, unlocking Candy, the choice saved,
   every board in a real game, USE IT NOW in the ceremony.
+- `tools/test/music-smoke.js <folder>`: renders each track offline for a full cycle (loudness per section, peaks,
+  no clipping, writes WAVs), then live: starts on the first tap, the toggles, locked tracks, ducking.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
   stand-in players (results above). `LEVELS='{"casual":{"margin":100}}'` tries settings without editing the game.
 - `tools/make-icon.js`: draws the launcher icons from the game's own king.
 
 ## How it plays
+- **Music:** three original tracks. **Study Hall** (76 bpm lo-fi: swung soft beat, warm electric-piano chords, a
+  music-box melody, harp arpeggios in the breakdown, faint vinyl crackle) plays from the start; **Grand Tourney**
+  (88 bpm march: boom-bap drums with tom fills, brass stabs, strings, a horn melody with vibrato) unlocks at 8
+  stars; **Night Arcade** (104 bpm synthwave: four-on-the-floor, pulsing saw bass, a square-wave arpeggio with
+  echoes, a lead in the full section) at 16 stars. Music starts on the first tap (browsers require one), dips
+  under fanfares and draw chords, and pauses with the app in the background. MUSIC on/off is on the title screen
+  and in STYLE → MUSIC, where tapping a track plays it (a little equalizer dances on the one playing); locked
+  tracks say how many stars they need. Saved as `music` and `track`. Measured: every track sits around -25 dB
+  RMS with peaks below -3 dB (`tools/test/music-smoke.js`, which also writes a WAV of each).
 - **STYLE menu** (title screen, next to CAMPAIGN): tabs BOARDS / PIECES / MUSIC. Boards are 2 x 2 cards with a
   live preview (a few pieces standing on it); the equipped one has a gold edge, a sweeping glint and EQUIPPED ✓.
   Tap an unlocked board to put it on (sparkles, a chime, saved); a locked one shows a padlock and "Beat the Tier N

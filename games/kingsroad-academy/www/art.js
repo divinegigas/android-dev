@@ -1076,32 +1076,59 @@ function drawStyle(c) {
         St.pop = { text: `${b.name} equipped!`, t0: S.now, good: true };
       } });
     });
-  } else {
-    // piece sets and music: a list of cards, not ready yet
+  } else if (St.tab === 'pieces') {
+    // piece sets: listed, not ready yet
     const cw = Math.min(330 * u, W - 24 * u), ch = 84 * u, x = W / 2 - cw / 2;
     items.forEach((it, i) => {
-      const y = y0 + i * (ch + 10 * u), on = St.tab === 'pieces' && it.id === 'wood', open = on;
+      const y = y0 + i * (ch + 10 * u), on = it.id === 'wood', open = on;
       const appear = ease((S.now - St.t0 - i * 0.06) / 0.3);
       c.save(); c.globalAlpha = appear; c.translate(0, (1 - appear) * 20 * u);
       woodPanel(c, x, y, cw, ch, 12 * u, { edge: on ? PAL.gold : 'rgba(227,181,90,0.4)', lw: on ? 2.5 : 1.2, top: on ? '#5a2e16' : '#3a1e0e', bottom: '#1e0e06' });
-      // icon: two pieces, or a music note
       const ix = x + 44 * u, iy = y + ch / 2;
-      if (St.tab === 'pieces') {
-        c.save(); if (!open) c.globalAlpha *= 0.25;
-        c.drawImage(ART.big.N, ix - 40 * u, iy - 30 * u, 56 * u, 56 * u); c.drawImage(ART.big.k, ix - 12 * u, iy - 32 * u, 56 * u, 56 * u);
-        c.restore();
-        if (!open) text(c, '?', ix + 2 * u, iy, 30 * u, { color: 'rgba(227,181,90,0.7)' });
-      } else {
-        c.fillStyle = 'rgba(227,181,90,0.18)'; c.beginPath(); c.arc(ix, iy, 26 * u, 0, Math.PI * 2); c.fill();
-        text(c, '♪', ix, iy + 1 * u, 30 * u, { font: F_UI, color: 'rgba(227,181,90,0.6)' });
-      }
+      c.save(); if (!open) c.globalAlpha *= 0.25;
+      c.drawImage(ART.big.N, ix - 40 * u, iy - 30 * u, 56 * u, 56 * u); c.drawImage(ART.big.k, ix - 12 * u, iy - 32 * u, 56 * u, 56 * u);
+      c.restore();
+      if (!open) text(c, '?', ix + 2 * u, iy, 30 * u, { color: 'rgba(227,181,90,0.7)' });
       text(c, it.name.toUpperCase(), x + 88 * u, y + 26 * u, 15 * u, { align: 'left', color: open ? PAL.goldLight : 'rgba(246,230,196,0.6)', spacing: 1 * u });
       text(c, it.desc, x + 88 * u, y + 46 * u, 11.5 * u, { align: 'left', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.6)' });
       text(c, on ? 'EQUIPPED ✓' : `🔒 ${it.soon.toUpperCase()} · COMING SOON`, x + 88 * u, y + 66 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: on ? '#bfe08a' : 'rgba(227,181,90,0.6)', spacing: 1 * u });
       c.restore();
     });
-    const note = St.tab === 'pieces' ? 'New piece sets are won in boss challenges. They arrive in a coming step.' : 'Background music unlocks as you collect stars. It arrives in a coming step.';
-    text(c, note, W / 2, y0 + items.length * (ch + 10 * u) + 16 * u, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.55)' });
+    text(c, 'New piece sets are won in boss challenges. They arrive in a coming step.', W / 2, y0 + items.length * (ch + 10 * u) + 16 * u, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.55)' });
+  } else {
+    // music: tap a track to play it; more unlock with stars
+    const cw = Math.min(330 * u, W - 24 * u), ch = 84 * u, x = W / 2 - cw / 2, have = starTotal(lessons);
+    items.forEach((it, i) => {
+      const y = y0 + i * (ch + 10 * u), open = cosmeticOpen('music', it.id, lessons), sel = SAVE.track === it.id, playing = sel && SAVE.music && MUSIC.track === it.id;
+      const appear = ease((S.now - St.t0 - i * 0.06) / 0.3);
+      c.save(); c.globalAlpha = appear; c.translate(0, (1 - appear) * 20 * u);
+      woodPanel(c, x, y, cw, ch, 12 * u, { edge: sel ? PAL.gold : 'rgba(227,181,90,0.4)', lw: sel ? 2.5 : 1.2, top: sel ? '#5a2e16' : '#3a1e0e', bottom: '#1e0e06' });
+      const ix = x + 44 * u, iy = y + ch / 2;
+      c.fillStyle = sel ? 'rgba(227,181,90,0.3)' : 'rgba(227,181,90,0.14)'; c.beginPath(); c.arc(ix, iy, 27 * u, 0, Math.PI * 2); c.fill();
+      if (playing) { // a little dancing equalizer
+        for (let k = 0; k < 5; k++) {
+          const h = (8 + 14 * Math.abs(Math.sin(S.now * (3 + k * 1.3) + k * 1.7))) * u;
+          c.fillStyle = k % 2 ? PAL.goldLight : PAL.gold; c.fillRect(ix - 15 * u + k * 6.5 * u, iy + 11 * u - h, 4.5 * u, h);
+        }
+      } else if (open) text(c, '♪', ix, iy + 1 * u, 30 * u, { font: F_UI, color: sel ? PAL.goldLight : 'rgba(227,181,90,0.7)' });
+      else drawLock(c, ix, iy, 13 * u);
+      text(c, it.name.toUpperCase(), x + 88 * u, y + 26 * u, 15 * u, { align: 'left', color: open ? PAL.goldLight : 'rgba(246,230,196,0.5)', spacing: 1 * u });
+      text(c, it.desc, x + 88 * u, y + 46 * u, 11.5 * u, { align: 'left', font: F_UI, weight: 500, color: open ? 'rgba(246,230,196,0.75)' : 'rgba(246,230,196,0.45)' });
+      const status = playing ? 'NOW PLAYING' : sel ? 'SELECTED · MUSIC IS OFF' : open ? 'TAP TO PLAY' : `🔒 ${it.stars} STARS TO UNLOCK · YOU HAVE ${have}`;
+      text(c, status, x + 88 * u, y + 66 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: playing ? '#bfe08a' : open ? PAL.gold : 'rgba(227,181,90,0.55)', spacing: 1 * u });
+      c.restore();
+      S.buttons.push({ id: 'track_' + it.id, r: [x, y, cw, ch], fn: () => {
+        if (!open) { St.pop = { text: `Collect ${it.stars} stars to unlock ${it.name}.`, t0: S.now }; sfx('nope', 0.6); return; }
+        if (playing) return;
+        SAVE.track = it.id; SAVE.music = true; saveNow(); audioUnlock(); musicApply(); sfx('click');
+        St.pop = { text: `Now playing: ${it.name}`, t0: S.now, good: true };
+      } });
+    });
+    const by = y0 + items.length * (ch + 10 * u) + 8 * u;
+    button(c, 'music_toggle', [W / 2 - 90 * u, by, 180 * u, 40 * u], SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', 14 * u, { on: SAVE.music }, () => {
+      SAVE.music = !SAVE.music; saveNow(); audioUnlock(); musicApply(); sfx('click');
+    });
+    text(c, 'Earn stars in the campaign to unlock more tracks.', W / 2, by + 60 * u, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.55)' });
   }
   // a short message after a tap
   if (St.pop && S.now - St.pop.t0 < 2.6) {
@@ -1396,10 +1423,11 @@ function drawTitle(c) {
   button(c, 'camp', [bx, by, hw * 1.3 + 10 * u - 10 * u, 42 * u], 'CAMPAIGN', 14 * u, { sub: `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · next: ${cur.title.toLowerCase()}` : ''}` }, () => openMap());
   by += 42 * u + 16 * u;
   // settings
-  const sw = (bw - 20 * u) / 3;
-  [['sound', 'SOUND'], ['vibe', 'BUZZ'], ['autoFlip', 'AUTO-FLIP']].forEach(([k, label], i) => {
-    button(c, 'set_' + k, [bx + i * (sw + 10 * u), by, sw, 34 * u], `${label} ${SAVE[k] ? 'ON' : 'OFF'}`, 9.5 * u, { on: SAVE[k] }, () => {
+  const sw = (bw - 24 * u) / 4;
+  [['sound', 'SOUND'], ['music', 'MUSIC'], ['vibe', 'BUZZ'], ['autoFlip', 'AUTO-FLIP']].forEach(([k, label], i) => {
+    button(c, 'set_' + k, [bx + i * (sw + 8 * u), by - 4 * u, sw, 40 * u], label, 9.5 * u, { on: SAVE[k], sub: SAVE[k] ? 'on' : 'off' }, () => {
       SAVE[k] = !SAVE[k]; saveNow(); sfx('click'); if (k === 'vibe') buzz(30);
+      if (k === 'music') { audioUnlock(); musicApply(); }
     });
   });
 }

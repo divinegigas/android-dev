@@ -310,7 +310,10 @@ ok(cosmeticOpen('boards', 'wood', {}), 'Classic Wood is always open');
 ok(!cosmeticOpen('boards', 'candy', {}), 'Candy is locked at the start');
 ok(cosmeticOpen('boards', 'candy', { c06: { stars: 1 } }), 'beating the Basics boss opens Candy');
 ok(!cosmeticOpen('boards', 'neon', { c06: { stars: 1 } }), 'Neon waits for Tier 2');
-ok(!cosmeticOpen('pieces', 'cartoony', {}) && !cosmeticOpen('music', 'hall', {}), 'pieces and music are not ready yet');
+ok(!cosmeticOpen('pieces', 'cartoony', {}), 'piece sets are not ready yet');
+ok(cosmeticOpen('music', 'hall', {}), 'Study Hall plays from the start');
+ok(!cosmeticOpen('music', 'tourney', { c01: { stars: 3 }, c02: { stars: 3 } }) && cosmeticOpen('music', 'tourney', { c01: { stars: 3 }, c02: { stars: 3 }, c03: { stars: 2 } }), 'Grand Tourney opens at 8 stars');
+eq(starTotal({ a: { stars: 3 }, b: { stars: 1 } }), 4, 'star total');
 CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b.tier === t.n - 1), `tier ${t.n} rewards its board`));
 
 console.log(`${pass} passed, ${fail} failed`);

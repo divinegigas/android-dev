@@ -17,6 +17,7 @@ function audioUnlock() {
   AUDIO.master.connect(comp); comp.connect(ctx.destination);
   buildSounds();
   AUDIO.ready = true;
+  if (typeof musicApply === 'function') musicApply();
 }
 
 function sfx(name, gain = 1, delay = 0) {
@@ -29,6 +30,7 @@ function sfx(name, gain = 1, delay = 0) {
   g.gain.value = gain;
   src.connect(g); g.connect(AUDIO.master);
   src.start(AUDIO.ctx.currentTime + delay);
+  if ((name === 'fanfare' || name === 'drawChord') && typeof musicDuck === 'function') musicDuck(name === 'fanfare' ? 3.5 : 2);
 }
 
 function buzz(pattern) {

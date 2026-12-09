@@ -294,8 +294,8 @@ function campaignState(variant, lessons) {
 }
 
 // ================================================================== cosmetics: boards, piece sets, music
-// Boards unlock by completing a tier (beating its boss). Piece sets will unlock through boss challenges and music
-// through stars; both arrive in later steps, so they are listed here but not yet available.
+// Boards unlock by completing a tier (beating its boss), music tracks with stars (all lessons, all variants).
+// Piece sets will unlock through boss challenges in a later step, so they are listed but not yet available.
 const COSMETICS = {
   boards: [
     { id: 'wood', name: 'Classic Wood', desc: 'Polished academy oak' },
@@ -309,22 +309,25 @@ const COSMETICS = {
     { id: 'cgi', name: '90s CGI', desc: 'Chrome and glass', soon: 'Boss challenge' },
   ],
   music: [
-    { id: 'hall', name: 'Study Hall', desc: 'Calm lute and harp', soon: 'Unlocks with stars' },
-    { id: 'tourney', name: 'Grand Tourney', desc: 'Brass and drums', soon: 'Unlocks with stars' },
-    { id: 'arcade', name: 'Night Arcade', desc: 'Synth beats', soon: 'Unlocks with stars' },
+    { id: 'hall', name: 'Study Hall', desc: 'Lo-fi beats, warm keys and harp', stars: 0 },
+    { id: 'tourney', name: 'Grand Tourney', desc: 'A swaggering march of brass and drums', stars: 8 },
+    { id: 'arcade', name: 'Night Arcade', desc: 'Synthwave: pulsing bass, neon arpeggios', stars: 16 },
   ],
 };
 /** Is a cosmetic available? lessons = SAVE.lessons. */
 function cosmeticOpen(kind, id, lessons) {
   const item = COSMETICS[kind].find(x => x.id === id);
   if (!item || item.soon) return false;
+  if (item.stars !== undefined) return starTotal(lessons) >= item.stars;
   if (item.tier === undefined) return true;
   return campaignState('chess', lessons).tiers[item.tier].complete;
 }
+/** Every star earned in every lesson. */
+function starTotal(lessons) { let n = 0; for (const k in lessons) n += lessons[k].stars || 0; return n; }
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood' };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall' };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
@@ -342,5 +345,5 @@ function storeGame(slot, session) {
 const loadGame = slot => Session.restore(SAVE.games[slot]);
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, cosmeticOpen, Session, SAVE, saveNow, storeGame, loadGame };
+  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, cosmeticOpen, starTotal, Session, SAVE, saveNow, storeGame, loadGame };
 }
