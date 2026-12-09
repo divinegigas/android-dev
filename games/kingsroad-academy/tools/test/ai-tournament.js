@@ -98,7 +98,8 @@ if (!isMainThread) {
         ta = Math.max(ta, g.think[aSide]); tb = Math.max(tb, g.think[1 - aSide]); plies += g.plies;
       }
       const sc = rs.length ? ((aw + d / 2) / rs.length * 100).toFixed(0) + '%' : '-';
-      console.log(`${(a + ' v ' + b).padEnd(19)} | ${String(aw).padStart(6)} | ${String(d).padStart(5)} | ${String(bw).padStart(6)} | ${sc.padStart(7)} | ${String(ta).padStart(10)} / ${String(tb).padEnd(13)} | ${rs.length ? (plies / rs.length / 2).toFixed(0) : '-'}`);
+      const why = {}; rs.filter(g => g.winner === null).forEach(g => { why[g.reason] = (why[g.reason] || 0) + 1; });
+      console.log(`${(a + ' v ' + b).padEnd(19)} | ${String(aw).padStart(6)} | ${String(d).padStart(5)} | ${String(bw).padStart(6)} | ${sc.padStart(7)} | ${String(ta).padStart(10)} / ${String(tb).padEnd(13)} | ${rs.length ? (plies / rs.length / 2).toFixed(0) : '-'}  ${Object.entries(why).map(([k, v]) => k + ' ' + v).join(', ')}`);
     }
   };
   for (let w = 0; w < 4; w++) {

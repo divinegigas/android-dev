@@ -144,6 +144,12 @@ class AISearch {
     const key = this.pos.moveKey(m);
     this.hist.set(key, Math.min(8e5, (this.hist.get(key) || 0) + depth * depth));
   }
+  /** Late move reductions: quiet moves sorted far down the list get a shallower first look;
+   *  if one surprises (beats alpha), it's searched again at full depth. */
+  reduce(n, m, i, depth) {
+    if (i < 3 || depth < 3 || n.inCheck || m.cap || m.promo || m._o >= 9e5) return 0;
+    return i >= 10 && depth >= 5 ? 2 : 1;
+  }
   nullOk(n, depth, beta, ply) {
     return !n.inCheck && depth >= 3 && ply > 0 && beta < AI_MATE - 500 && beta > -AI_MATE + 500 && this.pos.aiNullOk() && this.pos.evaluate() >= beta;
   }
@@ -170,7 +176,9 @@ class AISearch {
       let s;
       if (i === 0) s = -(yield* this.search(depth - 1, -beta, -alpha, ply + 1));
       else {
-        s = -(yield* this.search(depth - 1, -alpha - 1, -alpha, ply + 1));
+        const r = this.reduce(n, m, i, depth);
+        s = -(yield* this.search(depth - 1 - r, -alpha - 1, -alpha, ply + 1));
+        if (r && s > alpha && !this.stopped) s = -(yield* this.search(depth - 1, -alpha - 1, -alpha, ply + 1));
         if (s > alpha && s < beta && !this.stopped) s = -(yield* this.search(depth - 1, -beta, -alpha, ply + 1));
       }
       this.path.pop(); pos.aiUndo();
@@ -203,7 +211,9 @@ class AISearch {
       let s;
       if (i === 0) s = -this.ab(depth - 1, -beta, -alpha, ply + 1);
       else {
-        s = -this.ab(depth - 1, -alpha - 1, -alpha, ply + 1);
+        const r = this.reduce(n, m, i, depth);
+        s = -this.ab(depth - 1 - r, -alpha - 1, -alpha, ply + 1);
+        if (r && s > alpha && !this.stopped) s = -this.ab(depth - 1, -alpha - 1, -alpha, ply + 1);
         if (s > alpha && s < beta && !this.stopped) s = -this.ab(depth - 1, -beta, -alpha, ply + 1);
       }
       this.path.pop(); pos.aiUndo();
