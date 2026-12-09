@@ -305,5 +305,13 @@ eq(new Set(LESSONS.chess.map(d => d.id)).size, LESSONS.chess.length, 'lesson ids
   eq(CAMPAIGN.tiers[2].to + 1, CAMPAIGN.size, 'the tiers cover all 20 lessons');
 }
 
+// ---- cosmetics: boards unlock with their tier
+ok(cosmeticOpen('boards', 'wood', {}), 'Classic Wood is always open');
+ok(!cosmeticOpen('boards', 'candy', {}), 'Candy is locked at the start');
+ok(cosmeticOpen('boards', 'candy', { c06: { stars: 1 } }), 'beating the Basics boss opens Candy');
+ok(!cosmeticOpen('boards', 'neon', { c06: { stars: 1 } }), 'Neon waits for Tier 2');
+ok(!cosmeticOpen('pieces', 'cartoony', {}) && !cosmeticOpen('music', 'hall', {}), 'pieces and music are not ready yet');
+CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b.tier === t.n - 1), `tier ${t.n} rewards its board`));
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

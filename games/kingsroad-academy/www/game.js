@@ -265,9 +265,9 @@ class LessonRun {
 const CAMPAIGN = {
   size: 20,
   tiers: [
-    { n: 1, name: 'Basics', desc: 'How every piece moves', from: 0, to: 5, boss: 'Beat Pupil in a full game', reward: 'cartoony' },
-    { n: 2, name: 'Guided Puzzles', desc: 'Tactics, with hints', from: 6, to: 14, boss: 'The review set' },
-    { n: 3, name: 'Challenges', desc: 'No hints. Prove it.', from: 15, to: 19, boss: 'The final position', reward: 'cgi' },
+    { n: 1, name: 'Basics', desc: 'How every piece moves', from: 0, to: 5, boss: 'Beat Pupil in a full game', reward: 'candy' },
+    { n: 2, name: 'Guided Puzzles', desc: 'Tactics, with hints', from: 6, to: 14, boss: 'The review set', reward: 'neon' },
+    { n: 3, name: 'Challenges', desc: 'No hints. Prove it.', from: 15, to: 19, boss: 'The final position', reward: 'chrome' },
   ],
 };
 /** Where the player stands in a variant's campaign. `lessons` is SAVE.lessons ({ id: { stars } }).
@@ -293,9 +293,38 @@ function campaignState(variant, lessons) {
   return { nodes, tiers, current: cur ? cur.i : -1 };
 }
 
+// ================================================================== cosmetics: boards, piece sets, music
+// Boards unlock by completing a tier (beating its boss). Piece sets will unlock through boss challenges and music
+// through stars; both arrive in later steps, so they are listed here but not yet available.
+const COSMETICS = {
+  boards: [
+    { id: 'wood', name: 'Classic Wood', desc: 'Polished academy oak' },
+    { id: 'candy', name: 'Cartoony Candy', desc: 'Bubblegum and sky, with a candy frame', tier: 0 },
+    { id: 'neon', name: 'Neon Arcade', desc: 'Glowing tubes in the dark', tier: 1 },
+    { id: 'chrome', name: '90s CGI Chrome', desc: 'Shiny, ray-traced, totally radical', tier: 2 },
+  ],
+  pieces: [
+    { id: 'wood', name: 'Classic Wood', desc: 'Hand-turned on the lathe' },
+    { id: 'cartoony', name: 'Cartoony', desc: 'Big eyes, bouncy shapes', soon: 'Boss challenge' },
+    { id: 'cgi', name: '90s CGI', desc: 'Chrome and glass', soon: 'Boss challenge' },
+  ],
+  music: [
+    { id: 'hall', name: 'Study Hall', desc: 'Calm lute and harp', soon: 'Unlocks with stars' },
+    { id: 'tourney', name: 'Grand Tourney', desc: 'Brass and drums', soon: 'Unlocks with stars' },
+    { id: 'arcade', name: 'Night Arcade', desc: 'Synth beats', soon: 'Unlocks with stars' },
+  ],
+};
+/** Is a cosmetic available? lessons = SAVE.lessons. */
+function cosmeticOpen(kind, id, lessons) {
+  const item = COSMETICS[kind].find(x => x.id === id);
+  if (!item || item.soon) return false;
+  if (item.tier === undefined) return true;
+  return campaignState('chess', lessons).tiers[item.tier].complete;
+}
+
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {} };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood' };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
@@ -313,5 +342,5 @@ function storeGame(slot, session) {
 const loadGame = slot => Session.restore(SAVE.games[slot]);
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, Session, SAVE, saveNow, storeGame, loadGame };
+  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, cosmeticOpen, Session, SAVE, saveNow, storeGame, loadGame };
 }

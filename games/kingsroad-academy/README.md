@@ -14,7 +14,9 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
   and APK workflow as the other games. LAN play (Stage 8) will need a small native plugin for the local network.
 - **Lessons:** the Tier 1 basics count inside the 20 lessons (6 basics + 9 guided puzzles + 5 challenges).
 - **Hnefatafl:** Copenhagen 11×11, plus a 7×7 Brandubh board for quick games.
-- **Skins** unlock through campaign progress only.
+- **Cosmetics** unlock through campaign progress only, chosen separately in the STYLE menu (mix and match):
+  **boards** unlock by completing a tier (Tier 1 Cartoony Candy, Tier 2 Neon Arcade, Tier 3 90s CGI Chrome; Classic
+  Wood is the default), **piece sets** (Cartoony, 90s CGI) through boss challenges, **music** with stars.
 - **Shogi pieces:** a toggle between kanji and learner icons, icons by default (assumed, not yet asked).
 
 ## Build stages
@@ -25,6 +27,8 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 3. Campaign system and the 20 chess lessons ← *now*, in steps: (1) the lesson engine and Lesson 1, the rook ✔;
    (2) Tier 1 basics, lessons 2–6 ✔; (3) the campaign map, progress, skipping to the boss and tier rewards ✔; (4) Tier 2 guided puzzles and the
    puzzle checker; (5) Tier 3 challenges.
+   Inserted: **the STYLE menu** (boards, piece sets, music) — step 1, the menu and the four boards ✔; next: piece
+   sets (won in boss challenges) and background music (unlocked with stars).
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -65,11 +69,23 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   offering TRY AGAIN.
 - `tools/test/map-smoke.js <folder>`: the campaign map: a fresh map, a locked lesson's card, scrolling vs tapping,
   skipping ahead to the boss, the tier ceremony (once only), a finished lesson's card.
+- `tools/test/style-smoke.js <folder>`: the STYLE menu: tabs, a locked board, unlocking Candy, the choice saved,
+  every board in a real game, USE IT NOW in the ceremony.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
   stand-in players (results above). `LEVELS='{"casual":{"margin":100}}'` tries settings without editing the game.
 - `tools/make-icon.js`: draws the launcher icons from the game's own king.
 
 ## How it plays
+- **STYLE menu** (title screen, next to CAMPAIGN): tabs BOARDS / PIECES / MUSIC. Boards are 2 x 2 cards with a
+  live preview (a few pieces standing on it); the equipped one has a gold edge, a sweeping glint and EQUIPPED ✓.
+  Tap an unlocked board to put it on (sparkles, a chime, saved); a locked one shows a padlock and "Beat the Tier N
+  boss". The four boards are drawn in code (`BOARD_STYLES` in art.js): **Classic Wood** (grained oak), **Cartoony
+  Candy** (bubblegum pink and sky blue with glossy bubbles, purple frosting frame with sprinkles), **Neon Arcade**
+  (indigo squares with scanlines, glowing magenta and cyan tubes), **90s CGI Chrome** (bevelled glossy white and
+  cobalt tiles, a chrome frame with a horizon band). Each also sets its own highlight colours (last move,
+  selection, dots). PIECES and MUSIC list what's coming, locked. The tier ceremony on the map shows the new board
+  with USE IT NOW / MAYBE LATER. The board choice is saved (`board`); a board that is no longer unlocked falls back
+  to Classic Wood.
 - **Tier 1 lessons:** 1 The Rook · 2 Bishop & Queen · 3 Knight & King · 4 The Pawn (incl. promotion) · 5 Check &
   Mate (check, escaping check, checkmate, stalemate, castling, en passant) · 6 First Game (a real game against
   Pupil; win by checkmate. HINT asks a quick 3-move search for a good move and shows it with an arrow; UNDO and
