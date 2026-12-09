@@ -21,8 +21,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 1. **Core and chess rules** ✔: board geometry (square and hex), full chess rules, pass-and-play, Classic
    Wood, save and resume.
 2. **Chess AI and Freeplay** ← *now*, in three steps: (a) the computer plays, with side choice, four levels and
-   undo ✔; (b) tuning the levels (Beginner easy, Expert a real fight, no move over ~5 s on a phone); (c) the full
-   move list.
+   undo ✔; (b) tuning the levels ✔ (measured below); (c) the full move list.
 3. Campaign system and the 20 chess lessons.
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
@@ -51,6 +50,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   Scholar's mate and the show, undo, castling, check, flip, promotion, stalemate, save and continue) with screenshots.
 - `tools/test/ai-smoke.js <folder>`: a game against the computer in headless Chromium: setup panel, frame gaps
   while it thinks, its replies, undo, continue, a win and a loss show, rematch, Expert's think time.
+- `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
+  stand-in players (results above). `LEVELS='{"casual":{"margin":100}}'` tries settings without editing the game.
 - `tools/make-icon.js`: draws the launcher icons from the game's own king.
 
 ## How it plays
@@ -89,13 +90,33 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 | `aiSliceMs` | 10 ms | computer thinking per frame |
 | `aiMinThink` | 0.5 s | shortest time the computer takes to reply |
 
-### Computer levels (`CFG.aiLevels`, first draft: tuned in the next step)
+### Computer levels (`CFG.aiLevels`)
 | Level | Looks ahead | Time limit | Slips | Random move chance |
 |---|---|---|---|---|
 | Beginner | 1 move (+ captures) | 0.4 s | picks among moves up to 2.5 pawns worse than its best | 25% |
-| Casual | 2 moves (+ captures) | 0.8 s | up to 0.6 pawns worse | 5% |
-| Club | up to 5 moves | 1.5 s | none | 0 |
+| Casual | 1 move (+ captures) | 0.8 s | up to 0.8 pawns worse | 8% |
+| Club | 3 moves (+ captures) | 1.5 s | none | 0 |
 | Expert | as deep as it gets | 4 s | none | 0 |
 
-On a desktop browser Expert reaches about 8 moves deep in 4 s (500-750 thousand positions a second); a phone is
-slower. Weak levels never slip out of a mate they can see, or into one.
+Weak levels never slip out of a mate they can see, or into one. Expert reaches about 11 moves deep from the
+opening on a desktop in 4 s.
+
+**How they were measured** (`node tools/test/ai-tournament.js 40 0.25`): 40 games per pairing, colours
+alternating, varied openings, every level given a quarter of its thinking time to stand in for a phone. Two
+stand-in players act as people: a *random mover* (a total beginner) and a *piece grabber* (someone a few lessons
+in: takes the most valuable piece it safely can, sees mate in one).
+
+| Pairing | Result (stronger side's view) |
+|---|---|
+| Beginner v random mover | Beginner wins 38, draws 2 |
+| Piece grabber v Beginner | grabber scores 75% (24 wins, 12 draws, 4 losses): a learner can beat Beginner |
+| Casual v piece grabber | Casual scores 71% (23 wins, 11 draws, 6 losses) |
+| Casual v Beginner | Casual scores 92% |
+| Club v Casual | Club wins all 40: the "no gifts" step |
+| Expert v Club | Expert scores 92% (34 wins, 6 draws, 0 losses) |
+
+Longest single think at phone speed: Expert 1.05 s of its 1 s allowance (about 4.2 s on a real phone, under the
+5 s target), Club 0.14 s, Casual and Beginner under 0.15 s (so they reply after the 0.5 s minimum).
+Before tuning, Casual beat the grabber 39 games in 40 (too big a jump from Beginner) and Expert scored only 64%
+against Club; Casual got gentler and the search got late move reductions (Expert went from 8 to 11 moves deep).
+
