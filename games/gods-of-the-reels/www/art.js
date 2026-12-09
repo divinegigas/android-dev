@@ -42,6 +42,7 @@ const THEMES = {
     ],
     symNames: ['Scarab', 'Ankh', 'Eye of Horus', 'Cat Statue', 'Pyramid', 'Pharaoh Mask', 'Sacred Lotus', 'Ra Sun Disk (WILD)', 'Sarcophagus (SCATTER)'],
     wildWord: 'a Ra sun disk', scatterWord: 'sarcophagus', jackpot: 'TREASURE OF RA', column: 'RISING SUN!',
+    twist: ['TABLE TWIST: THE CURSED SARCOPHAGUS', 'A sarcophagus with no free spins is SEALED and stays put.', 'Match in its reel 3× to break the seals: a prize inside!'],
     sky: ['#05051a', '#141040', '#3a1a50', '#8a3a3a', '#e08a3a'], hill: '#2a1020', ground: '#1a0816', scenery: 'pyramids',
     dawn: ['#2a0a40', '#a02a40', '#ff8a2a', '#ffd070'], burst: '#ffb020',
     board: ['#050c26', '#14317a', '#1a3f92'], band: ['#3a1a08', '#7a2a10', '#3a1a08'], gem: '#1d3aa8',
@@ -155,7 +156,7 @@ const S = {
   rv: null,                              // what each reel shows (engine snapshot, updated as phases play)
   spinA: [],                             // per reel: a spin animation in progress { t0, dur, from, to, mini }
   meterShown: new Array(NREELS).fill(0), // meters fill smoothly
-  pipFx: new Array(NREELS).fill(-10), lockFx: new Array(NREELS).fill(-10),
+  pipFx: new Array(NREELS).fill(-10), lockFx: new Array(NREELS).fill(-10), sealFx: new Array(NREELS).fill(-10),
   winShow: null,                         // payline wins being celebrated { wins, t0, points }
   timers: [],                            // things to do a little later { at, fn }
   overlay: null,                         // null | 'pays' | 'over'
@@ -1132,16 +1133,37 @@ function drawReelsFront() {
   }
 }
 
+/** A sealed sarcophagus reel (Temple of Ra): crossed chains, a purple glow and its unbroken wax seals. */
+function drawSealed(k, x, y, rw, rh, left) {
+  const u = L.u, sf = S.now - S.sealFx[k], jig = sf >= 0 && sf < 0.4 ? Math.sin(sf * 60) * 3 * u * (1 - sf / 0.4) : 0;
+  ctx.save(); ctx.translate(jig, 0);
+  ctx.fillStyle = 'rgba(50,0,60,0.28)'; ctx.fillRect(x, y, rw, rh);
+  ctx.setLineDash([4.5 * u, 2.5 * u]); ctx.lineCap = 'round';
+  for (const [a, b] of [[[x + 5 * u, y + 5 * u], [x + rw - 5 * u, y + rh - 5 * u]], [[x + rw - 5 * u, y + 5 * u], [x + 5 * u, y + rh - 5 * u]]]) {
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    ctx.lineWidth = 3.5 * u; ctx.strokeStyle = 'rgba(30,10,30,0.55)'; ctx.stroke(); ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(220,200,160,0.6)'; ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.lineWidth = 3 * u; ctx.strokeStyle = `rgba(190,90,255,${0.65 + 0.3 * Math.sin(S.now * 4 + k)})`; ctx.strokeRect(x + 2 * u, y + 2 * u, rw - 4 * u, rh - 4 * u);
+  tag('SEALED', x + rw / 2, y + 8 * u, '#a040e0');
+  for (let j = 0; j < CFG.curseSeals; j++) { // the wax seals: red while whole, cracked grey once broken
+    const on = j < left, px = x + rw / 2 + (j - (CFG.curseSeals - 1) / 2) * 11 * u, py = y + rh - 8 * u, pop = !on && j === left && sf >= 0 && sf < 0.4 ? 1 + (1 - sf / 0.4) : 1;
+    ctx.beginPath(); ctx.arc(px, py, 4 * u * pop, 0, TAU); ctx.fillStyle = on ? '#d01830' : 'rgba(80,70,80,0.7)'; ctx.fill();
+    ctx.lineWidth = 1.2 * u; ctx.strokeStyle = on ? '#ffd34a' : 'rgba(200,200,200,0.4)'; ctx.stroke();
+    if (!on) { ctx.beginPath(); ctx.moveTo(px - 3 * u, py - 3 * u); ctx.lineTo(px + 3 * u, py + 3 * u); ctx.stroke(); }
+  }
+  ctx.restore();
+}
 /** Over the pieces: meters, lock pips, locks, wild tags, the reel being chased, and payline wins. */
 function drawReelOverlays() {
   const u = L.u, rw = REEL_W * L.cs, rh = REEL_H * L.cs, ph = S.ph;
   for (let k = 0; k < NREELS; k++) {
     const x = reelX(k), y = reelY(k), r = S.rv[k];
     // re-spin meter: segments along the bottom edge (the lock pips sit at its right end)
-    const pips = !r.locked && !r.wild && r.sym < NREG, pipW = pips ? 23 * u : 0;
+    const pips = !r.locked && !r.wild && !r.curse && r.sym < NREG, pipW = pips ? 23 * u : 0;
     const segs = CFG.respinMeter, gap = 1.5 * u, sw = (rw - 8 * u - pipW - gap * (segs - 1)) / segs, my = y + rh - 6 * u;
     S.meterShown[k] = lerp(S.meterShown[k], r.meter, 0.25);
-    if (!r.locked && !r.wild) for (let j = 0; j < segs; j++) {
+    if (!r.locked && !r.wild && !r.curse) for (let j = 0; j < segs; j++) {
       const f = clamp(S.meterShown[k] - j, 0, 1), sx = x + 4 * u + j * (sw + gap);
       ctx.fillStyle = 'rgba(0,0,20,0.6)'; ctx.fillRect(sx, my, sw, 3.5 * u);
       if (f > 0) { ctx.fillStyle = r.meter >= segs - 2 ? `rgba(255,${200 + 55 * Math.sin(S.now * 10) | 0},120,1)` : '#ffd34a'; ctx.fillRect(sx, my, sw * f, 3.5 * u); }
@@ -1165,7 +1187,8 @@ function drawReelOverlays() {
       ctx.lineWidth = 3 * u; ctx.strokeStyle = `rgba(255,${120 + 80 * Math.sin(S.now * 6 + k) | 0},40,0.95)`; ctx.strokeRect(x + 2 * u, y + 2 * u, rw - 4 * u, rh - 4 * u);
       tag('WILD', x + rw / 2, y + 8 * u, '#ff7a1e');
     }
-    if (ph && ph.kind === 'spin' && ph.reels[k].held) tag('HELD', x + rw / 2, y + rh / 2, '#ffd34a');
+    if (r.curse > 0) drawSealed(k, x, y, rw, rh, r.curse);
+    if (ph && ph.kind === 'spin' && ph.reels[k].held) tag(ph.reels[k].sealed ? 'SEALED' : 'HELD', x + rw / 2, y + rh / 2, ph.reels[k].sealed ? '#c070ff' : '#ffd34a');
   }
   // lines building up as the spin's reels land: each alive line grows across the reels in its colour
   if (ph && ph.kind === 'spin' && S.build && S.build.upto >= 1) {
@@ -1363,6 +1386,23 @@ function beginReels(ph) {
     sfx('lock', 0.75); buzz([40, 30, 40]); t = Math.max(t, 0.55);
     ph.locks.forEach(k => { S.lockFx[k] = S.now; S.reelFx[k] = S.now; floater('LOCKED!', reelCX(k), reelCY(k), '#ffe27a', 13, 1.3); sparkle(reelCX(k), reelCY(k), '#ffd34a', 20); });
   }
+  if (ph.seals && ph.seals.length) { sfx('lock', 0.45, 1.4); buzz(15); ph.seals.forEach(k => { S.sealFx[k] = S.now; sparkle(reelCX(k), reelY(k) + REEL_H * L.cs - 8 * L.u, '#ff5a6a', 10); }); }
+  if (ph.opened && ph.opened.length) { // a sarcophagus bursts open: what's inside pops out, then its reel re-spins
+    t = Math.max(t, 1.1);
+    sfx('jackpot', 0.6); later(0.35, () => sfx('bigwin', 0.5)); buzz([50, 30, 50, 30, 150]); S.shake = Math.max(S.shake, 8 * L.u); MUSIC.duck(1.5);
+    ph.opened.forEach(o => {
+      const x = reelCX(o.k), y = reelCY(o.k); S.reelFx[o.k] = S.now; S.sealFx[o.k] = S.now;
+      sparkle(x, y, '#c070ff', 40); sparkle(x, y, '#ffd34a', 30); coinShower(50);
+      floater('SARCOPHAGUS OPENS!', x, y - L.cs * 1.2, '#e0a0ff', 14, 1.6);
+      later(0.35, () => floater(o.kind === 'points' ? '+' + o.points.toLocaleString('en-US') : o.kind === 'spin' ? '+1 SPIN!' : (o.sp === CROSS ? 'A CROSS INSIDE!' : 'A POWER INSIDE!'), x, y, '#ffe27a', 20, 1.6));
+    });
+  }
+  if (ph.sealed && ph.sealed.length) {
+    t = Math.max(t, 0.6); sfx('lock', 0.7, 0.8); buzz([40, 40, 40]);
+    ph.sealed.forEach(k => { S.sealFx[k] = S.now; floater('SEALED!', reelCX(k), reelCY(k), '#d090ff', 14, 1.4); sparkle(reelCX(k), reelCY(k), '#a040e0', 24); });
+    S.sealTip = S.now;
+  }
+  if (ph.unsealed && ph.unsealed.length) ph.unsealed.forEach(k => { floater('UNSEALED!', reelCX(k), reelCY(k) + L.cs, '#e0a0ff', 11, 1.2); sparkle(reelCX(k), reelCY(k), '#c070ff', 20); });
   ph.respins.forEach((r, n) => {
     const d = t + n * MINI_GAP;
     S.spinA[r.k] = { t0: S.now + d, dur: MINI_DUR, from: r.from, to: r.to, mini: true };
@@ -1553,7 +1593,7 @@ function beginGift(ph) {
     sfx('special', 0.55, 1 + k * 0.08); buzz(20); S.shake = Math.max(S.shake, 4 * L.u);
     sparkle(cellX(tr.i), cellY(tr.i), '#ff9ad0', 22); burst(cellX(tr.i), cellY(tr.i), tr.p);
     floater(tr.p.sp === ORB ? 'WILD ORB!' : tr.p.sp === CROSS ? 'CROSS!' : 'POWER!', cellX(tr.i), cellY(tr.i) - L.cs, '#ffd0ec', 12, 0.9);
-    S.runGifts = (S.runGifts || 0) + 1; S.runGiftCells.push({ i: tr.i, p: tr.p, t: S.now });
+    if (ph.run) { S.runGifts = (S.runGifts || 0) + 1; S.runGiftCells.push({ i: tr.i, p: tr.p, t: S.now }); }
   }));
 }
 function beginJackpot(ph) {
@@ -2018,6 +2058,7 @@ function drawHud() {
     if (g.spins === 0) { prompt = 'TAP SPIN TO START  ·  THE REELS GIVE YOU MOVES'; loud = true; }
     else if (g.stuck) { prompt = 'NO MOVES ON THE BOARD · SPIN!'; loud = true; }
     else if (g.movesLeft === 0) { prompt = 'OUT OF MOVES · SPIN!'; loud = true; }
+    else if (g.board.reels.some(r => r.curse > 0)) { prompt = 'SEALED! MATCH IN ITS REEL 3× TO OPEN IT'; loud = S.now - (S.sealTip || -99) < 10; }
   }
   const pf = S.now - S.promptFx, wob = pf < 0.4 ? Math.sin(pf * 50) * 4 * u * (1 - pf / 0.4) : 0;
   text(ctx, prompt, L.W / 2 + wob, L.by + L.bh + 26 * u, (loud ? 11 : 9) * u, { weight: loud ? 900 : 600, fill: loud ? `rgba(255,226,122,${0.75 + 0.25 * Math.sin(S.now * 6)})` : '#f0e0c0', stroke: loud ? '#2a0a00' : undefined });
@@ -2044,7 +2085,7 @@ function drawHud() {
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 7 · FIVE TABLES TO UNLOCK', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 8 · TABLE TWISTS: THE CURSED SARCOPHAGUS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -2149,7 +2190,9 @@ function drawPays() {
     ['column) · Match 5: WILD ORB (swap it to clear a kind).', '#e8dcc0'],
     ['Swap two specials together for a bigger blast.', '#e8dcc0'],
   ];
-  lines2.forEach(([t2, col], k) => text(ctx, t2, L.W / 2, ty + k * 15 * u, (col === '#ffe27a' ? 11 : 9) * u, { weight: col === '#ffe27a' ? 900 : 600, fill: col }));
+  if (THEME.twist) { lines2.push(['', '']); THEME.twist.forEach((t2, k) => lines2.push([t2, k ? '#e0b8ff' : '#ffe27a'])); }
+  const step = lines2.length > 17 ? 13.6 : 15;
+  lines2.forEach(([t2, col], k) => text(ctx, t2, L.W / 2, ty + k * step * u, (col === '#ffe27a' ? 11 : 9) * u, { weight: col === '#ffe27a' ? 900 : 600, fill: col }));
   text(ctx, 'TAP ANYWHERE TO CLOSE', L.W / 2, y0 + h - 16 * u, 9 * u, { weight: 900, fill: '#c8b48a' });
 }
 function drawHint() {
@@ -2440,7 +2483,7 @@ function clearShow() {
 }
 function newGame(seed, test) {
   clearShow();
-  S.game = new Game(seed); S.disp = 0;
+  S.game = new Game(seed, THEME.id); S.disp = 0;
   if (test) Object.assign(S.game, test); // tests: e.g. { spinsLeft: 99, movesLeft: 999 }
   S.rv = S.game.reelsSnapshot(); S.meterShown.fill(0); syncHud(); S.meterDisp = 0;
   saveGame();
@@ -2449,8 +2492,9 @@ function newGame(seed, test) {
 /** Load the current table's game in progress (or start a fresh one). */
 function loadGame() {
   clearShow();
-  S.game = Game.load(SAVE.game[THEME.id]) || new Game();
-  if (S.game.over) S.game = new Game();
+  S.game = Game.load(SAVE.game[THEME.id]) || new Game(undefined, THEME.id);
+  if (S.game.over) S.game = new Game(undefined, THEME.id);
+  S.game.table = THEME.id;
   S.rv = S.game.reelsSnapshot(); syncHud(); S.meterDisp = S.hud.meter; S.disp = S.game.score; S.meterShown.fill(0);
 }
 /** Move to another table: its symbols, scenery and music, and its own game in progress. */

@@ -32,7 +32,10 @@ synthesized in code.
 6. **Three tables**: Mount Olympus (unlocked by scoring 20,000 at the Temple of Ra) and the Halls of Asgard
    (unlocked by scoring 30,000 on Mount Olympus). ← **done**
 7. **Two more tables**: the Palace of Four Kings (unlocked by scoring 40,000 in Asgard) and the Sakura Shrine
-   (unlocked by scoring 50,000 at the Palace). Five tables on a compact table screen. ← **done (this step)**
+   (unlocked by scoring 50,000 at the Palace). Five tables on a compact table screen. ← **done**
+8. **Table twists**, one table at a time (the owner's picks): Temple of Ra = the Cursed Sarcophagus ← **done (this
+   step)**; Olympus = Gods' Favour (pick a god's gift before each spin); Asgard = Frozen Reels; Palace of Four Kings =
+   the Four Kings (lock the four corner reels) + Lucky 8s; Sakura Shrine = Blossom Season.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -130,6 +133,19 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - Balance (simulated, random play): 47% of games reach 20,000, 35% reach 30,000, 26% reach 40,000 and 18% reach 50,000.
 - The table screen lists all five as compact cards (WILD symbol, symbol strip, best score, PLAY; locked ones show progress).
 
+## Table twists (step 8)
+Every table keeps the same rules; each adds its own twist (`Game.table` says which table a game is on).
+- **Temple of Ra: the Cursed Sarcophagus.** A sarcophagus (scatter) reel that lands without winning free spins is
+  **SEALED**: crossed chains, a purple glow and 3 red wax seals. It is held through spins and free spin runs, still
+  counting towards free spins, and gets no meter, lock pips or WILD while sealed. Each match touching its reel breaks
+  a seal (the reel shakes, a seal cracks). The last one bursts it open (**SARCOPHAGUS OPENS!**, fanfare, coins) with a
+  prize: **points** (1,000 × how many you've opened this game, up to ×5; 55%), a **POWER or CROSS** special dropped in
+  that reel when the move ends (33%), or **+1 SPIN** (12%). Then the reel re-spins (and can land another sarcophagus).
+  Winning free spins opens every seal. Only one can be sealed at a time (`curseMax`); with two, free spin runs
+  doubled. The prompt under the board explains it while one is sealed; the paytable has a TABLE TWIST section.
+- Balance (simulated, random play): about 2.4 sealed and 1.3 opened a game; free spin runs go from about 1.1 to 1.7
+  a game and a game from about 4.8 to 5.4 minutes; the median score rises from about 16k to 20k.
+
 ## Title screen, table select and count-in (step 5)
 - The app opens on the **title screen**: the logo floating over the turning rays of Ra's sun disk, the gods' symbols
   circling it and drifting up through the night, a pulsing **PLAY** button and your best score.
@@ -220,6 +236,8 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 | Treasure of Ra: worth of POWER / ORB / CROSS (`jackpotWorth`); first fill, growth (`jackpotStart`, `jackpotGrow`) | 1 / 3 / 2; 5, ×1.25 |
 | Treasure of Ra: free spins it gives (`jackpotFreeSpins`) | 3 |
 | RISING SUN: points for a column of 3 Ra sun disks (`risingSunPoints`) | 1,000 |
+| Temple of Ra twist: seals to break / most sealed at once (`curseSeals`, `curseMax`) | 3 / 1 |
+| Sarcophagus prize odds: points / special / +1 SPIN (`curseGifts`), points (`cursePoints`) | 55 / 33 / 12, 1,000 × opened (max ×5) |
 | Free spin run: multiplier start, step per winning spin (`freeSpinMult`, `runMultStep`); special per line length (`runGifts`) | ×2, +1; 3: POWER, 4: CROSS, 5: WILD ORB |
 | Treasure of Ra: what it creates (`jackpotGives`), points (`jackpotPoints`, × level) | 3 POWER, 2 CROSS, 1 ORB; 1,500 |
 | REEL FRENZY: re-spins in one move (`frenzyAt`), bonus per reel (`frenzyPerReel`, × cascade) | 4; 250 |

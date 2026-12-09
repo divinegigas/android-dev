@@ -582,4 +582,27 @@ test('one move that re-spins ' + G.CFG.frenzyAt + '+ reels is a REEL FRENZY with
   assert.ok(seen);
 });
 
+test('Temple of Ra twist: a lone sarcophagus is SEALED, held through spins, and opens after 3 matches in its reel', () => {
+  const { Game, REEL_CELLS, SCATTER, CFG } = G;
+  const g = new Game(5, 'egypt');
+  g.board.reels.forEach((r, k) => { r.sym = k === 6 ? SCATTER : k % 5; r.wild = r.locked = false; r.curse = 0; });
+  const s1 = g.sealSarcophagi(null, g.board.reels.map((_, k) => k));
+  assert.deepStrictEqual(s1.sealed, [6]); assert.strictEqual(g.board.reels[6].curse, CFG.curseSeals);
+  g.board.reels[7].sym = SCATTER; assert.deepStrictEqual(g.sealSarcophagi(null, [7]).sealed, [], 'only curseMax at once');
+  const r = g.spin(); assert.ok(r.phases[0].reels[6].held && r.phases[0].reels[6].sealed); assert.strictEqual(g.board.reels[6].sym, SCATTER);
+  let ev; const spins0 = g.spinsLeft;
+  for (let n = 0; n < CFG.curseSeals; n++) ev = g.afterClear({ groups: [{ t: 0, cells: [REEL_CELLS[6][0]] }], cleared: [], before: g.board.cells.slice() });
+  assert.strictEqual(ev.opened.length, 1); assert.ok(!(g.board.reels[6].curse > 0));
+  assert.ok(ev.respins.some(x => x.k === 6), 'the opened reel re-spins');
+  const o = ev.opened[0];
+  if (o.kind === 'points') assert.ok(ev.points >= o.points && o.points > 0);
+  if (o.kind === 'spin') assert.strictEqual(g.spinsLeft, spins0 + 1);
+  if (o.kind === 'special') assert.strictEqual(g.pendingGifts.length, 1);
+  // free spins open every seal; other tables never seal
+  const g2 = new Game(6, 'egypt'); g2.board.reels[3].sym = SCATTER; g2.sealSarcophagi(null, [3]);
+  assert.deepStrictEqual(g2.sealSarcophagi({ award: 3 }, []).unsealed, [3]);
+  const g3 = new Game(7, 'olympus'); g3.board.reels[3].sym = SCATTER; assert.deepStrictEqual(g3.sealSarcophagi(null, [3]).sealed, []);
+  assert.strictEqual(Game.load(JSON.parse(JSON.stringify(g.toSave()))).table, 'egypt');
+});
+
 console.log(`\n${passed} tests passed`);

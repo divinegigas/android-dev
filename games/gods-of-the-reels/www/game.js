@@ -75,6 +75,14 @@ const CFG = {
   risingSunPoints: 1000, // a whole reel column showing the Ra sun disk (3 WILD reels): RISING SUN! (x the run multiplier in a free spin run)
   jackpotFreeSpins: 3,   // a full Treasure of Ra also gives this many free spins: a FREE SPIN RUN straight after the lightning
 
+  // ---- each table's twist (same rules everywhere, plus one or two twists per table; Game.table says which table)
+  // TEMPLE OF RA, the Cursed Sarcophagus: a sarcophagus that lands without winning free spins is SEALED. It stays on its
+  // reel through spins (still counting towards free spins) until you break its seals by matching inside that reel.
+  curseSeals: 3,         // matches inside the reel to open it
+  curseMax: 1,           // most sealed at once (more makes free spins far too common)
+  curseGifts: [55, 33, 12], // odds of what's inside: points, a special in that reel, +1 SPIN
+  cursePoints: 1000,     // the points prize (x the number of sarcophagi opened this game, up to x5)
+
   // ---- REEL FRENZY: one move whose clears re-spin this many reels is a frenzy; each re-spun reel pays a bonus
   frenzyAt: 4,
   frenzyPerReel: 250,
@@ -478,8 +486,10 @@ class Board {
 
 // ================================================================== a game in progress: the match board + the slot layer
 class Game {
-  constructor(seed = (Math.random() * 1e9) | 0) {
-    this.seed = seed;
+  constructor(seed = (Math.random() * 1e9) | 0, table = 'egypt') {
+    this.seed = seed; this.table = table;
+    this.opened = 0;       // sarcophagi opened this game (Temple of Ra)
+    this.pendingGifts = []; // specials won during a move, placed when it ends
     this.rng = mulberry32(seed);
     this.board = new Board(this.rng);
     this.board.onClear = ph => this.afterClear(ph);
@@ -583,10 +593,10 @@ class Game {
     this.spinFree = free; this.spins++;
     this.stuck = false;
     const reels = b.reels.map((r, k) => {
-      const from = this.effSym(k), held = r.locked;
+      const from = this.effSym(k), held = r.locked || r.curse > 0;
       r.wild = false; r.charge = 0; r.locked = false;
       if (!held) r.sym = this.rollReel();
-      return { k, from, to: r.sym, held };
+      return { k, from, to: r.sym, held, sealed: r.curse > 0 };
     });
     b.deal();
     // the moves this spin gives: each reel adds its symbol's moves
@@ -598,7 +608,8 @@ class Game {
     const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, moves, reelsAfter: this.reelsSnapshot() }];
     const wins = this.payLines(), scatter = this.checkScatter(), sun = this.risingSuns();
     const points = wins.reduce((t, w) => t + w.pay, 0) + sun.points;
-    if (wins.length || scatter || sun.cols.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, after: this.reelsSnapshot() });
+    const seals = this.sealSarcophagi(scatter, b.reels.map((_, k) => k));
+    if (wins.length || scatter || sun.cols.length || seals.sealed.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, sealed: seals.sealed, unsealed: seals.unsealed, after: this.reelsSnapshot() });
     this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
     const out = { phases, points, free, total: points };
     if (this.freeSpins > 0) this.addRun(out);
@@ -637,7 +648,7 @@ class Game {
       this.freeSpins--; n++; this.spins++;
       const before = b.cells.slice();
       const reels = b.reels.map((r, k) => {
-        const from = this.effSym(k), held = r.locked;
+        const from = this.effSym(k), held = r.locked || r.curse > 0;
         r.wild = false; r.charge = 0; r.locked = false; r.meter = 0;
         if (!held) r.sym = this.rollReel();
         return { k, from, to: r.sym, held };
@@ -666,6 +677,43 @@ class Game {
     return { phases, run: { spins: n, total, specials: made, mult, best } };
   }
 
+  // ---------------------------------------------------------------- the Cursed Sarcophagus (Temple of Ra)
+  /** After reels land: free spins open every sealed sarcophagus; otherwise newly landed sarcophagi are sealed. */
+  sealSarcophagi(scatter, landed) {
+    const out = { sealed: [], unsealed: [] }, reels = this.board.reels;
+    if (this.table !== 'egypt' || this.spinFree) return out;
+    if (scatter) { reels.forEach((r, k) => { if (r.curse > 0) { r.curse = 0; out.unsealed.push(k); } }); return out; }
+    let n = reels.filter(r => r.curse > 0).length;
+    for (const k of landed) {
+      const r = reels[k];
+      if (n >= CFG.curseMax) break;
+      if (r.sym === SCATTER && !r.wild && !(r.curse > 0)) { r.curse = CFG.curseSeals; r.locked = false; r.charge = 0; r.meter = 0; out.sealed.push(k); n++; }
+    }
+    return out;
+  }
+  /** A sarcophagus opens: points, a special in its reel (placed when the move ends) or +1 SPIN. */
+  openSarcophagus(k) {
+    this.opened++;
+    const kind = ['points', 'special', 'spin'][pickWeighted(CFG.curseGifts, this.rng)];
+    const o = { k, kind, points: 0 };
+    if (kind === 'points') o.points = CFG.cursePoints * Math.min(5, this.opened); // (scored with the clear's reels phase)
+    else if (kind === 'special') { o.sp = this.rng() < 0.5 ? POWER : CROSS; this.pendingGifts.push({ k, sp: o.sp }); }
+    else { this.spinsLeft++; }
+    return o;
+  }
+  /** Places specials won during a move (from opened sarcophagi) as a 'gift' phase. */
+  giftPhase() {
+    const b = this.board, pre = b.cells.slice(), transforms = [];
+    for (const gft of this.pendingGifts) {
+      const pool = REEL_CELLS[gft.k].filter(i => b.cells[i] && !b.cells[i].sp && b.cells[i].s !== WILD && !transforms.some(t => t.i === i));
+      if (!pool.length) continue;
+      const i = pool[(this.rng() * pool.length) | 0], p = b.piece(b.cells[i].s, gft.sp);
+      b.cells[i] = p; transforms.push({ i, p, from: pre[i] }); this.specialsMade++;
+    }
+    this.pendingGifts = [];
+    return transforms.length ? { kind: 'gift', before: pre, transforms, after: b.cells.slice() } : null;
+  }
+
   // ---------------------------------------------------------------- what a clear does to the reels
   /**
    * After every clear: matched WILD symbols turn their reel WILD; a match of a reel's own symbol inside it adds a
@@ -678,13 +726,22 @@ class Game {
     const ev = { kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins: [], scatter: null, points: 0 };
     for (const g of ph.groups) for (const i of g.cells) {
       const p = ph.before[i];
-      if (p && p.s === WILD && p.sp !== ORB) { const k = reelOf(i), r = b.reels[k]; if (!r.wild) { r.wild = true; r.meter = 0; ev.wilds.push(k); } }
+      if (p && p.s === WILD && p.sp !== ORB) { const k = reelOf(i), r = b.reels[k]; if (!r.wild && !r.curse) { r.wild = true; r.meter = 0; ev.wilds.push(k); } }
     }
+    // the Cursed Sarcophagus: each match inside a sealed reel breaks a seal; the last one opens it (prize, then it re-spins)
+    ev.seals = []; ev.opened = [];
+    const openedNow = [];
+    for (const g of ph.groups) for (const k of new Set(g.cells.map(reelOf))) {
+      const r = b.reels[k]; if (!(r.curse > 0)) continue;
+      r.curse--; ev.seals.push(k);
+      if (r.curse === 0) openedNow.push(k);
+    }
+    for (const k of openedNow) ev.opened.push(this.openSarcophagus(k));
     for (const g of ph.groups) {
       if (g.t === WILD) continue;
       for (const k of new Set(g.cells.map(reelOf))) {
         const r = b.reels[k];
-        if (r.locked || r.wild || r.sym !== g.t) continue;
+        if (r.locked || r.wild || r.curse || r.sym !== g.t) continue;
         r.charge++; ev.charges.push(k);
         if (r.charge >= CFG.lockCharge) { r.charge = 0; r.locked = true; r.meter = 0; ev.locks.push(k); }
       }
@@ -693,16 +750,19 @@ class Game {
     for (const c of ph.cleared) count[reelOf(c.i)]++;
     for (let k = 0; k < NREELS; k++) {
       const r = b.reels[k];
-      if (!count[k] || r.locked || r.wild) continue;
+      if (!count[k] || r.locked || r.wild || r.curse || openedNow.includes(k)) continue;
       r.meter += count[k];
       if (r.meter >= CFG.respinMeter) { r.meter = 0; const from = r.sym; r.sym = this.rollReel(); ev.respins.push({ k, from, to: r.sym }); }
     }
+    for (const o of ev.opened) { const r = b.reels[o.k], from = r.sym; r.sym = this.rollReel(); r.meter = 0; ev.respins.push({ k: o.k, from, to: r.sym }); }
     if (ev.respins.length || ev.wilds.length) {
       ev.wins = this.payLines(); ev.scatter = this.checkScatter();
       const sun = this.risingSuns(); ev.suns = sun.cols; ev.sunPoints = sun.points;
       ev.points = ev.wins.reduce((t, w) => t + w.pay, 0) + sun.points;
       this.biggestWin = Math.max(this.biggestWin, ev.points);
+      const seals = this.sealSarcophagi(ev.scatter, ev.respins.map(x => x.k)); ev.sealed = seals.sealed; ev.unsealed = seals.unsealed;
     }
+    for (const o of ev.opened) ev.points += o.points;
     ev.after = this.reelsSnapshot();
     return ev;
   }
@@ -718,6 +778,7 @@ class Game {
     const r = this.board.swap(a, b);
     if (!r.ok) return r;
     this.moves++; this.movesLeft--; this.score += r.points;
+    if (this.pendingGifts.length) { const gp = this.giftPhase(); if (gp) r.phases.push(gp); }
     this.bestChain = Math.max(this.bestChain, r.chain);
     let made = 0, matchPts = 0;
     for (const ph of r.phases) {
@@ -783,7 +844,7 @@ class Game {
   toSave() {
     const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
       'paid', 'sunPaid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
-      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies'];
+      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'table', 'opened'];
     const o = {}; for (const k of keys) o[k] = this[k];
     o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);
     o.reels = this.reelsSnapshot();
