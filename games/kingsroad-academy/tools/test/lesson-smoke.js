@@ -80,7 +80,7 @@ const path = require('path');
   check(await K(() => KINGSROAD.S.screen === 'title' && !KINGSROAD.S.lesson), 'back on the title');
 
   // a flawless replay gives three stars
-  await K(() => KINGSROAD.button('camp'));
+  check(await K(() => KINGSROAD.S.lesson === null), 'title'); await K(() => KINGSROAD.startLesson(0)); // CAMPAIGN now offers lesson 2
   const ids = ['', 'd4d8', 'd8a8', 'a8a1', '', 'a1a3 a3h3 h3h8', '', 'd1d6', 'a1a6 a6f6 f6f2'];
   for (const st of ids) {
     if (!st) { await wait(0.4); await K(() => KINGSROAD.button('l_continue')); continue; }

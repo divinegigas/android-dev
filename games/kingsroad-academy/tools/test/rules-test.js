@@ -214,7 +214,7 @@ insuff('8/8/4k3/8/8/2KP4/8/8 w - - 0 1', false, 'K+P v K');
 function lessonMove(run, id) {
   ok(run.session.play(id), `${run.def.id} step ${run.i + 1}: ${id} is legal`);
   const r = run.played(id);
-  if (r !== 'wrong') { if (run.reply()) ok(run.session.play(run.reply()), `${run.def.id} step ${run.i + 1}: reply ${run.reply()} is legal`); else run.session.passTurn(); }
+  if (r !== 'wrong') { if (run.reply()) ok(run.session.play(run.reply()), `${run.def.id} step ${run.i + 1}: reply ${run.reply()} is legal`); else if (!run.session.result) run.session.passTurn(); }
   return r;
 }
 for (const def of LESSONS.chess) {
@@ -225,7 +225,18 @@ for (const def of LESSONS.chess) {
     ok(typeof st.say === 'string' && st.say.length > 0, `${def.id} step ${run.i + 1} has text`);
     for (const sq of (st.show || []).concat(st.showMoves || [])) ok(G8.cellOf(sq) >= 0, `${def.id} step ${run.i + 1}: square ${sq}`);
     if (st.showMoves) ok(run.session.pos.pieceAt(G8.cellOf(st.showMoves)), `${def.id} step ${run.i + 1}: a piece on ${st.showMoves}`);
-    if (run.kind === 'move') eq(lessonMove(run, st.expect[0]), 'done', `${def.id} step ${run.i + 1}: the expected move completes it`);
+    if (run.intro) { ok(run.session.play(run.intro), `${def.id} step ${run.i + 1}: intro ${run.intro} is legal`); run.introDone(); }
+    ok(run.kind === 'read' || run.kind === 'game' || !run.session.result, `${def.id} step ${run.i + 1}: the position is still playable`);
+    if (run.kind === 'move') {
+      const ans = run.answer();
+      ok(ans, `${def.id} step ${run.i + 1}: has an answer (${ans})`);
+      eq(lessonMove(run, ans), 'done', `${def.id} step ${run.i + 1}: the expected move completes it`);
+    }
+    if (run.kind === 'game') {
+      eq(run.session.mode, 'ai', `${def.id} step ${run.i + 1}: a real game against the computer`);
+      eq(run.session.meta.human, 0, `${def.id} step ${run.i + 1}: the player is White`);
+      ok(CFG.aiLevels[st.game], `${def.id} step ${run.i + 1}: level ${st.game} exists`);
+    }
     if (run.kind === 'goal') {
       ok(Array.isArray(st.solution) && st.solution.length === st.par, `${def.id} step ${run.i + 1}: solution fits par`);
       let r;
@@ -235,6 +246,26 @@ for (const def of LESSONS.chess) {
     run.next();
   }
   eq(run.stars, 3, `${def.id}: perfect play earns 3 stars`);
+}
+eq(LESSONS.chess.length >= 6, true, 'Tier 1 has six lessons');
+eq(new Set(LESSONS.chess.map(d => d.id)).size, LESSONS.chess.length, 'lesson ids are unique');
+{ // 'mate', 'check' and 'any' steps: a wrong move is caught, the hint finds a right one
+  const def = LESSONS.chess.find(d => d.id === 'c05'), run = new LessonRun('chess', def);
+  while (run.step.expect !== 'mate' || run.step.fen.startsWith('6k1')) run.next();
+  const s = run.session;
+  s.play('h7h1'); eq(run.played('h7h1'), 'wrong', 'a quiet queen move is not mate'); s.undo();
+  const h = run.hint();
+  s.play(h); ok(s.result && s.result.reason === 'checkmate', `the hint (${h}) is checkmate`);
+  // en passant step: the intro sets it up, and a restart comes back to after the intro
+  const run2 = new LessonRun('chess', def);
+  while (!run2.step.intro) run2.next();
+  eq(run2.intro, 'd7d5', 'the intro move is waiting');
+  run2.session.play(run2.intro); run2.introDone();
+  eq(run2.intro, null, 'the intro is played once');
+  run2.session.play('e1e2'); eq(run2.played('e1e2'), 'wrong', 'a king move is not en passant'); run2.session.undo();
+  run2.restartStep();
+  ok(run2.session.pos.parseMove('e5d6'), 'after a restart en passant is still there');
+  eq(run2.side, 0, 'the player is White in the en passant step');
 }
 { // a wrong move is a slip; a hint is a slip; wandering off in a goal step, the hint restarts it
   const run = new LessonRun('chess', LESSONS.chess[0]);

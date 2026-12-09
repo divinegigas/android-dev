@@ -20,6 +20,7 @@ const CFG = {
   // ---- lessons
   lessonReplyDelay: 0.55, // seconds before the other side's scripted reply
   lessonStepPause: 1.5,   // seconds the praise shows before the next step
+  lessonHintLevel: { id: 'hint', name: 'Hint', depth: 3, timeMs: 350, margin: 0, blunder: 0 }, // the search behind HINT in a lesson game
   // ---- the computer opponent (ai.js)
   aiSliceMs: 10,         // thinking time per animation frame, so the board never freezes
   aiMinThink: 0.5,       // seconds: never reply faster than this (instant replies feel rude)
@@ -172,8 +173,9 @@ class LessonRun {
     this.next();
   }
   get step() { return this.def.steps[this.i]; }
-  /** 'read' (tap CONTINUE), 'move' (one right move) or 'goal' (play until the goal is met). */
-  get kind() { const st = this.step; return st.expect ? 'move' : st.goal ? 'goal' : 'read'; }
+  /** 'read' (tap CONTINUE), 'move' (one right move), 'goal' (play until the goal is met) or 'game' (a real game
+   *  against the computer, won by checkmate). */
+  get kind() { const st = this.step; return st.game !== undefined ? 'game' : st.expect ? 'move' : st.goal ? 'goal' : 'read'; }
   get stars() { return this.slips === 0 ? 3 : this.slips <= 2 ? 2 : 1; }
   /** Moves on to the next step (or finishes). Returns true when the position changed to a new one. */
   next() {
@@ -181,9 +183,40 @@ class LessonRun {
     if (this.i >= this.def.steps.length) { this.complete = true; this.i = this.def.steps.length - 1; return false; }
     const st = this.step;
     let fresh = false;
-    if (st.fen) { this.session = new Session(this.variant, st.fen, 'lesson'); this.side = this.session.turn; fresh = true; }
-    this.stepStart = this.session.serialize(); this.stepMoves = 0; this.offTrack = false; this.stepDone = false;
+    if (st.fen) {
+      const game = st.game !== undefined;
+      this.session = new Session(this.variant, st.fen, game ? 'ai' : 'lesson');
+      // with an intro move the other side moves first, so the player is the side NOT to move
+      this.side = st.intro ? 1 - this.session.turn : this.session.turn;
+      if (game) this.session.meta = { level: st.game, human: this.side, pick: this.side };
+      fresh = true;
+    }
+    this.stepStart = this.session.serialize(); this.stepMoves = 0; this.offTrack = false; this.stepDone = false; this.introPlayed = false;
     return fresh;
+  }
+  /** The other side's opening move for this step (played by the screen after a pause), or null. */
+  get intro() { const st = this.step; return st.intro && !this.introPlayed && this.session.turn !== this.side ? st.intro : null; }
+  /** Call once the intro move is on the board: a restart comes back to here. */
+  introDone() { this.introPlayed = true; this.stepStart = this.session.serialize(); }
+  /** Does move `id` (already played on the session) satisfy this step's `expect`? */
+  matches(id) {
+    const e = this.step.expect, s = this.session;
+    if (Array.isArray(e)) return e.includes(id);
+    if (e === 'any') return true;
+    if (e === 'check') return s.pos.inCheck();
+    if (e === 'mate') return !!s.result && s.result.reason === 'checkmate';
+    return false;
+  }
+  /** A move that completes a move step. */
+  answer() {
+    const e = this.step.expect, s = this.session;
+    if (Array.isArray(e)) return e[0];
+    for (const m of s.legal()) {
+      const id = s.pos.moveId(m);
+      s.play(m); const ok = this.matches(id); s.undo();
+      if (ok) return id;
+    }
+    return null;
   }
   /** Puts the board back to how this step began. */
   restartStep() {
@@ -194,7 +227,7 @@ class LessonRun {
   played(id) {
     const st = this.step;
     if (this.kind === 'move') {
-      if (!st.expect.includes(id)) { this.slips++; return 'wrong'; }
+      if (!this.matches(id)) { this.slips++; return 'wrong'; }
       this.stepDone = true; return 'done';
     }
     if (this.kind !== 'goal') return 'wrong';
@@ -216,7 +249,7 @@ class LessonRun {
   hint() {
     this.slips++;
     const st = this.step;
-    if (this.kind === 'move') return st.expect[0];
+    if (this.kind === 'move') return this.answer();
     if (this.kind === 'goal') {
       if (this.offTrack) this.restartStep();
       return st.solution[this.stepMoves];

@@ -23,7 +23,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 2. **Chess AI and Freeplay** ✔, in three steps: (a) the computer plays, with side choice, four levels and
    undo ✔; (b) tuning the levels ✔ (measured below); (c) the full move list ✔.
 3. Campaign system and the 20 chess lessons ← *now*, in steps: (1) the lesson engine and Lesson 1, the rook ✔;
-   (2) Tier 1 basics, lessons 2–6; (3) the campaign map, progress and tier rewards; (4) Tier 2 guided puzzles and the
+   (2) Tier 1 basics, lessons 2–6 ✔; (3) the campaign map, progress and tier rewards; (4) Tier 2 guided puzzles and the
    puzzle checker; (5) Tier 3 challenges.
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
@@ -60,12 +60,21 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   drag vs tap), looking back and stepping, START, and the computer waiting while you look back.
 - `tools/test/lesson-smoke.js <folder>`: Lesson 1 in headless Chromium: reading, a wrong move sliding back, a
   hint, a detour and RESTART, the LESSON COMPLETE show, stars saved, then a flawless replay for three stars.
+- `tools/test/tier1-smoke.js <folder>`: all six Tier 1 lessons on the real screen with the right answers (promotion
+  through the picker, the en passant intro), then beats Pupil with HINT, FINISH and the saved stars, and a loss
+  offering TRY AGAIN.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
   stand-in players (results above). `LEVELS='{"casual":{"margin":100}}'` tries settings without editing the game.
 - `tools/make-icon.js`: draws the launcher icons from the game's own king.
 
 ## How it plays
-- **Campaign (lessons):** CAMPAIGN on the title starts Lesson 1, The Rook (9 steps). The gems under the title show
+- **Tier 1 lessons:** 1 The Rook · 2 Bishop & Queen · 3 Knight & King · 4 The Pawn (incl. promotion) · 5 Check &
+  Mate (check, escaping check, checkmate, stalemate, castling, en passant) · 6 First Game (a real game against
+  Pupil; win by checkmate. HINT asks a quick 3-move search for a good move and shows it with an arrow; UNDO and
+  HINT each cost a slip; losing or drawing offers TRY AGAIN; winning shows FINISH ★, then LESSON COMPLETE with
+  "FIRST VICTORY!"). Until the campaign map arrives, CAMPAIGN opens the first lesson you haven't finished, and
+  NEXT LESSON on the complete screen leads on.
+- **Campaign (lessons):** CAMPAIGN on the title starts a lesson, e.g. Lesson 1, The Rook (9 steps). The gems under the title show
   your progress through the steps. A card under the board gives the instruction. "Read" steps show a piece's
   moves as dots appearing one by one; tap CONTINUE. "Move" steps make a square glow: play the move there. A wrong
   move turns the card red, buzzes, and slides back. Goal steps ("reach the corner", "capture all three") let you
@@ -117,6 +126,7 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 | `aiMinThink` | 0.5 s | shortest time the computer takes to reply |
 | `lessonReplyDelay` | 0.55 s | pause before the other side's scripted reply in a lesson |
 | `lessonStepPause` | 1.5 s | how long the praise shows before the next lesson step |
+| `lessonHintLevel` | depth 3, 0.35 s | the search behind HINT in the lesson game |
 
 ### Computer levels (`CFG.aiLevels`)
 Named after academy ranks: **Pupil, Squire, Knight, Master** (internal ids `beginner`, `casual`, `club`, `expert`).

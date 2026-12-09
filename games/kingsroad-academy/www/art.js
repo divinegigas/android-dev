@@ -514,6 +514,11 @@ function commitMove(m, dropPx) {
   if (capPiece && !(m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q)) { buzz(18); burst(cellCenter(capCell), 14, ['#e8c792', '#9a6136', '#fff0c2'], 1); }
   if (m.promo) { sfx('promote', 0.9, 0.05); burst(cellCenter(m.to), 30, ['#fff0c2', '#e3b55a', '#ffffff'], 1.4); showToast('PROMOTED!', PAL.goldLight); }
   if (check && !s.result) { sfx('check', 1, 0.08); buzz([20, 40, 20]); showToast('CHECK!', '#ff8a6a'); S.shake = 0.25; }
+  if (S.lesson && S.lesson.run.kind === 'game') {
+    S.lesson.hint = null;
+    if (s.result) beginOver(false); else maybeStartAI();
+    return;
+  }
   if (S.lesson) { if (!S.lesson.replying) lessonMoved(m, s.moves[s.moves.length - 1]); return; }
   storeGame(S.slot, s);
   if (s.result) beginOver(false);
@@ -523,16 +528,24 @@ function commitMove(m, dropPx) {
 
 function undoMove() {
   const s = S.session;
-  if (!s || !s.moves.length || S.lesson) { sfx('nope'); return; }
+  if (!s || !s.moves.length || (S.lesson && S.lesson.run.kind !== 'game')) { sfx('nope'); return; }
+  if (S.lesson) { S.lesson.run.slips++; S.lesson.hint = null; }
   // against the computer: stop its thinking and take back to your own turn (your move and its reply)
   S.ai = null; S.review = null; S.list = null;
   s.undo();
   if (isAI() && s.turn !== s.meta.human && s.moves.length) s.undo();
   S.over = null; S.anims = []; S.fades = []; select(-1); S.promo = null; S.fx = [];
   sfx('move', 0.6);
-  storeGame(S.slot, s);
+  if (!S.lesson) storeGame(S.slot, s);
   if (SAVE.autoFlip && s.mode === 'pass') S.autoFlipAt = S.now + 0.15;
   maybeStartAI();
+}
+/** Lesson game lost or drawn: back to the starting position. */
+function lessonGameRetry() {
+  const run = S.lesson.run;
+  S.ai = null; S.over = null; S.review = null; S.list = null;
+  run.restartStep(); S.session = run.session; S.anims = []; S.fades = []; S.fx = []; select(-1); S.lesson.hint = null;
+  sfx('castle', 0.8);
 }
 
 // ================================================================== lessons (the runner's rules are LessonRun in game.js)
@@ -544,12 +557,28 @@ function startLesson(idx) {
   enterLessonStep(true);
   sfx('castle', 0.8);
 }
+/** The first lesson not finished yet (or the last one, when all are done). Until the campaign map arrives. */
+function nextLessonIdx() {
+  const i = LESSONS.chess.findIndex(d => !SAVE.lessons[d.id]);
+  return i < 0 ? LESSONS.chess.length - 1 : i;
+}
 function enterLessonStep(fresh) {
   const Ls = S.lesson, run = Ls.run;
   if (fresh) { S.session = run.session; S.anims = []; S.fades = []; }
-  select(-1); S.drag = null;
+  select(-1); S.drag = null; S.over = null;
   Ls.phase = run.kind === 'read' ? 'read' : 'play';
   Ls.stepT0 = S.now; Ls.msg = null; Ls.hint = null;
+  if (run.intro) { // the other side moves first (en passant)
+    Ls.phase = 'reply';
+    const s = S.session;
+    setTimeoutFx(0.9, () => {
+      if (S.lesson !== Ls || S.session !== s || !run.intro) return;
+      const m = s.legal().find(x => s.pos.moveId(x) === run.intro);
+      Ls.replying = true; commitMove(m); Ls.replying = false;
+      run.introDone(); Ls.phase = 'play';
+    });
+  }
+  if (run.kind === 'game') { sfx('castle', 0.8); maybeStartAI(); }
 }
 function advanceLesson() {
   const run = S.lesson.run, fresh = run.next();
@@ -562,7 +591,7 @@ function lessonMoved(m, id) {
   const r = run.played(id);
   if (r === 'wrong') {
     Ls.phase = 'wrong';
-    Ls.msg = { text: run.step.show ? 'Not quite. Aim for the glowing square.' : 'Not that one. Have another go.', bad: true, t0: S.now };
+    Ls.msg = { text: run.step.wrong || (run.step.show ? 'Not quite. Aim for the glowing square.' : 'Not that one. Have another go.'), bad: true, t0: S.now };
     sfx('nope', 0.7); buzz(40);
     setTimeoutFx(0.6, () => {
       if (S.lesson !== Ls || S.session !== s) return;
@@ -577,6 +606,7 @@ function lessonMoved(m, id) {
     if (r === 'done') {
       Ls.phase = 'good'; Ls.msg = { text: run.step.good || 'Well done!', t0: S.now };
       sfx('good', 0.9, 0.12); buzz(25);
+      if (s.result && s.result.reason === 'checkmate') { showToast('CHECKMATE!', PAL.goldLight); sfx('promote', 0.8, 0.05); S.shake = 0.25; }
       burst(cellCenter(m.to), 28, ['#fff0c2', '#e3b55a', '#ffffff'], 1.2);
       setTimeoutFx(CFG.lessonStepPause, () => { if (S.lesson === Ls) advanceLesson(); });
     } else {
@@ -593,11 +623,22 @@ function lessonMoved(m, id) {
       Ls.replying = true; commitMove(rm); Ls.replying = false;
       finish();
     });
-  } else { s.passTurn(); finish(); }
+  } else { if (!s.result) s.passTurn(); finish(); }
 }
 function lessonHint() {
   const Ls = S.lesson, run = Ls.run;
   if (Ls.phase !== 'play') return;
+  if (run.kind === 'game') {
+    const s = S.session;
+    if (s.result || !humanTurn() || Ls.hint) { sfx('nope'); return; }
+    const found = aiThinkNow(new Chess(s.pos.toString()), CFG.lessonHintLevel, s.pos.historyHashes()).best;
+    const m = found && s.legal().find(x => s.pos.sameMove(x, found));
+    if (!m) return;
+    run.slips++;
+    Ls.hint = { from: m.from, to: m.to, t0: S.now };
+    showToast('TRY THIS', PAL.goldLight); sfx('tick');
+    return;
+  }
   const id = run.hint();
   if (S.session !== run.session) { S.session = run.session; S.anims = []; S.fades = []; select(-1); }
   const G = Chess.grid, from = G.cellOf(id.slice(0, 2)), to = G.cellOf(id.slice(2, 4));
@@ -617,7 +658,7 @@ function finishLesson() {
   const Ls = S.lesson, run = Ls.run, id = run.def.id;
   const prev = (SAVE.lessons[id] || {}).stars || 0;
   SAVE.lessons[id] = { stars: Math.max(prev, run.stars) }; saveNow();
-  Ls.phase = 'done';
+  Ls.phase = 'done'; S.over = null; S.ai = null; S.review = null; S.list = null;
   Ls.done = { t0: S.now + 0.4, stars: run.stars };
   setTimeoutFx(0.4, () => { sfx('fanfare', 0.9); buzz([40, 60, 40, 60, 160]); for (let k = 0; k < 3; k++) setTimeoutFx(k * 0.3, () => confetti(70)); });
   for (let k = 0; k < run.stars; k++) setTimeoutFx(1.6 + k * 0.38, () => { sfx('star' + k); buzz(30); const p = starPos(k); burst(p, 22, ['#fff0c2', '#ffd27a', '#ffffff'], 1.1); });
@@ -898,8 +939,8 @@ function drawTitle(c) {
     storeGame('chess.pass', null); startGame(new Session('chess', null, 'pass')); sfx('castle', 0.8);
   });
   by += bh + 10 * u;
-  const l1 = LESSONS.chess[0], got = (SAVE.lessons[l1.id] || {}).stars || 0;
-  button(c, 'camp', [bx, by, bw, 42 * u], 'CAMPAIGN', 14 * u, { sub: `lesson 1 · ${l1.title.toLowerCase()}${got ? '  ' + '★'.repeat(got) + '☆'.repeat(3 - got) : ''}` }, () => startLesson(0));
+  const li = nextLessonIdx(), l1 = LESSONS.chess[li], got = (SAVE.lessons[l1.id] || {}).stars || 0;
+  button(c, 'camp', [bx, by, bw, 42 * u], 'CAMPAIGN', 14 * u, { sub: `lesson ${li + 1} · ${l1.title.toLowerCase()}${got ? '  ' + '★'.repeat(got) + '☆'.repeat(3 - got) : ''}` }, () => startLesson(li));
   by += 42 * u + 16 * u;
   // settings
   const sw = (bw - 20 * u) / 3;
@@ -1057,7 +1098,7 @@ function drawGame(c) {
   }
   c.restore();
 
-  if (Ls) { drawLessonUI(c); drawToast(c); if (S.promo) drawPromo(c); if (Ls.phase === 'done') drawLessonDone(c); return; }
+  if (Ls && Ls.run.kind !== 'game') { drawLessonUI(c); drawToast(c); if (S.promo) drawPromo(c); if (Ls.phase === 'done') drawLessonDone(c); return; }
   // plates: the side at the bottom of the board sits below it
   drawPlate(c, 1 - S.orient, L.plateTop + 4 * u, squash);
   drawPlate(c, S.orient, L.plateBot + 6 * u, squash);
@@ -1073,9 +1114,10 @@ function drawGame(c) {
     button(c, 'rev_back', [W / 2 - 14 * u, by, 184 * u, 44 * u], 'BACK TO GAME', 15 * u, { hot: true }, closeReview);
   } else {
     const bw = (Math.min(W - 16 * u, 344 * u) - 2 * gap) / 3, bx = W / 2 - (bw * 3 + gap * 2) / 2;
-    button(c, 'undo', [bx, by, bw, 44 * u], '↶ UNDO', 14 * u, { disabled: !s.moves.length }, undoMove);
+    button(c, 'undo', [bx, by, bw, 44 * u], '↶ UNDO', 14 * u, { disabled: !s.moves.length || !!s.result }, undoMove);
     button(c, 'moves', [bx + bw + gap, by, bw, 44 * u], '☰ MOVES', 14 * u, { disabled: !s.moves.length }, openMoveList);
-    button(c, 'new', [bx + 2 * (bw + gap), by, bw, 44 * u], 'NEW GAME', 14 * u, {}, () => {
+    if (Ls) button(c, 'l_hint', [bx + 2 * (bw + gap), by, bw, 44 * u], 'HINT', 14 * u, { disabled: !!s.result || !humanTurn() || !!Ls.hint || !!S.ai }, lessonHint);
+    else button(c, 'new', [bx + 2 * (bw + gap), by, bw, 44 * u], 'NEW GAME', 14 * u, {}, () => {
       if (s.moves.length && !s.result && !S.confirmNew) { S.confirmNew = S.now; sfx('tick'); return; }
       S.confirmNew = 0; newGame();
     });
@@ -1088,6 +1130,7 @@ function drawGame(c) {
   if (S.promo) drawPromo(c);
   if (S.over && !S.review) drawOver(c);
   if (S.list) drawMoveList(c);
+  if (Ls && Ls.phase === 'done') drawLessonDone(c);
 }
 
 // ------------------------------------------------------------------ lesson screen
@@ -1241,14 +1284,14 @@ function drawLessonDone(c) {
   if (at > 0) {
     c.globalAlpha = at;
     const slips = Ls.run.slips;
-    text(c, Ls.run.def.title.toUpperCase() + ' LEARNED', W / 2, cy + 122 * u, 15 * u, { color: PAL.goldLight, spacing: 3 * u, shadow: 'rgba(0,0,0,0.6)' });
-    text(c, slips ? `${slips} slip${slips > 1 ? 's' : ''} (wrong moves, hints, long ways round). Replay for ${d.stars < 3 ? 'more stars' : 'fun'}.` : 'Flawless: not a single slip!', W / 2, cy + 144 * u, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.75)' });
+    text(c, Ls.run.def.done || Ls.run.def.title.toUpperCase() + ' LEARNED', W / 2, cy + 122 * u, 15 * u, { color: PAL.goldLight, spacing: 3 * u, shadow: 'rgba(0,0,0,0.6)' });
+    text(c, slips ? `${slips} slip${slips > 1 ? 's' : ''} (${Ls.run.kind === 'game' ? 'hints and undos' : 'wrong moves, hints, long ways round'}). Replay for more stars.` : 'Flawless: not a single slip!', W / 2, cy + 144 * u, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.75)' });
     c.globalAlpha = 1;
   }
   if (t > 2.6) {
     const by = cy + 170 * u, nextIdx = Ls.idx + 1, hasNext = nextIdx < LESSONS.chess.length;
     button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], hasNext ? `NEXT: LESSON ${nextIdx + 1}` : 'NEXT LESSON', 17 * u,
-      { hot: hasNext, disabled: !hasNext, sub: hasNext ? '' : 'lesson 2 arrives in the next step' }, () => startLesson(nextIdx));
+      { hot: hasNext, disabled: !hasNext, sub: hasNext ? '' : 'more lessons coming soon' }, () => startLesson(nextIdx));
     button(c, 'l_replay', [W / 2 - 150 * u, by + 62 * u, 145 * u, 42 * u], '↺ REPLAY', 14 * u, {}, () => startLesson(Ls.idx));
     button(c, 'l_menu', [W / 2 + 5 * u, by + 62 * u, 145 * u, 42 * u], 'MENU', 14 * u, {}, () => { sfx('click'); toTitle(); });
   }
@@ -1419,8 +1462,9 @@ function drawToast(c) {
   const u = L.u, a = Math.min(1, (CFG.checkToast - age) * 4), sc = 1 + 0.6 * Math.max(0, 1 - age * 8);
   const y = L.by + L.bw / 2;
   c.save(); c.translate(L.W / 2, y); c.scale(sc, sc); c.globalAlpha = a;
-  c.fillStyle = 'rgba(20,8,4,0.6)'; c.beginPath(); c.roundRect(-90 * u, -26 * u, 180 * u, 52 * u, 26 * u); c.fill();
   c.font = `900 ${30 * u}px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const pw = Math.max(180 * u, c.measureText(t.text).width + 50 * u);
+  c.fillStyle = 'rgba(20,8,4,0.6)'; c.beginPath(); c.roundRect(-pw / 2, -26 * u, pw, 52 * u, 26 * u); c.fill();
   c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillText(t.text, 0, 3 * u);
   c.fillStyle = t.color; c.fillText(t.text, 0, 0);
   c.restore();
@@ -1510,7 +1554,9 @@ function drawOver(c) {
   // buttons
   if (t > 1.2) {
     const bw = 140 * u, by = cy + 96 * u;
-    button(c, 'rematch', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'REMATCH', 17 * u, { hot: true }, newGame);
+    if (S.lesson && win) button(c, 'l_collect', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'FINISH ★', 17 * u, { hot: true }, finishLesson);
+    else if (S.lesson) button(c, 'l_retry', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'TRY AGAIN', 17 * u, { hot: true }, lessonGameRetry);
+    else button(c, 'rematch', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'REMATCH', 17 * u, { hot: true }, newGame);
     button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MENU', 17 * u, {}, () => { sfx('click'); toTitle(); });
     button(c, 'review', [W / 2 - 80 * u, by + 58 * u, 160 * u, 34 * u], 'SEE THE BOARD', 12 * u, {}, () => { o.shown = false; sfx('click'); });
   }
@@ -1632,5 +1678,5 @@ window.KINGSROAD = {
   tapCell(name) { const [x, y] = cellCenter(Chess.grid.cellOf(name)); this.tap(x, y); },
   move(id) { this.tapCell(id.slice(0, 2)); this.tapCell(id.slice(2, 4)); },
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, openReview, closeReview, stepReview, openMoveList, listRect,
+  startGame, newGame, toTitle, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
 };
