@@ -57,6 +57,8 @@ jobs:
 
       - name: Rules tests
         run: if [ -f tools/test/rules-test.js ]; then node tools/test/rules-test.js; fi
+      - name: Puzzle check
+        run: if [ -f tools/test/puzzle-check.js ]; then node tools/test/puzzle-check.js; fi
 
       - name: Copy the game into the Android project
         run: npx cap sync android

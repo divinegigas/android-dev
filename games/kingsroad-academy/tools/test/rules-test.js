@@ -300,7 +300,13 @@ eq(new Set(LESSONS.chess.map(d => d.id)).size, LESSONS.chess.length, 'lesson ids
   ok([0, 1, 2, 3, 4].every(i => c.nodes[i].open && !c.nodes[i].done), 'the skipped lessons stay open');
   eq(c.current, 0, 'the next suggestion is the first skipped lesson');
   ok(st({ c01: { stars: 1 } }).nodes[5].skip, 'after one lesson the boss is still a skip');
-  ok(!c.nodes[6].open, 'Tier 2 lessons that are not written yet stay closed');
+  ok(c.nodes[6].open && !c.nodes[7].open, 'Tier 2 opens at its first lesson');
+  ok(c.nodes[14].open && c.nodes[14].skip, 'the Tier 2 boss can be challenged straight away');
+  c = st({ c06: { stars: 1 }, c15: { stars: 2 } });
+  ok(c.tiers[1].complete && c.tiers[2].reached, 'beating the review set completes Tier 2');
+  ok([6, 7, 8, 9, 10, 11, 12, 13].every(i => c.nodes[i].open), 'every Tier 2 lesson opens after the boss');
+  ok(!c.nodes[15].open, 'Tier 3 lessons that are not written yet stay closed');
+  eq(LESSONS.chess.length, 15, 'fifteen chess lessons written');
   CAMPAIGN.tiers.forEach(t => ok(t.to - t.from >= 4, `tier ${t.n} has its lessons`));
   eq(CAMPAIGN.tiers[2].to + 1, CAMPAIGN.size, 'the tiers cover all 20 lessons');
 }

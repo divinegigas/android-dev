@@ -710,7 +710,9 @@ function commitMove(m, dropPx) {
   moveSound(m, capPiece);
   if (capPiece && !(m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q)) { buzz(18); burst(cellCenter(capCell), 14, ['#e8c792', '#9a6136', '#fff0c2'], 1); }
   if (m.promo) { sfx('promote', 0.9, 0.05); burst(cellCenter(m.to), 30, ['#fff0c2', '#e3b55a', '#ffffff'], 1.4); showToast('PROMOTED!', PAL.goldLight); }
-  if (check && !s.result) { sfx('check', 1, 0.08); buzz([20, 40, 20]); showToast('CHECK!', '#ff8a6a'); S.shake = 0.25; }
+  // a wrong lesson move is about to slide back: no CHECK! fanfare for it
+  const wrongLesson = S.lesson && !S.lesson.replying && S.lesson.run.kind === 'move' && !S.lesson.run.matches(s.moves[s.moves.length - 1]);
+  if (check && !s.result && !wrongLesson) { sfx('check', 1, 0.08); buzz([20, 40, 20]); showToast('CHECK!', '#ff8a6a'); S.shake = 0.25; }
   if (S.lesson && S.lesson.run.kind === 'game') {
     S.lesson.hint = null;
     if (s.result) beginOver(false); else maybeStartAI();
@@ -1748,17 +1750,27 @@ function drawLessonMarks(c) {
       c.globalAlpha = 1;
     }
   }
+  // explaining arrows (lines of attack): they draw themselves in, one after another
+  if (st.arrows && Ls.phase !== 'done') st.arrows.forEach((a, i) => {
+    const k = clamp((S.now - Ls.stepT0) * 2.5 - i * 0.5, 0, 1);
+    if (k > 0) drawArrow(c, Chess.grid.cellOf(a.slice(0, 2)), Chess.grid.cellOf(a.slice(2, 4)), `rgba(255,120,90,${0.55 + 0.15 * pulse})`, k);
+  });
   // hint: the piece and its destination glow, with an arrow between them
   if (Ls.hint) {
-    const h = Ls.hint, [x0, y0] = cellCenter(h.from), [x1, y1] = cellCenter(h.to);
+    const h = Ls.hint;
     for (const cell of [h.from, h.to]) { const r = cellRect(cell); c.fillStyle = `rgba(255,255,230,${0.2 + 0.25 * pulse})`; c.fillRect(r[0], r[1], r[2], r[3]); }
-    const ang = Math.atan2(y1 - y0, x1 - x0), len = Math.hypot(x1 - x0, y1 - y0) - L.sq * 0.3;
-    c.save(); c.translate(x0, y0); c.rotate(ang);
-    c.strokeStyle = `rgba(255,236,170,${0.7 + 0.3 * pulse})`; c.lineWidth = L.sq * 0.14; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(L.sq * 0.25, 0); c.lineTo(len - L.sq * 0.2, 0); c.stroke();
-    c.fillStyle = c.strokeStyle; c.beginPath(); c.moveTo(len + L.sq * 0.12, 0); c.lineTo(len - L.sq * 0.3, -L.sq * 0.25); c.lineTo(len - L.sq * 0.3, L.sq * 0.25); c.closePath(); c.fill();
-    c.restore();
+    drawArrow(c, h.from, h.to, `rgba(255,236,170,${0.7 + 0.3 * pulse})`, 1);
   }
+}
+/** An arrow from cell to cell; `k` (0..1) draws it partway, for the grow-in. */
+function drawArrow(c, from, to, color, k) {
+  const [x0, y0] = cellCenter(from), [x1, y1] = cellCenter(to);
+  const ang = Math.atan2(y1 - y0, x1 - x0), len = (Math.hypot(x1 - x0, y1 - y0) - L.sq * 0.3) * ease(k);
+  c.save(); c.translate(x0, y0); c.rotate(ang);
+  c.strokeStyle = color; c.lineWidth = L.sq * 0.14; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(L.sq * 0.25, 0); c.lineTo(Math.max(L.sq * 0.25, len - L.sq * 0.2), 0); c.stroke();
+  c.fillStyle = color; c.beginPath(); c.moveTo(len + L.sq * 0.12, 0); c.lineTo(len - L.sq * 0.3, -L.sq * 0.25); c.lineTo(len - L.sq * 0.3, L.sq * 0.25); c.closePath(); c.fill();
+  c.restore();
 }
 function drawLessonUI(c) {
   const Ls = S.lesson, run = Ls.run, u = L.u, W = L.W, n = run.def.steps.length;

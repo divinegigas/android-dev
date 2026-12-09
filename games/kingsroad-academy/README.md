@@ -26,7 +26,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    undo ✔; (b) tuning the levels ✔ (measured below); (c) the full move list ✔.
 3. Campaign system and the 20 chess lessons ← *now*, in steps: (1) the lesson engine and Lesson 1, the rook ✔;
    (2) Tier 1 basics, lessons 2–6 ✔; (3) the campaign map, progress, skipping to the boss and tier rewards ✔; (4) Tier 2 guided puzzles and the
-   puzzle checker; (5) Tier 3 challenges.
+   puzzle checker ✔; (5) Tier 3 challenges.
    Inserted: **the STYLE menu** (boards, piece sets, music) — step 1, the menu and the four boards ✔; step 2,
    background music ✔; step 3, four piece sets won by beating each computer level ✔.
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
@@ -71,6 +71,14 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `tools/test/tier1-smoke.js <folder>`: all six Tier 1 lessons on the real screen with the right answers (promotion
   through the picker, the en passant intro), then beats Pupil with HINT, FINISH and the saved stars, and a loss
   offering TRY AGAIN.
+- `tools/test/tier2-smoke.js <folder>`: all nine Tier 2 lessons on the real screen (scripted replies, a wrong move
+  taken back, a HINT), the review set completing the tier, the map ceremony and USE IT NOW for Neon Arcade.
+- `tools/test/puzzle-check.js [lessonId] [-v]`: the puzzle checker (also run by the APK build). Replays every
+  lesson: fens, intro / expected / reply / solution moves all legal, goals met within par, a reply scripted after
+  every check. For Tier 2 and up the engine (5 plies + captures) scores every move of every puzzle: the answer
+  must be the best move, and no move left out of `expect` may be just as good (unless the step's glowing squares
+  point elsewhere; a mate only counts if it's as fast). A scripted reply much weaker than the best defence is a
+  warning, unless the step says `typical: true`. `-v` prints the top moves of each step.
 - `tools/test/map-smoke.js <folder>`: the campaign map: a fresh map, a locked lesson's card, scrolling vs tapping,
   skipping ahead to the boss, the tier ceremony (once only), a finished lesson's card.
 - `tools/test/style-smoke.js <folder>`: the STYLE menu: tabs, a locked board, unlocking Candy, the choice saved,
@@ -115,6 +123,15 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   Pupil; win by checkmate. HINT asks a quick 3-move search for a good move and shows it with an arrow; UNDO and
   HINT each cost a slip; losing or drawing offers TRY AGAIN; winning shows FINISH ★, then LESSON COMPLETE with
   "FIRST VICTORY!").
+- **Tier 2 lessons (guided puzzles):** real positions with both kings. Each lesson explains one trick with a
+  diagram (red arrows draw in to show lines of attack), then 2–4 puzzles; the other side answers with scripted
+  replies, and multi-move puzzles continue from the same position. 7 Piece Values (pawn 1, knight 3, bishop 3,
+  rook 5, queen 9; take what's unguarded, trade up) · 8 The Fork · 9 The Pin · 10 The Skewer · 11 Discovered
+  Attack · 12 Mating Patterns (kiss of death, rook + knight corner, long diagonal, smothered mate) · 13 Remove the
+  Guard · 14 Mate in Two (rook ladder, queen sacrifice on the back rank, smothered mate) · 15 **The Review Set**
+  (boss: five puzzles, one of each trick; "TACTICS MASTERED!"; completes Tier 2 and unlocks Neon Arcade). Every
+  puzzle is engine-checked (`tools/test/puzzle-check.js`). A wrong move that happens to give check slides back
+  without the CHECK! fanfare.
 - **Campaign map:** CAMPAIGN on the title (its line shows your stars and the next lesson) opens a winding path
   through the 20 lessons: three tier banners (Basics, Guided Puzzles, Challenges) with stars per tier, then the
   lessons. Finished lessons are gold with their stars; the next one to play bounces and glows; locked ones show a
