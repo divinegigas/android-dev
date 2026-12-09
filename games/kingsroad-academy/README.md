@@ -20,9 +20,9 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 ## Build stages
 1. **Core and chess rules** ✔: board geometry (square and hex), full chess rules, pass-and-play, Classic
    Wood, save and resume.
-2. **Chess AI and Freeplay** ← *now*, in three steps: (a) the computer plays, with side choice, four levels and
-   undo ✔; (b) tuning the levels ✔ (measured below); (c) the full move list.
-3. Campaign system and the 20 chess lessons.
+2. **Chess AI and Freeplay** ✔, in three steps: (a) the computer plays, with side choice, four levels and
+   undo ✔; (b) tuning the levels ✔ (measured below); (c) the full move list ✔.
+3. Campaign system and the 20 chess lessons ← *next*.
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -50,6 +50,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   Scholar's mate and the show, undo, castling, check, flip, promotion, stalemate, save and continue) with screenshots.
 - `tools/test/ai-smoke.js <folder>`: a game against the computer in headless Chromium: setup panel, frame gaps
   while it thinks, its replies, undo, continue, a win and a loss show, rematch, Expert's think time.
+- `tools/test/moves-smoke.js <folder>`: a 40-move game played through the board, then the move list (scrolling,
+  drag vs tap), looking back and stepping, START, and the computer waiting while you look back.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
   stand-in players (results above). `LEVELS='{"casual":{"margin":100}}'` tries settings without editing the game.
 - `tools/make-icon.js`: draws the launcher icons from the game's own king.
@@ -61,6 +63,12 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   reply. Beating it is the full gold show ("YOU WIN!"); losing gets a quieter silver one ("THE COMPUTER WINS").
   REMATCH keeps the level and side. Settings are remembered; the game is saved separately from pass & play, and
   CONTINUE GAME resumes whichever you played last.
+- **Move list:** ☰ MOVES (or tapping the moves under the board) opens a wooden panel with every move, White and
+  Black in two columns, scrolled to the latest. Drag to scroll; tap a move to see the board as it was right after
+  it. While looking back the board has a pulsing gold frame, the line under it says which move you're on, and
+  ◀ ▶ step through the game (stepping forward plays the move out with its sound). ⏮ START jumps to the first
+  position. BACK TO GAME returns. You can't move pieces while looking back, and the computer keeps thinking but
+  waits to play its move until you're back. Keys: ← → step, `M` list, `Esc` back.
 - **Pass & Play:** two players on one phone. Tap a piece to see where it can go (dots; rings for captures), tap a
   target or drag the piece there. Last move is tinted gold; a king in check glows red and the plate says IN CHECK.
 - **Plates** above and below the board show each side's captured pieces and material lead (+N).
@@ -91,14 +99,16 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 | `aiMinThink` | 0.5 s | shortest time the computer takes to reply |
 
 ### Computer levels (`CFG.aiLevels`)
+Named after academy ranks: **Pupil, Squire, Knight, Master** (internal ids `beginner`, `casual`, `club`, `expert`).
+
 | Level | Looks ahead | Time limit | Slips | Random move chance |
 |---|---|---|---|---|
-| Beginner | 1 move (+ captures) | 0.4 s | picks among moves up to 2.5 pawns worse than its best | 25% |
-| Casual | 1 move (+ captures) | 0.8 s | up to 0.8 pawns worse | 8% |
-| Club | 3 moves (+ captures) | 1.5 s | none | 0 |
-| Expert | as deep as it gets | 4 s | none | 0 |
+| Pupil | 1 move (+ captures) | 0.4 s | picks among moves up to 2.5 pawns worse than its best | 25% |
+| Squire | 1 move (+ captures) | 0.8 s | up to 0.8 pawns worse | 8% |
+| Knight | 3 moves (+ captures) | 1.5 s | none | 0 |
+| Master | as deep as it gets | 4 s | none | 0 |
 
-Weak levels never slip out of a mate they can see, or into one. Expert reaches about 11 moves deep from the
+Weak levels never slip out of a mate they can see, or into one. Master reaches about 11 moves deep from the
 opening on a desktop in 4 s.
 
 **How they were measured** (`node tools/test/ai-tournament.js 40 0.25`): 40 games per pairing, colours
@@ -108,15 +118,15 @@ in: takes the most valuable piece it safely can, sees mate in one).
 
 | Pairing | Result (stronger side's view) |
 |---|---|
-| Beginner v random mover | Beginner wins 38, draws 2 |
-| Piece grabber v Beginner | grabber scores 75% (24 wins, 12 draws, 4 losses): a learner can beat Beginner |
-| Casual v piece grabber | Casual scores 71% (23 wins, 11 draws, 6 losses) |
-| Casual v Beginner | Casual scores 92% |
-| Club v Casual | Club wins all 40: the "no gifts" step |
-| Expert v Club | Expert scores 92% (34 wins, 6 draws, 0 losses) |
+| Pupil v random mover | Pupil wins 38, draws 2 |
+| Piece grabber v Pupil | grabber scores 75% (24 wins, 12 draws, 4 losses): a learner can beat Pupil |
+| Squire v piece grabber | Squire scores 71% (23 wins, 11 draws, 6 losses) |
+| Squire v Pupil | Squire scores 92% |
+| Knight v Squire | Knight wins all 40: the "no gifts" step |
+| Master v Knight | Master scores 92% (34 wins, 6 draws, 0 losses) |
 
-Longest single think at phone speed: Expert 1.05 s of its 1 s allowance (about 4.2 s on a real phone, under the
-5 s target), Club 0.14 s, Casual and Beginner under 0.15 s (so they reply after the 0.5 s minimum).
-Before tuning, Casual beat the grabber 39 games in 40 (too big a jump from Beginner) and Expert scored only 64%
-against Club; Casual got gentler and the search got late move reductions (Expert went from 8 to 11 moves deep).
+Longest single think at phone speed: Master 1.05 s of its 1 s allowance (about 4.2 s on a real phone, under the
+5 s target), Knight 0.14 s, Squire and Pupil under 0.15 s (so they reply after the 0.5 s minimum).
+Before tuning, Squire beat the grabber 39 games in 40 (too big a jump from Pupil) and Master scored only 64%
+against Knight; Squire got gentler and the search got late move reductions (Master went from 8 to 11 moves deep).
 

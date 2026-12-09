@@ -411,7 +411,7 @@ const sideName = side => isAI() ? (side === S.session.meta.human ? 'YOU' : 'COMP
 function startGame(session) {
   S.session = session || new Session('chess', null, 'pass');
   S.slot = S.session.variant + '.' + S.session.mode;
-  S.screen = 'game'; S.setup = null; S.ai = null;
+  S.screen = 'game'; S.setup = null; S.ai = null; S.review = null; S.list = null;
   S.sel = -1; S.targets = []; S.drag = null; S.anims = []; S.fades = []; S.promo = null; S.over = null; S.fx = []; S.toast = null;
   S.orient = isAI() ? S.session.meta.human : SAVE.autoFlip ? S.session.turn : 0; S.flip = null; S.autoFlipAt = 0;
   if (S.session.result) beginOver(true);
@@ -455,7 +455,7 @@ function updateAI() {
     a.gen.next();
     return;
   }
-  if (S.now - a.t0 < CFG.aiMinThink || S.anims.length || S.flip) return;
+  if (S.now - a.t0 < CFG.aiMinThink || S.anims.length || S.flip || S.review || S.list) return;
   S.ai = null;
   const best = a.search.best, s = S.session;
   const m = best && s.legal().find(x => s.pos.sameMove(x, best));
@@ -478,27 +478,40 @@ function tryMove(from, to, dropPx) {
   return true;
 }
 
-function commitMove(m, dropPx) {
-  const s = S.session, pos = s.pos;
-  const piece = pos.pieceAt(m.from);
-  // what the board looked like, for the animations
-  const capCell = m.kind === MV_EP ? m.to + (sideOf(m.p) ? 8 : -8) : (m.cap ? m.to : -1);
-  const capPiece = capCell >= 0 ? pos.pieceAt(capCell) : '';
-  const rec = s.play(m);
-  if (!rec) return;
+/** Where a move captures, and what (looked up before the move is made). */
+function captureOf(pos, m) {
+  const cell = m.kind === MV_EP ? m.to + (sideOf(m.p) ? 8 : -8) : (m.cap ? m.to : -1);
+  return [cell, cell >= 0 ? pos.pieceAt(cell) : ''];
+}
+/** Slides the moved piece (and the rook when castling) and fades out a captured piece. `after` is the position
+ *  once the move is made. Returns the slide time. */
+function queueAnims(m, capCell, capPiece, after, dropPx) {
   const dur = dropPx ? 0.09 : CFG.moveAnim;
-  S.anims.push({ piece: m.promo ? pos.pieceAt(m.to) : piece, from: m.from, to: m.to, fromPx: dropPx, t0: S.now, dur });
+  S.anims.push({ piece: after.pieceAt(m.to), from: m.from, to: m.to, fromPx: dropPx, t0: S.now, dur });
   if (m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q) {
     const k = m.kind === MV_CASTLE_K, rf = k ? m.from + 3 : m.from - 4, rt = k ? m.from + 1 : m.from - 1;
-    S.anims.push({ piece: pos.pieceAt(rt), from: rf, to: rt, t0: S.now + 0.08, dur: CFG.moveAnim });
+    S.anims.push({ piece: after.pieceAt(rt), from: rf, to: rt, t0: S.now + 0.08, dur: CFG.moveAnim });
   }
   if (capPiece) S.fades.push({ piece: capPiece, cell: capCell, t0: S.now + dur * 0.7 });
+  return dur;
+}
+function moveSound(m, capPiece) {
+  if (m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q) sfx('castle');
+  else if (capPiece) sfx('capture');
+  else sfx('move');
+}
+
+function commitMove(m, dropPx) {
+  const s = S.session, pos = s.pos;
+  const [capCell, capPiece] = captureOf(pos, m);
+  const rec = s.play(m);
+  if (!rec) return;
+  const dur = queueAnims(m, capCell, capPiece, pos, dropPx);
   select(-1); S.drag = null; S.promo = null;
   // sound, feel, effects
   const check = /[+#]$/.test(rec.san);
-  if (m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q) sfx('castle');
-  else if (capPiece) { sfx('capture'); buzz(18); burst(cellCenter(capCell), 14, ['#e8c792', '#9a6136', '#fff0c2'], 1); }
-  else sfx('move');
+  moveSound(m, capPiece);
+  if (capPiece && !(m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q)) { buzz(18); burst(cellCenter(capCell), 14, ['#e8c792', '#9a6136', '#fff0c2'], 1); }
   if (m.promo) { sfx('promote', 0.9, 0.05); burst(cellCenter(m.to), 30, ['#fff0c2', '#e3b55a', '#ffffff'], 1.4); showToast('PROMOTED!', PAL.goldLight); }
   if (check && !s.result) { sfx('check', 1, 0.08); buzz([20, 40, 20]); showToast('CHECK!', '#ff8a6a'); S.shake = 0.25; }
   storeGame(S.slot, s);
@@ -511,7 +524,7 @@ function undoMove() {
   const s = S.session;
   if (!s || !s.moves.length) { sfx('nope'); return; }
   // against the computer: stop its thinking and take back to your own turn (your move and its reply)
-  S.ai = null;
+  S.ai = null; S.review = null; S.list = null;
   s.undo();
   if (isAI() && s.turn !== s.meta.human && s.moves.length) s.undo();
   S.over = null; S.anims = []; S.fades = []; select(-1); S.promo = null; S.fx = [];
@@ -519,6 +532,89 @@ function undoMove() {
   storeGame(S.slot, s);
   if (SAVE.autoFlip && s.mode === 'pass') S.autoFlipAt = S.now + 0.15;
   maybeStartAI();
+}
+
+// ================================================================== looking back: the move list and review
+// S.review = { ply, pos }: the board shows the game after `ply` moves (a separate copy; the live game goes on).
+const viewPos = () => S.review ? S.review.pos : S.session.pos;
+const viewMoves = () => S.review ? S.session.moves.slice(0, S.review.ply) : S.session.moves;
+
+function openReview(ply) {
+  const s = S.session, prev = S.review;
+  ply = clamp(ply, 0, s.moves.length);
+  const pos = new Chess(s.start);
+  for (let i = 0; i < ply; i++) pos.aiDo(pos.parseMove(s.moves[i]));
+  S.review = { ply, pos };
+  select(-1); S.drag = null; S.promo = null; S.anims = []; S.fades = [];
+  // one step forward: play the move out on the board
+  if (prev && ply === prev.ply + 1) {
+    const m = prev.pos.parseMove(s.moves[ply - 1]), [capCell, capPiece] = captureOf(prev.pos, m);
+    queueAnims(m, capCell, capPiece, pos);
+    moveSound(m, capPiece);
+  } else sfx('tick', 0.7);
+}
+function closeReview() { if (!S.review) return; S.review = null; S.anims = []; S.fades = []; sfx('click'); }
+function stepReview(d) {
+  const n = S.session.moves.length;
+  const from = S.review ? S.review.ply : n;
+  if (from + d < 0 || from + d > n) { sfx('nope', 0.5); return; }
+  openReview(from + d);
+}
+function openMoveList() {
+  if (!S.session.moves.length) { sfx('nope', 0.5); return; }
+  S.list = { t0: S.now, scroll: Infinity, drag: null };
+  sfx('click');
+}
+
+const LIST_ROW = 34;
+function listRect() {
+  const u = L.u, top = L.plateTop + 2 * u;
+  return { x: L.bx, y: top, w: L.bw, h: L.btnY - top - 4 * u, head: 64 * u };
+}
+function drawMoveList(c) {
+  const u = L.u, s = S.session, R = listRect(), t = ease((S.now - S.list.t0) / 0.22);
+  c.fillStyle = `rgba(8,4,2,${0.55 * t})`; c.fillRect(0, 0, L.W, L.H);
+  S.buttons.push({ id: 'list_bg', r: [0, 0, L.W, L.H], fn: () => { S.list = null; sfx('tick'); } });
+  c.save(); c.globalAlpha = t; c.translate(0, (1 - t) * 40 * u);
+  woodPanel(c, R.x, R.y, R.w, R.h, 14 * u, { edge: PAL.gold, lw: 2, top: '#4a2614', bottom: '#23110a' });
+  S.buttons.push({ id: 'list_panel', r: [R.x, R.y, R.w, R.h], fn: null });
+  text(c, 'MOVES', R.x + R.w / 2, R.y + 24 * u, 18 * u, { color: PAL.goldLight, spacing: 3 * u });
+  button(c, 'list_x', [R.x + R.w - 44 * u, R.y + 8 * u, 34 * u, 32 * u], '✕', 15 * u, {}, () => { S.list = null; sfx('tick'); });
+  button(c, 'list_start', [R.x + 10 * u, R.y + 8 * u, 74 * u, 32 * u], '⏮ START', 11 * u, {}, () => { openReview(0); S.list = null; });
+  // the rows: move number, White's move, Black's move (scrolls by dragging)
+  const vy = R.y + R.head, vh = R.h - R.head - 10 * u, rowH = LIST_ROW * u;
+  const rows = Math.ceil(s.sans.length / 2);
+  const maxScroll = Math.max(0, rows * rowH - vh);
+  S.list.scroll = clamp(S.list.scroll, 0, maxScroll);
+  const cur = S.review ? S.review.ply - 1 : s.sans.length - 1;
+  const colW = (R.w - 64 * u) / 2;
+  text(c, 'WHITE', R.x + 56 * u + 10 * u, R.y + 54 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.75)', spacing: 1.5 * u });
+  text(c, 'BLACK', R.x + 56 * u + colW + 10 * u, R.y + 54 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.75)', spacing: 1.5 * u });
+  c.save(); c.beginPath(); c.rect(R.x, vy, R.w, vh); c.clip();
+  for (let r = 0; r < rows; r++) {
+    const y = vy + r * rowH - S.list.scroll;
+    if (y + rowH < vy || y > vy + vh) continue;
+    if (r % 2 === 0) { c.fillStyle = 'rgba(255,220,160,0.04)'; c.fillRect(R.x + 8 * u, y, R.w - 16 * u, rowH); }
+    text(c, (r + 1) + '.', R.x + 46 * u, y + rowH / 2, 13 * u, { align: 'right', font: F_UI, weight: 500, color: 'rgba(227,181,90,0.7)' });
+    for (let k = 0; k < 2; k++) {
+      const i = r * 2 + k;
+      if (i >= s.sans.length) break;
+      const x = R.x + 56 * u + k * colW, on = i === cur, id = 'mv' + i;
+      const pressed = S.pressed === id;
+      c.fillStyle = on ? 'rgba(255,214,120,0.28)' : pressed ? 'rgba(255,214,120,0.14)' : 'rgba(0,0,0,0)';
+      c.beginPath(); c.roundRect(x, y + 3 * u, colW - 8 * u, rowH - 6 * u, 7 * u); c.fill();
+      if (on) { c.lineWidth = 1.5 * u; c.strokeStyle = PAL.gold; c.stroke(); }
+      text(c, s.sans[i], x + 10 * u, y + rowH / 2 + 0.5 * u, 15 * u, { align: 'left', font: F_UI, weight: 500, color: on ? PAL.goldLight : PAL.cream });
+      // only rows inside the visible window can be tapped
+      const top = Math.max(y + 3 * u, vy), bot = Math.min(y + rowH - 3 * u, vy + vh);
+      if (bot > top) S.buttons.push({ id, r: [x, top, colW - 8 * u, bot - top], fn: () => { openReview(i + 1); S.list = null; } });
+    }
+  }
+  c.restore();
+  // scroll hints: fades at the cut edges
+  if (S.list.scroll > 0) { const g = c.createLinearGradient(0, vy, 0, vy + 18 * u); g.addColorStop(0, 'rgba(30,14,6,0.9)'); g.addColorStop(1, 'rgba(30,14,6,0)'); c.fillStyle = g; c.fillRect(R.x + 2 * u, vy, R.w - 4 * u, 18 * u); }
+  if (S.list.scroll < maxScroll) { const g = c.createLinearGradient(0, vy + vh - 18 * u, 0, vy + vh); g.addColorStop(0, 'rgba(30,14,6,0)'); g.addColorStop(1, 'rgba(30,14,6,0.9)'); c.fillStyle = g; c.fillRect(R.x + 2 * u, vy + vh - 18 * u, R.w - 4 * u, 18 * u); }
+  c.restore();
 }
 
 function flipBoard() {
@@ -863,6 +959,10 @@ function drawGame(c) {
   c.drawImage(ART.board[S.orient], L.bx, L.by);
   drawBoardMarks(c);
   drawPieces(c);
+  if (S.review) {
+    c.lineWidth = 3 * u; c.strokeStyle = rgba(PAL.gold, 0.55 + 0.3 * Math.sin(S.now * 4));
+    c.beginPath(); c.roundRect(L.bx - 2 * u, L.by - 2 * u, L.bw + 4 * u, L.bw + 4 * u, L.frame * 0.6); c.stroke();
+  }
   c.restore();
 
   // plates: the side at the bottom of the board sits below it
@@ -870,33 +970,45 @@ function drawGame(c) {
   drawPlate(c, S.orient, L.plateBot + 6 * u, squash);
   drawTicker(c);
   // buttons
-  const bw = 150 * u, gap = 12 * u;
-  button(c, 'undo', [W / 2 - bw - gap / 2, L.btnY + 4 * u, bw, 44 * u], '↶ UNDO', 16 * u, { disabled: !s.moves.length }, undoMove);
-  button(c, 'new', [W / 2 + gap / 2, L.btnY + 4 * u, bw, 44 * u], 'NEW GAME', 16 * u, {}, () => {
-    if (s.moves.length && !s.result && !S.confirmNew) { S.confirmNew = S.now; sfx('tick'); return; }
-    S.confirmNew = 0; newGame();
-  });
+  const by = L.btnY + 4 * u, gap = 8 * u;
+  // the ticker opens the move list too
+  if (s.moves.length) S.buttons.push({ id: 'ticker', r: [L.bx, L.ticker, L.bw, 30 * u], fn: openMoveList });
+  if (S.review) {
+    const n = s.moves.length;
+    button(c, 'rev_prev', [W / 2 - 170 * u, by, 70 * u, 44 * u], '◀', 18 * u, { disabled: S.review.ply === 0 }, () => stepReview(-1));
+    button(c, 'rev_next', [W / 2 - 92 * u, by, 70 * u, 44 * u], '▶', 18 * u, { disabled: S.review.ply === n }, () => stepReview(1));
+    button(c, 'rev_back', [W / 2 - 14 * u, by, 184 * u, 44 * u], 'BACK TO GAME', 15 * u, { hot: true }, closeReview);
+  } else {
+    const bw = (Math.min(W - 16 * u, 344 * u) - 2 * gap) / 3, bx = W / 2 - (bw * 3 + gap * 2) / 2;
+    button(c, 'undo', [bx, by, bw, 44 * u], '↶ UNDO', 14 * u, { disabled: !s.moves.length }, undoMove);
+    button(c, 'moves', [bx + bw + gap, by, bw, 44 * u], '☰ MOVES', 14 * u, { disabled: !s.moves.length }, openMoveList);
+    button(c, 'new', [bx + 2 * (bw + gap), by, bw, 44 * u], 'NEW GAME', 14 * u, {}, () => {
+      if (s.moves.length && !s.result && !S.confirmNew) { S.confirmNew = S.now; sfx('tick'); return; }
+      S.confirmNew = 0; newGame();
+    });
+  }
   if (S.confirmNew && S.now - S.confirmNew < 2.5) {
     text(c, 'Tap NEW GAME again to start over', W / 2, L.btnY + 60 * u, 11 * u, { font: F_UI, weight: 500, color: PAL.goldLight });
   } else S.confirmNew = 0;
 
   drawToast(c);
   if (S.promo) drawPromo(c);
-  if (S.over) drawOver(c);
+  if (S.over && !S.review) drawOver(c);
+  if (S.list) drawMoveList(c);
 }
 
 function drawBoardMarks(c) {
-  const s = S.session, u = L.u;
+  const s = S.session, u = L.u, moves = viewMoves();
   // last move
-  if (s.moves.length) {
-    const id = s.moves[s.moves.length - 1], G = Chess.grid;
+  if (moves.length) {
+    const id = moves[moves.length - 1], G = Chess.grid;
     for (const cell of [G.cellOf(id.slice(0, 2)), G.cellOf(id.slice(2, 4))]) {
       const r = cellRect(cell); c.fillStyle = SKIN.last; c.fillRect(r[0], r[1], r[2], r[3]);
     }
   }
   // king in check: a red glow under it
-  const pos = s.pos;
-  if (pos.inCheck() && !(S.over && S.over.r.reason === 'checkmate' && S.now > S.over.t0 + 0.4)) {
+  const pos = viewPos();
+  if (pos.inCheck() && !(S.over && !S.review && S.over.r.reason === 'checkmate' && S.now > S.over.t0 + 0.4)) {
     const [x, y] = cellCenter(pos.kings[pos.turn]);
     const pulse = 0.75 + 0.25 * Math.sin(S.now * 8);
     const g = c.createRadialGradient(x, y, 0, x, y, L.sq * 0.75);
@@ -923,11 +1035,11 @@ function drawBoardMarks(c) {
 }
 
 function drawPieces(c) {
-  const s = S.session, pos = s.pos, sq = L.sq;
+  const pos = viewPos(), sq = L.sq;
   const hidden = new Set(S.anims.map(a => a.to));
   if (S.drag && S.drag.moved) hidden.add(S.drag.from);
   if (S.promo) hidden.add(S.promo.from);
-  const over = S.over, toppleT = over && over.r.reason === 'checkmate' ? clamp((S.now - over.t0 - 0.1) / 0.7, 0, 1) : 0;
+  const over = S.review ? null : S.over, toppleT = over && over.r.reason === 'checkmate' ? clamp((S.now - over.t0 - 0.1) / 0.7, 0, 1) : 0;
   const drawAt = (ch, x, y, scale = 1, shadow = 0.75) => {
     const sp = ART.pieces[ch], w = sq * scale;
     c.globalAlpha = shadow; c.drawImage(ART.shadow, x - w * 0.42, y + w * 0.28, w * 0.84, w * 0.3); c.globalAlpha = 1;
@@ -970,20 +1082,22 @@ function drawPieces(c) {
 
 function capturedBy(side) {
   // pieces this side has taken during the game, most valuable first
-  const out = S.session.pos.stack.map(e => e.m.cap).filter(p => p && sideOf(p) !== side)
+  const out = viewPos().stack.map(e => e.m.cap).filter(p => p && sideOf(p) !== side)
     .map(p => { const ch = ' pnbrqk'[typeOf(p)]; return side ? ch.toUpperCase() : ch; });
   return out.sort((a, b) => VALUE[b.toLowerCase()] - VALUE[a.toLowerCase()]);
 }
 function material(side) {
-  const pos = S.session.pos; let v = 0;
+  const pos = viewPos(); let v = 0;
   for (let c = 0; c < 64; c++) { const ch = pos.pieceAt(c); if (!ch) continue; const w = VALUE[ch.toLowerCase()]; v += (ch === ch.toUpperCase()) === (side === 0) ? w : -w; }
   return v;
 }
 
 function drawPlate(c, side, y, squash) {
   const u = L.u, s = S.session, x = L.bx, w = L.bw, h = 40 * u;
-  const toMove = !s.result && s.turn === side, inCheck = toMove && s.pos.inCheck();
-  const won = s.result && s.result.winner === side;
+  // while looking back, the plates describe that moment of the game
+  const vp = viewPos(), result = S.review ? null : s.result;
+  const toMove = !result && vp.turn === side, inCheck = toMove && vp.inCheck();
+  const won = result && result.winner === side;
   if (toMove || won) {
     const pulse = 0.5 + 0.5 * Math.sin(S.now * 4);
     c.save(); c.shadowColor = inCheck ? '#ff5030' : PAL.gold; c.shadowBlur = (8 + 8 * pulse) * u;
@@ -994,8 +1108,8 @@ function drawPlate(c, side, y, squash) {
   const ks = 30 * u;
   c.drawImage(ART.big[side ? 'k' : 'K'], x + 8 * u, y + (h - ks) / 2 - 1 * u, ks, ks);
   text(c, sideName(side), x + 44 * u, y + 14 * u, 13 * u, { align: 'left', color: toMove || won ? PAL.goldLight : PAL.cream, spacing: 1.5 * u });
-  const thinking = isAI() && toMove && side === aiSide();
-  const extra = won ? 'WINNER' : s.result ? (s.result.winner === null ? 'DRAW' : '') : inCheck ? 'IN CHECK!'
+  const thinking = isAI() && toMove && side === aiSide() && !S.review;
+  const extra = won ? 'WINNER' : result ? (result.winner === null ? 'DRAW' : '') : inCheck ? 'IN CHECK!'
     : thinking ? 'THINKING' + '.'.repeat(1 + Math.floor(S.now * 3) % 3) : toMove ? (isAI() ? 'YOUR MOVE' : 'TO MOVE') : '';
   // the computer's plate always says which level it is
   const status = isAI() && side === aiSide() ? aiLevel().name.toUpperCase() + (extra ? ' · ' + extra : '') : extra;
@@ -1015,6 +1129,12 @@ function drawPlate(c, side, y, squash) {
 
 function drawTicker(c) {
   const u = L.u, s = S.session, y = L.ticker + 15 * u;
+  if (S.review) {
+    const p = S.review.ply, n = s.moves.length;
+    const label = p === 0 ? 'Start position' : `${Math.ceil(p / 2)}.${p % 2 ? '' : '..'} ${s.sans[p - 1]}`;
+    text(c, `LOOKING BACK · ${label} · move ${p} of ${n}`, L.W / 2, y, 12 * u, { font: F_UI, weight: 600, color: PAL.goldLight, spacing: 0.5 * u });
+    return;
+  }
   if (!s.sans.length) { text(c, isAI() ? (s.meta.human ? 'You play Black. The computer opens.' : 'You play White. Tap a piece, then where it goes.') : 'White moves first. Tap a piece, then tap where it goes.', L.W / 2, y, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.6)' }); return; }
   // the last few moves, newest on the right
   const parts = [];
@@ -1157,8 +1277,10 @@ function onDown(x, y) {
   audioUnlock();
   S.touch = { x, y, down: true };
   const b = hitButton(x, y);
+  // the move list scrolls by dragging (a drag cancels the tap on a row)
+  if (S.list) { const R = listRect(); if (x >= R.x && x <= R.x + R.w && y >= R.y + R.head && y <= R.y + R.h) S.list.drag = { y0: y, s0: S.list.scroll, moved: false }; }
   if (b) { S.pressed = b.id; return; }
-  if (S.screen !== 'game' || S.flip) return;
+  if (S.screen !== 'game' || S.flip || S.review) return;
   const s = S.session;
   if (s.result || S.promo || !humanTurn()) return;
   const cell = cellAt(x, y);
@@ -1177,6 +1299,12 @@ function onDown(x, y) {
 }
 function onMove(x, y) {
   S.touch.x = x; S.touch.y = y;
+  const ld = S.list && S.list.drag;
+  if (ld) {
+    if (!ld.moved && Math.abs(y - ld.y0) > 8 * L.u) { ld.moved = true; S.pressed = null; }
+    if (ld.moved) S.list.scroll = ld.s0 - (y - ld.y0);
+    return;
+  }
   const d = S.drag;
   if (!d) return;
   d.x = x; d.y = y;
@@ -1184,6 +1312,7 @@ function onMove(x, y) {
 }
 function onUp(x, y) {
   S.touch.down = false;
+  if (S.list && S.list.drag) { const moved = S.list.drag.moved; S.list.drag = null; if (moved) return; }
   if (S.pressed) {
     const b = hitButton(x, y), id = S.pressed;
     S.pressed = null;
@@ -1207,7 +1336,13 @@ cv.addEventListener('pointerup', e => { onUp(...pt(e)); e.preventDefault(); });
 cv.addEventListener('pointercancel', () => { S.touch.down = false; S.drag = null; S.pressed = null; });
 window.addEventListener('keydown', e => {
   if (S.screen !== 'game') return;
-  if (e.key === 'z' || e.key === 'Backspace') undoMove();
+  if (e.key === 'ArrowLeft') stepReview(-1);
+  else if (e.key === 'ArrowRight') { if (S.review && S.review.ply === S.session.moves.length) closeReview(); else stepReview(1); }
+  else if (e.key === 'm') { if (S.list) S.list = null; else openMoveList(); }
+  else if (S.review && e.key === 'Escape') closeReview();
+  else if (S.list && e.key === 'Escape') S.list = null;
+  else if (S.review) return;
+  else if (e.key === 'z' || e.key === 'Backspace') undoMove();
   else if (e.key === 'f') flipBoard();
   else if (e.key === 'Escape') { if (S.promo) { S.promo = null; select(-1); } else toTitle(); }
 });
@@ -1238,5 +1373,5 @@ window.KINGSROAD = {
   tapCell(name) { const [x, y] = cellCenter(Chess.grid.cellOf(name)); this.tap(x, y); },
   move(id) { this.tapCell(id.slice(0, 2)); this.tapCell(id.slice(2, 4)); },
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, flipBoard, undoMove, startAIGame,
+  startGame, newGame, toTitle, flipBoard, undoMove, startAIGame, openReview, closeReview, stepReview, openMoveList, listRect,
 };
