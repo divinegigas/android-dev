@@ -45,6 +45,10 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   a captures-only "quiet down" search. It thinks in slices of `CFG.aiSliceMs` per frame (a generator that pauses),
   so the board never freezes. Each variant supplies its own moves and evaluation (chess: material, piece-square
   tables blended from middlegame to endgame, and a "mop-up" bonus that herds a lone king to the edge).
+- `www/ui.js`: the menu look (see "Menu style" below): `THEMES` (one colour per game), slanted shapes
+  (`slant`), tilted headings (`headText`), cut-out letters (`cutoutWord`), tags (`uiTag`), slanted buttons
+  (`uiButton`), the cached colour layers with halftone and stripes (`themeLayer`), piece silhouettes
+  (`silhouette`, `SILHOUETTES`) and the diagonal slash wipe between games (`drawThemeWipe`).
 - `www/art.js`: everything you see: the Classic Wood skin (`SKIN`), the turned wooden pieces (drawn as lathe
   profiles in code), the board, title screen, plates, promotion picker, the checkmate and draw shows, input, main
   loop. Test hook: `window.KINGSROAD`.
@@ -81,6 +85,9 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   warning, unless the step says `typical: true`. `-v` prints the top moves of each step.
 - `tools/test/map-smoke.js <folder>`: the campaign map: a fresh map, a locked lesson's card, scrolling vs tapping,
   skipping ahead to the boss, the tier ceremony (once only), a finished lesson's card.
+- `tools/test/title-smoke.js <folder>`: the title carousel: each game in its colour, the slash wipe, swiping
+  both ways (a tiny drag doesn't switch), arrows and wrapping, COMING SOON for unbuilt games, and the menu buttons
+  (VS COMPUTER, CAMPAIGN, PASS & PLAY, CONTINUE, the settings chips).
 - `tools/test/style-smoke.js <folder>`: the STYLE menu: tabs, a locked board, unlocking Candy, the choice saved,
   every board in a real game, USE IT NOW in the ceremony.
 - `tools/test/pieces-smoke.js <folder>`: a close-up sheet of every piece set, the PIECES tab locked and won, a first
@@ -90,6 +97,23 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
   stand-in players (results above). `LEVELS='{"casual":{"margin":100}}'` tries settings without editing the game.
 - `tools/make-icon.js`: draws the launcher icons from the game's own king.
+
+## Menu style
+Everything except the board and the pieces follows one direction: bold and graphic, inspired by stylish
+Japanese RPG menus (our own shapes and layouts). Each game has ONE strong colour, used only with black and white:
+**Chess gold** `#ffc21a`, **Shogi crimson** `#ff2a48`, **Hnefatafl Viking blue** `#1e8cff`, **Hex chess emerald**
+`#16cf7f` (`THEMES` in ui.js). Layouts are asymmetrical and lean: tilted headings, parallelogram buttons with hard
+shadows, a darker diagonal band, halftone dots and speed stripes. Big black silhouettes of that game's pieces drift
+slowly behind everything (chess pieces; five-sided shogi pieces; domed Viking pieces with a horned-helmet king;
+hexagons). Being rolled out screen by screen:
+1. **Title screen** ✔: a carousel of the four games. Swipe (or tap the arrows, or ←/→ keys) and the screen is
+   slashed across to the next game's colour (a white-edged blade sweeps over, with a blade sound); the game's name
+   slams in on a black slab with its rules in a tag and a one-line description. The logo is in cut-out letters.
+   The menu is a staircase of slanted bars sliding in one after another: CONTINUE (when a game is saved; the main
+   action, in white), CAMPAIGN, VS COMPUTER, PASS & PLAY, STYLE. Unbuilt games show a COMING SOON stamp instead.
+   Settings are four slanted chips along the bottom (SOUND, MUSIC, BUZZ, FLIP; white when on).
+2. Next: the VS COMPUTER panel, the campaign map, STYLE, the lesson screens, the in-game buttons and plates, and
+   the win / lose shows.
 
 ## How it plays
 - **Music:** three original tracks. **Study Hall** (76 bpm lo-fi: swung soft beat, warm electric-piano chords, a

@@ -94,6 +94,7 @@ function resize() {
   L.btnY = L.ticker + 30 * u;
   ART = makeArt();
   BG = makeBackground();
+  uiClearCache();
 }
 
 // board cell <-> screen. The squares start at (bx + frame, by + frame).
@@ -617,6 +618,7 @@ function startGame(session) {
 function toTitle() {
   if (S.session && !S.lesson && S.screen === 'game') storeGame(S.slot, S.session);
   S.screen = 'title'; S.over = null; S.promo = null; S.ai = null; S.lesson = null;
+  S.car.enterT0 = S.now; S.car.drag = null;
 }
 /** A fresh game with the same settings as the current one (pass & play, or the same computer level and side). */
 function newGame() {
@@ -1427,107 +1429,114 @@ function drawFx(c) {
   }
 }
 
-// ------------------------------------------------------------------ title screen
-const VARIANT_TILES = [
-  { id: 'chess', name: 'CHESS', sub: '8 × 8', ready: true },
-  { id: 'shogi', name: 'SHOGI', sub: '9 × 9 · drops', ready: false },
-  { id: 'tafl', name: 'HNEFATAFL', sub: '11 × 11 · 7 × 7', ready: false },
-  { id: 'hex', name: 'HEX CHESS', sub: '91 hexes', ready: false },
-];
+// ------------------------------------------------------------------ title screen: the game carousel
+// One game at a time fills the screen in its own colour. Swipe (or tap the arrows) to slash across to the next.
+S.car = { i: 0, from: 0, t0: -9, dir: 1, enterT0: 0, drag: null };
+const CAR_WIPE = 0.55; // seconds for the slash between games
+function carSwitch(dir) {
+  const C = S.car;
+  if (S.now - C.t0 < CAR_WIPE * 0.6) return;
+  C.from = C.i; C.i = (C.i + dir + THEME_ORDER.length) % THEME_ORDER.length; C.dir = dir; C.t0 = S.now; C.enterT0 = S.now + CAR_WIPE * 0.45;
+  S.menuMsg = null;
+  sfx('slash', 0.9); sfx('whoosh', 0.5, 0.05); buzz(12);
+}
 
 function drawTitle(c) {
-  const u = L.u, W = L.W, top = L.safeTop + Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * u) / 2);
-  const cx = W / 2;
-  // crest: a shield with the king inside, light sweeping across
-  const cy = top + 112 * u;
-  c.save();
-  const glow = c.createRadialGradient(cx, cy, 0, cx, cy, 120 * u);
-  glow.addColorStop(0, 'rgba(255,200,110,0.28)'); glow.addColorStop(1, 'rgba(255,200,110,0)');
-  c.fillStyle = glow; c.fillRect(cx - 130 * u, cy - 130 * u, 260 * u, 260 * u);
-  // slow rays
-  c.translate(cx, cy); c.rotate(S.now * 0.08);
-  for (let i = 0; i < 12; i++) {
-    c.rotate(Math.PI / 6);
-    const rg = c.createLinearGradient(0, 0, 0, -130 * u);
-    rg.addColorStop(0, 'rgba(255,214,140,0.10)'); rg.addColorStop(1, 'rgba(255,214,140,0)');
-    c.fillStyle = rg; c.beginPath(); c.moveTo(0, 0); c.lineTo(-10 * u, -130 * u); c.lineTo(10 * u, -130 * u); c.closePath(); c.fill();
-  }
-  c.restore();
-  shield(c, cx, cy, 62 * u);
-  const ks = ART.crest.width;
-  c.drawImage(ART.crest, cx - ks / 2, cy - ks / 2 - 2 * u);
-  // title
-  const ty = top + 218 * u;
-  c.save();
-  c.font = `900 ${40 * u}px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  if ('letterSpacing' in c) c.letterSpacing = 2 * u + 'px';
-  c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillText('KINGSROAD', cx, ty + 3 * u);
-  c.fillStyle = goldFill(c, ty - 20 * u, ty + 20 * u); c.fillText('KINGSROAD', cx, ty);
-  c.font = `700 ${17 * u}px ${F_DISPLAY}`;
-  if ('letterSpacing' in c) c.letterSpacing = 9 * u + 'px';
-  c.fillStyle = PAL.cream; c.fillText('ACADEMY', cx + 4.5 * u, ty + 32 * u);
-  if ('letterSpacing' in c) c.letterSpacing = '0px';
-  c.restore();
-  // ornament line
-  c.strokeStyle = 'rgba(227,181,90,0.6)'; c.lineWidth = 1 * u;
-  c.beginPath(); c.moveTo(cx - 120 * u, ty + 50 * u); c.lineTo(cx - 12 * u, ty + 50 * u); c.moveTo(cx + 12 * u, ty + 50 * u); c.lineTo(cx + 120 * u, ty + 50 * u); c.stroke();
-  c.fillStyle = PAL.gold; c.save(); c.translate(cx, ty + 50 * u); c.rotate(Math.PI / 4); c.fillRect(-4 * u, -4 * u, 8 * u, 8 * u); c.restore();
+  const u = L.u, W = L.W, C = S.car, T = THEMES[THEME_ORDER[C.i]];
+  const top = L.safeTop + Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * u) / 2);
+  const k = (S.now - C.t0) / CAR_WIPE, drag = C.drag && C.drag.moved ? C.drag.dx : 0;
+  // background: the game's colour, with the slash wipe while switching
+  if (k < 1) drawThemeWipe(c, THEME_ORDER[C.from], T.id, k, C.dir);
+  else drawThemeBackground(c, T.id, drag * 0.3);
+  const enter = t => clamp((S.now - C.enterT0 - t) / 0.28, 0, 1);
 
-  // variant tiles, 2 x 2
-  const gy = top + 288 * u, tw = 160 * u, th = 78 * u, gap = 10 * u, gx = cx - tw - gap / 2;
-  VARIANT_TILES.forEach((v, i) => {
-    const x = gx + (i % 2) * (tw + gap), y = gy + Math.floor(i / 2) * (th + gap);
-    const shake = S.menuMsg && S.menuMsg.id === v.id ? Math.sin((S.now - S.menuMsg.t0) * 50) * 4 * u * Math.max(0, 1 - (S.now - S.menuMsg.t0) * 3) : 0;
-    c.save(); c.translate(shake, 0);
-    woodPanel(c, x, y, tw, th, 10 * u, { edge: v.ready ? PAL.gold : 'rgba(227,181,90,0.25)', lw: v.ready ? 2 : 1, top: v.ready ? '#5a2e16' : '#36200f', bottom: v.ready ? '#2e160a' : '#1e1008' });
-    variantIcon(c, v.id, x + 34 * u, y + th / 2, v.ready);
-    text(c, v.name, x + 64 * u, y + th / 2 - 10 * u, (v.name.length > 7 ? 13 : 16) * u, { align: 'left', color: v.ready ? PAL.goldLight : 'rgba(246,230,196,0.5)' });
-    text(c, v.sub, x + 64 * u, y + th / 2 + 8 * u, 10 * u, { align: 'left', font: F_UI, weight: 500, color: v.ready ? 'rgba(246,230,196,0.8)' : 'rgba(246,230,196,0.35)' });
-    if (!v.ready) text(c, 'COMING SOON', x + 64 * u, y + th / 2 + 23 * u, 9 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.55)', spacing: 1 * u });
-    else text(c, `${LESSONS.chess.length} OF ${CAMPAIGN.size} LESSONS`, x + 64 * u, y + th / 2 + 23 * u, 9 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.75)', spacing: 1 * u });
+  // the logo, top left, in cut-out letters
+  c.save(); c.translate(16 * u, top + 52 * u); c.rotate(-0.07);
+  const lw = cutoutWord(c, 'KINGSROAD', 0, 0, 30 * u, 7);
+  c.restore();
+  uiTag(c, 'ACADEMY', 16 * u + lw * 0.42, top + 84 * u, 13 * u, { ang: -0.07, bg: UI_WHITE, color: UI_INK });
+
+  // the game card: a huge tilted name, its rules in a tag, the page bars and arrows
+  const slide = (1 - ease(enter(0))) * C.dir * 120 * u + drag;
+  const ny = top + 182 * u;
+  c.save(); c.translate(slide, 0); c.globalAlpha = clamp(enter(0) * 1.6, 0, 1);
+  const nsz = (T.name.length > 7 ? 52 : 74) * u;
+  // a black slab behind the name
+  c.fillStyle = UI_INK; slant(c, -20 * u, ny - nsz * 0.62, W * 0.86, nsz * 1.2, -nsz * 0.18); c.fill();
+  c.fillStyle = T.main; slant(c, -20 * u, ny + nsz * 0.58, W * 0.7, 5 * u, -2 * u); c.fill();
+  headText(c, T.name, 22 * u, ny, nsz, { ang: -0.06, color: UI_WHITE, shadow: T.deep, sx: 0.05, sy: 0.06, spacing: 1 * u });
+  uiTag(c, T.sub, 26 * u, ny + nsz * 0.95, 11 * u, { ang: -0.06, bg: UI_WHITE, color: UI_INK });
+  c.font = `700 ${12 * u}px ${F_HEAD}`;
+  wrapLines(c, T.blurb, W * 0.8).forEach((ln, j) => headText(c, ln, 28 * u + j * 1 * u, ny + nsz * 0.95 + (24 + j * 16) * u - j * 1 * u, 12 * u, { ang: -0.06, color: T.on, spacing: 0.3 * u }));
+  c.restore();
+  // page bars
+  const py = top + 330 * u;
+  THEME_ORDER.forEach((id, j) => {
+    const on = j === C.i, x = W - 30 * u - (THEME_ORDER.length - 1 - j) * 26 * u;
+    c.fillStyle = on ? UI_WHITE : UI_INK; slant(c, x, py - (on ? 6 : 4) * u, 20 * u, (on ? 12 : 8) * u, 3 * u); c.fill();
+    c.strokeStyle = on ? UI_INK : UI_WHITE; c.lineWidth = 1.5 * u; slant(c, x, py - (on ? 6 : 4) * u, 20 * u, (on ? 12 : 8) * u, 3 * u); c.stroke();
+  });
+  // arrows
+  const arrow = (id, x, dir) => {
+    const y = py, s = 14 * u, pr = S.pressed === id;
+    c.save(); c.translate(x + (pr ? dir * 3 * u : 0), y);
+    c.fillStyle = UI_INK; c.beginPath(); c.moveTo(dir * s, 0); c.lineTo(-dir * s * 0.6, -s); c.lineTo(-dir * s * 0.6, s); c.closePath(); c.fill();
+    c.fillStyle = UI_WHITE; c.beginPath(); c.moveTo(dir * s * 0.55, 0); c.lineTo(-dir * s * 0.25, -s * 0.5); c.lineTo(-dir * s * 0.25, s * 0.5); c.closePath(); c.fill();
     c.restore();
-    S.buttons.push({ id: 'v_' + v.id, r: [x, y, tw, th], fn: () => {
-      if (v.ready) { sfx('tick'); return; }
-      S.menuMsg = { id: v.id, t0: S.now, text: `${v.name.charAt(0) + v.name.slice(1).toLowerCase()} arrives in a later stage` };
-      sfx('nope');
-    } });
-  });
-  if (S.menuMsg && S.now - S.menuMsg.t0 < 2.2) {
-    const a = Math.min(1, (2.2 - (S.now - S.menuMsg.t0)) * 3);
-    text(c, S.menuMsg.text.replace('Hex chess', 'Hex chess').replace('Hnefatafl', 'Hnefatafl'), cx, gy + 2 * th + gap + 16 * u, 12 * u, { font: F_UI, weight: 500, color: rgba(PAL.goldLight, a) });
+    S.buttons.push({ id, r: [x - 22 * u, y - 22 * u, 44 * u, 44 * u], fn: () => carSwitch(dir) });
+  };
+  arrow('car_prev', 26 * u, -1); arrow('car_next', 74 * u, 1);
+  headText(c, 'SWIPE', 100 * u, py + 1 * u, 11 * u, { color: T.on, spacing: 2 * u });
+
+  // the menu: a staircase of slanted bars, leaning right
+  let y = top + 372 * u, i = 0;
+  const bw = 262 * u, bh = 48 * u, x0 = 18 * u, stepX = 14 * u;
+  const item = (id, label, sub, fn, hot) => {
+    uiButton(c, id, [x0 + i * stepX, y, bw, bh], label, 21 * u, { sub, hot, enter: enter(0.05 + i * 0.05) }, fn);
+    y += bh + 8 * u; i++;
+  };
+  if (T.ready) {
+    const slot = SAVE.games[SAVE.lastSlot] ? SAVE.lastSlot : Object.keys(SAVE.games).find(k2 => SAVE.games[k2]);
+    const saved = slot && SAVE.games[slot];
+    const cst = campaignState('chess', SAVE.lessons), cur = cst.current >= 0 ? LESSONS.chess[cst.current] : null;
+    if (saved) {
+      const lvName = saved.mode === 'ai' ? (CFG.aiLevels[saved.meta && saved.meta.level] || CFG.aiLevels[0]).name.toUpperCase() : '';
+      const where = saved.mode === 'ai' ? `VS ${lvName}` : 'PASS & PLAY';
+      item('continue', 'CONTINUE', `${where} · MOVE ${Math.floor(saved.moves.length / 2) + 1}`, () => {
+        const s2 = loadGame(slot);
+        if (s2) { startGame(s2); sfx('castle', 0.8); } else { storeGame(slot, null); sfx('nope'); }
+      }, true);
+    }
+    item('camp', 'CAMPAIGN', `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · NEXT: ${cur.title.toUpperCase()}` : ''}`, () => openMap(), !saved);
+    item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE SETS', () => { S.setup = { t0: S.now, level: SAVE.aiLevel, side: SAVE.aiSide }; sfx('click'); });
+    item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => { storeGame('chess.pass', null); startGame(new Session('chess', null, 'pass')); sfx('castle', 0.8); });
+    item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', openStyle);
+  } else {
+    // not built yet: a stamp across the menu area
+    const sy = y + 70 * u, e = ease(enter(0.08));
+    c.save(); c.translate(W * 0.52, sy); c.rotate(-0.12); c.scale(0.6 + 0.4 * e, 0.6 + 0.4 * e); c.globalAlpha = e;
+    c.fillStyle = UI_INK; slant(c, -150 * u, -40 * u, 300 * u, 80 * u, -10 * u); c.fill();
+    c.strokeStyle = T.main; c.lineWidth = 3 * u; slant(c, -142 * u, -32 * u, 284 * u, 64 * u, -8 * u); c.stroke();
+    headText(c, 'COMING SOON', 0, -4 * u, 36 * u, { align: 'center', color: UI_WHITE, spacing: 2 * u });
+    c.restore();
+    c.save(); c.globalAlpha = e; headText(c, 'This game arrives in a later stage.', W * 0.52, sy + 62 * u, 13 * u, { align: 'center', ang: -0.12, color: T.on }); c.restore();
+    S.buttons.push({ id: 'v_' + T.id, r: [W * 0.52 - 150 * u, sy - 40 * u, 300 * u, 80 * u], fn: () => { sfx('nope'); buzz(30); } });
   }
 
-  // modes
-  let by = gy + 2 * th + gap + 34 * u;
-  const bw = 300 * u, bx = cx - bw / 2, bh = 50 * u;
-  const slot = SAVE.games[SAVE.lastSlot] ? SAVE.lastSlot : Object.keys(SAVE.games).find(k => SAVE.games[k]);
-  const saved = slot && SAVE.games[slot];
-  if (saved) {
-    const lvName = saved.mode === 'ai' ? (CFG.aiLevels[saved.meta && saved.meta.level] || CFG.aiLevels[0]).name.toLowerCase() : '';
-    const where = saved.mode === 'ai' ? `vs computer (${lvName})` : 'pass & play';
-    button(c, 'continue', [bx, by, bw, bh], 'CONTINUE GAME', 19 * u, { hot: true, sub: `${where} · move ${Math.floor(saved.moves.length / 2) + 1}` }, () => {
-      const s = loadGame(slot);
-      if (s) { startGame(s); sfx('castle', 0.8); } else { storeGame(slot, null); sfx('nope'); }
-    });
-    by += bh + 10 * u;
-  }
-  const hw = (bw - 10 * u) / 2;
-  button(c, 'ai', [bx, by, hw, bh], 'VS COMPUTER', 16 * u, { hot: !saved, sub: 'four levels' }, () => { S.setup = { t0: S.now, level: SAVE.aiLevel, side: SAVE.aiSide }; sfx('click'); });
-  button(c, 'pass', [bx + hw + 10 * u, by, hw, bh], 'PASS & PLAY', 16 * u, { hot: !saved, sub: 'two players, one phone' }, () => {
-    storeGame('chess.pass', null); startGame(new Session('chess', null, 'pass')); sfx('castle', 0.8);
-  });
-  by += bh + 10 * u;
-  const cst = campaignState('chess', SAVE.lessons), cur = cst.current >= 0 ? LESSONS.chess[cst.current] : null;
-  button(c, 'style', [bx + hw + 10 * u + hw * 0.3, by, hw * 0.7, 42 * u], 'STYLE', 14 * u, { sub: 'boards & more' }, openStyle);
-  button(c, 'camp', [bx, by, hw * 1.3 + 10 * u - 10 * u, 42 * u], 'CAMPAIGN', 14 * u, { sub: `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · next: ${cur.title.toLowerCase()}` : ''}` }, () => openMap());
-  by += 42 * u + 16 * u;
-  // settings
-  const sw = (bw - 24 * u) / 4;
-  [['sound', 'SOUND'], ['music', 'MUSIC'], ['vibe', 'BUZZ'], ['autoFlip', 'AUTO-FLIP']].forEach(([k, label], i) => {
-    button(c, 'set_' + k, [bx + i * (sw + 8 * u), by - 4 * u, sw, 40 * u], label, 9.5 * u, { on: SAVE[k], sub: SAVE[k] ? 'on' : 'off' }, () => {
-      SAVE[k] = !SAVE[k]; saveNow(); sfx('click'); if (k === 'vibe') buzz(30);
-      if (k === 'music') { audioUnlock(); musicApply(); }
-    });
+  // settings: four small chips along the bottom, leaning
+  const sy = top + 694 * u, sw = 76 * u;
+  [['sound', 'SOUND'], ['music', 'MUSIC'], ['vibe', 'BUZZ'], ['autoFlip', 'FLIP']].forEach(([key, label], j) => {
+    const x = 14 * u + j * (sw + 8 * u), on = SAVE[key], id = 'set_' + key, pr = S.pressed === id;
+    c.save(); if (pr) c.translate(2 * u, 2 * u);
+    c.fillStyle = rgba('#000000', 0.4); slant(c, x + 3 * u, sy + 3 * u, sw, 30 * u, 6 * u); c.fill();
+    c.fillStyle = on ? UI_WHITE : UI_INK; slant(c, x, sy, sw, 30 * u, 6 * u); c.fill();
+    headText(c, label, x + 10 * u, sy + 15 * u, 12 * u, { color: on ? UI_INK : 'rgba(255,255,255,0.55)', spacing: 1 * u });
+    headText(c, on ? 'ON' : 'OFF', x + sw - 10 * u, sy + 15 * u, 10 * u, { align: 'right', color: on ? T.deep : 'rgba(255,255,255,0.4)' });
+    c.restore();
+    S.buttons.push({ id, r: [x, sy, sw, 30 * u], fn: () => {
+      SAVE[key] = !SAVE[key]; saveNow(); sfx('click'); if (key === 'vibe') buzz(30);
+      if (key === 'music') { audioUnlock(); musicApply(); }
+    } });
   });
 }
 
@@ -2200,6 +2209,7 @@ function onDown(x, y) {
   // the move list scrolls by dragging (a drag cancels the tap on a row)
   if (S.list) { const R = listRect(); if (x >= R.x && x <= R.x + R.w && y >= R.y + R.head && y <= R.y + R.h) S.list.drag = { y0: y, s0: S.list.scroll, moved: false }; }
   if (S.screen === 'map' && !S.map.reward && !(b && /^(card|map_menu)/.test(b.id))) S.map.drag = { y0: y, s0: S.map.scroll, moved: false };
+  if (S.screen === 'title' && !S.setup) S.car.drag = { x0: x, y0: y, dx: 0, moved: false };
   if (b) { S.pressed = b.id; return; }
   if (S.screen !== 'game' || S.flip || S.review) return;
   if (S.lesson && S.lesson.phase !== 'play') return;
@@ -2221,6 +2231,12 @@ function onDown(x, y) {
 }
 function onMove(x, y) {
   S.touch.x = x; S.touch.y = y;
+  const cd = S.screen === 'title' && S.car.drag;
+  if (cd) {
+    cd.dx = x - cd.x0;
+    if (!cd.moved && Math.abs(cd.dx) > 12 * L.u && Math.abs(cd.dx) > Math.abs(y - cd.y0)) { cd.moved = true; S.pressed = null; }
+    if (cd.moved) return;
+  }
   const md = S.screen === 'map' && S.map.drag;
   if (md) {
     if (!md.moved && Math.abs(y - md.y0) > 8 * L.u) { md.moved = true; S.pressed = null; }
@@ -2242,6 +2258,10 @@ function onUp(x, y) {
   S.touch.down = false;
   if (S.list && S.list.drag) { const moved = S.list.drag.moved; S.list.drag = null; if (moved) return; }
   if (S.screen === 'map' && S.map.drag) { const moved = S.map.drag.moved; S.map.drag = null; if (moved) return; }
+  if (S.car.drag) {
+    const cd = S.car.drag; S.car.drag = null;
+    if (cd.moved) { if (Math.abs(cd.dx) > 40 * L.u) carSwitch(cd.dx < 0 ? 1 : -1); return; }
+  }
   if (S.pressed) {
     const b = hitButton(x, y), id = S.pressed;
     S.pressed = null;
@@ -2264,6 +2284,7 @@ cv.addEventListener('pointermove', e => { onMove(...pt(e)); e.preventDefault(); 
 cv.addEventListener('pointerup', e => { onUp(...pt(e)); e.preventDefault(); });
 cv.addEventListener('pointercancel', () => { S.touch.down = false; S.drag = null; S.pressed = null; });
 window.addEventListener('keydown', e => {
+  if (S.screen === 'title' && !S.setup && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { carSwitch(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (S.screen === 'style' && e.key === 'Escape') toTitle();
   if (S.screen === 'map' && e.key === 'Escape') { if (S.map.reward) S.map.reward = null; else if (S.map.sel >= 0) S.map.sel = -1; else toTitle(); }
   if (S.screen !== 'game') return;
@@ -2312,5 +2333,5 @@ window.KINGSROAD = {
   tapCell(name) { const [x, y] = cellCenter(Chess.grid.cellOf(name)); this.tap(x, y); },
   move(id) { this.tapCell(id.slice(0, 2)); this.tapCell(id.slice(2, 4)); },
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, openMap, mapLayout, openStyle, setBoard, setPieces, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
+  startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
 };

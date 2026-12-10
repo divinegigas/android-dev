@@ -16,3 +16,4 @@ canvas { display: block; touch-action: none; }
 #fontwarm { position: absolute; left: -999px; top: 0; visibility: hidden; }
 #fontwarm span:nth-child(1) { font-family: 'Cinzel'; font-weight: 900; }
 #fontwarm span:nth-child(2) { font-family: 'Oswald'; font-weight: 600; }
+#fontwarm span:nth-child(3) { font-family: 'Oswald'; font-weight: 700; }

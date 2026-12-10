@@ -1,0 +1,215 @@
+'use strict';
+// Kingsroad Academy: the menu look (everything except the board and the pieces, which keep their own skins).
+// Bold and graphic: each game has ONE strong colour, used with black and white only. Layouts lean and slant
+// (nothing is centred and square), headings are tilted, buttons are parallelograms, and big black silhouettes
+// of the game's pieces drift in the background. Switching games wipes the screen over in a diagonal slash.
+// Loaded after audio.js / music.js and before art.js; the functions here call art.js helpers at draw time.
+
+const UI_INK = '#0b0b0d', UI_WHITE = '#ffffff';
+const F_HEAD = '"Oswald", "Roboto Condensed", sans-serif';
+
+/** One colour per game. `deep` is the same hue, darker (halftone and bands); `on` is text drawn on `main`. */
+const THEMES = {
+  chess: { id: 'chess', name: 'CHESS', main: '#ffc21a', deep: '#c78600', on: UI_INK, ready: true,
+    sub: '8 × 8 · THE CLASSIC', blurb: 'Learn every piece, then outplay the academy.' },
+  shogi: { id: 'shogi', name: 'SHOGI', main: '#ff2a48', deep: '#a5001c', on: UI_WHITE,
+    sub: '9 × 9 · CAPTURED PIECES COME BACK', blurb: 'Japanese chess. Take a piece, then drop it back in as your own.' },
+  tafl: { id: 'tafl', name: 'HNEFATAFL', main: '#1e8cff', deep: '#0a4596', on: UI_WHITE,
+    sub: '11 × 11 · ESCAPE WITH THE KING', blurb: 'The Viking board game. One side protects the king, the other hunts him.' },
+  hex: { id: 'hex', name: 'HEX CHESS', main: '#16cf7f', deep: '#05794a', on: UI_INK,
+    sub: '91 HEXES · SIX DIRECTIONS', blurb: 'Chess on a board of hexagons. Bishops come in three colours.' },
+};
+const THEME_ORDER = ['chess', 'shogi', 'tafl', 'hex'];
+/** The colour every menu uses right now (the game picked on the title screen). */
+const uiTheme = () => THEMES[(S.car && THEME_ORDER[S.car.i]) || 'chess'];
+
+// ------------------------------------------------------------------ shapes
+/** A parallelogram: the box (x, y, w, h) with its top edge pushed right by `sk` (negative: left). */
+function slant(c, x, y, w, h, sk) {
+  c.beginPath(); c.moveTo(x + sk, y); c.lineTo(x + w + sk, y); c.lineTo(x + w - sk, y + h); c.lineTo(x - sk, y + h); c.closePath();
+}
+/** Text in the heading face, tilted by `ang` radians, with an optional hard offset shadow and outline. */
+function headText(c, s, x, y, size, opts = {}) {
+  c.save(); c.translate(x, y); if (opts.ang) c.rotate(opts.ang);
+  c.font = `700 ${size}px ${F_HEAD}`; c.textAlign = opts.align || 'left'; c.textBaseline = 'middle';
+  if ('letterSpacing' in c) c.letterSpacing = (opts.spacing || 0) + 'px';
+  if (opts.shadow) { c.fillStyle = opts.shadow; c.fillText(s, (opts.sx || 0.06) * size, (opts.sy || 0.07) * size); }
+  if (opts.stroke) { c.lineJoin = 'round'; c.lineWidth = opts.strokeW || size * 0.16; c.strokeStyle = opts.stroke; c.strokeText(s, 0, 0); }
+  c.fillStyle = opts.color || UI_WHITE; c.fillText(s, 0, 0);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  c.restore();
+}
+/** A word in cut-out letters: each letter on its own tilted card, alternating black and white. */
+function cutoutWord(c, word, x, y, size, seed, opts = {}) {
+  const r = seeded(seed); let px = x;
+  c.font = `700 ${size}px ${F_HEAD}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i], w = c.measureText(ch).width + size * 0.22, h = size * 1.12;
+    const inv = (i + (opts.flip ? 1 : 0)) % 2 === 1, ang = (r() - 0.5) * 0.22, dy = (r() - 0.5) * size * 0.16;
+    const sc = i === 0 ? 1.18 : 0.9 + r() * 0.18;
+    c.save(); c.translate(px + w / 2, y + dy); c.rotate(ang); c.scale(sc, sc);
+    c.fillStyle = UI_INK; c.fillRect(-w / 2 + size * 0.06, -h / 2 + size * 0.08, w, h); // hard shadow
+    c.fillStyle = inv ? UI_WHITE : UI_INK; c.fillRect(-w / 2, -h / 2, w, h);
+    if (!inv) { c.strokeStyle = UI_WHITE; c.lineWidth = size * 0.05; c.strokeRect(-w / 2 + size * 0.06, -h / 2 + size * 0.06, w - size * 0.12, h - size * 0.12); }
+    c.fillStyle = inv ? UI_INK : UI_WHITE; c.fillText(ch, 0, size * 0.04);
+    c.restore();
+    px += w * sc * 0.93;
+  }
+  return px - x;
+}
+
+// ------------------------------------------------------------------ the background: colour, halftone, silhouettes
+const UI_CACHE = { layers: {}, sil: {} };
+function uiClearCache() { UI_CACHE.layers = {}; UI_CACHE.sil = {}; }
+
+/** The still part of a theme's background: the colour, a darker diagonal band, halftone dots, thin stripes. */
+function themeLayer(id) {
+  const key = `${id}:${L.W}x${L.H}`;
+  if (UI_CACHE.layers[key]) return UI_CACHE.layers[key];
+  const T = THEMES[id], W = L.W, H = L.H, u = L.u, c = canvas(W, H), x = c.getContext('2d');
+  x.fillStyle = T.main; x.fillRect(0, 0, W, H);
+  // a broad darker band, corner to corner
+  x.fillStyle = T.deep; x.beginPath(); x.moveTo(0, H * 0.52); x.lineTo(W, H * 0.18); x.lineTo(W, H * 0.44); x.lineTo(0, H * 0.86); x.closePath(); x.fill();
+  // halftone dots, growing towards the top right and bottom left
+  const step = 9 * u;
+  x.fillStyle = rgba(T.deep, 1);
+  for (let yy = 0; yy < H + step; yy += step) for (let xx = (yy / step) % 2 ? step / 2 : 0; xx < W + step; xx += step) {
+    const a = clamp(1 - (xx / W + (1 - yy / H) * 0.9) / 0.9, 0, 1), b = clamp((xx / W * 0.6 + yy / H) - 1.15, 0, 1);
+    const rr = step * 0.42 * Math.max(a, b * 1.4);
+    if (rr > 0.6) { x.beginPath(); x.arc(xx, yy, rr, 0, Math.PI * 2); x.fill(); }
+  }
+  // thin black speed stripes
+  x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = 2 * u;
+  for (let i = 0; i < 5; i++) { const o = H * (0.58 + i * 0.035); x.beginPath(); x.moveTo(0, o); x.lineTo(W, o - H * 0.34); x.stroke(); }
+  // a soft vignette keeps the edges dramatic
+  const vg = x.createRadialGradient(W * 0.5, H * 0.45, H * 0.2, W * 0.5, H * 0.45, H * 0.85);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.35)');
+  x.fillStyle = vg; x.fillRect(0, 0, W, H);
+  UI_CACHE.layers[key] = c;
+  return c;
+}
+
+/** A solid black silhouette of one of a game's pieces, `size` device pixels tall. */
+function silhouette(kind, size) {
+  size = Math.max(8, Math.round(size));
+  const key = kind + ':' + size;
+  if (UI_CACHE.sil[key]) return UI_CACHE.sil[key];
+  let c;
+  if (/^chess:/.test(kind)) {
+    const src = makePieceSprite(kind.slice(6), size, 'wood');
+    c = canvas(src.width, src.height); const x = c.getContext('2d');
+    x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+  } else {
+    c = canvas(size, size); const x = c.getContext('2d'), s = size;
+    x.fillStyle = '#000';
+    if (kind === 'shogi' || kind === 'shogiK') { // the five-sided shogi piece, with a carved stroke
+      const w = s * (kind === 'shogiK' ? 0.74 : 0.62), h = s * (kind === 'shogiK' ? 0.92 : 0.8), cx = s / 2, top = (s - h) / 2;
+      x.beginPath(); x.moveTo(cx, top); x.lineTo(cx + w * 0.4, top + h * 0.2); x.lineTo(cx + w / 2, top + h); x.lineTo(cx - w / 2, top + h); x.lineTo(cx - w * 0.4, top + h * 0.2); x.closePath(); x.fill();
+      x.globalCompositeOperation = 'destination-out'; x.lineWidth = s * 0.035; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(cx - w * 0.18, top + h * 0.42); x.lineTo(cx + w * 0.18, top + h * 0.42); x.moveTo(cx, top + h * 0.3); x.lineTo(cx, top + h * 0.82);
+      x.moveTo(cx - w * 0.2, top + h * 0.62); x.lineTo(cx + w * 0.2, top + h * 0.62); x.stroke();
+    } else if (kind === 'tafl' || kind === 'taflK') { // a domed Viking playing piece; the king wears a horned helmet
+      const k = kind === 'taflK', w = s * (k ? 0.56 : 0.5), base = s * 0.9, cx = s / 2;
+      x.beginPath(); x.moveTo(cx - w * 0.6, base); x.lineTo(cx + w * 0.6, base); x.lineTo(cx + w * 0.46, base - s * 0.08); x.lineTo(cx - w * 0.46, base - s * 0.08); x.closePath(); x.fill();
+      const dt = base - s * 0.08, dh = s * (k ? 0.42 : 0.5);
+      x.beginPath(); x.moveTo(cx - w / 2, dt); x.bezierCurveTo(cx - w / 2, dt - dh * 1.2, cx + w / 2, dt - dh * 1.2, cx + w / 2, dt); x.closePath(); x.fill();
+      if (k) {
+        const ht = dt - dh * 0.9;
+        x.beginPath(); x.ellipse(cx, ht + s * 0.02, w * 0.36, s * 0.13, 0, Math.PI, 0); x.fill();
+        for (const d of [-1, 1]) { x.beginPath(); x.moveTo(cx + d * w * 0.3, ht); x.quadraticCurveTo(cx + d * w * 0.75, ht - s * 0.05, cx + d * w * 0.62, ht - s * 0.28); x.quadraticCurveTo(cx + d * w * 0.55, ht - s * 0.1, cx + d * w * 0.18, ht - s * 0.02); x.closePath(); x.fill(); }
+      }
+    } else if (kind === 'hex') { // a hexagon tile
+      x.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i; x[i ? 'lineTo' : 'moveTo'](s / 2 + Math.cos(a) * s * 0.46, s / 2 + Math.sin(a) * s * 0.46); } x.closePath(); x.fill();
+      x.globalCompositeOperation = 'destination-out';
+      x.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i; x[i ? 'lineTo' : 'moveTo'](s / 2 + Math.cos(a) * s * 0.36, s / 2 + Math.sin(a) * s * 0.36); } x.closePath(); x.fill();
+    }
+  }
+  UI_CACHE.sil[key] = c;
+  return c;
+}
+
+/** Which silhouettes float behind each game, as [kind, x (0..1 of width), y (0..1 of height), size (units),
+ *  tilt, darkness (0..1), drift speed]. Big dark ones in front, smaller pale ones behind. */
+const SILHOUETTES = {
+  chess: [['chess:n', 0.86, 0.3, 300, -0.18, 0.92, 0.6], ['chess:k', 0.08, 0.86, 260, 0.14, 0.9, 0.4], ['chess:q', 0.66, 0.92, 200, -0.1, 0.55, 0.8],
+    ['chess:r', 0.2, 0.36, 120, 0.2, 0.3, 1.1], ['chess:b', 0.45, 0.14, 90, -0.3, 0.25, 1.4], ['chess:p', 0.95, 0.66, 110, 0.25, 0.35, 1.0]],
+  shogi: [['shogiK', 0.86, 0.3, 290, 0.16, 0.92, 0.6], ['shogi', 0.06, 0.86, 240, -0.2, 0.9, 0.4], ['shogi', 0.68, 0.92, 180, 0.12, 0.55, 0.8],
+    ['shogi', 0.2, 0.36, 110, -0.25, 0.3, 1.1], ['shogi', 0.47, 0.13, 80, 0.3, 0.25, 1.4], ['shogi', 0.95, 0.66, 100, -0.1, 0.35, 1.0]],
+  tafl: [['taflK', 0.86, 0.3, 300, -0.1, 0.92, 0.6], ['tafl', 0.08, 0.86, 240, 0.12, 0.9, 0.4], ['tafl', 0.68, 0.92, 180, -0.16, 0.55, 0.8],
+    ['tafl', 0.2, 0.36, 110, 0.2, 0.3, 1.1], ['taflK', 0.46, 0.13, 90, -0.25, 0.25, 1.4], ['tafl', 0.95, 0.66, 100, 0.2, 0.35, 1.0]],
+  hex: [['chess:n', 0.86, 0.3, 280, -0.18, 0.92, 0.6], ['hex', 0.08, 0.86, 250, 0.1, 0.9, 0.4], ['hex', 0.68, 0.92, 170, 0.3, 0.55, 0.8],
+    ['chess:b', 0.2, 0.36, 110, 0.2, 0.3, 1.1], ['hex', 0.46, 0.13, 80, -0.2, 0.25, 1.4], ['chess:p', 0.95, 0.66, 100, 0.25, 0.35, 1.0]],
+};
+function drawSilhouettes(c, id, shift = 0) {
+  const u = L.u;
+  for (const [kind, fx, fy, size, tilt, dark, speed] of SILHOUETTES[id]) {
+    const img = silhouette(kind, size * u), t = S.now * 0.25 * speed;
+    const x = fx * L.W + Math.sin(t + fx * 7) * 6 * u + shift * speed * 0.6, y = fy * L.H + Math.cos(t * 0.8 + fy * 5) * 8 * u;
+    c.save(); c.globalAlpha = dark; c.translate(x, y); c.rotate(tilt + Math.sin(t * 0.7) * 0.03);
+    c.drawImage(img, -img.width / 2, -img.height / 2); c.restore();
+  }
+}
+/** The full menu background for a game: colour layer plus drifting silhouettes. */
+function drawThemeBackground(c, id, shift = 0) {
+  c.drawImage(themeLayer(id), 0, 0);
+  drawSilhouettes(c, id, shift);
+}
+
+/** The diagonal "slash" wipe from one game's background to another's. k: 0..1, dir: +1 (from the right) / -1. */
+function drawThemeWipe(c, fromId, toId, k, dir) {
+  const W = L.W, H = L.H, u = L.u, sk = H * 0.32, e = easeInOut(k);
+  drawThemeBackground(c, fromId, -dir * e * 60 * u);
+  // the new colour sweeps in behind a black blade with a white edge
+  const span = W + sk * 2, front = dir > 0 ? W + sk - e * span : -sk + e * span;
+  const poly = (off) => {
+    c.beginPath();
+    if (dir > 0) { c.moveTo(front + off + sk, 0); c.lineTo(W + sk * 2, 0); c.lineTo(W + sk * 2, H); c.lineTo(front + off - sk, H); }
+    else { c.moveTo(-sk * 2, 0); c.lineTo(front - off + sk, 0); c.lineTo(front - off - sk, H); c.lineTo(-sk * 2, H); }
+    c.closePath();
+  };
+  c.save(); poly(0); c.clip(); drawThemeBackground(c, toId, dir * (1 - e) * 60 * u); c.restore();
+  if (k < 1) {
+    c.save(); c.fillStyle = UI_INK; poly(-26 * u * dir); c.fill(); c.restore();
+    c.save(); poly(-30 * u * dir); c.clip(); c.fillStyle = UI_WHITE; poly(-26 * u * dir); c.fill(); c.restore();
+    c.save(); c.fillStyle = THEMES[toId].main; poly(-8 * u * dir); c.globalAlpha = 0.9; c.fill(); c.restore();
+    c.save(); poly(0); c.clip(); drawThemeBackground(c, toId, dir * (1 - e) * 60 * u); c.restore();
+  }
+}
+
+// ------------------------------------------------------------------ buttons
+/** A slanted menu button, registered for this frame like art.js's button(). opts: hot (white, the main
+ *  action), sub (a small second line in the theme colour), disabled, enter (0..1 slide-in), align. */
+function uiButton(c, id, r, label, size, opts, onTap) {
+  const [x, y, w, h] = r, u = L.u, T = uiTheme(), sk = opts.sk !== undefined ? opts.sk : h * 0.22;
+  const pressed = S.pressed === id && !opts.disabled, off = opts.disabled;
+  const enter = opts.enter === undefined ? 1 : ease(opts.enter);
+  c.save();
+  c.translate((1 - enter) * -(x + w + 40 * u), 0);
+  if (pressed) c.translate(3 * u, 3 * u);
+  // hard shadow, then the plate
+  if (!pressed) { c.fillStyle = opts.hot ? UI_INK : rgba('#000000', 0.45); slant(c, x + 5 * u, y + 5 * u, w, h, sk); c.fill(); }
+  const plate = pressed ? T.main : opts.hot ? UI_WHITE : UI_INK;
+  c.fillStyle = plate; slant(c, x, y, w, h, sk); c.fill();
+  if (!opts.hot && !pressed) { c.strokeStyle = off ? 'rgba(255,255,255,0.15)' : rgba(UI_WHITE, 0.9); c.lineWidth = 1.5 * u; slant(c, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, sk * 0.85); c.stroke(); }
+  const ink = pressed ? T.on : opts.hot ? UI_INK : off ? 'rgba(255,255,255,0.3)' : UI_WHITE;
+  const lx = opts.align === 'center' ? x + w / 2 : x + 18 * u + sk * 0.3, ly = opts.sub ? y + h * 0.4 : y + h / 2;
+  headText(c, label, lx, ly + 1 * u, size, { color: ink, align: opts.align === 'center' ? 'center' : 'left', spacing: size * 0.04 });
+  if (opts.sub) text(c, opts.sub, opts.align === 'center' ? x + w / 2 : lx + 1 * u, y + h * 0.78, 10 * u, { font: F_UI, weight: 600, align: opts.align === 'center' ? 'center' : 'left', color: pressed ? T.on : opts.hot ? T.deep : off ? 'rgba(255,255,255,0.3)' : T.main, spacing: 0.6 * u });
+  c.restore();
+  S.buttons.push({ id, r, fn: onTap, disabled: off });
+}
+
+/** A small black tag with white words, tilted: labels on top of the colour field. Returns its width. */
+function uiTag(c, s, x, y, size, opts = {}) {
+  c.save(); c.font = `700 ${size}px ${F_HEAD}`;
+  if ('letterSpacing' in c) c.letterSpacing = size * 0.08 + 'px';
+  const w = c.measureText(s).width + size * 1.1, h = size * 1.7;
+  c.translate(x, y); c.rotate(opts.ang || 0);
+  const bx = opts.align === 'right' ? -w : 0;
+  c.fillStyle = opts.bg || UI_INK; slant(c, bx, -h / 2, w, h, h * 0.18); c.fill();
+  c.fillStyle = opts.color || UI_WHITE; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(s, bx + w / 2 + size * 0.04, size * 0.04);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  c.restore();
+  return w;
+}

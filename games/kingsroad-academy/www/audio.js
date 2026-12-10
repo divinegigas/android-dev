@@ -71,6 +71,8 @@ function buildSounds() {
   });
   B.tick = make(0.04, (d, r) => { for (let i = 0; i < d.length; i++) { const t = i / r; d[i] = Math.sin(2 * Math.PI * 1800 * t) * 0.18 * Math.exp(-t * 160); } });
   B.click = make(0.06, (d, r) => { for (let i = 0; i < d.length; i++) { const t = i / r; d[i] = (Math.sin(2 * Math.PI * 900 * t) * 0.25 + rnd() * 0.05) * Math.exp(-t * 90); } });
+  // a blade slash for menu wipes: bright noise sweeping down fast, then a snap
+  B.slash = make(0.22, (d, r) => { let lp = 0; for (let i = 0; i < d.length; i++) { const t = i / r, k = Math.exp(-t * 16); const cut = 0.05 + 0.6 * Math.exp(-t * 20); lp += cut * (rnd() - lp); d[i] = (rnd() - lp) * 0.32 * k + (t < 0.012 ? Math.sin(2 * Math.PI * 2400 * t) * 0.3 * (1 - t / 0.012) : 0); } });
   B.nope = make(0.16, (d, r) => { for (let i = 0; i < d.length; i++) { const t = i / r; d[i] = Math.sin(2 * Math.PI * (140 - 40 * t) * t) * 0.35 * Math.exp(-t * 22); } });
 
   // a bell: inharmonic partials, long ring
