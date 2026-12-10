@@ -5,7 +5,7 @@ board too) and **Gliński's hex chess**. Each gets a 20-lesson campaign in three
 with four levels. It's built one stage at a time on a shared core that every variant plugs into. Classic Wood is
 the default look; Cartoony and 90s CGI skins unlock through the campaign.
 
-- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` with `files` mapping `game.js`, `chess.js`, `ai.js`, `audio.js`, `art.js` from `www/`; read it first in a new session, then publish with its `url`)
+- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` as `index.html` with `files` mapping every script from `www/`: `game.js`, `chess.js`, `shogi.js`, `ai.js`, `lessons-chess.js`, `audio.js`, `music.js`, `ui.js`, `art-shogi.js`, `art.js`; read it first in a new session, then publish with its `url`)
 - **Phone app:** GitHub → Releases → **Kingsroad Academy (latest build)** → `kingsroad-academy.apk` (built only when asked)
 - App id `com.divinegigas.kingsroad`, save key `kingsroad.v1`.
 
@@ -17,19 +17,22 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 - **Cosmetics** unlock through campaign progress only, chosen separately in the STYLE menu (mix and match):
   **boards** unlock by completing a tier (Tier 1 Cartoony Candy, Tier 2 Neon Arcade, Tier 3 90s CGI Chrome; Classic
   Wood is the default), **piece sets** by beating each computer level for the first time (Pupil → Cartoony, Squire → Ivory & Onyx, Knight → Royal Gold, Master → 90s CGI), **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
-- **Shogi pieces:** a toggle between kanji and learner icons, icons by default (assumed, not yet asked).
+- **Shogi pieces:** a toggle between kanji and learner icons, icons by default (assumed, not yet asked). The
+  toggle is PIECES on the shogi menu and the KANJI / ICONS chip in a game (saved as `shogiKanji`).
 
 ## Build stages
 1. **Core and chess rules** ✔: board geometry (square and hex), full chess rules, pass-and-play, Classic
    Wood, save and resume.
 2. **Chess AI and Freeplay** ✔, in three steps: (a) the computer plays, with side choice, four levels and
    undo ✔; (b) tuning the levels ✔ (measured below); (c) the full move list ✔.
-3. Campaign system and the 20 chess lessons ← *now*, in steps: (1) the lesson engine and Lesson 1, the rook ✔;
+3. **Campaign system and the 20 chess lessons** ✔, in steps: (1) the lesson engine and Lesson 1, the rook ✔;
    (2) Tier 1 basics, lessons 2–6 ✔; (3) the campaign map, progress, skipping to the boss and tier rewards ✔; (4) Tier 2 guided puzzles and the
    puzzle checker ✔; (5) Tier 3 challenges ✔.
    Inserted: **the STYLE menu** (boards, piece sets, music) — step 1, the menu and the four boards ✔; step 2,
    background music ✔; step 3, four piece sets won by beating each computer level ✔.
-4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
+4. Shogi ← *now*, in steps: (1) the rules, board, pieces, hands and drops, pass & play ✔; (2) the computer
+   opponent; (3) the lessons.
+5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
 Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo, `F` flip the board, `Esc` menu.
@@ -40,6 +43,13 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   any player goes through `play()`, plus undo, save and restore), and saves.
 - `www/chess.js`: the chess rules (`Chess`): legal moves, make/undo, check, every way a game ends, FEN in and out,
   move names (SAN like `Nf3`, ids like `g1f3`).
+- `www/shogi.js`: the shogi rules (`Shogi`, the same interface as `Chess`): board moves and drops, the hands,
+  promotion (optional in the far three ranks, forced where a piece could never move again), nifu, uchifuzume,
+  sennichite and perpetual check, SFEN in and out, Western notation (`P-7f`, `Bx2b+`, `N-7c=`, `S*5e`) and USI
+  ids (`7g7f`, `8h2b+`, `P*5e`). Board names use `ShogiGrid`: files 9..1 left to right, ranks a..i top to bottom.
+- `www/art-shogi.js`: how shogi looks: the board (crimson frame, kaya wood, ruled lines, star points) and the
+  five-sided pieces in two faces (learner icons: a letter plus a map of where the piece can go, dots for one
+  step and arrows for sliding; or kanji), red when promoted.
 - `www/ai.js`: the AI player (`AISearch`), one engine for every variant: alpha-beta with iterative deepening
   and a time limit, a transposition table, killer/history move ordering, null-move pruning, check extension and
   a captures-only "quiet down" search. It thinks in slices of `CFG.aiSliceMs` per frame (a generator that pauses),
@@ -63,7 +73,10 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `www/audio.js`: sounds, synthesized: wooden knocks for moves, captures and castling, a bell for check, a sparkle
   for promotion, a big original victory fanfare for checkmate (a march-tempo brass call: a triplet run up into a stab, again a step higher, then a long high note over the full band with a snare roll, cymbal crash and timpani; rendered just after the first tap so that tap stays instant), a soft chord for draws.
 - `tools/test/rules-test.js`: rules tests (perft on five standard positions, every draw rule, special moves, SAN,
-  save/restore, hex geometry).
+  save/restore, hex geometry; shogi perft from the start, promotion, drops, nifu, uchifuzume, sennichite,
+  perpetual check, notation).
+- `tools/test/shogi-smoke.js <folder>`: shogi pass & play in headless Chromium: the menu, a promotion, captures
+  flying into the hand, a drop, kanji and flipped boards, the move list, save and continue, a drop checkmate.
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,
   Scholar's mate and the show, undo, castling, check, flip, promotion, stalemate, save and continue) with screenshots.
 - `tools/test/ai-smoke.js <folder>`: a game against the computer in headless Chromium: setup panel, frame gaps
@@ -253,6 +266,15 @@ hexagons). Being rolled out screen by screen:
   rays with confetti, sparks and a fanfare. Draws (stalemate, threefold repetition, fifty-move rule, insufficient
   material) get a calmer silver show. SEE THE BOARD hides the show to look at the final position.
 - **Saving:** the game in progress is saved after every move; CONTINUE GAME on the title screen picks it up.
+
+### Shogi (pass & play)
+- Sente moves first from the bottom; Gote sits at the top and its pieces point down. Each player's plate is their
+  piece stand: pieces you capture fly into it (unpromoted, now yours). Tap one to pick it up, then tap an empty
+  square to drop it (the legal squares show dots; tap it again to put it back).
+- Moving into, out of or inside the far three ranks asks PROMOTE or KEEP IT (no question when promoting is forced).
+- Wins: checkmate, or the other side having no legal move. Same position four times is a draw (sennichite),
+  except that the side giving check with every move of the cycle loses. Not yet: impasse (both kings in the
+  enemy camp) has no special rule.
 
 ### Rules notes
 - Threefold repetition and the fifty-move rule end the game automatically (no claim button). Positions count as

@@ -39,7 +39,11 @@ const easeInOut = t => { t = clamp(t, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const SIDE_NAMES = ['WHITE', 'BLACK'];
-const REASONS = { checkmate: 'Checkmate', stalemate: 'Stalemate', fifty: 'Fifty-move rule', repetition: 'Threefold repetition', material: 'Insufficient material' };
+const REASONS = { checkmate: 'Checkmate', stalemate: 'Stalemate', fifty: 'Fifty-move rule', repetition: 'Threefold repetition', material: 'Insufficient material',
+  nomoves: 'No legal move left', perpetual: 'Perpetual check loses', sennichite: 'Same position four times' };
+/** Side names on the plates, the move list and the result, for the game on the board. */
+const sideNames = () => L.vid === 'shogi' ? ['SENTE', 'GOTE'] : SIDE_NAMES;
+const isShogi = () => L.vid === 'shogi';
 
 // ================================================================== state
 const S = {
@@ -63,7 +67,7 @@ const S = {
 };
 
 // ================================================================== layout
-const L = { W: 1, H: 1, u: 1, dpr: 1, safeTop: 0, safeBottom: 0, sq: 1, frame: 1, bx: 0, by: 0, bw: 1, top: 0, plateTop: 0, plateBot: 0, ticker: 0, btnY: 0 };
+const L = { vid: 'chess', grid: null, W: 1, H: 1, u: 1, dpr: 1, safeTop: 0, safeBottom: 0, sq: 1, frame: 1, bx: 0, by: 0, bw: 1, top: 0, plateTop: 0, plateBot: 0, ticker: 0, btnY: 0 };
 let ART = null, BG = null;
 
 function cssInset(name) { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0; }
@@ -79,9 +83,10 @@ function resize() {
   L.u = Math.min(L.W / 360, avail / 740);
   const u = L.u;
   // the board: as wide as the screen allows (up to 352 units), frame around the squares
+  const G = L.grid = VARIANTS[L.vid].grid;
   L.frame = Math.round(13 * u);
-  L.sq = Math.floor((Math.min(L.W - 8 * u, 352 * u) - 2 * L.frame) / 8);
-  L.bw = L.sq * 8 + 2 * L.frame;
+  L.sq = Math.floor((Math.min(L.W - 8 * u, 352 * u) - 2 * L.frame) / G.files);
+  L.bw = L.sq * G.files + 2 * L.frame;
   // stack: top bar 46, plate 52, board, plate 52, ticker 30, buttons 58
   const stack = 46 * u + 52 * u + L.bw + 52 * u + 30 * u + 58 * u;
   const y0 = L.safeTop + Math.max(4 * u, (avail - stack) * 0.4);
@@ -97,19 +102,24 @@ function resize() {
   uiClearCache();
 }
 
+/** Lays the screen out for a game's board (chess 8 x 8, shogi 9 x 9) and redraws the art when it changes. */
+function useVariant(id) { if (L.vid !== id) { L.vid = id; resize(); } }
+
 // board cell <-> screen. The squares start at (bx + frame, by + frame).
 function cellRect(c, orient = S.orient) {
-  let x = c % 8, y = c >> 3;
-  if (orient) { x = 7 - x; y = 7 - y; }
-  return [L.bx + L.frame + x * L.sq, L.by + L.frame + (7 - y) * L.sq, L.sq, L.sq];
+  const F = L.grid.files, R = L.grid.ranks;
+  let x = c % F, y = Math.floor(c / F);
+  if (orient) { x = F - 1 - x; y = R - 1 - y; }
+  return [L.bx + L.frame + x * L.sq, L.by + L.frame + (R - 1 - y) * L.sq, L.sq, L.sq];
 }
 function cellCenter(c) { const r = cellRect(c); return [r[0] + r[2] / 2, r[1] + r[3] / 2]; }
 function cellAt(px, py) {
   const x = Math.floor((px - L.bx - L.frame) / L.sq), yy = Math.floor((py - L.by - L.frame) / L.sq);
-  if (x < 0 || x > 7 || yy < 0 || yy > 7) return -1;
-  let fx = x, fy = 7 - yy;
-  if (S.orient) { fx = 7 - fx; fy = 7 - fy; }
-  return fy * 8 + fx;
+  const F = L.grid.files, R = L.grid.ranks;
+  if (x < 0 || x >= F || yy < 0 || yy >= R) return -1;
+  let fx = x, fy = R - 1 - yy;
+  if (S.orient) { fx = F - 1 - fx; fy = R - 1 - fy; }
+  return fy * F + fx;
 }
 
 // ================================================================== art: pieces
@@ -503,7 +513,7 @@ function drawBoardImage(style, orient, bw, fr, sq, dpr, coords) {
   }
   return c;
 }
-function makeBoard(orient) { return drawBoardImage(BOARD_ID, orient, L.bw, L.frame, L.sq, L.dpr, true); }
+function makeBoard(orient) { return L.vid === 'shogi' ? drawShogiBoard(orient, L.bw, L.frame, L.sq, L.dpr) : drawBoardImage(BOARD_ID, orient, L.bw, L.frame, L.sq, L.dpr, true); }
 /** Small boards for the style menu, with a few pieces standing on them. Cached per size. */
 const PREVIEWS = {};
 function boardPreview(style, size) {
@@ -546,10 +556,11 @@ function makeBackground() {
 
 function makeArt() {
   const sq = L.sq, A = { pieces: {}, small: {}, big: {}, board: [makeBoard(0), makeBoard(1)], shadow: makeShadow(sq) };
-  for (const ch of 'PNBRQKpnbrqk') {
-    A.pieces[ch] = makePieceSprite(ch, sq);
-    A.small[ch] = makePieceSprite(ch, Math.round(18 * L.u));
-    A.big[ch] = makePieceSprite(ch, Math.round(64 * L.u));
+  const shogi = L.vid === 'shogi', make = shogi ? makeShogiSprite : makePieceSprite;
+  for (const ch of shogi ? SHOGI_CHARS : 'PNBRQKpnbrqk'.split('')) {
+    A.pieces[ch] = make(ch, sq);
+    A.small[ch] = make(ch, Math.round((shogi ? 28 : 18) * L.u));
+    A.big[ch] = make(ch, Math.round(64 * L.u));
   }
   A.crest = makePieceSprite('K', Math.round(110 * L.u), 'wood'); // the academy crest stays wooden
   return A;
@@ -589,10 +600,11 @@ const aiLevel = () => CFG.aiLevels[clamp(S.session.meta.level | 0, 0, CFG.aiLeve
 /** Whose turn it is to touch the board: everyone's in pass & play, only yours against the computer. */
 const humanTurn = () => !isAI() || S.session.turn === S.session.meta.human;
 /** Names on the plates and in the result: WHITE / BLACK, or YOU / COMPUTER. */
-const sideName = side => isAI() ? (side === S.session.meta.human ? 'YOU' : 'COMPUTER') : SIDE_NAMES[side];
+const sideName = side => isAI() ? (side === S.session.meta.human ? 'YOU' : 'COMPUTER') : sideNames()[side];
 
 function startGame(session) {
   S.session = session || new Session('chess', null, 'pass');
+  useVariant(S.session.variant);
   S.slot = S.session.variant + '.' + S.session.mode;
   S.screen = 'game'; S.setup = null; S.ai = null; S.review = null; S.list = null; S.lesson = null;
   S.sel = -1; S.targets = []; S.drag = null; S.anims = []; S.fades = []; S.promo = null; S.over = null; S.fx = []; S.toast = null;
@@ -609,7 +621,16 @@ function toTitle() {
 function newGame() {
   const old = S.session;
   if (old && old.mode === 'ai') { startAIGame(old.meta.level, old.meta.pick); return; }
-  storeGame('chess.pass', null); startGame(new Session('chess', null, 'pass')); sfx('castle', 0.8);
+  startPass(old ? old.variant : 'chess');
+}
+/** A fresh pass & play game of chess or shogi. */
+function startPass(vid) { storeGame(vid + '.pass', null); startGame(new Session(vid, null, 'pass')); sfx('castle', 0.8); }
+/** Shogi: switch the pieces between learner icons and kanji. */
+function toggleKanji() {
+  SAVE.shogiKanji = !SAVE.shogiKanji; saveNow();
+  for (const k in BIGCACHE) delete BIGCACHE[k];
+  if (ART) ART = makeArt();
+  sfx('slash', 0.5); buzz(15);
 }
 /** side: 0 white, 1 black, 2 random. */
 function startAIGame(level, side) {
@@ -625,7 +646,7 @@ function startAIGame(level, side) {
 function maybeStartAI() {
   const s = S.session;
   if (!isAI() || s.result || s.turn !== aiSide() || S.ai) return;
-  const pos = new Chess(s.pos.toString());
+  const pos = new VARIANTS[s.variant](s.pos.toString());
   const search = new AISearch(pos, aiLevel(), s.pos.historyHashes());
   search.sliceMs = CFG.aiSliceMs;
   S.ai = { search, gen: search.run(), t0: S.now, session: s };
@@ -646,16 +667,22 @@ function updateAI() {
   if (m) commitMove(m);
 }
 
+/** cell >= 0: a piece on the board. Shogi: -100 - kind is a piece in your hand, ready to drop. */
 function select(cell) {
   const s = S.session;
   S.sel = cell;
-  S.targets = cell >= 0 ? s.legal().filter(m => m.from === cell) : [];
+  S.targets = cell >= 0 ? s.legal().filter(m => !m.drop && m.from === cell) : cell <= -100 ? s.legal().filter(m => m.drop === -100 - cell) : [];
+}
+/** Shogi: tap a piece in your hand to pick it up (tap again to put it back). */
+function pickHand(kind) {
+  if (S.sel === -100 - kind) { select(-1); sfx('tick', 0.5); return; }
+  select(-100 - kind); sfx('tick', 0.8); buzz(8);
 }
 
 /** Plays a move from the touch player. Opens the promotion picker when a pawn reaches the far rank. */
 function tryMove(from, to, dropPx) {
   const s = S.session;
-  const moves = s.legal().filter(m => m.from === from && m.to === to);
+  const moves = s.legal().filter(m => (from <= -100 ? m.drop === -100 - from : !m.drop && m.from === from) && m.to === to);
   if (!moves.length) return false;
   if (moves.length > 1) { S.promo = { moves, from, to, t0: S.now, dropPx }; return true; }
   commitMove(moves[0], dropPx);
@@ -671,12 +698,19 @@ function captureOf(pos, m) {
  *  once the move is made. Returns the slide time. */
 function queueAnims(m, capCell, capPiece, after, dropPx) {
   const dur = dropPx ? 0.09 : CFG.moveAnim;
-  S.anims.push({ piece: after.pieceAt(m.to), from: m.from, to: m.to, fromPx: dropPx, t0: S.now, dur });
+  // a shogi drop flies in from the hand
+  const fromPx = dropPx || (m.drop ? handSlotXY(sgSide(m.p), after.handList(sgSide(m.p)).length) : undefined);
+  S.anims.push({ piece: after.pieceAt(m.to), from: m.from, to: m.to, fromPx, t0: S.now, dur });
   if (m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q) {
     const k = m.kind === MV_CASTLE_K, rf = k ? m.from + 3 : m.from - 4, rt = k ? m.from + 1 : m.from - 1;
     S.anims.push({ piece: after.pieceAt(rt), from: rf, to: rt, t0: S.now + 0.08, dur: CFG.moveAnim });
   }
-  if (capPiece) S.fades.push({ piece: capPiece, cell: capCell, t0: S.now + dur * 0.7 });
+  if (capPiece && L.vid === 'shogi') {
+    // a captured shogi piece flies into the taker's hand, turning to face the other way
+    const side = sgSide(m.p), base = capPiece.replace('+', '').toUpperCase(), ch = side ? base.toLowerCase() : base;
+    const idx = after.handList(side).findIndex(h => h.ch === ch);
+    S.fades.push({ piece: capPiece, cell: capCell, t0: S.now + dur * 0.6, toPx: handSlotXY(side, idx), handCh: ch });
+  } else if (capPiece) S.fades.push({ piece: capPiece, cell: capCell, t0: S.now + dur * 0.7 });
   return dur;
 }
 function moveSound(m, capPiece) {
@@ -693,10 +727,11 @@ function commitMove(m, dropPx) {
   const dur = queueAnims(m, capCell, capPiece, pos, dropPx);
   select(-1); S.drag = null; S.promo = null;
   // sound, feel, effects
-  const check = /[+#]$/.test(rec.san);
+  const check = s.pos.inCheck();
   moveSound(m, capPiece);
   if (capPiece && !(m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q)) { buzz(18); burst(cellCenter(capCell), 14, ['#e8c792', '#9a6136', '#fff0c2'], 1); }
   if (m.promo) { sfx('promote', 0.9, 0.05); burst(cellCenter(m.to), 30, ['#fff0c2', '#e3b55a', '#ffffff'], 1.4); showToast('PROMOTED!', PAL.goldLight); }
+  if (m.drop) { sfx('tick', 0.8); burst(cellCenter(m.to), 12, ['#fff0c2', uiTheme().main, '#ffffff'], 0.8); }
   // a wrong lesson move is about to slide back: no CHECK! fanfare for it
   const wrongLesson = S.lesson && !S.lesson.replying && S.lesson.run.kind === 'move' && !S.lesson.run.matches(s.moves[s.moves.length - 1]);
   if (check && !s.result && !wrongLesson) { sfx('check', 1, 0.08); buzz([20, 40, 20]); showToast('CHECK!', '#ff8a6a'); S.shake = 0.25; }
@@ -736,6 +771,7 @@ function lessonGameRetry() {
 
 // ================================================================== lessons (the runner's rules are LessonRun in game.js)
 function startLesson(idx) {
+  useVariant('chess');
   const run = new LessonRun('chess', LESSONS.chess[idx]);
   S.lesson = { run, idx, phase: 'read', msg: null, hint: null, done: null, stepT0: S.now };
   S.screen = 'game'; S.setup = null; S.ai = null; S.review = null; S.list = null; S.over = null; S.promo = null;
@@ -1227,7 +1263,7 @@ const viewMoves = () => S.review ? S.session.moves.slice(0, S.review.ply) : S.se
 function openReview(ply) {
   const s = S.session, prev = S.review;
   ply = clamp(ply, 0, s.moves.length);
-  const pos = new Chess(s.start);
+  const pos = new VARIANTS[s.variant](s.start);
   for (let i = 0; i < ply; i++) pos.aiDo(pos.parseMove(s.moves[i]));
   S.review = { ply, pos };
   select(-1); S.drag = null; S.promo = null; S.anims = []; S.fades = [];
@@ -1273,8 +1309,8 @@ function drawMoveList(c) {
   S.list.scroll = clamp(S.list.scroll, 0, maxScroll);
   const cur = S.review ? S.review.ply - 1 : s.sans.length - 1;
   const colW = (R.w - 64 * u) / 2;
-  uiTag(c, 'WHITE', R.x + 62 * u, R.y + 54 * u, 9 * u, { bg: UI_WHITE, color: UI_INK });
-  uiTag(c, 'BLACK', R.x + 62 * u + colW, R.y + 54 * u, 9 * u, { bg: T.main, color: T.on });
+  uiTag(c, sideNames()[0], R.x + 62 * u, R.y + 54 * u, 9 * u, { bg: UI_WHITE, color: UI_INK });
+  uiTag(c, sideNames()[1], R.x + 62 * u + colW, R.y + 54 * u, 9 * u, { bg: T.main, color: T.on });
   c.save(); c.beginPath(); c.rect(R.x, vy, R.w, vh); c.clip();
   for (let r = 0; r < rows; r++) {
     const y = vy + r * rowH - S.list.scroll;
@@ -1318,7 +1354,7 @@ function beginOver(instant) {
   };
   // a first win against a computer level wins its piece set
   // (a lesson ending played from a made-up position doesn't count: only full games from the start)
-  if (isAI() && r.winner !== null && r.winner === S.session.meta.human && (!S.lesson || S.session.start === Chess.START)) S.over.unlock = recordWin(S.session.meta.level | 0);
+  if (isAI() && r.winner !== null && r.winner === S.session.meta.human && S.session.variant === 'chess' && (!S.lesson || S.session.start === Chess.START)) S.over.unlock = recordWin(S.session.meta.level | 0);
   if (S.over.unlock) setTimeoutFx((instant ? 0 : CFG.overDelay) + 2.2, () => { sfx('star2'); buzz([30, 40, 30]); });
 }
 function updateOver(dt) {
@@ -1474,7 +1510,9 @@ function drawTitle(c) {
     y += bh + 8 * u; i++;
   };
   if (T.ready) {
-    const slot = SAVE.games[SAVE.lastSlot] ? SAVE.lastSlot : Object.keys(SAVE.games).find(k2 => SAVE.games[k2]);
+    // the saved game of THIS game (chess or shogi), the last one played first
+    const mine = Object.keys(SAVE.games).filter(k2 => SAVE.games[k2] && k2.startsWith(T.id + '.'));
+    const slot = mine.includes(SAVE.lastSlot) ? SAVE.lastSlot : mine[0];
     const saved = slot && SAVE.games[slot];
     const cst = campaignState('chess', SAVE.lessons), cur = cst.current >= 0 ? LESSONS.chess[cst.current] : null;
     if (saved) {
@@ -1485,10 +1523,18 @@ function drawTitle(c) {
         if (s2) { startGame(s2); sfx('castle', 0.8); } else { storeGame(slot, null); sfx('nope'); }
       }, true);
     }
-    item('camp', 'CAMPAIGN', `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · NEXT: ${cur.title.toUpperCase()}` : ''}`, () => openMap(), !saved);
-    item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE SETS', () => { S.setup = { t0: S.now, level: SAVE.aiLevel, side: SAVE.aiSide }; sfx('click'); });
-    item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => { storeGame('chess.pass', null); startGame(new Session('chess', null, 'pass')); sfx('castle', 0.8); });
-    item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', openStyle);
+    if (T.id === 'shogi') {
+      item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('shogi'), !saved);
+      item('kanji', 'PIECES', SAVE.shogiKanji ? 'KANJI · TAP FOR LEARNER ICONS' : 'LEARNER ICONS · TAP FOR KANJI', toggleKanji);
+      uiButton(c, 'ai_soon', [x0 + i * stepX, y, bw, bh], 'VS COMPUTER', 21 * u, { sub: 'COMING IN THE NEXT STEP', disabled: true, enter: enter(0.05 + i * 0.05) }, null);
+      y += bh + 8 * u; i++;
+      uiButton(c, 'camp_soon', [x0 + i * stepX, y, bw, bh], 'LESSONS', 21 * u, { sub: 'COMING AFTER THAT', disabled: true, enter: enter(0.05 + i * 0.05) }, null);
+    } else {
+      item('camp', 'CAMPAIGN', `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · NEXT: ${cur.title.toUpperCase()}` : ''}`, () => openMap(), !saved);
+      item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE SETS', () => { S.setup = { t0: S.now, level: SAVE.aiLevel, side: SAVE.aiSide }; sfx('click'); });
+      item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('chess'));
+      item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', openStyle);
+    }
   } else {
     // not built yet: a stamp across the menu area
     const sy = y + 70 * u, e = ease(enter(0.08));
@@ -1651,7 +1697,8 @@ function drawGame(c) {
   if (Ls) uiChip(c, 'menu', '◂ MAP', 10 * u, L.top + 8 * u, 70 * u, () => { sfx('click'); openMap(Ls.idx); });
   else uiChip(c, 'menu', '◂ MENU', 10 * u, L.top + 8 * u, 70 * u, () => { sfx('click'); toTitle(); });
   if (!Ls) uiChip(c, 'flip', 'FLIP ⟲', W - 82 * u, L.top + 8 * u, 70 * u, flipBoard, { dark: true });
-  headText(c, Ls ? 'LESSON ' + (Ls.idx + 1) : 'CHESS', 94 * u, L.top + 15 * u, 21 * u, { ang: -0.05, color: T.on, spacing: 1 * u });
+  if (!Ls && isShogi()) uiChip(c, 'kanji', SAVE.shogiKanji ? 'ICONS' : '漢 KANJI', W - 164 * u, L.top + 8 * u, 74 * u, toggleKanji, { dark: true });
+  headText(c, Ls ? 'LESSON ' + (Ls.idx + 1) : VARIANTS[s.variant].title.toUpperCase(), 94 * u, L.top + 15 * u, 21 * u, { ang: -0.05, color: T.on, spacing: 1 * u });
   uiTag(c, Ls ? Ls.run.def.title.toUpperCase() + (Ls.run.kind === 'game' && Ls.run.step.par ? ` · MOVE ${Math.ceil((s.moves.length + 1) / 2)} · PAR ${Ls.run.step.par}` : '') : isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : 'PASS & PLAY', 96 * u, L.top + 35 * u, 8.5 * u, { ang: -0.05, bg: UI_INK, color: UI_WHITE });
 
   // board (squashes through the middle while it turns around)
@@ -1857,8 +1904,8 @@ function drawBoardMarks(c) {
   const s = S.session, u = L.u, moves = viewMoves();
   // last move
   if (moves.length) {
-    const id = moves[moves.length - 1], G = Chess.grid;
-    for (const cell of [G.cellOf(id.slice(0, 2)), G.cellOf(id.slice(2, 4))]) {
+    for (const cell of moveCells(moves[moves.length - 1])) {
+      if (cell < 0) continue;
       const r = cellRect(cell); c.fillStyle = SKIN.last; c.fillRect(r[0], r[1], r[2], r[3]);
     }
   }
@@ -1873,8 +1920,8 @@ function drawBoardMarks(c) {
   }
   if (S.lesson) drawLessonMarks(c);
   // selection and where it can go
-  if (S.sel >= 0) {
-    const r = cellRect(S.sel); c.fillStyle = SKIN.select; c.fillRect(r[0], r[1], r[2], r[3]);
+  if (S.sel >= 0 || S.sel <= -100) {
+    if (S.sel >= 0) { const r = cellRect(S.sel); c.fillStyle = SKIN.select; c.fillRect(r[0], r[1], r[2], r[3]); }
     const seen = new Set();
     for (const m of S.targets) {
       if (seen.has(m.to)) continue; seen.add(m.to);
@@ -1897,18 +1944,19 @@ function drawPieces(c) {
   if (S.drag && S.drag.moved) hidden.add(S.drag.from);
   if (S.promo) hidden.add(S.promo.from);
   const over = S.review ? null : S.over, toppleT = over && over.r.reason === 'checkmate' ? clamp((S.now - over.t0 - 0.1) / 0.7, 0, 1) : 0;
+  const flat = isShogi();
   const drawAt = (ch, x, y, scale = 1, shadow = 0.75) => {
-    const sp = ART.pieces[ch], w = sq * scale;
-    c.globalAlpha = shadow; c.drawImage(ART.shadow, x - w * 0.42, y + w * 0.28, w * 0.84, w * 0.3); c.globalAlpha = 1;
-    c.drawImage(sp, x - w / 2, y - w / 2, w, w);
+    const w = sq * scale;
+    if (!flat) { c.globalAlpha = shadow; c.drawImage(ART.shadow, x - w * 0.42, y + w * 0.28, w * 0.84, w * 0.3); c.globalAlpha = 1; }
+    blitPiece(c, ART.pieces[ch], ch, x, y, w);
   };
-  for (let cell = 0; cell < 64; cell++) {
+  for (let cell = 0; cell < L.grid.size; cell++) {
     const ch = pos.pieceAt(cell);
     if (!ch || hidden.has(cell)) continue;
     const [x, y] = cellCenter(cell);
     if (toppleT > 0 && cell === over.king) {
       // the beaten king topples over
-      const ang = easeInOut(toppleT) * (Math.PI / 2 - 0.15) * (S.orient ? -1 : 1) * ((cell % 8) < 4 ? -1 : 1);
+      const ang = easeInOut(toppleT) * (Math.PI / 2 - 0.15) * (S.orient ? -1 : 1) * ((cell % L.grid.files) < L.grid.files / 2 ? -1 : 1);
       c.save(); c.translate(x, y + sq * 0.38); c.rotate(ang); c.translate(-x, -y - sq * 0.38);
       drawAt(ch, x, y, 1, 0.75 * (1 - toppleT));
       c.restore();
@@ -1918,6 +1966,14 @@ function drawPieces(c) {
   }
   // captured pieces fading out with a little hop
   for (const f of S.fades) {
+    if (f.toPx) { // shogi: into the hand
+      const t = easeInOut((S.now - f.t0) / 0.45); if (S.now < f.t0) { const [x, y] = cellCenter(f.cell); drawAt(f.piece, x, y); continue; }
+      const [x0, y0] = cellCenter(f.cell), [x1, y1] = f.toPx, w = sq * (1 + 0.3 * Math.sin(Math.PI * t)) * (1 - t) + 28 * L.u * t;
+      const ch = t < 0.5 ? f.piece : f.handCh;
+      c.save(); c.translate(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - Math.sin(Math.PI * t) * sq * 0.8);
+      c.rotate((t < 0.5 ? t : t - 1) * Math.PI); blitPiece(c, ART.pieces[ch], ch, 0, 0, w); c.restore();
+      continue;
+    }
     const t = clamp((S.now - f.t0) / CFG.captureFade, 0, 1);
     const [x, y] = cellCenter(f.cell);
     c.globalAlpha = 1 - t; c.drawImage(ART.pieces[f.piece], x - sq / 2 * (1 + t * 0.3), y - sq / 2 * (1 + t * 0.3) - t * sq * 0.3, sq * (1 + t * 0.3), sq * (1 + t * 0.3)); c.globalAlpha = 1;
@@ -1935,6 +1991,52 @@ function drawPieces(c) {
     const ch = pos.pieceAt(S.drag.from);
     if (ch) drawAt(ch, S.drag.x, S.drag.y - sq * 0.35, CFG.dragLift, 0.5);
   }
+}
+
+/** A piece sprite centred on (x, y), w wide. Shogi pieces point away from their owner, so the far side's are turned. */
+function blitPiece(c, sp, ch, x, y, w) {
+  if (L.vid === 'shogi' && (ch !== ch.toUpperCase() ? 1 : 0) !== S.orient) {
+    c.save(); c.translate(x, y); c.rotate(Math.PI); c.drawImage(sp, -w / 2, -w / 2, w, w); c.restore();
+  } else c.drawImage(sp, x - w / 2, y - w / 2, w, w);
+}
+/** The cells a move id touches: [from, to] ('e2e4', '7g7f'); a shogi drop ('P*5e') has from -1. */
+const moveCells = id => id[1] === '*' ? [-1, L.grid.cellOf(id.slice(2, 4))] : [L.grid.cellOf(id.slice(0, 2)), L.grid.cellOf(id.slice(2, 4))];
+
+// ------------------------------------------------------------------ shogi: the hand (pieces you've captured, ready to drop)
+/** Centre of hand slot `idx` on a side's plate. */
+function handSlotXY(side, idx) {
+  const u = L.u, y = side === S.orient ? L.plateBot + 8 * u : L.plateTop + 2 * u;
+  return [L.bx + 2 * u + 132 * u + Math.max(0, idx) * 31 * u, y + 20 * u];
+}
+function drawHand(c, side, x, y, w, h, live, ink) {
+  const u = L.u, T = uiTheme(), pos = viewPos(), list = pos.handList(side), ss = 28 * u;
+  const can = live && side === pos.turn && humanTurn() && !S.review && !S.promo && !S.over && !(S.lesson && S.lesson.phase !== 'play');
+  if (!list.length) { text(c, 'NO PIECES IN HAND', x + w - 14 * u, y + h / 2, 9 * u, { align: 'right', font: F_UI, weight: 600, color: rgba(ink, 0.35), spacing: 1 * u }); return; }
+  list.forEach((hp, i) => {
+    const [cx, cy] = handSlotXY(side, i), on = S.sel === -100 - hp.kind && side === pos.turn;
+    if (on) { c.fillStyle = T.main; slant(c, cx - 15 * u, y + 2 * u, 30 * u, h - 4 * u, 3 * u); c.fill(); }
+    else if (can) { c.strokeStyle = rgba(ink, 0.25); c.lineWidth = 1 * u; slant(c, cx - 14 * u, y + 4 * u, 28 * u, h - 8 * u, 3 * u); c.stroke(); }
+    blitPiece(c, ART.small[hp.ch], hp.ch, cx, cy + (on ? -3 * u : 0), ss);
+    if (hp.n > 1) {
+      c.fillStyle = on ? UI_WHITE : T.main; c.beginPath(); c.arc(cx + 11 * u, cy + 12 * u, 7 * u, 0, Math.PI * 2); c.fill();
+      headText(c, String(hp.n), cx + 11 * u, cy + 12.5 * u, 10 * u, { align: 'center', color: on ? UI_INK : T.on });
+    }
+    if (can) S.buttons.push({ id: 'hand' + side + hp.kind, r: [cx - 15 * u, y, 30 * u, h], fn: () => pickHand(hp.kind) });
+  });
+}
+/** Shogi promotion: two big choices, the promoted piece and the piece as it is. */
+function drawShogiPromo(c, p, x, y, w) {
+  const u = L.u, T = uiTheme(), ch = S.session.pos.pieceAt(p.from), cw = 128 * u;
+  const yes = p.moves.find(m => m.promo), no = p.moves.find(m => !m.promo);
+  [['promo_yes', '+' + ch, 'PROMOTE', yes], ['promo_no', ch, 'KEEP IT', no]].forEach(([id, pc, label, m], i) => {
+    const cx = x + (w - 2 * cw - 12 * u) / 2 + i * (cw + 12 * u), cy = y + 30 * u, pressed = S.pressed === id;
+    c.fillStyle = pressed ? T.main : i === 0 ? UI_WHITE : '#2c2c34'; slant(c, cx, cy, cw, 98 * u, 5 * u); c.fill();
+    c.drawImage(ART.big[pc.replace(/[a-z]/, l => l.toUpperCase())], cx + cw / 2 - 30 * u, cy + 2 * u, 60 * u, 60 * u);
+    const col = pressed ? T.on : i === 0 ? UI_INK : UI_WHITE;
+    headText(c, label, cx + cw / 2, cy + 72 * u, 15 * u, { align: 'center', color: col, spacing: 1 * u });
+    text(c, SHOGI_NAMES[pc.toUpperCase()], cx + cw / 2, cy + 88 * u, 9 * u, { font: F_UI, weight: 600, color: rgba(col, 0.6), spacing: 1 * u });
+    S.buttons.push({ id, r: [cx, cy, cw, 98 * u], fn: () => commitMove(m, p.dropPx) });
+  });
 }
 
 function capturedBy(side) {
@@ -1971,6 +2073,7 @@ function drawPlate(c, side, y, squash) {
   // the computer's plate always says which level it is
   const status = isAI() && side === aiSide() ? aiLevel().name.toUpperCase() + (extra ? ' · ' + extra : '') : extra;
   text(c, status, x + 46 * u, y + 30 * u, 9.5 * u, { align: 'left', font: F_UI, weight: 700, color: inCheck ? '#e0102e' : won ? T.on : toMove ? 'rgba(11,11,13,0.6)' : 'rgba(255,255,255,0.6)', spacing: 1 * u });
+  if (isShogi()) { drawHand(c, side, x, y, w, h, toMove && !result, ink); return; }
   // pieces this side has taken, and the material lead
   const caps = capturedBy(side), ss = 17 * u;
   let cx = x + w - 12 * u;
@@ -1993,6 +2096,7 @@ function drawTicker(c) {
     text(c, `${label} · move ${p} of ${n}`, L.bx + tw + 16 * u, y, 12 * u, { align: 'left', font: F_UI, weight: 600, color: UI_WHITE, spacing: 0.3 * u });
     return;
   }
+  if (!s.sans.length && isShogi()) { text(c, 'Sente (bottom) moves first. Tap a piece, then where it goes.', L.W / 2, y, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.65)' }); return; }
   if (!s.sans.length) { text(c, isAI() ? (s.meta.human ? 'You play Black. The computer opens.' : 'You play White. Tap a piece, then where it goes.') : 'White moves first. Tap a piece, then tap where it goes.', L.W / 2, y, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.65)' }); return; }
   // the last few moves, newest on the right in a colour chip
   const parts = [];
@@ -2037,9 +2141,10 @@ function drawPromo(c) {
   const w = 300 * u, h = 140 * u, x = (L.W - w) / 2, y = L.by + L.bw / 2 - h / 2;
   c.save(); c.translate((1 - t) * 60 * u, 0); c.globalAlpha = t;
   uiCard(c, x, y, w, h, 'off', 8 * u);
-  uiTag(c, 'PROMOTE TO', x + 16 * u, y, 12 * u, { ang: -0.04, bg: T.main, color: T.on });
+  uiTag(c, isShogi() ? 'PROMOTE?' : 'PROMOTE TO', x + 16 * u, y, 12 * u, { ang: -0.04, bg: T.main, color: T.on });
   // tapping anywhere else cancels (registered first so the piece buttons sit on top of it)
   S.buttons.push({ id: 'promo_cancel', r: [0, 0, L.W, L.H], fn: () => { S.promo = null; select(-1); sfx('tick'); } });
+  if (isShogi()) { drawShogiPromo(c, p, x, y, w); c.restore(); return; }
   const order = ['q', 'r', 'b', 'n'], cw = 66 * u;
   order.forEach((t2, i) => {
     const ch = side ? t2 : t2.toUpperCase(), cx = x + 20 * u + i * (cw + 2 * u), cy = y + 34 * u;
@@ -2070,19 +2175,19 @@ function drawOver(c) {
   // the winner's king, big, rising in
   const kt = ease((t - 0.1) / 0.6);
   if (win) {
-    const ch = o.r.winner ? 'k' : 'K', ks = 120 * u * (0.6 + 0.4 * kt);
+    const ch = o.r.winner ? 'k' : 'K', ks = 120 * u * (0.6 + 0.4 * kt); // (shogi kings stand upright here)
     c.globalAlpha = kt;
     c.drawImage(makeBigCached(ch), W / 2 - ks / 2, cy - 166 * u + (1 - kt) * 30 * u, ks, ks);
     c.globalAlpha = 1;
   }
   // banner word: letters slam in one by one
-  const word = o.r.reason === 'checkmate' ? 'CHECKMATE' : o.r.reason === 'stalemate' ? 'STALEMATE' : 'DRAW';
+  const word = { checkmate: 'CHECKMATE', stalemate: 'STALEMATE', nomoves: 'NO MOVES', perpetual: 'PERPETUAL' }[o.r.reason] || 'DRAW';
   slamWord(c, word, W / 2, cy - 4 * u, (word.length > 6 ? 54 : 68) * u, t, { delay: 0.25, ang: -0.1, shadow: UI_INK, color: win ? UI_WHITE : '#e4e4ea' });
   // subtitle
   const st = ease((t - 0.25 - word.length * 0.05 - 0.1) / 0.4);
   if (st > 0) {
     c.globalAlpha = st;
-    const sub = o.lost ? 'THE COMPUTER WINS' : win ? (isAI() ? 'YOU WIN!' : `${SIDE_NAMES[o.r.winner]} WINS`) : o.r.reason === 'stalemate' ? `${sideName(S.session.turn)} ${isAI() && S.session.turn === S.session.meta.human ? 'HAVE' : 'HAS'} NO MOVE · DRAW` : REASONS[o.r.reason].toUpperCase();
+    const sub = o.lost ? 'THE COMPUTER WINS' : win ? (isAI() ? 'YOU WIN!' : `${sideNames()[o.r.winner]} WINS`) : o.r.reason === 'stalemate' ? `${sideName(S.session.turn)} ${isAI() && S.session.turn === S.session.meta.human ? 'HAVE' : 'HAS'} NO MOVE · DRAW` : REASONS[o.r.reason].toUpperCase();
     uiTag(c, sub, W / 2, cy + 68 * u, (sub.length > 18 ? 13 : 17) * u, { align: 'center', ang: -0.04, bg: win ? UI_WHITE : UI_INK, color: win ? UI_INK : UI_WHITE });
     const nm = Math.ceil(S.session.moves.length / 2);
     text(c, `${nm} move${nm === 1 ? '' : 's'}`, W / 2, cy + 96 * u, 12 * u, { font: F_UI, weight: 600, color: 'rgba(255,255,255,0.7)', spacing: 1 * u });
@@ -2121,8 +2226,9 @@ function drawUnlock(c, o, y, t) {
 const BIGCACHE = {};
 function makeBigCached(ch) {
   const n = Math.round(120 * L.u);
-  if (!BIGCACHE[ch] || BIGCACHE[ch].width !== n) BIGCACHE[ch] = makePieceSprite(ch, n);
-  return BIGCACHE[ch];
+  const k = L.vid + ch;
+  if (!BIGCACHE[k] || BIGCACHE[k].width !== n) BIGCACHE[k] = isShogi() ? makeShogiSprite(ch, n) : makePieceSprite(ch, n);
+  return BIGCACHE[k];
 }
 
 // ================================================================== input
@@ -2150,7 +2256,7 @@ function onDown(x, y) {
   const cell = cellAt(x, y);
   if (cell < 0) { select(-1); return; }
   // a legal target of the selected piece: move there
-  if (S.sel >= 0 && S.targets.some(m => m.to === cell)) { tryMove(S.sel, cell); return; }
+  if (S.sel !== -1 && S.targets.some(m => m.to === cell)) { tryMove(S.sel, cell); return; }
   const ch = s.pos.pieceAt(cell);
   if (ch && (ch === ch.toLowerCase() ? 1 : 0) === s.turn) {
     if (S.sel !== cell) sfx('tick', 0.7);
@@ -2261,9 +2367,15 @@ window.KINGSROAD = {
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
   drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
-  cellCenter: name => cellCenter(Chess.grid.cellOf(name)),
-  tapCell(name) { const [x, y] = cellCenter(Chess.grid.cellOf(name)); this.tap(x, y); },
-  move(id) { this.tapCell(id.slice(0, 2)); this.tapCell(id.slice(2, 4)); },
+  cellCenter: name => cellCenter(L.grid.cellOf(name)),
+  tapCell(name) { const [x, y] = cellCenter(L.grid.cellOf(name)); this.tap(x, y); },
+  /** 'e2e4' / '7g7f' / '8h2b+' (taps PROMOTE or KEEP when asked) / 'P*5e' (taps the hand piece, then the square). */
+  move(id) {
+    if (id[1] === '*') { draw(); this.button('hand' + S.session.turn + ' PLNSGBR'.indexOf(id[0])); this.tapCell(id.slice(2, 4)); return; }
+    this.tapCell(id.slice(0, 2)); this.tapCell(id.slice(2, 4));
+    if (S.promo && isShogi()) { draw(); this.button(id.endsWith('+') ? 'promo_yes' : 'promo_no'); }
+  },
+  startPass, toggleKanji,
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
   startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
 };

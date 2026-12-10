@@ -348,5 +348,89 @@ ok(!cosmeticOpen('music', 'tourney', { c01: { stars: 3 }, c02: { stars: 3 } }) &
 eq(starTotal({ a: { stars: 3 }, b: { stars: 1 } }), 4, 'star total');
 CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b.tier === t.n - 1), `tier ${t.n} rewards its board`));
 
+// ================================================================== shogi
+{
+  const { Shogi } = require(path.resolve(__dirname, '../../www/shogi.js'));
+  const G9 = Shogi.grid;
+  const ids = (sfen, filter = () => true) => { const p = new Shogi(sfen); return p.legalMoves().filter(filter).map(m => p.moveId(m)); };
+  // perft from the start (published totals): every piece's moves, promotion choices and drops counted right
+  {
+    const p = new Shogi();
+    [30, 900, 25470].forEach((want, i) => eq(perft(p, i + 1), want, `shogi perft ${i + 1}`));
+    eq(p.toString(), Shogi.START, 'shogi start position round-trips');
+  }
+  // board names: files 9..1 left to right, ranks a..i top to bottom
+  eq(G9.name(0), '9i', 'bottom-left is 9i'); eq(G9.name(80), '1a', 'top-right is 1a'); eq(G9.cellOf('5e'), 40, '5e is the centre');
+  // SFEN with hands and promoted pieces
+  {
+    const s = '4k4/9/4+P4/9/9/9/9/9/4K4 b G2Pb 7';
+    const p = new Shogi(s);
+    eq(p.toString(), s, 'SFEN with hands and a tokin round-trips');
+    eq(p.hand[0][1], 2, 'two pawns in hand'); eq(p.hand[1][6], 1, 'Gote holds a bishop');
+    eq(p.pieceAt(G9.cellOf('5c')), '+P', 'the tokin');
+  }
+  // promotion: optional in the zone, forced where the piece could never move again
+  {
+    const pz = ids('4k4/9/9/4P4/9/9/9/9/4K4 b - 1', m => m.from === G9.cellOf('5d'));
+    eq(pz.sort().join(' '), '5d5c 5d5c+', 'a pawn entering the zone may promote or not');
+    eq(ids('4k4/4P4/9/9/9/9/9/9/K8 b - 1', m => m.from === G9.cellOf('5b')).join(' '), '5b5a+', 'a pawn reaching the last rank must promote');
+    eq(ids('k8/9/4N4/9/9/9/9/9/8K b - 1', m => m.from === G9.cellOf('5c')).sort().join(' '), '5c4a+ 5c6a+', 'a knight on the last two ranks must promote');
+    eq(ids('k8/9/9/9/9/9/9/9/4L3K b - 1', m => m.from === G9.cellOf('5i')).length, 10, 'lance: 6 plain moves up to 5d, 3 zone squares both ways, 5a forced');
+    eq(ids('k8/9/9/9/9/9/9/9/4G3K b - 1', m => m.from === G9.cellOf('5i')).length, 5, 'gold never promotes (5 plain moves from the back rank)');
+    const out = ids('4k4/9/1B7/9/9/9/9/9/4K4 b - 1', m => m.from === G9.cellOf('8c') && m.to === G9.cellOf('5f'));
+    eq(out.sort().join(' '), '8c5f 8c5f+', 'moving OUT of the zone may also promote');
+  }
+  // captures go to the hand, unpromoted, and undo puts everything back
+  {
+    const p = new Shogi('4k4/9/9/9/4+r4/4G4/9/9/4K4 b - 1');
+    const m = p.parseMove('5f5e'); p.make(m);
+    eq(p.hand[0][7], 1, 'taking a dragon puts a plain rook in hand');
+    p.undo(); eq(p.toString(), '4k4/9/9/9/4+r4/4G4/9/9/4K4 b - 1', 'undo restores the capture');
+  }
+  // drops
+  {
+    const d = ids('4k4/9/9/9/9/9/9/9/4K4 b P 1', m => m.drop);
+    ok(!d.some(id => /a$/.test(id)), 'no pawn drops on the last rank');
+    eq(d.length, 79 - 8, 'pawn drops: every empty square but the last rank');
+    eq(ids('4k4/9/9/9/9/9/4P4/9/4K4 b P 1', m => m.drop).filter(id => id[2] === '5').length, 0, 'nifu: no second pawn on a file');
+    eq(ids('4k4/9/9/9/9/9/4+P4/9/4K4 b P 1', m => m.drop).filter(id => id[2] === '5').length, 6, 'a tokin does not count for nifu');
+    ok(!ids('4k4/9/9/9/9/9/9/9/4K4 b N 1', m => m.drop).some(id => /[ab]$/.test(id)), 'no knight drops on the last two ranks');
+    ok(!ids('3lkl3/9/4G4/9/9/9/9/9/4K4 b P 1').includes('P*5b'), 'uchifuzume: no checkmate by dropping a pawn');
+    ok(ids('3gkg3/9/4G4/9/9/9/9/9/4K4 b P 1').includes('P*5b'), 'a pawn drop check that can be answered is fine');
+    const p = new Shogi('4k4/9/4P4/9/9/9/9/9/4K4 b G 1'); p.make(p.parseMove('G*5b'));
+    const r = p.result(); ok(r && r.winner === 0 && r.reason === 'checkmate', 'a gold drop mates');
+  }
+  // pins and check
+  {
+    const p = new Shogi('4k4/9/9/9/4r4/9/4S4/9/4K4 b - 1');
+    ok(!p.legalMoves().some(m => m.from === G9.cellOf('5g') && m.to !== G9.cellOf('5f')), 'a pinned silver can only move along the pin');
+    const c = new Shogi('4k4/9/9/9/9/9/9/4l4/4K4 b - 1');
+    ok(c.inCheck() && c.legalMoves().every(m => { c._do(m); const ok2 = !c.inCheck(1 - c.turn); c._undo(); return ok2; }), 'check by a lance, every answer escapes');
+  }
+  // notation
+  {
+    const s = new Session('shogi', null, 'pass');
+    ['7g7f', '3c3d', '8h2b+', '3a2b', 'B*4e'].forEach(id => s.play(id));
+    eq(s.sans.join(' '), 'P-7f P-3d Bx2b+ Sx2b B*4e', 'western shogi notation');
+    const t = new Session('shogi', '4k4/9/9/9/9/9/9/9/3GKG3 b - 1', 'pass'); t.play('6i5h');
+    eq(t.sans[0], 'G6i-5h', 'two golds that can reach 5h: the start square is named');
+    const n = new Session('shogi', '4k4/9/9/9/4N4/9/9/9/4K4 b - 1', 'pass'); n.play('5e4c');
+    eq(n.sans[0], 'N-4c=', 'a knight that could promote and does not gets "="');
+    const restored = Session.restore(s.serialize());
+    eq(restored && restored.pos.toString(), s.pos.toString(), 'a saved shogi game comes back');
+  }
+  // sennichite: four times the same position is a draw; endless check loses
+  {
+    const s = new Session('shogi', '4k4/9/9/9/9/9/9/9/R3K4 b - 1', 'pass');
+    const loop = ['9i9h', '5a4a', '9h9i', '4a5a'];
+    for (let i = 0; i < 3; i++) loop.forEach(id => s.play(id));
+    ok(s.result && s.result.winner === null && s.result.reason === 'sennichite', 'fourfold repetition is a draw ' + JSON.stringify(s.result));
+    const c = new Session('shogi', 'k8/9/9/9/9/9/9/9/1R2K4 b - 1', 'pass');
+    const chk = ['8i9i', '9a8a', '9i8i', '8a9a'];
+    for (let i = 0; i < 3; i++) chk.forEach(id => c.play(id));
+    ok(c.result && c.result.winner === 1 && c.result.reason === 'perpetual', 'perpetual check loses ' + JSON.stringify(c.result));
+  }
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

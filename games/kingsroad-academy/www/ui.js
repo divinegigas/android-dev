@@ -12,7 +12,7 @@ const F_HEAD = '"Oswald", "Roboto Condensed", sans-serif';
 const THEMES = {
   chess: { id: 'chess', name: 'CHESS', main: '#ffc21a', deep: '#c78600', on: UI_INK, ready: true,
     sub: '8 × 8 · THE CLASSIC', blurb: 'Learn every piece, then outplay the academy.' },
-  shogi: { id: 'shogi', name: 'SHOGI', main: '#ff2a48', deep: '#a5001c', on: UI_WHITE,
+  shogi: { id: 'shogi', name: 'SHOGI', main: '#ff2a48', deep: '#a5001c', on: UI_WHITE, ready: true,
     sub: '9 × 9 · CAPTURED PIECES COME BACK', blurb: 'Japanese chess. Take a piece, then drop it back in as your own.' },
   tafl: { id: 'tafl', name: 'HNEFATAFL', main: '#1e8cff', deep: '#0a4596', on: UI_WHITE,
     sub: '11 × 11 · ESCAPE WITH THE KING', blurb: 'The Viking board game. One side protects the king, the other hunts him.' },
@@ -20,8 +20,8 @@ const THEMES = {
     sub: '91 HEXES · SIX DIRECTIONS', blurb: 'Chess on a board of hexagons. Bishops come in three colours.' },
 };
 const THEME_ORDER = ['chess', 'shogi', 'tafl', 'hex'];
-/** The colour every menu uses right now (the game picked on the title screen). */
-const uiTheme = () => THEMES[(S.car && THEME_ORDER[S.car.i]) || 'chess'];
+/** The colour every menu uses right now: the game on the board, else the game picked on the title screen. */
+const uiTheme = () => (S.screen === 'game' && S.session && THEMES[S.session.variant]) || THEMES[(S.car && THEME_ORDER[S.car.i]) || 'chess'];
 
 // ------------------------------------------------------------------ shapes
 /** A parallelogram: the box (x, y, w, h) with its top edge pushed right by `sk` (negative: left). */
