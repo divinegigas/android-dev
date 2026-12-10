@@ -275,6 +275,28 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 
 SCATTER (the sarcophagus) doesn't appear on match-3 cells (odds 0): it only lands on reels.
 
+## The look (2018 restyle)
+The art was restyled from a late-90s look (flat shapes with thick cartoon outlines, banded chrome gold, square
+pixel particles, serif text everywhere) to a 2018 mobile-game look. Layout, hit areas and rules did not change.
+- **Symbols** are drawn on their own layer, then lit like polished game pieces: soft round shading, a thinner
+  outline, a glossy highlight band and a hot specular spot, a bright rim along the top-left edge, a coloured bloom
+  around each one and a soft contact shadow (`glossLayer`, `tinted`, `symbolSprite`).
+- **Board:** each reel is a dark glass well with one soft checker of rounded tiles across the board (no grid
+  lines), a curved-glass sheen and an inner shadow (`boardBg`). Reel dividers are slim polished metal with a lit
+  edge and a jewel where they cross (`reelFrames`, `gem`).
+- **Cabinet:** a rounded polished frame on a big soft shadow, a glossy band, a neon rim in the table's colour
+  around the playfield, round jewels in the corners and LED chase lights with a soft bloom (`cabinet`, `bulb`).
+- **Backdrop:** a glow behind the machine, shafts of light from above, round soft stars, bokeh lights, and the
+  scenery in two layers fading into a haze (`backdrop`).
+- **UI kit:** glossy *candy* buttons that sit on a darker lip and press down onto it (`candy`, `CANDY` colours:
+  green SPIN / PLAY, pink free spins and NEW!, blue small buttons, grey when off), dark *glass panels* with a lit top
+  edge for the score, paytable, game over, table cards, welcome and unlock cards (`panel`).
+- **Text:** big words and numbers use **Lilita One** (chunky display face) with a solid extruded shadow under a
+  rounded outline (`text` with a `stroke`); everything else uses **Nunito** (rounded sans) with a soft drop shadow.
+  Cinzel Decorative stays only for the GODS OF THE REELS logo. Fonts are SIL OFL, bundled in `www/fonts`.
+- **Effects:** round glowing sparks with the odd four-point twinkle, a soft ring of light where each symbol pops,
+  and coins with a rim and a glint.
+
 ## Design notes
 - The slot layer lives in `Game` (`game.js`): after every clear, `Board.swap` calls `Game.afterClear`, which updates
   pips, wild reels, locks and meters, re-spins full reels and pays new lines; it returns a `reels` phase that

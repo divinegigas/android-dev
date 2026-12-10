@@ -7,8 +7,11 @@
 const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
 
-const F_TITLE = '"Cinzel Decorative", "Cinzel", serif';
-const F_UI = '"Cinzel", serif';
+// 2018 look: a chunky rounded display face for big words and numbers, a clean rounded sans for everything else.
+// Cinzel Decorative is kept only for the GODS OF THE REELS logo (the mythic brand mark).
+const F_TITLE = '"Lilita One", "Nunito", sans-serif';
+const F_UI = '"Nunito", sans-serif';
+const F_LOGO = '"Cinzel Decorative", "Cinzel", serif';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -227,11 +230,27 @@ function lin(c, x0, y0, x1, y1, stops) {
   stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s));
   return g;
 }
-function goldGrad(c, y0, y1) { return lin(c, 0, y0, 0, y1, ['#fff6c8', '#f6c64a', '#b07818', '#f9d76a', '#8a5a10']); }
+function goldGrad(c, y0, y1) { return lin(c, 0, y0, 0, y1, ['#fffbe8', '#ffe27a', '#ffc23a', '#f59a1c', '#d8780c']); }
+/** The canvas font string: Lilita One has one weight (400), so never ask it for a faux bold. */
+function fontOf(size, opts = {}) {
+  const f = opts.font || F_UI, w = f === F_TITLE ? 400 : (opts.weight || 700);
+  return `${w} ${Math.round(size)}px ${f}`;
+}
+/** Text. With a stroke it gets the 2018 mobile treatment: a solid extruded shadow under a rounded outline,
+ *  so headline words and numbers look chunky and 3D instead of flat. */
 function text(c, s, x, y, size, opts = {}) {
-  c.font = `${opts.weight || 700} ${Math.round(size)}px ${opts.font || F_UI}`;
+  c.font = fontOf(size, opts);
   c.textAlign = opts.align || 'center'; c.textBaseline = 'middle';
-  if (opts.stroke) { c.lineJoin = 'round'; c.lineWidth = opts.strokeW || size * 0.16; c.strokeStyle = opts.stroke; c.strokeText(s, x, y); }
+  if (opts.stroke) {
+    const sw = opts.strokeW || size * 0.16, d = Math.max(1, size * 0.07);
+    c.lineJoin = 'round'; c.lineWidth = sw;
+    c.strokeStyle = 'rgba(0,0,0,0.35)'; c.strokeText(s, x, y + d * 1.8);  // soft drop below
+    c.strokeStyle = opts.stroke; c.strokeText(s, x, y + d);               // the extrusion
+    c.fillStyle = opts.stroke; c.fillText(s, x, y + d);
+    c.strokeText(s, x, y);
+  } else if (opts.shadow !== false && size >= 7 * L.u) {
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillText(s, x, y + Math.max(1, size * 0.08));
+  }
   c.fillStyle = opts.fill || '#fff'; c.fillText(s, x, y);
 }
 
@@ -240,9 +259,10 @@ function text(c, s, x, y, size, opts = {}) {
 function shape(c, build, col, lw = 0.15) {
   c.beginPath(); build(c);
   c.lineJoin = 'round'; c.lineCap = 'round';
-  c.lineWidth = lw; c.strokeStyle = col[2]; c.stroke();
-  const g = c.createLinearGradient(-0.8, -0.9, 0.7, 0.9);
-  g.addColorStop(0, col[1]); g.addColorStop(0.45, col[0]); g.addColorStop(1, col[2]);
+  c.lineWidth = lw * 0.6; c.strokeStyle = col[2]; c.stroke(); // a thinner outline than the old cartoon one
+  // pillowy shading: lit from the top left, rolling off into the dark tone at the far edge
+  const g = c.createRadialGradient(-0.38, -0.5, 0.04, -0.1, -0.1, 1.35);
+  g.addColorStop(0, col[1]); g.addColorStop(0.42, col[0]); g.addColorStop(1, col[2]);
   c.fillStyle = g; c.fill();
 }
 function line(c, pts, w, col) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let k = 2; k < pts.length; k += 2) c.lineTo(pts[k], pts[k + 1]); c.lineWidth = w; c.strokeStyle = col; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(); }
@@ -859,15 +879,19 @@ function symbolSprite(s, n, variant = 'plain') {
     x.fillStyle = lin(x, 0, -n / 2, 0, n / 2, ['rgba(255,255,255,0)', 'rgba(255,250,220,0.85)', 'rgba(255,255,255,0)']);
     x.fillRect(-n * 0.1, -n / 2, n * 0.2, n);
   }
-  // soft shadow under the symbol
-  x.save(); x.translate(0, n * 0.04); x.scale(r * 0.92, r * 0.92);
-  x.globalAlpha = 0.35; x.filter = 'blur(' + Math.max(1, n * 0.03) + 'px)';
-  x.beginPath(); x.ellipse(0, 0.1, 0.85, 0.85, 0, 0, TAU); x.fillStyle = '#000'; x.fill();
-  x.restore();
-  x.save(); x.scale(r, r);
-  if (variant === 'power') x.scale(0.86, 0.86);
-  art[s](x, col);
-  x.restore();
+  // the symbol on its own layer first, so it can be lit, glossed and given a glow and a shadow of its exact shape
+  const lay = canvas(n, n), lx = lay.getContext('2d');
+  lx.translate(n / 2, n / 2); lx.save(); lx.scale(r, r); if (variant === 'power') lx.scale(0.86, 0.86);
+  art[s](lx, col);
+  lx.restore();
+  glossLayer(lay, n, col);
+  const blur = Math.max(1, n * 0.035);
+  // a coloured bloom around it (the 2018 "glowing gem" look), then a soft contact shadow, then the symbol
+  x.save(); x.globalAlpha = variant === 'big' ? 0.55 : 0.4; x.filter = 'blur(' + blur * 1.6 + 'px)';
+  x.drawImage(tinted(lay, col[0]), -n / 2, -n / 2); x.restore();
+  x.save(); x.globalAlpha = 0.5; x.filter = 'blur(' + blur + 'px)';
+  x.drawImage(tinted(lay, '#000000'), -n / 2, -n / 2 + n * 0.045); x.restore();
+  x.drawImage(lay, -n / 2, -n / 2);
   if (variant === 'cross') { // four gold arrowheads pointing out along the row and column
     for (let k = 0; k < 4; k++) {
       x.save(); x.rotate(k * Math.PI / 2); x.translate(n * 0.43, 0);
@@ -877,6 +901,32 @@ function symbolSprite(s, n, variant = 'plain') {
     }
   }
   return c;
+}
+/** A copy of a sprite layer filled with one colour (for glows and shadows of its exact shape). */
+function tinted(src, col) {
+  const c = canvas(src.width, src.height), x = c.getContext('2d');
+  x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+/** Lights a symbol layer like a polished 3D game piece: a glossy highlight band over the top, a cool
+ *  shade at the bottom and a bright rim along the top-left edge. Only touches pixels the symbol covers. */
+function glossLayer(lay, n, col) {
+  const x = lay.getContext('2d');
+  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop';
+  // depth: the lower half sinks into shadow
+  x.fillStyle = lin(x, 0, n * 0.35, 0, n * 0.95, ['rgba(0,0,30,0)', 'rgba(0,0,30,0.32)']); x.fillRect(0, 0, n, n);
+  // the gloss: a soft-edged curved band of light over the top half
+  x.beginPath(); x.ellipse(n * 0.44, n * 0.2, n * 0.5, n * 0.27, -0.25, 0, TAU);
+  x.fillStyle = lin(x, 0, n * 0.0, 0, n * 0.47, ['rgba(255,255,255,0.55)', 'rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']); x.fill();
+  // a small hot specular spot
+  const sp = x.createRadialGradient(n * 0.34, n * 0.26, 0, n * 0.34, n * 0.26, n * 0.13);
+  sp.addColorStop(0, 'rgba(255,255,255,0.7)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = sp; x.fillRect(0, 0, n, n);
+  x.restore();
+  // rim light: the symbol's own edge, shifted down-right and cut away, leaves a thin bright line on the top-left
+  const rim = tinted(lay, col[1]), rx = rim.getContext('2d'), o = Math.max(1, n * 0.022);
+  rx.globalCompositeOperation = 'destination-out'; rx.drawImage(lay, o, o);
+  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.85; x.drawImage(rim, 0, 0); x.restore();
 }
 /** The WILD ORB: a spinning rainbow sphere. */
 function orbSprite(n) {
@@ -966,7 +1016,32 @@ function scenery(x, base, w, h) {
 function backdrop() {
   const c = canvas(L.W, L.H), x = c.getContext('2d');
   x.fillStyle = lin(x, 0, 0, 0, L.H, THEME.sky); x.fillRect(0, 0, L.W, L.H);
-  for (let k = 0; k < 140; k++) { x.fillStyle = `rgba(255,240,220,${rand(0.2, 0.9) * (1 - k / 200)})`; const s = rand(0.5, 1.6) * L.dpr; x.fillRect(rand(0, L.W), rand(0, L.H * 0.6), s, s); }
+  // a big soft glow behind where the machine stands
+  const gl = x.createRadialGradient(L.W / 2, L.H * 0.42, 0, L.W / 2, L.H * 0.42, L.H * 0.6);
+  gl.addColorStop(0, rgba(THEME.burst, 0.22)); gl.addColorStop(0.5, rgba(THEME.burst, 0.07)); gl.addColorStop(1, rgba(THEME.burst, 0));
+  x.globalCompositeOperation = 'lighter'; x.fillStyle = gl; x.fillRect(0, 0, L.W, L.H);
+  // shafts of light falling from above
+  for (let k = 0; k < 7; k++) {
+    const a = -0.5 + k / 6, top = L.W / 2 + a * L.W * 0.25, spread = L.W * (0.06 + (k % 3) * 0.03);
+    x.beginPath(); x.moveTo(top - spread * 0.2, -L.H * 0.05); x.lineTo(top + spread * 0.2, -L.H * 0.05);
+    x.lineTo(top + a * L.W * 0.9 + spread, L.H * 0.85); x.lineTo(top + a * L.W * 0.9 - spread, L.H * 0.85); x.closePath();
+    x.fillStyle = lin(x, 0, 0, 0, L.H * 0.85, ['rgba(255,245,220,0.07)', 'rgba(255,245,220,0.025)', 'rgba(255,245,220,0)']); x.fill();
+  }
+  // round, soft stars (a few with a little cross of light)
+  for (let k = 0; k < 120; k++) {
+    const sx = rand(0, L.W), sy = rand(0, L.H * 0.62), r = rand(0.4, 1.3) * L.dpr, a = rand(0.25, 0.9) * (1 - k / 170);
+    x.beginPath(); x.arc(sx, sy, r, 0, TAU); x.fillStyle = `rgba(255,246,230,${a})`; x.fill();
+    if (k % 17 === 0) { x.fillStyle = `rgba(255,246,230,${a * 0.5})`; x.fillRect(sx - r * 5, sy - r * 0.25, r * 10, r * 0.5); x.fillRect(sx - r * 0.25, sy - r * 5, r * 0.5, r * 10); }
+  }
+  // bokeh: big out-of-focus lights floating in front of the sky
+  const bcols = [THEME.burst, THEME.sym[5][0], THEME.sym[1][0], '#ffffff'];
+  for (let k = 0; k < 16; k++) {
+    const bx = rand(0, L.W), by = rand(L.H * 0.05, L.H * 0.95), br = rand(0.03, 0.09) * L.W, col = bcols[k % bcols.length];
+    const g = x.createRadialGradient(bx, by, br * 0.6, bx, by, br);
+    g.addColorStop(0, rgba(col, rand(0.05, 0.1))); g.addColorStop(0.85, rgba(col, rand(0.06, 0.12))); g.addColorStop(1, rgba(col, 0));
+    x.fillStyle = g; x.beginPath(); x.arc(bx, by, br, 0, TAU); x.fill();
+  }
+  x.globalCompositeOperation = 'source-over';
   if (THEME.id === 'asgard') { // the northern lights
     for (let k = 0; k < 3; k++) {
       const y0 = L.H * (0.12 + k * 0.08); x.globalCompositeOperation = 'lighter';
@@ -991,67 +1066,101 @@ function backdrop() {
   }
   // the land on the horizon: pyramids, a temple on a mountain or snowy peaks
   const base = L.H * 0.9;
+  // a far range first, faded into the haze, then the near one: depth instead of one flat cut-out
+  x.save(); x.globalAlpha = 0.35; x.translate(L.W * 0.08, -L.H * 0.035); x.scale(1.05, 1); scenery(x, base, L.W, L.H); x.restore();
+  x.fillStyle = lin(x, 0, base - L.H * 0.3, 0, base, [rgba(THEME.dawn[2], 0), rgba(THEME.dawn[2], 0.16)]); x.fillRect(0, base - L.H * 0.3, L.W, L.H * 0.3);
   scenery(x, base, L.W, L.H);
   x.fillStyle = THEME.ground; x.beginPath(); x.moveTo(0, base); for (let k = 0; k <= 10; k++) x.lineTo(L.W * k / 10, base - Math.sin(k * 1.3) * L.H * 0.015); x.lineTo(L.W, L.H); x.lineTo(0, L.H); x.fill();
   const vg = x.createRadialGradient(L.W / 2, L.H * 0.4, L.W * 0.2, L.W / 2, L.H * 0.4, L.H * 0.8);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); x.fillStyle = vg; x.fillRect(0, 0, L.W, L.H);
   return c;
 }
-/** The 15 x 12 playfield: 15 lapis reels of 3 x 4 cells, shaded like turning drums. */
+/** The 10 x 9 playfield: 15 reels, each a dark glass well with a soft checker of tiles and an inner shadow. */
 function boardBg() {
-  const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), rw = REEL_W * cs, rh = REEL_H * cs;
+  const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), rw = REEL_W * cs, rh = REEL_H * cs, B = THEME.board;
   for (let k = 0; k < NREELS; k++) {
     const ox = (k % REELS_X) * rw, oy = ((k / REELS_X) | 0) * rh;
-    const B = THEME.board; x.fillStyle = lin(x, 0, oy, 0, oy + rh, [B[0], B[1], B[2], B[1], B[0]]);
-    x.fillRect(ox, oy, rw, rh);
+    x.fillStyle = lin(x, 0, oy, 0, oy + rh, [B[0], B[1], B[2], B[1], B[0]]); x.fillRect(ox, oy, rw, rh);
+    x.fillStyle = 'rgba(0,0,12,0.28)'; x.fillRect(ox, oy, rw, rh);           // deeper, richer than the old flat lapis
+    // a curved-glass sheen down the middle of each reel
+    x.fillStyle = lin(x, ox, 0, ox + rw, 0, ['rgba(255,255,255,0)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0)']); x.fillRect(ox, oy, rw, rh);
+    // soft tiles: every other cell a touch lighter, all with rounded corners (no hard grid lines)
     for (let gy = 0; gy < REEL_H; gy++) for (let gx = 0; gx < REEL_W; gx++) {
-      x.strokeStyle = 'rgba(0,0,20,0.3)'; x.lineWidth = 1; x.strokeRect(ox + gx * cs + 0.5, oy + gy * cs + 0.5, cs - 1, cs - 1);
+      const odd = (Math.round(ox / cs) + gx + Math.round(oy / cs) + gy) % 2, ins = Math.max(1, cs * 0.06); // one checker across the whole board
+      rrect(x, ox + gx * cs + ins, oy + gy * cs + ins, cs - ins * 2, cs - ins * 2, cs * 0.18);
+      x.fillStyle = odd ? 'rgba(255,255,255,0.055)' : 'rgba(255,255,255,0.02)'; x.fill();
     }
+    // inner shadow along the top, a faint lift along the bottom
+    x.fillStyle = lin(x, 0, oy, 0, oy + rh * 0.22, ['rgba(0,0,10,0.5)', 'rgba(0,0,10,0)']); x.fillRect(ox, oy, rw, rh * 0.22);
+    x.fillStyle = lin(x, 0, oy + rh * 0.85, 0, oy + rh, ['rgba(255,255,255,0)', 'rgba(255,255,255,0.05)']); x.fillRect(ox, oy + rh * 0.85, rw, rh * 0.15);
   }
   return c;
 }
-/** Gold reel frames, drawn over the reel pictures and under the symbols (frames are only looks). */
+/** Reel dividers, drawn over the reel pictures and under the symbols (frames are only looks): slim polished
+ *  metal with a lit edge, and a little jewel where they cross. */
 function reelFrames() {
-  const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), lw = Math.max(2, Math.round(cs * 0.12));
-  for (const [w, col] of [[lw + 2, 'rgba(0,0,0,0.55)'], [lw, '#e8b440'], [Math.max(1, lw / 3), '#fff2b8']]) {
-    x.fillStyle = col;
-    for (let k = 1; k < REELS_X; k++) x.fillRect(k * REEL_W * cs - w / 2, 0, w, L.bh);
-    for (let k = 1; k < REELS_Y; k++) x.fillRect(0, k * REEL_H * cs - w / 2, L.bw, w);
-  }
+  const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), lw = Math.max(2, Math.round(cs * 0.1));
+  const bar = (vert, at, w, style) => { x.fillStyle = style; if (vert) x.fillRect(at - w / 2, 0, w, L.bh); else x.fillRect(0, at - w / 2, L.bw, w); };
+  for (let k = 1; k < REELS_X; k++) { const at = k * REEL_W * cs;
+    bar(true, at, lw + 3, 'rgba(0,0,10,0.55)');
+    bar(true, at, lw * 0.6, lin(x, at - lw, 0, at + lw, 0, ['#8a5410', '#ffe9a8', '#c98a20']));
+    bar(true, at, Math.max(1, lw * 0.18), 'rgba(255,250,225,0.85)'); }
+  for (let k = 1; k < REELS_Y; k++) { const at = k * REEL_H * cs;
+    bar(false, at, lw + 3, 'rgba(0,0,10,0.55)');
+    bar(false, at, lw * 0.6, lin(x, 0, at - lw, 0, at + lw, ['#8a5410', '#ffe9a8', '#c98a20']));
+    bar(false, at, Math.max(1, lw * 0.18), 'rgba(255,250,225,0.85)'); }
+  for (let i = 1; i < REELS_X; i++) for (let j = 1; j < REELS_Y; j++) gem(x, i * REEL_W * cs, j * REEL_H * cs, lw * 1.15, THEME.gem);
   return c;
 }
-/** The cabinet: an ornate gold frame around the playfield, with sockets for the chasing lights. */
+/** A round polished jewel (cabinet corners, frame crossings). */
+function gem(x, px, py, r, col) {
+  x.beginPath(); x.arc(px, py + r * 0.15, r * 1.12, 0, TAU); x.fillStyle = 'rgba(0,0,10,0.5)'; x.fill();
+  x.beginPath(); x.arc(px, py, r * 1.08, 0, TAU); x.fillStyle = goldGrad(x, py - r, py + r); x.fill();
+  const g = x.createRadialGradient(px - r * 0.3, py - r * 0.35, r * 0.05, px, py, r * 0.85);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, rgba(col, 1)); g.addColorStop(1, '#05030f');
+  x.beginPath(); x.arc(px, py, r * 0.8, 0, TAU); x.fillStyle = g; x.fill();
+  x.beginPath(); x.ellipse(px - r * 0.22, py - r * 0.35, r * 0.32, r * 0.16, -0.5, 0, TAU); x.fillStyle = 'rgba(255,255,255,0.75)'; x.fill();
+}
+/** The cabinet: a rounded, polished frame with a lit glossy band, an inner neon rim and jewels in the corners. */
 function cabinet() {
-  const pad = Math.round(16 * L.u), w = L.bw + pad * 2, h = L.bh + pad * 2, c = canvas(w, h), x = c.getContext('2d');
-  x.shadowColor = 'rgba(0,0,0,0.8)'; x.shadowBlur = 14 * L.u;
-  rrect(x, 2, 2, w - 4, h - 4, 14 * L.u); x.fillStyle = goldGrad(x, 0, h); x.fill();
-  x.shadowBlur = 0;
-  rrect(x, pad * 0.3, pad * 0.3, w - pad * 0.6, h - pad * 0.6, 10 * L.u);
+  const pad = Math.round(16 * L.u), w = L.bw + pad * 2, h = L.bh + pad * 2, c = canvas(w, h), x = c.getContext('2d'), u = L.u;
+  // outer body, floating on a big soft shadow
+  x.shadowColor = 'rgba(0,0,0,0.75)'; x.shadowBlur = 18 * u; x.shadowOffsetY = 6 * u;
+  rrect(x, 3, 3, w - 6, h - 6, 18 * u); x.fillStyle = goldGrad(x, 0, h); x.fill();
+  x.shadowBlur = 0; x.shadowOffsetY = 0; x.shadowColor = 'rgba(0,0,0,0)';
+  // a bright top edge and a darker lip at the bottom: the frame reads as one rounded, solid piece
+  rrect(x, 3, 3, w - 6, h - 6, 18 * u); x.lineWidth = 1.5 * u; x.strokeStyle = 'rgba(255,255,240,0.8)'; x.stroke();
+  // the coloured band
+  rrect(x, pad * 0.3, pad * 0.3, w - pad * 0.6, h - pad * 0.6, 13 * u);
   x.fillStyle = lin(x, 0, 0, 0, h, THEME.band); x.fill();
-  rrect(x, pad * 0.75, pad * 0.75, w - pad * 1.5, h - pad * 1.5, 4 * L.u); x.fillStyle = goldGrad(x, 0, h); x.fill();
-  // little lapis-and-gold lozenges in the corners
-  for (const [px, py] of [[pad / 2, pad / 2], [w - pad / 2, pad / 2], [pad / 2, h - pad / 2], [w - pad / 2, h - pad / 2]]) {
-    x.save(); x.translate(px, py); x.rotate(Math.PI / 4);
-    x.fillStyle = THEME.gem; x.fillRect(-pad * 0.32, -pad * 0.32, pad * 0.64, pad * 0.64);
-    x.strokeStyle = '#ffe9a0'; x.lineWidth = 2; x.strokeRect(-pad * 0.32, -pad * 0.32, pad * 0.64, pad * 0.64);
-    x.restore();
-  }
+  x.save(); rrect(x, pad * 0.3, pad * 0.3, w - pad * 0.6, h - pad * 0.6, 13 * u); x.clip();
+  x.fillStyle = lin(x, 0, 0, w, h, ['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0)', 'rgba(0,0,0,0.25)']); x.fillRect(0, 0, w, h);
+  x.restore();
+  // inner rim: polished gold, then a soft neon line in the table's colour hugging the playfield
+  rrect(x, pad * 0.75, pad * 0.75, w - pad * 1.5, h - pad * 1.5, 6 * u); x.fillStyle = goldGrad(x, 0, h); x.fill();
+  x.save(); x.globalCompositeOperation = 'lighter'; x.shadowColor = rgba(THEME.burst, 0.9); x.shadowBlur = 8 * u;
+  rrect(x, pad - 1.5 * u, pad - 1.5 * u, w - pad * 2 + 3 * u, h - pad * 2 + 3 * u, 4 * u); x.lineWidth = 1.5 * u; x.strokeStyle = rgba(THEME.burst, 0.8); x.stroke();
+  x.restore();
+  for (const [px, py] of [[pad / 2, pad / 2], [w - pad / 2, pad / 2], [pad / 2, h - pad / 2], [w - pad / 2, h - pad / 2]]) gem(x, px, py, pad * 0.36, THEME.gem);
   c.pad = pad;
-  // bulb positions along the middle of the red band, clear of the corner lozenges
+  // bulb positions along the middle of the band, clear of the corner jewels
   const m = pad * 0.52, step = 20 * L.u, pts = [];
   const side = (x0, y0, x1, y1) => { const len = Math.hypot(x1 - x0, y1 - y0), cnt = Math.round(len / step); for (let k = 0; k < cnt; k++) pts.push([lerp(x0, x1, k / cnt), lerp(y0, y1, k / cnt)]); };
   side(m, m, w - m, m); side(w - m, m, w - m, h - m); side(w - m, h - m, m, h - m); side(m, h - m, m, m);
   c.bulbs = pts.filter(p => Math.hypot(Math.min(p[0], w - p[0]) - m, Math.min(p[1], h - p[1]) - m) > pad * 0.6);
   return c;
 }
+/** A chase light: a little glass dome, or a bright LED with a wide soft bloom. */
 function bulb(n, on) {
-  const c = canvas(n * 3, n * 3), x = c.getContext('2d'), m = n * 1.5;
-  if (on) { const g = x.createRadialGradient(m, m, 0, m, m, m); g.addColorStop(0, 'rgba(255,240,180,0.9)'); g.addColorStop(0.3, 'rgba(255,190,60,0.5)'); g.addColorStop(1, 'rgba(255,120,0,0)'); x.fillStyle = g; x.fillRect(0, 0, n * 3, n * 3); }
-  x.beginPath(); x.arc(m, m, n * 0.36, 0, TAU);
-  const g2 = x.createRadialGradient(m - n * 0.1, m - n * 0.1, 0, m, m, n * 0.36);
-  if (on) { g2.addColorStop(0, '#ffffff'); g2.addColorStop(0.5, '#fff0a0'); g2.addColorStop(1, '#ff9a20'); }
-  else { g2.addColorStop(0, '#a08050'); g2.addColorStop(1, '#3a2408'); }
+  const c = canvas(n * 3, n * 3), x = c.getContext('2d'), m = n * 1.5, r = n * 0.34;
+  if (on) { const g = x.createRadialGradient(m, m, 0, m, m, m); g.addColorStop(0, 'rgba(255,250,225,0.95)'); g.addColorStop(0.25, rgba(THEME.burst, 0.55)); g.addColorStop(1, rgba(THEME.burst, 0)); x.fillStyle = g; x.fillRect(0, 0, n * 3, n * 3); }
+  x.beginPath(); x.arc(m, m + r * 0.12, r * 1.12, 0, TAU); x.fillStyle = 'rgba(0,0,0,0.45)'; x.fill();
+  x.beginPath(); x.arc(m, m, r, 0, TAU);
+  const g2 = x.createRadialGradient(m - r * 0.3, m - r * 0.35, 0, m, m, r);
+  if (on) { g2.addColorStop(0, '#ffffff'); g2.addColorStop(0.55, '#fff6d0'); g2.addColorStop(1, rgba(THEME.burst, 1)); }
+  else { g2.addColorStop(0, 'rgba(255,255,255,0.35)'); g2.addColorStop(0.3, 'rgba(90,70,60,0.9)'); g2.addColorStop(1, '#1a1008'); }
   x.fillStyle = g2; x.fill();
+  x.beginPath(); x.ellipse(m - r * 0.3, m - r * 0.4, r * 0.32, r * 0.18, -0.6, 0, TAU); x.fillStyle = 'rgba(255,255,255,0.8)'; x.fill();
   return c;
 }
 
@@ -1307,9 +1416,10 @@ function padlock(x, y, s) {
 function tag(label, x, y, col) {
   const u = L.u; ctx.font = `900 ${Math.round(8 * u)}px ${F_UI}`;
   const w = ctx.measureText(label).width + 8 * u;
-  rrect(ctx, x - w / 2, y - 6 * u, w, 12 * u, 4 * u); ctx.fillStyle = col; ctx.fill();
-  ctx.lineWidth = 1 * u; ctx.strokeStyle = '#2a0a00'; ctx.stroke();
-  text(ctx, label, x, y + 0.5 * u, 8 * u, { weight: 900, fill: '#2a0a00' });
+  rrect(ctx, x - w / 2, y - 5 * u, w, 12 * u, 6 * u); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill();
+  rrect(ctx, x - w / 2, y - 6 * u, w, 12 * u, 6 * u); ctx.fillStyle = lin(ctx, 0, y - 6 * u, 0, y + 6 * u, ['#ffffff', col, shade(col, 0.8)]); ctx.fill();
+  ctx.lineWidth = 1 * u; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.stroke();
+  text(ctx, label, x, y + 0.5 * u, 8 * u, { weight: 900, fill: '#1a0a14', shadow: false });
 }
 /** Winning paylines: drawn across the reels in the line's colour, the winning reels framed, the pay shown. */
 function drawWins() {
@@ -1658,8 +1768,9 @@ function drawJackpotMeter() {
   const pf = S.now - S.jpFx, pop = pf >= 0 && pf < 0.3 ? 1 + 0.05 * (1 - pf / 0.3) : 1, full = f >= 1;
   ctx.save(); ctx.translate(P.x, P.y); ctx.scale(pop, pop); ctx.translate(-P.x, -P.y);
   if (full || S.jpShow) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 + 0.3 * Math.sin(S.now * 10); ctx.drawImage(SPR.aura, P.x - P.w * 0.6, P.y - 60 * u, P.w * 1.2, 120 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
-  rrect(ctx, x, y, P.w, P.h, P.h / 2); ctx.fillStyle = goldGrad(ctx, y, y + P.h); ctx.fill();
-  rrect(ctx, x + 2 * u, y + 2 * u, P.w - 4 * u, P.h - 4 * u, P.h / 2 - 2 * u); ctx.fillStyle = '#140a20'; ctx.fill();
+  rrect(ctx, x, y + 2 * u, P.w, P.h, P.h / 2); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill();
+  rrect(ctx, x, y, P.w, P.h, P.h / 2); ctx.fillStyle = lin(ctx, 0, y, 0, y + P.h, ['#ffe9a8', '#c98a20']); ctx.fill();
+  rrect(ctx, x + 2 * u, y + 2 * u, P.w - 4 * u, P.h - 4 * u, P.h / 2 - 2 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + P.h, ['#05030c', '#1c1030']); ctx.fill();
   if (f > 0) {
     ctx.save(); rrect(ctx, x + 2 * u, y + 2 * u, P.w - 4 * u, P.h - 4 * u, P.h / 2 - 2 * u); ctx.clip();
     ctx.fillStyle = lin(ctx, x, 0, x + P.w, 0, ['#7a3a08', '#e0901a', '#ffd34a', '#fff3b0']); ctx.fillRect(x, y, (P.w) * f, P.h);
@@ -1964,8 +2075,9 @@ function burst(x, y, p) {
   const n = S.particles.length > 450 ? 2 : 7;
   for (let k = 0; k < n; k++) {
     const a = rand(0, TAU), v = rand(40, 200) * L.u;
-    S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60 * L.u, life: rand(0.35, 0.7), age: 0, col: col[k % col.length], size: rand(1.5, 3.5) * L.u });
+    S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60 * L.u, life: rand(0.35, 0.7), age: 0, col: col[k % col.length], size: rand(1.5, 3.5) * L.u, star: k === 0 });
   }
+  if (S.fx.length < 60) S.fx.push({ kind: 'pop', x, y, col: col[1], t0: S.now }); // a soft ring of light where it popped
 }
 function coinShower(n) { // used for big moments
   for (let k = 0; k < n; k++) S.particles.push({ x: rand(L.bx, L.bx + L.bw), y: L.by - rand(10, 120) * L.u, vx: rand(-30, 30) * L.u, vy: rand(0, 80) * L.u, life: rand(1.2, 2), age: 0, col: '#ffd34a', size: rand(3, 5) * L.u, coin: true, spin: rand(0, TAU) });
@@ -1986,6 +2098,12 @@ function drawFx() {
   ctx.save(); ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bh); ctx.clip();
   ctx.globalCompositeOperation = 'lighter';
   for (const e of S.fx) {
+    if (e.kind === 'pop') {
+      const f = clamp((S.now - e.t0) / 0.35, 0, 1); if (f >= 1) continue;
+      ctx.beginPath(); ctx.arc(e.x, e.y, Math.max(1, cs * (0.25 + 0.6 * ease(f))), 0, TAU);
+      ctx.lineWidth = Math.max(1, cs * 0.14 * (1 - f)); ctx.strokeStyle = rgba(e.col, 0.8 * (1 - f)); ctx.stroke();
+      continue;
+    }
     const age = S.now - e.t0, x = cellX(e.at), y = cellY(e.at), col = e.s >= 0 && e.s < NSYM ? THEME.sym[e.s][1] : '#ffffff';
     if (e.kind === 'power' || e.kind === 'nova') {
       const f = clamp(age / 0.45, 0, 1), R = (e.kind === 'nova' ? L.bw : (e.size + 0.8) * cs * 1.6) * ease(f);
@@ -2015,12 +2133,20 @@ function drawFx() {
   ctx.globalCompositeOperation = 'lighter';
   for (const p of S.particles) {
     const a = 1 - p.age / p.life;
-    if (p.coin) {
+    if (p.coin) { // a spinning gold coin with a rim and a glint
       ctx.globalCompositeOperation = 'source-over';
-      const w = Math.abs(Math.cos(S.now * 9 + p.spin)) * p.size;
-      ctx.fillStyle = rgba('#ffd34a', a); ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(0.5, w), p.size, 0, 0, TAU); ctx.fill();
+      const w = Math.max(0.5, Math.abs(Math.cos(S.now * 9 + p.spin)) * p.size);
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, w, p.size, 0, 0, TAU); ctx.fillStyle = rgba('#c07a10', a); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.78, p.size * 0.78, 0, 0, TAU); ctx.fillStyle = rgba('#ffd34a', a); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(p.x - w * 0.25, p.y - p.size * 0.35, w * 0.3, p.size * 0.18, 0, 0, TAU); ctx.fillStyle = rgba('#fffbe0', a); ctx.fill();
       ctx.globalCompositeOperation = 'lighter';
-    } else { ctx.fillStyle = rgba(p.col, a); ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size); }
+    } else { // soft round sparks with a glow (and the odd four-point twinkle)
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 1.6, 0, TAU); ctx.fillStyle = rgba(p.col, a * 0.25); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.6, 0, TAU); ctx.fillStyle = rgba(p.col, a); ctx.fill();
+      if (p.star) { const r2 = p.size * 2.6 * a; ctx.fillStyle = rgba('#ffffff', a);
+        ctx.beginPath(); ctx.moveTo(p.x, p.y - r2); ctx.lineTo(p.x + r2 * 0.18, p.y); ctx.lineTo(p.x, p.y + r2); ctx.lineTo(p.x - r2 * 0.18, p.y); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(p.x - r2, p.y); ctx.lineTo(p.x, p.y + r2 * 0.18); ctx.lineTo(p.x + r2, p.y); ctx.lineTo(p.x, p.y - r2 * 0.18); ctx.closePath(); ctx.fill(); }
+    }
   }
   ctx.globalCompositeOperation = 'source-over';
 }
@@ -2051,9 +2177,10 @@ function drawText() {
     else {
       const a = age < 0.2 ? age / 0.2 : age > 1.3 ? (1.6 - age) / 0.3 : 1, cy0 = L.by + L.bh / 2;
       ctx.globalAlpha = a;
-      ctx.fillStyle = 'rgba(10,6,30,0.8)'; ctx.fillRect(0, cy0 - 34 * L.u, L.W, 68 * L.u);
-      ctx.fillStyle = goldGrad(ctx, cy0 - 34 * L.u, cy0 + 34 * L.u); ctx.fillRect(0, cy0 - 35 * L.u, L.W, 2 * L.u); ctx.fillRect(0, cy0 + 33 * L.u, L.W, 2 * L.u);
-      text(ctx, S.banner.s, L.W / 2, cy0 - 8 * L.u, 26 * L.u, { font: F_TITLE, fill: '#ffe27a', stroke: '#2a0a00' });
+      const slide = age < 0.2 ? (1 - ease(age / 0.2)) * L.W * 0.15 : 0;
+      ctx.fillStyle = lin(ctx, 0, 0, L.W, 0, ['rgba(20,10,50,0)', 'rgba(20,10,50,0.88)', 'rgba(20,10,50,0.88)', 'rgba(20,10,50,0)']); ctx.fillRect(0, cy0 - 34 * L.u, L.W, 68 * L.u);
+      ctx.fillStyle = lin(ctx, 0, 0, L.W, 0, [rgba(THEME.burst, 0), rgba(THEME.burst, 0.95), rgba(THEME.burst, 0)]); ctx.fillRect(0, cy0 - 35 * L.u, L.W, 2 * L.u); ctx.fillRect(0, cy0 + 33 * L.u, L.W, 2 * L.u);
+      text(ctx, S.banner.s, L.W / 2 + slide, cy0 - 8 * L.u, 28 * L.u, { font: F_TITLE, fill: goldGrad(ctx, cy0 - 22 * L.u, cy0 + 6 * L.u), stroke: '#3a1a00', strokeW: 4 * L.u });
       text(ctx, S.banner.sub, L.W / 2, cy0 + 18 * L.u, 11 * L.u, { fill: '#e8dcc0' });
       ctx.globalAlpha = 1;
     }
@@ -2061,32 +2188,59 @@ function drawText() {
 }
 
 // ================================================================== HUD and buttons
+// The 2018 UI kit: candy buttons (glossy body sitting on a darker lip, pressed = pushed down onto the lip)
+// and glass panels (dark translucent card, lit top edge, soft drop shadow).
+const CANDY = {
+  orange: ['#ffb24a', '#ff6a1e', '#d8380a'], green: ['#8af27a', '#2ec85a', '#138a3a'], pink: ['#ff9ae0', '#f040b0', '#a8127a'],
+  blue: ['#7ad0ff', '#2f8cf0', '#1a4fc0'], grey: ['#9a96a8', '#6a6678', '#45424f'], purple: ['#c8a0ff', '#8a52f0', '#5a24b8'],
+};
+function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = v => clamp(Math.round(v * k), 0, 255); return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join(''); }
+/** A glossy candy button body. cols: [light, base, dark]. pressed pushes it down onto its lip. */
+function candy(c, x, y, w, h, r, cols, pressed) {
+  const d = Math.max(2, h * 0.11), dy = pressed ? d * 0.7 : 0;
+  rrect(c, x, y + d * 1.7, w, h, r); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fill();           // shadow on the table
+  rrect(c, x, y + d, w, h, r); c.fillStyle = shade(cols[2], 0.62); c.fill();              // the lip
+  rrect(c, x, y + dy, w, h, r); c.fillStyle = lin(c, 0, y + dy, 0, y + dy + h, [cols[0], cols[1], cols[2]]); c.fill();
+  c.save(); rrect(c, x, y + dy, w, h, r); c.clip();
+  rrect(c, x + h * 0.12, y + dy + h * 0.06, w - h * 0.24, h * 0.44, Math.min(r, h * 0.22));  // the gloss
+  c.fillStyle = lin(c, 0, y + dy, 0, y + dy + h * 0.5, ['rgba(255,255,255,0.55)', 'rgba(255,255,255,0.08)']); c.fill();
+  c.restore();
+  rrect(c, x + 0.75, y + dy + 0.75, w - 1.5, h - 1.5, r); c.lineWidth = Math.max(1, h * 0.04);
+  c.strokeStyle = lin(c, 0, y + dy, 0, y + dy + h, ['rgba(255,255,255,0.75)', 'rgba(255,255,255,0.05)']); c.stroke();
+  return dy;
+}
+/** A dark glass panel with a lit top edge. tint: [top, bottom] colours of the glass. */
+function panel(c, x, y, w, h, r, tint = ['#1c2350', '#0a0a22'], edge = '#ffe7a8') {
+  const u = L.u;
+  rrect(c, x, y + 5 * u, w, h, r); c.fillStyle = 'rgba(0,0,0,0.38)'; c.fill();
+  rrect(c, x, y, w, h, r); c.fillStyle = lin(c, 0, y, 0, y + h, [rgba(tint[0], 0.94), rgba(tint[1], 0.96)]); c.fill();
+  c.save(); rrect(c, x, y, w, h, r); c.clip();
+  c.fillStyle = lin(c, 0, y, 0, y + Math.min(h, 60 * u), ['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)']); c.fillRect(x, y, w, Math.min(h, 60 * u));
+  c.restore();
+  rrect(c, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r); c.lineWidth = 1.5 * u;
+  c.strokeStyle = lin(c, 0, y, 0, y + h, [rgba(edge, 0.95), rgba(edge, 0.25), rgba(edge, 0.5)]); c.stroke();
+}
 function button(id, label, x, y, w, h, on = true) {
   const pressed = S.pressed === id;
-  ctx.save(); if (pressed) { ctx.translate(x + w / 2, y + h / 2); ctx.scale(0.95, 0.95); ctx.translate(-x - w / 2, -y - h / 2); }
-  rrect(ctx, x, y, w, h, h * 0.3); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
-  rrect(ctx, x + 2 * L.u, y + 2 * L.u, w - 4 * L.u, h - 4 * L.u, h * 0.26);
-  ctx.fillStyle = on ? lin(ctx, 0, y, 0, y + h, ['#24418e', '#0e1d4c']) : lin(ctx, 0, y, 0, y + h, ['#3a3448', '#1c1828']); ctx.fill();
-  let fs = Math.min(10 * L.u, h * 0.4); ctx.font = `700 ${Math.round(fs)}px ${F_UI}`;
-  const tw = ctx.measureText(label).width; if (tw > w - 8 * L.u) fs *= (w - 8 * L.u) / tw;
-  text(ctx, label, x + w / 2, y + h / 2 + 1 * L.u, fs, { fill: on ? '#ffe9a0' : '#9a90a8' });
-  ctx.restore();
+  const dy = candy(ctx, x, y, w, h, h * 0.34, on ? CANDY.blue : CANDY.grey, pressed);
+  let fs = Math.min(10 * L.u, h * 0.36); ctx.font = fontOf(fs, { weight: 900 });
+  const tw = ctx.measureText(label).width; if (tw > w - 7 * L.u) fs *= (w - 7 * L.u) / tw;
+  text(ctx, label, x + w / 2, y + dy + h / 2 + 0.5 * L.u, fs, { weight: 900, fill: on ? '#ffffff' : '#d8d4e4' });
   S.buttons.push({ id, r: [x, y, w, h] });
 }
 function drawHud() {
   const u = L.u, g = S.game;
   // title
   ctx.save(); ctx.shadowColor = 'rgba(255,170,40,0.6)'; ctx.shadowBlur = 12 * u;
-  text(ctx, 'GODS OF THE REELS', L.W / 2, Y(26), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(14), Y(38)), stroke: '#3a1400', strokeW: 4 * u });
+  text(ctx, 'GODS OF THE REELS', L.W / 2, Y(26), 22 * u, { font: F_LOGO, fill: goldGrad(ctx, Y(14), Y(38)), stroke: '#3a1400', strokeW: 4 * u });
   ctx.restore();
   const best = Math.max(SAVE.bests[THEME.id] || 0, g.score);
   text(ctx, '— ' + THEME.name + ' · BEST ' + best.toLocaleString('en-US') + ' —', L.W / 2, Y(48), 10 * u, { fill: '#e8c87a' });
   // score (rolls up, never snaps)
   const sx = L.W / 2, sy = Y(80);
-  rrect(ctx, sx - 96 * u, sy - 20 * u, 192 * u, 40 * u, 10 * u); ctx.fillStyle = goldGrad(ctx, sy - 20 * u, sy + 20 * u); ctx.fill();
-  rrect(ctx, sx - 93 * u, sy - 17 * u, 186 * u, 34 * u, 8 * u); ctx.fillStyle = '#0c0820'; ctx.fill();
-  text(ctx, 'SCORE', sx, sy - 10 * u, 7 * u, { fill: '#c8b48a' });
-  text(ctx, Math.round(S.disp).toLocaleString('en-US'), sx, sy + 5 * u, 19 * u, { font: F_UI, weight: 900, fill: '#ffe27a' });
+  panel(ctx, sx - 96 * u, sy - 20 * u, 192 * u, 40 * u, 20 * u, ['#241a48', '#0a0718']);
+  text(ctx, 'SCORE', sx, sy - 11 * u, 7 * u, { weight: 900, fill: '#c9b8f0' });
+  text(ctx, Math.round(S.disp).toLocaleString('en-US'), sx, sy + 5 * u, 19 * u, { font: F_TITLE, fill: goldGrad(ctx, sy - 5 * u, sy + 15 * u), stroke: '#3a1a00', strokeW: 3 * u });
   // SPINS left (left) and MOVES left (right): they pop when they change, MOVES glows red when nearly out
   // (during a spin MOVES counts up from 0 as each column lands)
   const pop = t0 => { const a = S.now - t0; return a >= 0 && a < 0.5 ? 1 + 0.35 * Math.sin(a / 0.5 * Math.PI) : 1; };
@@ -2113,16 +2267,14 @@ function drawHud() {
     const ry = L.by - 9 * u, label = 'THE REELS GIVE YOU  ' + S.hud.moves + '  MOVES', k = 1 + (S.now - S.movesFx < 0.2 ? 0.06 : 0);
     ctx.font = `900 ${Math.round(10 * u)}px ${F_UI}`; const w = ctx.measureText(label).width + 28 * u;
     ctx.save(); ctx.translate(L.W / 2, ry); ctx.scale(k, k);
-    rrect(ctx, -w / 2, -10 * u, w, 20 * u, 10 * u); ctx.fillStyle = lin(ctx, 0, -10 * u, 0, 10 * u, ['#2aa070', '#0a4a30']); ctx.fill();
-    ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
+    candy(ctx, -w / 2, -10 * u, w, 20 * u, 10 * u, CANDY.green, false);
     text(ctx, label, 0, 1 * u, 10 * u, { weight: 900, fill: '#eafff4' });
     ctx.restore();
   }
   if (S.run) {
     const ry = L.by - 9 * u, label = 'FREE SPIN ' + S.run.n + ' / ' + S.run.of + '  ·  WINS ×' + S.run.mult + '  ·  ' + (S.runGifts || 0) + ' SPECIALS';
     ctx.font = `900 ${Math.round(10 * u)}px ${F_UI}`; const w = ctx.measureText(label).width + 24 * u;
-    rrect(ctx, L.W / 2 - w / 2, ry - 10 * u, w, 20 * u, 10 * u); ctx.fillStyle = lin(ctx, 0, ry - 10 * u, 0, ry + 10 * u, ['#d040a0', '#6a1060']); ctx.fill();
-    ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#ffd34a'; ctx.stroke();
+    candy(ctx, L.W / 2 - w / 2, ry - 10 * u, w, 20 * u, 10 * u, CANDY.pink, false);
     text(ctx, label, L.W / 2, ry + 1 * u, 10 * u, { weight: 900, fill: '#fff0f8' });
   }
   // the SPIN button
@@ -2133,15 +2285,19 @@ function drawHud() {
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.drawImage(SPR.aura, L.W / 2 - sw * 0.75, sy2 - sw * 0.75, sw * 1.5, sw * 1.5); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
   ctx.save(); ctx.translate(L.W / 2, sy2); if (pressed) ctx.scale(0.95, 0.95); else if (can) { const k = 1 + (needed ? 0.05 : 0.015) * Math.sin(S.now * (needed ? 6 : 4)); ctx.scale(k, k); } ctx.translate(-L.W / 2, -sy2);
-  ctx.shadowColor = can ? (free ? 'rgba(255,90,200,0.8)' : 'rgba(255,180,40,0.7)') : 'rgba(0,0,0,0)'; ctx.shadowBlur = 16 * u;
-  rrect(ctx, sx2, sy2 - sh / 2, sw, sh, sh / 2); ctx.fillStyle = goldGrad(ctx, sy2 - sh / 2, sy2 + sh / 2); ctx.fill(); ctx.shadowBlur = 0;
-  rrect(ctx, sx2 + 4 * u, sy2 - sh / 2 + 4 * u, sw - 8 * u, sh - 8 * u, sh / 2 - 4 * u);
-  ctx.fillStyle = !can ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#5a4a3a', '#2a2018']) : free ? lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff6ac8', '#a01870', '#600a40']) : lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2, ['#ff7a3a', '#c02a10', '#700a00']);
-  ctx.fill();
+  if (can) { // a soft coloured bloom under the button
+    const bl = ctx.createRadialGradient(L.W / 2, sy2 + 4 * u, 0, L.W / 2, sy2 + 4 * u, sw * 0.62);
+    bl.addColorStop(0, free ? 'rgba(255,90,200,0.45)' : 'rgba(80,255,120,0.38)'); bl.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bl; ctx.fillRect(L.W / 2 - sw, sy2 - sw * 0.6, sw * 2, sw * 1.2);
+  }
+  // goldish ring, then the candy body: green to spin, pink for a free spin, grey when it can't
+  rrect(ctx, sx2 - 3 * u, sy2 - sh / 2 - 3 * u, sw + 6 * u, sh + 15 * u, sh / 2 + 3 * u); ctx.fillStyle = lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2 + 12 * u, ['#fff2c0', '#e0a030', '#8a5410']); ctx.fill();
+  const sdy = candy(ctx, sx2, sy2 - sh / 2, sw, sh, sh / 2, !can ? CANDY.grey : free ? CANDY.pink : CANDY.green, pressed);
+  ctx.translate(0, sdy);
   const big = asking ? 'SURE?' : free ? 'FREE SPIN' : 'SPIN';
   const sub = asking ? 'TAP AGAIN · LOSE ' + S.hud.moves + ' MOVES' : free ? g.freeSpins + ' LEFT · WINS ×' + CFG.freeSpinMult : !g.canSpin() && !g.over ? 'NO SPINS LEFT' : g.over ? 'GAME OVER' : g.spinsLeft + ' LEFT';
-  text(ctx, big, L.W / 2, sy2 - 4 * u, (free ? 20 : 24) * u, { font: F_TITLE, fill: can ? '#fff4c0' : '#a89880', stroke: '#3a0a00', strokeW: 4 * u });
-  text(ctx, sub, L.W / 2, sy2 + 15 * u, 8.5 * u, { weight: 900, fill: free ? '#ffe0f0' : '#ffe0c0' });
+  text(ctx, big, L.W / 2, sy2 - 4 * u, (free ? 22 : 27) * u, { font: F_TITLE, fill: can ? '#ffffff' : '#d8d4e4', stroke: !can ? '#3a3848' : free ? '#6a0a48' : '#0a5a24', strokeW: 4 * u });
+  text(ctx, sub, L.W / 2, sy2 + 15 * u, 8.5 * u, { weight: 900, fill: can ? '#ffffff' : '#e8e4f0', shadow: true });
   ctx.restore();
   S.buttons.push({ id: 'spin', r: [sx2, sy2 - sh / 2, sw, sh] });
   // what to do now
@@ -2189,11 +2345,12 @@ function drawGameOver() {
   ctx.fillStyle = `rgba(6,4,16,${0.82 * clamp(t / 0.4, 0, 1)})`; ctx.fillRect(0, 0, L.W, L.H);
   const k = ease(t / 0.45), pw = 300 * u, ph = 430 * u, px = cxm - pw / 2, py = Y(150);
   ctx.save(); ctx.globalAlpha = clamp(t / 0.3, 0, 1); ctx.translate(cxm, py + ph / 2); ctx.scale(0.8 + 0.2 * k, 0.8 + 0.2 * k); ctx.translate(-cxm, -py - ph / 2);
-  rrect(ctx, px, py, pw, ph, 18 * u); ctx.fillStyle = goldGrad(ctx, py, py + ph); ctx.fill();
-  rrect(ctx, px + 4 * u, py + 4 * u, pw - 8 * u, ph - 8 * u, 15 * u); ctx.fillStyle = lin(ctx, 0, py, 0, py + ph, ['#1c2a6e', '#0c0a2a', '#1a0a30']); ctx.fill();
-  ctx.save(); ctx.shadowColor = 'rgba(255,170,40,0.7)'; ctx.shadowBlur = 14 * u;
-  text(ctx, 'GAME OVER', cxm, py + 40 * u, 30 * u, { font: F_TITLE, fill: goldGrad(ctx, py + 24 * u, py + 56 * u), stroke: '#3a1400', strokeW: 4 * u });
+  panel(ctx, px, py, pw, ph, 22 * u, ['#2a2466', '#0c0a24']);
+  // a coloured header strip across the top of the card
+  ctx.save(); rrect(ctx, px, py, pw, ph, 22 * u); ctx.clip();
+  ctx.fillStyle = lin(ctx, 0, py, 0, py + 78 * u, [rgba(THEME.burst, 0.35), rgba(THEME.burst, 0)]); ctx.fillRect(px, py, pw, 78 * u);
   ctx.restore();
+  text(ctx, 'GAME OVER', cxm, py + 40 * u, 32 * u, { font: F_TITLE, fill: goldGrad(ctx, py + 24 * u, py + 56 * u), stroke: '#4a1a00', strokeW: 5 * u });
   text(ctx, '— ' + THEME.name + ' —', cxm, py + 66 * u, 10 * u, { fill: '#e8c87a' });
   // the final score rolls up
   const roll = o.score * ease(clamp((t - 0.4) / 1.2, 0, 1));
@@ -2205,8 +2362,8 @@ function drawGameOver() {
   if (o.newBest && done) { // NEW BEST: a spinning ribbon
     const a = t - 1.6, s2 = a < 0.3 ? ease(a / 0.3) * 1.2 : 1.2 - Math.min(0.2, (a - 0.3) * 0.6);
     ctx.save(); ctx.translate(cxm, py + 166 * u); ctx.rotate(-0.06 + 0.03 * Math.sin(S.now * 5)); ctx.scale(s2, s2);
-    rrect(ctx, -82 * u, -15 * u, 164 * u, 30 * u, 15 * u); ctx.fillStyle = lin(ctx, 0, -15 * u, 0, 15 * u, ['#ff6ac8', '#c0186a']); ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = '#ffe27a'; ctx.stroke();
-    text(ctx, '★ NEW BEST! ★', 0, 1 * u, 15 * u, { font: F_TITLE, fill: '#fff4c0', stroke: '#5a0a2a', strokeW: 3 * u });
+    candy(ctx, -82 * u, -15 * u, 164 * u, 30 * u, 15 * u, CANDY.pink, false);
+    text(ctx, '★ NEW BEST! ★', 0, 1 * u, 16 * u, { font: F_TITLE, fill: '#ffffff', stroke: '#6a0a48', strokeW: 3 * u });
     ctx.restore();
   } else text(ctx, 'BEST  ' + o.best.toLocaleString('en-US'), cxm, py + 166 * u, 12 * u, { weight: 900, fill: '#ffffff' });
   // records and stats
@@ -2218,7 +2375,7 @@ function drawGameOver() {
   rows.forEach(([a, b], n) => {
     const y = py + 204 * u + n * 22 * u, show = clamp((t - 0.6 - n * 0.12) / 0.25, 0, 1);
     ctx.globalAlpha = show;
-    ctx.fillStyle = 'rgba(246,198,74,0.15)'; ctx.fillRect(px + 26 * u, y + 10 * u, pw - 52 * u, 1 * u);
+    rrect(ctx, px + 20 * u, y - 9 * u, pw - 40 * u, 18 * u, 9 * u); ctx.fillStyle = n % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.075)'; ctx.fill();
     text(ctx, a, px + 30 * u, y, 10 * u, { weight: 600, fill: '#c8b48a', align: 'left' });
     text(ctx, b, px + pw - 30 * u, y, 12 * u, { weight: 900, fill: n === 0 ? '#ffe27a' : '#ffffff', align: 'right' });
   });
@@ -2228,9 +2385,8 @@ function drawGameOver() {
   if (t > 1.2) {
     const bw = 200 * u, bh = 50 * u, bx = cxm - bw / 2, by = py + ph - 68 * u, pressed = S.pressed === 'again', pulse = 1 + 0.03 * Math.sin(S.now * 5);
     ctx.save(); ctx.globalAlpha = clamp((t - 1.2) / 0.3, 0, 1); ctx.translate(cxm, by + bh / 2); ctx.scale(pressed ? 0.95 : pulse, pressed ? 0.95 : pulse); ctx.translate(-cxm, -by - bh / 2);
-    rrect(ctx, bx, by, bw, bh, bh / 2); ctx.fillStyle = goldGrad(ctx, by, by + bh); ctx.fill();
-    rrect(ctx, bx + 4 * u, by + 4 * u, bw - 8 * u, bh - 8 * u, bh / 2 - 4 * u); ctx.fillStyle = lin(ctx, 0, by, 0, by + bh, ['#ff7a3a', '#c02a10', '#700a00']); ctx.fill();
-    text(ctx, 'PLAY AGAIN', cxm, by + bh / 2 + 1 * u, 18 * u, { font: F_TITLE, fill: '#fff4c0', stroke: '#3a0a00', strokeW: 3 * u });
+    const ady = candy(ctx, bx, by, bw, bh, bh / 2, CANDY.green, pressed);
+    text(ctx, 'PLAY AGAIN', cxm, by + ady + bh / 2 + 1 * u, 21 * u, { font: F_TITLE, fill: '#ffffff', stroke: '#0a5a24', strokeW: 4 * u });
     ctx.restore();
     S.buttons.push({ id: 'again', r: [bx, by, bw, bh] });
   }
@@ -2240,9 +2396,8 @@ function drawGameOver() {
 function drawPays() {
   const u = L.u, x0 = L.W / 2 - 172 * u, w = 344 * u, y0 = Y(18), h = 704 * u;
   ctx.fillStyle = 'rgba(4,2,14,0.86)'; ctx.fillRect(0, 0, L.W, L.H);
-  rrect(ctx, x0, y0, w, h, 14 * u); ctx.fillStyle = goldGrad(ctx, y0, y0 + h); ctx.fill();
-  rrect(ctx, x0 + 3 * u, y0 + 3 * u, w - 6 * u, h - 6 * u, 12 * u); ctx.fillStyle = lin(ctx, 0, y0, 0, y0 + h, ['#16285e', '#0a1236']); ctx.fill();
-  text(ctx, 'PAYTABLE', L.W / 2, y0 + 24 * u, 20 * u, { font: F_TITLE, fill: '#ffe27a', stroke: '#2a0a00' });
+  panel(ctx, x0, y0, w, h, 18 * u, ['#1e2a66', '#0a0f2c']);
+  text(ctx, 'PAYTABLE', L.W / 2, y0 + 24 * u, 22 * u, { font: F_TITLE, fill: goldGrad(ctx, y0 + 14 * u, y0 + 34 * u), stroke: '#3a1a00', strokeW: 3.5 * u });
   text(ctx, 'A line pays for 3, 4 or 5 in a row, starting from the left reel', L.W / 2, y0 + 44 * u, 8.5 * u, { weight: 600, fill: '#e8dcc0' });
   const order = [WILD, 5, 6, 4, 3, 2, 1, 0];
   order.forEach((sym, k) => {
@@ -2411,7 +2566,7 @@ function padlock(x, y, s) {
 }
 /** Text that shrinks to fit a width. */
 function fitText(c, str, x, y, size, maxW, opts) {
-  c.font = `${opts.weight || 700} ${Math.round(size)}px ${opts.font || F_UI}`;
+  c.font = fontOf(size, opts);
   const w = c.measureText(str).width; text(c, str, x, y, w > maxW ? size * maxW / w : size, opts);
 }
 /** One table on the table screen: open (PLAY / CONTINUE), brand new (NEW! glow) or locked (padlock and progress). */
@@ -2425,11 +2580,13 @@ function drawTableCard(id, i, y, h) {
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (fresh ? 0.5 : 0.22) + 0.15 * Math.sin(t * (fresh ? 6 : 3));
     ctx.drawImage(SPR.aura, x - 24 * u, y - 24 * u, w + 48 * u, h + 48 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
-  rrect(ctx, x, y, w, h, 14 * u); ctx.fillStyle = open ? goldGrad(ctx, y, y + h) : lin(ctx, 0, y, 0, y + h, ['#8a8a9a', '#4a4a5a', '#6a6a7a']); ctx.fill();
-  rrect(ctx, x + 3 * u, y + 3 * u, w - 6 * u, h - 6 * u, 12 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, T.card); ctx.fill();
+  panel(ctx, x, y, w, h, 18 * u, open ? [T.card[0], T.card[2]] : ['#34323e', '#16151c'], open ? '#ffe7a8' : '#a8a6b8');
+  if (open) { ctx.save(); rrect(ctx, x, y, w, h, 18 * u); ctx.clip(); // the table's own colour glowing up from the left
+    const tg = ctx.createRadialGradient(x + 44 * u, y + h / 2, 0, x + 44 * u, y + h / 2, w * 0.6);
+    tg.addColorStop(0, rgba(T.burst, 0.28)); tg.addColorStop(1, rgba(T.burst, 0)); ctx.fillStyle = tg; ctx.fillRect(x, y, w, h); ctx.restore(); }
   // the table's wild symbol on the left, rays turning behind it
   const wx = x + 44 * u, wy = y + h / 2 - 8 * u;
-  if (open) { ctx.save(); rrect(ctx, x + 3 * u, y + 3 * u, w - 6 * u, h - 6 * u, 12 * u); ctx.clip(); titleRays(wx, wy, 70 * u, 12, 0.08, t * 0.3 + i); ctx.restore(); }
+  if (open) { ctx.save(); rrect(ctx, x, y, w, h, 18 * u); ctx.clip(); titleRays(wx, wy, 70 * u, 12, 0.08, t * 0.3 + i); ctx.restore(); }
   ctx.globalAlpha = open ? 1 : 0.35; const wn = 64 * u * (open ? 1 + 0.04 * Math.sin(t * 2.5 + i) : 1); ctx.drawImage(spr.huge, wx - wn / 2, wy - wn / 2, wn, wn); ctx.globalAlpha = 1;
   // name, where it is, and a strip of its symbols
   const tx = x + 90 * u, tw2 = w - 98 * u, tcx = tx + tw2 / 2;
@@ -2437,7 +2594,8 @@ function drawTableCard(id, i, y, h) {
   text(ctx, T.sub, tcx, y + 33 * u, 7 * u, { weight: 900, fill: open ? '#e8c87a' : '#9a9aaa' });
   const ts = 26 * u, gap = 3 * u, gx = tcx - (ts * 5 + gap * 4) / 2, gy = y + 41 * u;
   for (let c = 0; c < 5; c++) {
-    const qx = gx + c * (ts + gap); ctx.fillStyle = lin(ctx, 0, gy, 0, gy + ts, [T.tile[0], T.tile[1], T.tile[0]]); ctx.fillRect(qx, gy, ts, ts);
+    const qx = gx + c * (ts + gap); rrect(ctx, qx, gy, ts, ts, 6 * u); ctx.fillStyle = lin(ctx, 0, gy, 0, gy + ts, [T.tile[1], T.tile[0]]); ctx.fill();
+    ctx.lineWidth = u; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.stroke();
     const sym = T.preview[1][c], b = open ? Math.sin(t * 2 + c * 0.8 + i) * 1.2 * u : 0, n = ts * 0.88;
     ctx.globalAlpha = open ? 1 : 0.3; ctx.drawImage(spr[sym], qx + (ts - n) / 2, gy + (ts - n) / 2 + b, n, n); ctx.globalAlpha = 1;
   }
@@ -2456,8 +2614,8 @@ function drawTableCard(id, i, y, h) {
   }
   if (fresh) { // NEW! badge
     ctx.save(); ctx.translate(x + 24 * u, y + 6 * u); ctx.rotate(-0.25 + 0.05 * Math.sin(t * 6)); const bk = 1 + 0.1 * Math.sin(t * 8); ctx.scale(bk, bk);
-    rrect(ctx, -22 * u, -9 * u, 44 * u, 18 * u, 9 * u); ctx.fillStyle = lin(ctx, 0, -9 * u, 0, 9 * u, ['#ff6ac8', '#c0186a']); ctx.fill(); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#ffe27a'; ctx.stroke();
-    text(ctx, 'NEW!', 0, 1 * u, 10 * u, { font: F_TITLE, fill: '#fff4c0', stroke: '#5a0a2a', strokeW: 2 * u });
+    candy(ctx, -22 * u, -9 * u, 44 * u, 18 * u, 9 * u, CANDY.pink, false);
+    text(ctx, 'NEW!', 0, 1 * u, 11 * u, { font: F_TITLE, fill: '#ffffff', stroke: '#6a0a48', strokeW: 2 * u });
     ctx.restore();
   }
   ctx.restore();
@@ -2470,13 +2628,12 @@ function playPill(id, label, sub, cxp, cyp, w, h) {
   ctx.save(); ctx.translate(cxp, cyp); const k = pressed ? 0.94 : 1 + 0.035 * Math.sin(S.now * 5); ctx.scale(k, k); ctx.translate(-cxp, -cyp);
   ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 + 0.2 * Math.sin(S.now * 5);
   ctx.drawImage(SPR.aura, cxp - w * 0.75, cyp - h * 1.4, w * 1.5, h * 2.8); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  rrect(ctx, x, y, w, h, h / 2); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
-  rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, h / 2 - 4 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, ['#ff7a3a', '#c02a10', '#700a00']); ctx.fill();
+  const dy = candy(ctx, x, y, w, h, h / 2, CANDY.green, pressed);
   // a shine sweeping across
-  ctx.save(); rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, h / 2 - 4 * u); ctx.clip();
-  const sx = x - w + ((S.now * 0.5) % 1.6) * w * 2; ctx.fillStyle = lin(ctx, sx, 0, sx + w * 0.4, 0, ['rgba(255,255,255,0)', 'rgba(255,240,200,0.35)', 'rgba(255,255,255,0)']); ctx.fillRect(sx, y, w * 0.4, h); ctx.restore();
-  text(ctx, label, cxp, cyp - (sub ? 5 : 0) * u, h * 0.42, { font: F_TITLE, fill: '#fff4c0', stroke: '#3a0a00', strokeW: 4 * u });
-  if (sub) text(ctx, sub, cxp, cyp + h * 0.3, 8 * u, { weight: 900, fill: '#ffd8a0' });
+  ctx.save(); rrect(ctx, x, y + dy, w, h, h / 2); ctx.clip();
+  const sx = x - w + ((S.now * 0.5) % 1.6) * w * 2; ctx.fillStyle = lin(ctx, sx, 0, sx + w * 0.4, 0, ['rgba(255,255,255,0)', 'rgba(255,255,255,0.4)', 'rgba(255,255,255,0)']); ctx.fillRect(sx, y, w * 0.4, h + dy); ctx.restore();
+  text(ctx, label, cxp, cyp + dy - (sub ? 5 : 0) * u, h * 0.46, { font: F_TITLE, fill: '#ffffff', stroke: '#0a5a24', strokeW: Math.min(4 * u, h * 0.12) });
+  if (sub) text(ctx, sub, cxp, cyp + dy + h * 0.3, 8 * u, { weight: 900, fill: '#eaffef' });
   ctx.restore();
   S.buttons.push({ id, r: [x, y, w, h] });
 }
@@ -2518,9 +2675,9 @@ function drawTitleScreen() {
   // the title
   const fl = Math.sin(t * 1.4) * 3 * u;
   text(ctx, '✦  SPIN · MATCH · BE A GOD  ✦', L.W / 2, Y(78), 9 * u, { weight: 900, fill: '#e8c87a' });
-  text(ctx, 'GODS', L.W / 2, Y(140) + fl, 58 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(112), Y(168)), stroke: '#3a1400', strokeW: 6 * u });
-  text(ctx, '— OF THE —', L.W / 2, Y(188) + fl, 17 * u, { font: F_TITLE, fill: '#ffe9a0', stroke: '#3a1400', strokeW: 3 * u });
-  text(ctx, 'REELS', L.W / 2, Y(236) + fl, 58 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(208), Y(264)), stroke: '#3a1400', strokeW: 6 * u });
+  text(ctx, 'GODS', L.W / 2, Y(140) + fl, 58 * u, { font: F_LOGO, fill: goldGrad(ctx, Y(112), Y(168)), stroke: '#3a1400', strokeW: 6 * u });
+  text(ctx, '— OF THE —', L.W / 2, Y(188) + fl, 17 * u, { font: F_LOGO, fill: '#ffe9a0', stroke: '#3a1400', strokeW: 3 * u });
+  text(ctx, 'REELS', L.W / 2, Y(236) + fl, 58 * u, { font: F_LOGO, fill: goldGrad(ctx, Y(208), Y(264)), stroke: '#3a1400', strokeW: 6 * u });
   // glints on the title
   for (let i = 0; i < 3; i++) { const g = (t * 0.7 + i / 3) % 1; if (g < 0.12) sparkleOnce(L.W / 2 + (i - 1) * 70 * u, Y(140 + (i % 2) * 96)); }
   playPill('play', 'PLAY', '', L.W / 2, Y(585), 210 * u, 70 * u);
@@ -2600,9 +2757,8 @@ function drawFavour() {
     ctx.save(); ctx.translate(cxm + slide, y + h / 2); ctx.scale(sc * (0.9 + 0.1 * k), sc * (0.9 + 0.1 * k)); ctx.translate(-cxm, -y - h / 2);
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 + 0.12 * Math.sin(S.now * 3 + i * 2);
     ctx.drawImage(SPR.aura, x - 20 * u, y - 20 * u, w + 40 * u, h + 40 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    rrect(ctx, x, y, w, h, 16 * u); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
-    rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 13 * u); ctx.fillStyle = lin(ctx, x, y, x + w, y + h, [F.ring[2], '#0e0a2a', '#140a36']); ctx.fill();
-    ctx.save(); rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 13 * u); ctx.clip(); titleRays(x + 66 * u, y + h / 2, 140 * u, 12, 0.06, S.now * 0.25 + i); ctx.restore();
+    panel(ctx, x, y, w, h, 18 * u, [F.ring[2], '#0e0a2a'], F.ring[0]);
+    ctx.save(); rrect(ctx, x, y, w, h, 18 * u); ctx.clip(); titleRays(x + 66 * u, y + h / 2, 140 * u, 12, 0.06, S.now * 0.25 + i); ctx.restore();
     godIcon(god, x + 66 * u, y + h / 2, 46 * u * (1 + 0.03 * Math.sin(S.now * 3 + i)));
     const tx = x + 208 * u;
     fitText(ctx, F.name, tx, y + 32 * u, 26 * u, 190 * u, { font: F_TITLE, fill: goldGrad(ctx, y + 20 * u, y + 44 * u), stroke: '#1a0a00', strokeW: 4 * u });
@@ -2699,8 +2855,9 @@ function drawIntro() {
   button('back', '‹ TABLES', 14 * u, Y(18), 84 * u, 30 * u);
   const k = a < 0.35 ? easeBack(a / 0.35) : 1, x = 20 * u, w = L.W - 40 * u, y = Y(62), h = 620 * u;
   ctx.save(); ctx.translate(cxm, y + h / 2); ctx.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k); ctx.translate(-cxm, -y - h / 2); ctx.globalAlpha = clamp(a / 0.25, 0, 1);
-  rrect(ctx, x, y, w, h, 18 * u); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
-  rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 15 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, T.card); ctx.fill();
+  panel(ctx, x, y, w, h, 22 * u, [T.card[0], T.card[2]]);
+  ctx.save(); rrect(ctx, x, y, w, h, 22 * u); ctx.clip();
+  ctx.fillStyle = lin(ctx, 0, y, 0, y + 110 * u, [rgba(T.burst, 0.3), rgba(T.burst, 0)]); ctx.fillRect(x, y, w, 110 * u); ctx.restore();
   text(ctx, '✦  WELCOME TO  ✦', cxm, y + 26 * u, 10 * u, { weight: 900, fill: '#e8c87a' });
   fitText(ctx, T.table, cxm, y + 56 * u, 28 * u, w - 30 * u, { font: F_TITLE, fill: goldGrad(ctx, y + 42 * u, y + 70 * u), stroke: '#1a0a00', strokeW: 4 * u });
   text(ctx, T.sub, cxm, y + 80 * u, 8.5 * u, { weight: 900, fill: '#e8c87a' });
@@ -2944,8 +3101,7 @@ function drawUnlock(t) {
   titleRays(x + 58 * u, y + h / 2, 200 * u, 16, 0.1, S.now * 0.5);
   ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 + 0.2 * Math.sin(S.now * 6);
   ctx.drawImage(SPR.aura, x - 30 * u, y - 30 * u, w + 60 * u, h + 60 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  rrect(ctx, x, y, w, h, 16 * u); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
-  rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 13 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, T.card); ctx.fill();
+  panel(ctx, x, y, w, h, 20 * u, [T.card[0], T.card[2]], '#ffb8f0');
   const wn = 100 * u * (1 + 0.06 * Math.sin(S.now * 4)); ctx.drawImage(spr.huge, x + 58 * u - wn / 2, y + h / 2 - wn / 2, wn, wn);
   const tcx = x + 202 * u;
   text(ctx, '★ NEW TABLE UNLOCKED! ★', tcx, y + 24 * u, 11 * u, { weight: 900, fill: '#ff8ae0', stroke: '#2a0a20', strokeW: 3 * u });
