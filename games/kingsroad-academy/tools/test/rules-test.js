@@ -615,6 +615,45 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
   ok(boss.side === 1 && boss.session.mode === 'ai' && boss.session.meta.level === 0 && boss.session.meta.human === 1 && boss.session.turn === 0, 'the Hnefatafl boss game: you defend against Pupil, who moves first');
   ok(boss.i === TL[5].steps.length - 1, 'the game is the last step of the boss');
 
+  // ------------------------------------------------ the full Copenhagen rules (11 x 11 only)
+  { // shieldwall: a row along the edge, every piece with an enemy in front, closed at both ends
+    let p = tp(Hnefatafl, 'd c1, d d1, d e1, A c2, A d2, A e2, A f1, A b5, k f6', 'a'); let m = mv(p, 'b5b1');
+    ok(m && m.shield && m.caps.length === 3 && ['c1', 'd1', 'e1'].every(n => !p.pieceAt(Hnefatafl.grid.cellOf(n))), 'shieldwall: three defenders taken at once');
+    p = tp(Hnefatafl, 'd c1, k d1, d e1, A c2, A d2, A e2, A f1, A b5', 'a'); m = mv(p, 'b5b1');
+    ok(m && m.caps.length === 2 && !m.kingCap && p.pieceAt(Hnefatafl.grid.cellOf('d1')) === 'k' && !p.result(), 'shieldwall: the men beside the king fall, the king stays');
+    p = tp(Hnefatafl, 'd b1, d c1, A b2, A c2, A d5, k f6', 'a'); m = mv(p, 'd5d1');
+    ok(m && m.caps.length === 2, 'shieldwall: a corner closes one end');
+    p = tp(Hnefatafl, 'd c1, d d1, d e1, A c2, A e2, A f1, A b5, k f6', 'a'); m = mv(p, 'b5b1');
+    ok(m && !m.shield && m.caps.length === 0, 'no shieldwall when one piece has no enemy in front');
+    p = tp(Hnefatafl, 'A c1, A d1, d c2, d d2, k e5, d b6, A h8', 'd'); m = mv(p, 'e5e1');
+    ok(m && m.caps.length === 0 && mv(p, 'h8h7') && mv(p, 'b6b1') && p.stack[p.stack.length - 1].m.caps.length === 2, 'the defenders (with the king) can make a shieldwall too');
+    p = tp(Brandubh, 'd b1, d c1, A b2, A c2, A d4, k e5', 'a');
+    ok(!mv(p, 'd4d1') || p.stack[p.stack.length - 1].m.caps.length === 0, 'no shieldwalls in Brandubh');
+  }
+  { // edge fort: the king on the edge, able to move, inside defenders no one can ever capture
+    const fort = 'k e1, d d1, d f1, d d2, d f2, d e3, d d3, d f3, A a6, A k6, A f9';
+    let p = tp(Hnefatafl, fort, 'a'); const r = p.result();
+    ok(p.fortWin() && r && r.winner === 1 && r.reason === 'fort', 'edge fort: the defenders win ' + JSON.stringify(r));
+    eq(p.aiMoves().length, 0, 'and the computer sees the game is over');
+    ok(!tp(Hnefatafl, fort.replace(', d d3', '').replace(', d f3', ''), 'a').fortWin(), 'no fort when a wall piece could still be captured (e3, from d3 and f3)');
+    ok(!tp(Hnefatafl, fort.replace(', d d2', ''), 'a').fortWin(), 'no fort with a gap in the wall');
+    ok(!tp(Hnefatafl, 'k e1, d d1, d f1, d e2, d d2, d f2, A a6', 'a').fortWin(), 'no fort when the king cannot move');
+    ok(!tp(Hnefatafl, fort.replace('A f9', 'A e2'), 'a').fortWin(), 'no fort with an attacker inside');
+    ok(!tp(Hnefatafl, 'k e5, d d5, d f5, d e4, d e6, A a6', 'a').fortWin(), 'no fort away from the edge');
+    p = tp(Hnefatafl, fort.replace('d f3', 'd f4'), 'd'); ok(!p.result(), 'no fort yet'); mv(p, 'f4f3');
+    ok(p.result() && p.result().reason === 'fort', 'closing the fort wins at once');
+    ok(!tp(Brandubh, 'k d1, d c1, d e1, d c2, d e2, d d3, d c3, d e3, A a4', 'a').fortWin(), 'no edge forts in Brandubh');
+  }
+  { // encirclement: the attackers shut every defender away from the edge
+    let p = tp(Hnefatafl, 'k f6, d f7, A f8, A e7, A g7, A e6, A g6, A f3', 'a');
+    ok(!p.result(), 'not encircled yet (f5 is open)'); mv(p, 'f3f5');
+    const r = p.result(); ok(r && r.winner === 0 && r.reason === 'encircled', 'encircled: the attackers win ' + JSON.stringify(r));
+    eq(p.aiMoves().length, 0, 'and the computer sees the game is over');
+    ok(!tp(Hnefatafl, 'k f6, d f7, A f8, A e7, A g7, A e6, A g6, A f5, d a3', 'd').encircled(), 'a defender outside the ring: not encircled');
+    ok(!tp(Hnefatafl, 'k f6, d f7, A f8, A e7, A g7, A e6, A g6', 'd').encircled(), 'a gap in the ring: not encircled');
+    ok(!new Hnefatafl().encircled() && !new Hnefatafl().fortWin(), 'the start is neither');
+  }
+
   // ------------------------------------------------ the computer player
   const lvT = i => CFG.aiLevels[i];
   const think = (p, i, hist = [], rnd = () => 0.5) => { const before = p.toString(), hh = p.hash(); const s = aiThinkNow(p, lvT(i), hist, rnd); eq(p.toString(), before, 'tafl search leaves the position unchanged'); eq(p.hash(), hh, 'and its hash'); return s.best ? p.moveId(s.best) : null; };

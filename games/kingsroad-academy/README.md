@@ -42,7 +42,8 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    placeholder prizes, and a first draft of Tier 3 ✔. Balancing and a Tier 3 rework after playtesting.
 5. Hnefatafl (+ Brandubh) ← *now*, in steps: (1) the rules, board, pieces and pass & play for both sizes ✔;
    (2) PASS & PLAY picks the board size; the Basics (Tier 1, lessons 1–6) ✔; (3) the computer opponent (VS COMPUTER,
-   both sizes) and lesson 6 ending in a real game against Pupil ✔. Next: prizes, the missing Copenhagen rules, Tiers 2–3. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
+   both sizes) and lesson 6 ending in a real game against Pupil ✔; (4) the full Copenhagen rules (shieldwall, edge
+   fort, encirclement) and an explanation for every ending ✔. Next: prizes and STYLE, Tiers 2–3. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
 Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo, `F` flip the board, `Esc` menu.
@@ -112,7 +113,7 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `tools/test/tafl-smoke.js <folder>`: Hnefatafl in headless Chromium: the menu, 11 x 11 pass & play, a double
   capture, the king surrounded and falling over, Brandubh and a king escape, save and continue, VS COMPUTER (the
   setup with sides, boards and levels; the computer opening as attackers; a whole Brandubh game against Pupil),
-  chess after.
+  a shieldwall, the four explained endings (edge fort, encircled, no moves, repeated), chess after.
 - `tools/test/tafl-lessons-smoke.js <folder>`: the Hnefatafl Basics played through in headless Chromium, with the
   boss game against Pupil won by following HINT, and the Tier 1 ceremony.
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,
@@ -390,8 +391,18 @@ for other games' variants).
   TAKEN, and he falls over). Hnefatafl: attackers on all four sides (or three plus the empty throne); a king
   on the edge is safe. Brandubh: two attackers, like any piece, but four on or next to the throne.
 - No legal move loses. The same position three times: the defenders lose (they may not stall forever).
-- Not yet: shieldwall captures on the edge, edge forts and the "surround everyone" win of the full Copenhagen
-  rules. The plates count the pieces each side has taken.
+- The full Copenhagen rules on 11 x 11 (Brandubh keeps its simple traditional rules):
+  - **Shieldwall** (SHIELDWALL!): a row of two or more pieces along the edge, each with an enemy right in front of
+    it, is captured all at once when the mover closes both ends of the row (a corner can close one end). The
+    king is never taken this way, but the men beside him are. Both sides can do it; the king can help.
+  - **Edge fort** (EDGE FORT, defenders win): the king is on the edge, can still move, and is walled in by
+    defenders that can never be captured. Checked after the defenders' move (`fortWin()`: the king's empty
+    space must touch only defenders, and every wall piece must stay safe on both lines, counting the edge, the
+    inside and other safe defenders, and on the edge its front must be safe too, so no shieldwall can break it).
+  - **Encircled** (ENCIRCLED, attackers win): no defender, the king included, can reach the edge past the
+    attackers. Checked after the attackers' move (`encircled()`).
+- Every ending that isn't an escape or a captured king (edge fort, encircled, no moves, repeated) gets a plain
+  explanation on the end screen (`taflWhy()` in art.js). The plates count the pieces each side has taken.
 
 ### Hnefatafl Basics (Tier 1, lessons 1–6)
 All on the 11 x 11 board, on a blue map. You play whichever side is to move: attackers or defenders.

@@ -99,6 +99,24 @@ const path = require('path');
   const r3 = await K(() => KINGSROAD.S.session.result);
   check(r3 && r3.winner === 0, 'you (with Knight\'s moves) beat Pupil at Brandubh ' + JSON.stringify(r3));
   await wait(2.5); await shot('t21_vs_win');
+  // the full Copenhagen rules, and every ending that isn't an escape or a capture says why
+  const ending = async (fen, moves, reason, name) => {
+    await K(f => { KINGSROAD.startGame(new Session('tafl', f, 'pass')); }, fen); await wait(0.3);
+    for (const id of moves) { await K(id => KINGSROAD.move(id), id); await wait(0.5); }
+    const r = await K(() => KINGSROAD.S.session.result);
+    check(r && r.reason === reason, `${reason}: ${JSON.stringify(r)}`);
+    await wait(0.2); await shot(name + '_toast');
+    await wait(2.6); await shot(name);
+    check(await K(() => KINGSROAD.S.buttons.some(b => b.id === 'rematch')), `${reason}: the end screen and its buttons`);
+  };
+  await K(() => KINGSROAD.startGame(new Session('tafl', '11/11/11/11/7d3/5k5/1A9/11/11/2AAA6/2dddA5 a', 'pass'))); await wait(0.3);
+  await K(() => KINGSROAD.move('b5b1')); await wait(0.15); await shot('t22_shieldwall');
+  check(await K(() => { const m = KINGSROAD.S.session.pos.stack[0].m; return m.shield && m.caps.length === 3; }), 'SHIELDWALL: three defenders on the edge taken at once');
+  await wait(1);
+  await ending('11/11/5A5/11/11/A9A/2A4A3/5d5/3dd6/3d1d5/3dkd5 d', ['f4f3'], 'fort', 't23_fort');
+  await ending('11/9A1/11/5A5/4AdA4/4AkA4/11/11/5A5/1A9/11 a', ['f3f5'], 'encircled', 't24_encircled');
+  await ending('11/11/11/7d3/11/5k5/11/11/11/1d9/1Ad8 a', [], 'nomoves', 't25_nomoves');
+  await ending('11/9A1/11/7d3/11/5k5/11/11/11/1A9/11 a', ['b2b3', 'h8h9', 'b3b2', 'h9h8', 'b2b3', 'h8h9', 'b3b2', 'h9h8'], 'taflRepeat', 't26_repeat');
   // chess is still chess
   await K(() => { KINGSROAD.toTitle(); KINGSROAD.carSwitch(-1); KINGSROAD.step(1 / 60, 60); KINGSROAD.carSwitch(-1); KINGSROAD.step(1 / 60, 60); });
   await pg.waitForTimeout(200); await shot('t15_chess_title');

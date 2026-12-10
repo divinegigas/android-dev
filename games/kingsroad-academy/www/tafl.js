@@ -10,7 +10,13 @@
 //   Hnefatafl  attackers on all four sides (or three and the throne); a king on the board's edge is safe;
 //   Brandubh   two attackers, like any piece, except on or next to the throne, where it takes four.
 // A side with no legal move loses. The same position three times: the defenders lose (they may not stall).
-// Not yet: shieldwall captures, edge forts, and the encirclement win.
+// The full Copenhagen rules on 11 x 11 (Brandubh keeps its simple rules):
+//   Shieldwall  a row of two or more pieces along the edge, each with an enemy in front of it, is captured all
+//               at once when the mover closes both ends of the row (a corner can close one end; the king is
+//               never taken this way, but his men beside him are)
+//   Edge fort   defenders win when the king is on the edge, can move, and sits in a fort of defenders that
+//               the attackers can never break
+//   Encircled   attackers win when they surround every defender, so none of them can ever reach the edge
 // Positions are written like FEN rows (top rank first, digits for gaps, 'A' attacker, 'd' defender, 'k' king)
 // then 'a' or 'd' for the side to move. Moves are ids 'd1d4' (from, to).
 // Uses the shared core in game.js (SquareGrid, VARIANTS), which loads first.
@@ -26,6 +32,15 @@ function makeTaflClass(id, title, size, start, kingRule) {
   const nbr = []; // nbr[cell][d] = neighbouring cell or -1
   for (let c = 0; c < G.size; c++) nbr[c] = TAFL_DIRS.map(d => G.step(c, d));
   const sideOfCh = ch => (ch === 'A' ? 0 : 1);
+  const full = kingRule === 'four'; // Copenhagen: shieldwalls, edge forts, encirclement
+  // for each cell on the edge: the direction pointing into the board (-1 off the edge; corners count as none)
+  const inward = new Int8Array(G.size).fill(-1), onEdge = new Uint8Array(G.size);
+  for (let c = 0; c < G.size; c++) {
+    const x = c % size, y = (c / size) | 0;
+    if (x === 0 || y === 0 || x === size - 1 || y === size - 1) onEdge[c] = 1;
+    if (special[c] === 2) continue;
+    inward[c] = x === 0 ? 0 : x === size - 1 ? 1 : y === 0 ? 2 : y === size - 1 ? 3 : -1;
+  }
   // the cells a knight's move from each corner: attackers there guard the corner (an AI hint)
   const GUARDS = [];
   for (const [cx, cy] of [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1]])
@@ -85,9 +100,11 @@ function makeTaflClass(id, title, size, start, kingRule) {
           for (let to = nbr[from][d]; to >= 0; to = nbr[to][d]) {
             if (b[to]) break;
             if (special[to] && p !== 'k') { if (special[to] === 1) continue; break; } // pass over the empty throne
-            const caps = this.capturesFor(from, to, p), ki = caps.indexOf(this.kings[1]);
+            const caps = this.capturesFor(from, to, p), ki = caps.indexOf(this.kings[1]), shield = !!caps.shield;
             if (ki >= 0) caps.splice(ki, 1); // a captured king stays on the board (and falls over): the game is won
-            out.push({ from, to, p, caps, kingCap: ki >= 0 });
+            const m = { from, to, p, caps, kingCap: ki >= 0 };
+            if (shield) m.shield = true;
+            out.push(m);
           }
         }
       }
@@ -114,8 +131,73 @@ function makeTaflClass(id, title, size, start, kingRule) {
         const far = nbr[n][d];
         if (this.hostile(far, sideOfCh(q), b)) caps.push(n);
       }
+      if (full) for (const c of this.shieldCaps(to, me, b)) if (!caps.includes(c)) { caps.push(c); caps.shield = true; }
       b[to] = ''; b[from] = p;
       return caps;
+    }
+    /** Shieldwall: the mover (on the edge at `to`) closes one end of a row of enemies along the edge. */
+    shieldCaps(to, me, b) {
+      const out = [], inn = inward[to];
+      if (inn < 0) return out;
+      for (const a of inn < 2 ? [2, 3] : [0, 1]) {
+        const row = [];
+        let n = nbr[to][a];
+        while (n >= 0 && b[n] && sideOfCh(b[n]) !== me) { row.push(n); n = nbr[n][a]; }
+        if (row.length < 2 || n < 0) continue;
+        if (!((b[n] && sideOfCh(b[n]) === me) || (!b[n] && special[n] === 2))) continue; // the far end is closed
+        if (!row.every(r => { const fr = nbr[r][inn]; return fr >= 0 && b[fr] && sideOfCh(b[fr]) === me; })) continue;
+        for (const r of row) if (b[r] !== 'k') out.push(r);
+      }
+      return out;
+    }
+    /** Edge fort: the king on the edge, able to move, walled in by defenders no attacker can ever capture. */
+    fortWin() {
+      const b = this.board, k = this.kings[1];
+      if (!full || k < 0 || this.kingTaken || !onEdge[k]) return false;
+      const inR = new Uint8Array(G.size), inW = new Uint8Array(G.size), R = [k], W = [];
+      inR[k] = 1;
+      for (let i = 0; i < R.length; i++) {
+        for (let d = 0; d < 4; d++) {
+          const n = nbr[R[i]][d];
+          if (n < 0 || inR[n] || inW[n]) continue;
+          if (!b[n]) { if (special[n] === 2) return false; inR[n] = 1; R.push(n); }
+          else if (b[n] === 'A') return false;
+          else { inW[n] = 1; W.push(n); }
+        }
+      }
+      if (R.length < 2 || !W.length) return false; // the king must be able to move
+      // Which defenders can never be captured? Start with all of them and strike out any that could be: one
+      // with an open line (both sides hostile or reachable), or on the edge with its front open (a shieldwall).
+      // "Safe" sides: off the board, the fort's inside (not the throne or a corner), or a defender still standing.
+      const keep = new Uint8Array(G.size);
+      for (let c = 0; c < G.size; c++) if (b[c] === 'd') keep[c] = 1;
+      const safe = n => n < 0 || keep[n] || (inR[n] && !special[n]);
+      for (let changed = true; changed;) {
+        changed = false;
+        for (let c = 0; c < G.size; c++) {
+          if (!keep[c]) continue;
+          const ok = (safe(nbr[c][0]) || safe(nbr[c][1])) && (safe(nbr[c][2]) || safe(nbr[c][3])) && (inward[c] < 0 || !onEdge[c] || safe(nbr[c][inward[c]]));
+          if (!ok) { keep[c] = 0; changed = true; }
+        }
+      }
+      return W.every(w => keep[w]);
+    }
+    /** Encircled: no defender (nor the king) can ever reach the edge, past the attackers. */
+    encircled() {
+      const b = this.board;
+      if (!full) return false;
+      const seen = new Uint8Array(G.size), q = [];
+      for (let c = 0; c < G.size; c++) if (b[c] && b[c] !== 'A') { if (onEdge[c]) return false; seen[c] = 1; q.push(c); }
+      if (!q.length) return false;
+      for (let i = 0; i < q.length; i++) {
+        for (let d = 0; d < 4; d++) {
+          const n = nbr[q[i]][d];
+          if (n < 0 || seen[n] || b[n] === 'A') continue;
+          if (onEdge[n]) return false;
+          seen[n] = 1; q.push(n);
+        }
+      }
+      return true;
     }
     /** After an attacker's move next to it: is the king captured? */
     kingTrapped(k, b) {
@@ -154,6 +236,9 @@ function makeTaflClass(id, title, size, start, kingRule) {
       if (this.kingTaken) return { winner: 0, reason: 'kingCaptured' };
       if (this.kings[1] < 0) return null;
       if (special[this.kings[1]] === 2) return { winner: 1, reason: 'escape' };
+      // (checked after the move that makes them: a fort after the defenders' move, a ring after the attackers')
+      if (this.turn === 0 && this.fortWin()) return { winner: 1, reason: 'fort' };
+      if (this.turn === 1 && this.encircled()) return { winner: 0, reason: 'encircled' };
       if (!this.hasMove()) return { winner: 1 - this.turn, reason: 'nomoves' };
       const cur = this.keys[this.keys.length - 1];
       if (this.keys.filter(k => k === cur).length >= 3) return { winner: 0, reason: 'taflRepeat' };
@@ -175,6 +260,7 @@ function makeTaflClass(id, title, size, start, kingRule) {
     /** Over (king taken or home in a corner): no moves, so the side to move has lost. */
     aiMoves() {
       if (this.kings[1] >= 0 && special[this.kings[1]] === 2) return [];
+      if (this.turn === 0 ? this.fortWin() : this.encircled()) return [];
       const ms = this.legalMoves();
       for (const m of ms) m.cap = m.kingCap || m.caps.length > 0 || (m.p === 'k' && special[m.to] === 2);
       return ms;

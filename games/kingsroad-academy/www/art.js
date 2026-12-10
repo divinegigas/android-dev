@@ -41,7 +41,18 @@ const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const SIDE_NAMES = ['WHITE', 'BLACK'];
 const REASONS = { checkmate: 'Checkmate', stalemate: 'Stalemate', fifty: 'Fifty-move rule', repetition: 'Threefold repetition', material: 'Insufficient material',
   nomoves: 'No legal move left', perpetual: 'Perpetual check loses', sennichite: 'Same position four times',
-  kingCaptured: 'The king is surrounded', escape: 'The king reached a corner', taflRepeat: 'Same position three times: defenders lose' };
+  kingCaptured: 'The king is surrounded', escape: 'The king reached a corner', taflRepeat: 'Same position three times: defenders lose',
+  fort: 'The king is safe in an edge fort', encircled: 'The defenders are encircled', nomoves: 'No legal move left' };
+/** Hnefatafl endings that aren't an escape or a captured king: why the game ended, in plain words. */
+function taflWhy(r) {
+  const loser = r.winner === null ? '' : ['attackers', 'defenders'][1 - r.winner];
+  return {
+    fort: 'The king is on the edge, walled in by defenders that can never be captured. The attackers can\'t break in, so the defenders win.',
+    encircled: 'The attackers have shut every defender inside a ring. The king can never reach the edge, so the attackers win.',
+    nomoves: `The ${loser} have no legal move left, and a side that can't move loses.`,
+    taflRepeat: 'The same position came up three times. The defenders may not stall forever, so they lose.',
+  }[r.reason] || null;
+}
 /** Side names on the plates, the move list and the result, for the game on the board. */
 const sideNames = () => L.vid === 'shogi' ? ['SENTE', 'GOTE'] : isTafl() ? ['ATTACKERS', 'DEFENDERS'] : SIDE_NAMES;
 const isShogi = () => L.vid === 'shogi';
@@ -760,7 +771,11 @@ function commitMove(m, dropPx) {
   moveSound(m, capPiece);
   if (capPiece && !(m.kind === MV_CASTLE_K || m.kind === MV_CASTLE_Q)) { buzz(18); burst(cellCenter(capCell), 14, ['#e8c792', '#9a6136', '#fff0c2'], 1); }
   for (const [c2] of moreCaps || []) burst(cellCenter(c2), 14, ['#e8c792', '#1e8cff', '#fff0c2'], 1);
-  if (moreCaps && moreCaps.length) showToast(moreCaps.length === 1 ? 'DOUBLE CAPTURE!' : 'TRIPLE CAPTURE!', '#7cc4ff');
+  if (m.shield) { showToast('SHIELDWALL!', '#7cc4ff'); S.shake = 0.3; buzz([25, 40, 25]); }
+  else if (moreCaps && moreCaps.length) showToast(moreCaps.length === 1 ? 'DOUBLE CAPTURE!' : 'TRIPLE CAPTURE!', '#7cc4ff');
+  if (s.result && s.result.reason === 'fort') { showToast('EDGE FORT!', PAL.goldLight); burst(cellCenter(s.pos.kings[1]), 40, ['#fff3b0', '#f0b429', '#1e8cff', '#ffffff'], 1.6); }
+  if (s.result && s.result.reason === 'encircled') { showToast('ENCIRCLED!', '#7cc4ff'); S.shake = 0.35; buzz([30, 50, 30]); }
+  if (s.result && s.result.reason === 'taflRepeat') showToast('REPEATED!', '#ff8a6a');
   if (m.kingCap) { S.shake = 0.35; buzz([30, 50, 30]); }
   if (s.result && s.result.reason === 'escape') burst(cellCenter(m.to), 40, ['#fff3b0', '#f0b429', '#1e8cff', '#ffffff'], 1.6);
   if (m.promo) { sfx('promote', 0.9, 0.05); burst(cellCenter(m.to), 30, ['#fff0c2', '#e3b55a', '#ffffff'], 1.4); showToast('PROMOTED!', PAL.goldLight); }
@@ -863,7 +878,7 @@ function lessonMoved(m, id) {
       Ls.phase = 'good'; Ls.msg = { text: run.step.good || 'Well done!', t0: S.now };
       sfx('good', 0.9, 0.12); buzz(25);
       if (s.result && s.result.reason === 'checkmate') { showToast('CHECKMATE!', PAL.goldLight); sfx('promote', 0.8, 0.05); S.shake = 0.25; }
-      if (s.result && (s.result.reason === 'escape' || s.result.reason === 'kingCaptured')) { showToast(s.result.reason === 'escape' ? 'ESCAPED!' : 'KING TAKEN!', PAL.goldLight); sfx('promote', 0.8, 0.05); S.shake = 0.25; }
+      if (s.result && ['escape', 'kingCaptured', 'fort', 'encircled'].includes(s.result.reason)) { showToast({ escape: 'ESCAPED!', kingCaptured: 'KING TAKEN!', fort: 'EDGE FORT!', encircled: 'ENCIRCLED!' }[s.result.reason], PAL.goldLight); sfx('promote', 0.8, 0.05); S.shake = 0.25; }
       burst(cellCenter(m.to), 28, ['#fff0c2', '#e3b55a', '#ffffff'], 1.2);
       setTimeoutFx(CFG.lessonStepPause, () => { if (S.lesson === Ls) advanceLesson(); });
     } else {
@@ -2379,8 +2394,9 @@ function drawOver(c) {
     c.drawImage(makeBigCached(ch), W / 2 - ks / 2, cy - 166 * u + (1 - kt) * 30 * u, ks, ks);
     c.globalAlpha = 1;
   }
+  const why = isTafl() ? taflWhy(o.r) : null;
   // banner word: letters slam in one by one
-  const word = { checkmate: 'CHECKMATE', stalemate: 'STALEMATE', nomoves: 'NO MOVES', perpetual: 'PERPETUAL', kingCaptured: 'KING TAKEN', escape: 'ESCAPED!', taflRepeat: 'REPEATED' }[o.r.reason] || 'DRAW';
+  const word = { checkmate: 'CHECKMATE', stalemate: 'STALEMATE', nomoves: 'NO MOVES', perpetual: 'PERPETUAL', kingCaptured: 'KING TAKEN', escape: 'ESCAPED!', taflRepeat: 'REPEATED', fort: 'EDGE FORT', encircled: 'ENCIRCLED' }[o.r.reason] || 'DRAW';
   slamWord(c, word, W / 2, cy - 4 * u, (word.length > 6 ? 54 : 68) * u, t, { delay: 0.25, ang: -0.1, shadow: UI_INK, color: win ? UI_WHITE : '#e4e4ea' });
   // subtitle
   const st = ease((t - 0.25 - word.length * 0.05 - 0.1) / 0.4);
@@ -2390,11 +2406,16 @@ function drawOver(c) {
     uiTag(c, sub, W / 2, cy + 68 * u, (sub.length > 18 ? 13 : 17) * u, { align: 'center', ang: -0.04, bg: win ? UI_WHITE : UI_INK, color: win ? UI_INK : UI_WHITE });
     const nm = Math.ceil(S.session.moves.length / 2);
     text(c, `${nm} move${nm === 1 ? '' : 's'}`, W / 2, cy + 96 * u, 12 * u, { font: F_UI, weight: 600, color: 'rgba(255,255,255,0.7)', spacing: 1 * u });
+    // why it ended, when it wasn't an escape or a captured king
+    if (why) {
+      c.fillStyle = 'rgba(10,10,16,0.82)'; slant(c, W / 2 - 160 * u, cy + 110 * u, 320 * u, 46 * u, 6 * u); c.fill();
+      wrapText(c, why, W / 2 - 146 * u, cy + 124 * u, 292 * u, 15 * u, 11.5 * u, UI_WHITE);
+    }
     c.globalAlpha = 1;
   }
   // buttons
   if (t > 1.2) {
-    const bw = 144 * u, by = cy + 116 * u;
+    const bw = 144 * u, by = cy + (why ? 168 : 116) * u;
     if (S.lesson && win) button(c, 'l_collect', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'FINISH ★', 19 * u, { hot: true }, finishLesson);
     else if (S.lesson) button(c, 'l_retry', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'TRY AGAIN', 19 * u, { hot: true }, lessonGameRetry);
     else button(c, 'rematch', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'REMATCH', 19 * u, { hot: true }, newGame);
