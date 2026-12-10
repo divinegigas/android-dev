@@ -1,7 +1,8 @@
 // The puzzle checker: replays every chess lesson step by step and checks it can be played as written.
 //   - every fen loads; intro, expected, reply and solution moves are legal; goals are met within par
 //   - a move that gives check (and isn't mate) has a scripted reply, so the other side never "passes" in check
-// For tactics lessons (tier 2 and up), and the real-game SITUATIONS of Tier 1, the engine also checks each move:
+// For tactics lessons (tier 2 and up), and the real-game SITUATIONS of Tier 1, the engine also checks each move
+// (except teaching moves marked `free`):
 //   - the expected move is the best move (or as good as it, within TOL)
 //   - no move left out of `expect` is just as good (the player would be told "wrong" for a right idea); with
 //     `show`, only moves to a glowing square count; a mate only counts as "as good" if it is just as fast
@@ -55,7 +56,7 @@ for (const def of LESSONS.chess) {
     }
     for (const sq of st.show || []) if (Chess.grid.cellOf(sq) < 0) err(where, `bad square ${sq}`);
     for (const a of st.arrows || []) if (!/^[a-h][1-8][a-h][1-8]$/.test(a)) err(where, `bad arrow ${a}`);
-    const tactics = def.tier >= 2 || /^SITUATION/.test(run.part || '');
+    const tactics = (def.tier >= 2 || /^SITUATION/.test(run.part || '')) && !st.free; // `free`: a teaching move, several would do
     if (run.kind === 'read') { run.next(); continue; }
     if (run.kind === 'goal') {
       for (const id of st.solution) {

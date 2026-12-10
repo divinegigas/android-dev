@@ -305,8 +305,26 @@ eq(new Set(LESSONS.chess.map(d => d.id)).size, LESSONS.chess.length, 'lesson ids
   c = st({ c06: { stars: 1 }, c15: { stars: 2 } });
   ok(c.tiers[1].complete && c.tiers[2].reached, 'beating the review set completes Tier 2');
   ok([6, 7, 8, 9, 10, 11, 12, 13].every(i => c.nodes[i].open), 'every Tier 2 lesson opens after the boss');
-  ok(!c.nodes[15].open, 'Tier 3 lessons that are not written yet stay closed');
-  eq(LESSONS.chess.length, 15, 'fifteen chess lessons written');
+  ok(c.nodes[15].open && !c.nodes[16].open, 'Tier 3 opens at its first lesson');
+  ok(c.nodes[19].open && c.nodes[19].skip, 'the final boss can be challenged straight away');
+  c = st({ c06: { stars: 1 }, c15: { stars: 2 }, c20: { stars: 1 } });
+  ok(c.tiers[2].complete && c.nodes.every(n => n.open), 'beating the final boss completes the campaign');
+  ok(cosmeticOpen('boards', 'chrome', { c06: { stars: 1 }, c15: { stars: 1 }, c20: { stars: 1 } }), 'the final boss opens 90s CGI Chrome');
+  eq(LESSONS.chess.length, 20, 'all twenty chess lessons written');
+  // Tier 3: no hints, and a par for the challenge games
+  LESSONS.chess.filter(d => d.tier === 3).forEach(d => {
+    ok(d.noHints, `${d.id} has no hints`);
+    const g = d.steps[d.steps.length - 1];
+    if (d.id !== 'c19') ok(g.game !== undefined && g.par > 0, `${d.id} ends in a game with a par`); // c19: puzzles only
+  });
+  {
+    const def = LESSONS.chess.find(d => d.id === 'c16'), run = new LessonRun('chess', def);
+    while (run.kind !== 'game') run.next();
+    ok(run.noHints, 'the runner knows hints are off');
+    run.gameWon(20); eq(run.stars, 3, 'mate within par: 3 stars');
+    run.gameWon(21); eq(run.stars, 2, 'over par: a star less');
+    eq(run.session.meta.level, 2, 'the challenge is against the Knight');
+  }
   CAMPAIGN.tiers.forEach(t => ok(t.to - t.from >= 4, `tier ${t.n} has its lessons`));
   eq(CAMPAIGN.tiers[2].to + 1, CAMPAIGN.size, 'the tiers cover all 20 lessons');
 }

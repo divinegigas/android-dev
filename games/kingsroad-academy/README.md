@@ -26,7 +26,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    undo ✔; (b) tuning the levels ✔ (measured below); (c) the full move list ✔.
 3. Campaign system and the 20 chess lessons ← *now*, in steps: (1) the lesson engine and Lesson 1, the rook ✔;
    (2) Tier 1 basics, lessons 2–6 ✔; (3) the campaign map, progress, skipping to the boss and tier rewards ✔; (4) Tier 2 guided puzzles and the
-   puzzle checker ✔; (5) Tier 3 challenges.
+   puzzle checker ✔; (5) Tier 3 challenges ✔.
    Inserted: **the STYLE menu** (boards, piece sets, music) — step 1, the menu and the four boards ✔; step 2,
    background music ✔; step 3, four piece sets won by beating each computer level ✔.
 4. Shogi. 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
@@ -75,6 +75,9 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `tools/test/tier1-smoke.js <folder>`: all six Tier 1 lessons on the real screen with the right answers (promotion
   through the picker, the en passant intro), then beats Pupil with HINT, FINISH and the saved stars, and a loss
   offering TRY AGAIN.
+- `tools/test/tier3-smoke.js <folder>`: all five Tier 3 lessons on the real screen: HINT is off, every taught
+  step and puzzle played, each challenge game won against the Knight (a strong engine plays our side; no piece
+  set is given for a lesson ending), the final tier ceremony and USE IT NOW for 90s CGI Chrome.
 - `tools/test/tier2-smoke.js <folder>`: all nine Tier 2 lessons on the real screen (scripted replies, a wrong move
   taken back, a HINT), the review set completing the tier, the map ceremony and USE IT NOW for Neon Arcade.
 - `tools/test/puzzle-check.js [lessonId] [-v]`: the puzzle checker (also run by the APK build). Replays every
@@ -194,6 +197,18 @@ hexagons). Being rolled out screen by screen:
   Set** (boss: a fork warm-up, then four situations: pin, skewer, discovered attack, mate in two; "TACTICS MASTERED!"; completes Tier 2 and unlocks Neon Arcade).
   Every puzzle is engine-checked (`tools/test/puzzle-check.js`). A wrong move that happens to give check slides
   back without the CHECK! fanfare.
+- **Tier 3 lessons (challenges, "No hints. Prove it."):** `noHints: true` switches HINT off (the button reads NO
+  HINTS). Lessons teach a technique, warm up, then end in **THE CHALLENGE**: a game against the Knight (level 3)
+  from a set position, won by checkmate, with a **par** (`par` on the game step: your moves to win in; the top bar
+  shows MOVE n · PAR p; going over costs a star, so does each UNDO; a draw means TRY AGAIN). Lesson endings
+  don't win piece sets (only full games from the start position do). 16 Queen Mate (the knight's-jump box,
+  shrink it, beware stalemate, bring the king; par 20) · 17 Rook Mate (the wall, kings face to face, check from
+  the side, waiting moves; par 30) · 18 Pawn to Queen (the king leads the pawn, promote, then mate; par 30) ·
+  19 The Gauntlet (no game: three hard puzzles: a queen sacrifice mate in three with knight and rook, a capture
+  that must promote to a KNIGHT with check to fork the queen, and the famous 1910 queen sacrifice and double-check
+  mate) · 20 **The Final Position** (boss: a knight fork wins the queen, then finish the game against the Knight
+  a queen up; par 40; "ACADEMY GRADUATE!"; completes Tier 3 and unlocks 90s CGI Chrome). Teaching moves where
+  several would do are marked `free` (the puzzle checker skips its engine test for them).
 - **Campaign map:** CAMPAIGN on the title (its line shows your stars and the next lesson) opens a winding path
   through the 20 lessons: three tier banners (Basics, Guided Puzzles, Challenges) with stars per tier, then the
   lessons. Finished lessons are gold with their stars; the next one to play bounces and glows; locked ones show a

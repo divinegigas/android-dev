@@ -811,7 +811,7 @@ function lessonMoved(m, id) {
 }
 function lessonHint() {
   const Ls = S.lesson, run = Ls.run;
-  if (Ls.phase !== 'play') return;
+  if (Ls.phase !== 'play' || run.noHints) return;
   if (run.kind === 'game') {
     const s = S.session;
     if (s.result || !humanTurn() || Ls.hint) { sfx('nope'); return; }
@@ -840,6 +840,7 @@ function lessonRestart() {
 }
 function finishLesson() {
   const Ls = S.lesson, run = Ls.run, id = run.def.id;
+  if (run.kind === 'game') run.gameWon(Math.ceil(S.session.moves.length / 2));
   const prev = (SAVE.lessons[id] || {}).stars || 0;
   SAVE.lessons[id] = { stars: Math.max(prev, run.stars) }; saveNow();
   Ls.phase = 'done'; S.over = null; S.ai = null; S.review = null; S.list = null;
@@ -1316,7 +1317,8 @@ function beginOver(instant) {
     king: S.session.pos.kings[r.winner === null ? 0 : 1 - r.winner],
   };
   // a first win against a computer level wins its piece set
-  if (isAI() && r.winner !== null && r.winner === S.session.meta.human) S.over.unlock = recordWin(S.session.meta.level | 0);
+  // (a lesson ending played from a made-up position doesn't count: only full games from the start)
+  if (isAI() && r.winner !== null && r.winner === S.session.meta.human && (!S.lesson || S.session.start === Chess.START)) S.over.unlock = recordWin(S.session.meta.level | 0);
   if (S.over.unlock) setTimeoutFx((instant ? 0 : CFG.overDelay) + 2.2, () => { sfx('star2'); buzz([30, 40, 30]); });
 }
 function updateOver(dt) {
@@ -1650,7 +1652,7 @@ function drawGame(c) {
   else uiChip(c, 'menu', '◂ MENU', 10 * u, L.top + 8 * u, 70 * u, () => { sfx('click'); toTitle(); });
   if (!Ls) uiChip(c, 'flip', 'FLIP ⟲', W - 82 * u, L.top + 8 * u, 70 * u, flipBoard, { dark: true });
   headText(c, Ls ? 'LESSON ' + (Ls.idx + 1) : 'CHESS', 94 * u, L.top + 15 * u, 21 * u, { ang: -0.05, color: T.on, spacing: 1 * u });
-  uiTag(c, Ls ? Ls.run.def.title.toUpperCase() : isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : 'PASS & PLAY', 96 * u, L.top + 35 * u, 8.5 * u, { ang: -0.05, bg: UI_INK, color: UI_WHITE });
+  uiTag(c, Ls ? Ls.run.def.title.toUpperCase() + (Ls.run.kind === 'game' && Ls.run.step.par ? ` · MOVE ${Math.ceil((s.moves.length + 1) / 2)} · PAR ${Ls.run.step.par}` : '') : isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : 'PASS & PLAY', 96 * u, L.top + 35 * u, 8.5 * u, { ang: -0.05, bg: UI_INK, color: UI_WHITE });
 
   // board (squashes through the middle while it turns around)
   let squash = 1;
@@ -1689,7 +1691,7 @@ function drawGame(c) {
     const bw = (Math.min(W - 24 * u, 336 * u) - 2 * gap) / 3, bx = W / 2 - (bw * 3 + gap * 2) / 2 - 2 * u;
     button(c, 'undo', [bx, by, bw, 44 * u], '↶ UNDO', 15 * u, { disabled: !s.moves.length || !!s.result }, undoMove);
     button(c, 'moves', [bx + bw + gap, by, bw, 44 * u], '☰ MOVES', 15 * u, { disabled: !s.moves.length }, openMoveList);
-    if (Ls) button(c, 'l_hint', [bx + 2 * (bw + gap), by, bw, 44 * u], 'HINT', 15 * u, { disabled: !!s.result || !humanTurn() || !!Ls.hint || !!S.ai }, lessonHint);
+    if (Ls) button(c, 'l_hint', [bx + 2 * (bw + gap), by, bw, 44 * u], Ls.run.noHints ? 'NO HINTS' : 'HINT', 15 * u, { disabled: Ls.run.noHints || !!s.result || !humanTurn() || !!Ls.hint || !!S.ai }, lessonHint);
     else button(c, 'new', [bx + 2 * (bw + gap), by, bw, 44 * u], 'NEW GAME', 15 * u, { on: !!S.confirmNew }, () => {
       if (s.moves.length && !s.result && !S.confirmNew) { S.confirmNew = S.now; sfx('tick'); return; }
       S.confirmNew = 0; newGame();
@@ -1798,7 +1800,7 @@ function drawLessonUI(c) {
   } else if (Ls.phase === 'play' || Ls.phase === 'wrong' || Ls.phase === 'reply') {
     const bw = 150 * u, gap = 12 * u, busy = Ls.phase !== 'play', goal = run.kind === 'goal';
     // HINT alone for single moves; HINT + RESTART when the step takes several moves
-    button(c, 'l_hint', goal ? [W / 2 - bw - gap / 2, by, bw, 44 * u] : [W / 2 - bw / 2, by, bw, 44 * u], 'HINT', 16 * u, { disabled: busy || !!Ls.hint }, lessonHint);
+    button(c, 'l_hint', goal ? [W / 2 - bw - gap / 2, by, bw, 44 * u] : [W / 2 - bw / 2, by, bw, 44 * u], run.noHints ? 'NO HINTS' : 'HINT', 16 * u, { disabled: run.noHints || busy || !!Ls.hint }, lessonHint);
     if (goal) button(c, 'l_restart', [W / 2 + gap / 2, by, bw, 44 * u], '↺ RESTART', 16 * u, { disabled: busy || !run.stepMoves }, lessonRestart);
   } else if (Ls.phase === 'good') {
     headText(c, 'NEXT STEP COMING UP…', W / 2, by + 22 * u, 13 * u, { align: 'center', ang: -0.03, color: T.main, spacing: 1.5 * u });
@@ -1837,7 +1839,7 @@ function drawLessonDone(c) {
     c.globalAlpha = at;
     const slips = Ls.run.slips;
     headText(c, Ls.run.def.done || Ls.run.def.title.toUpperCase() + ' LEARNED', W / 2, cy + 132 * u, 17 * u, { align: 'center', ang: -0.03, color: T.main, spacing: 1.5 * u });
-    text(c, slips ? `${slips} slip${slips > 1 ? 's' : ''} (${Ls.run.kind === 'game' ? 'hints and undos' : 'wrong moves, hints, long ways round'}). Replay for more stars.` : 'Flawless: not a single slip!', W / 2, cy + 154 * u, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.75)' });
+    text(c, slips ? `${slips} slip${slips > 1 ? 's' : ''} (${Ls.run.kind === 'game' ? (Ls.run.step.par ? 'undos, or over par' : 'hints and undos') : 'wrong moves, hints, long ways round'}). Replay for more stars.` : 'Flawless: not a single slip!', W / 2, cy + 154 * u, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.75)' });
     c.globalAlpha = 1;
   }
   if (t > 2.6) {

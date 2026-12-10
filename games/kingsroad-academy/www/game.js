@@ -247,6 +247,10 @@ class LessonRun {
     if (g && g.reach) { const ch = pos.pieceAt(G.cellOf(g.reach)); return !!ch && (ch === ch.toLowerCase() ? 1 : 0) === this.side; }
     return false;
   }
+  /** A game step was won in `moves` of your moves: going over the step's par costs a slip. */
+  gameWon(moves) { const par = this.step.par; if (par && moves > par) this.slips++; }
+  /** Tier 3 lessons switch the HINT button off. */
+  get noHints() { return !!this.def.noHints; }
   /** The move to suggest, as an id. Costs a slip. In a goal step you've wandered from, the step restarts first. */
   hint() {
     this.slips++;
