@@ -30,13 +30,13 @@ const path = require('path');
 
   // lesson index -> step index -> screenshot name
   const SHOTS = { 0: { 0: 'sl04_s01_start', 3: 'sl05_s01_capture', 8: 'sl06_s01_sit1' }, 1: { 0: 'sl10_s02_knight', 8: 'sl11_s02_fork' },
-    2: { 2: 'sl12_s03_compare', 7: 'sl13_s03_sit1' }, 3: { 6: 'sl14_s04_open' },
-    4: { 0: 'sl15_s05_zone', 2: 'sl17_s05_tokin', 7: 'sl18_s05_sit1' }, 5: { 1: 'sl20_s06_drop', 2: 'sl21_s06_rules', 5: 'sl22_s06_sit1', 6: 'sl23_s06_smother' } };
+    2: { 2: 'sl12_s03_compare', 7: 'sl13_s03_sit1' }, 3: { 0: 'sl14_s04_rook', 4: 'sl15_s04_zone', 6: 'sl17_s04_tokin', 11: 'sl14b_s04_open', 13: 'sl18_s04_sit3' },
+    4: { 1: 'sl20_s05_drop', 2: 'sl21_s05_rules', 5: 'sl22_s05_sit1', 6: 'sl23_s05_smother' }, 5: { 0: 'sl30_s06_intro', 1: 'sl31_s06_tips' } };
   for (let li = 0; li < 6; li++) {
     if (li > 0) await K(i => KINGSROAD.startLesson(i, 'shogi'), li);
     for (let guard = 0; guard < 40; guard++) {
       const st = await K(() => { const l = KINGSROAD.S.lesson, r = l.run; return { i: r.i, kind: r.kind, phase: l.phase }; });
-      if (st.phase === 'done') break;
+      if (st.phase === 'done' || st.kind === 'game') break;
       if (st.phase === 'reply') { await wait(0.5); continue; }
       const name = SHOTS[li] && SHOTS[li][st.i];
       if (name) { await wait(0.6); await shot(name); }
@@ -49,26 +49,54 @@ const path = require('path');
         await K(() => KINGSROAD.lessonHint()); await wait(0.4); await shot('sl08_hint');
       }
       // lesson 6, the drop: show the targets first
-      if (li === 5 && st.i === 1) { await K(() => KINGSROAD.button('hand04')); await wait(0.2); await shot('sl20b_drop_targets'); await K(() => KINGSROAD.button('hand04')); }
+      if (li === 4 && st.i === 1) { await K(() => KINGSROAD.button('hand04')); await wait(0.2); await shot('sl20b_drop_targets'); await K(() => KINGSROAD.button('hand04')); }
       const ids = await K(() => { const r = KINGSROAD.S.lesson.run; return r.kind === 'move' ? [r.answer()] : r.step.solution.slice(r.stepMoves); });
       for (const id of ids) {
-        if (id.endsWith('+') && !(li === 4 && st.i === 5)) { // the picker (a forced promotion asks nothing)
+        if (id.endsWith('+') && !(li === 3 && st.i === 9)) { // the picker (a forced promotion asks nothing)
           await K(id => { KINGSROAD.tapCell(id.slice(0, 2)); KINGSROAD.tapCell(id.slice(2, 4)); }, id);
           await wait(0.3);
-          if (li === 4 && st.i === 1) await shot('sl16_s05_picker');
-          if (li === 4 && st.i === 8) await shot('sl19_s05_sit2_picker');
+          if (li === 3 && st.i === 5) await shot('sl16_s04_picker');
+          if (li === 3 && st.i === 14) await shot('sl19_s04_sit4_picker');
           check(await K(() => !!KINGSROAD.S.promo), `promote picker opens for ${id}`);
           await K(() => KINGSROAD.button('promo_yes'));
         } else await K(id => KINGSROAD.move(id), id);
         await wait(0.7);
       }
-      if (li === 5 && st.i === 7) { await wait(0.1); await shot('sl24_s06_mate'); }
+      if (li === 4 && st.i === 7) { await wait(0.1); await shot('sl24_s05_mate'); }
       await wait(1.6);
     }
-    const r = await K(() => { const l = KINGSROAD.S.lesson; return { phase: l.phase, stars: l.done && l.done.stars, slips: l.run.slips }; });
-    check(r.phase === 'done' && r.stars === (li === 0 ? 2 : 3), `shogi lesson ${li + 1} complete (${JSON.stringify(r)})`);
+    const r = await K(() => { const l = KINGSROAD.S.lesson; return { phase: l.phase, kind: l.run.kind, stars: l.done && l.done.stars, slips: l.run.slips }; });
+    if (li < 5) check(r.phase === 'done' && r.stars === (li === 0 ? 2 : 3), `shogi lesson ${li + 1} complete (${JSON.stringify(r)})`);
+    else check(r.kind === 'game', 'shogi lesson 6 reaches the game');
   }
-  await wait(3.5); await shot('sl25_complete');
+  // lesson 6: a real game against Pupil (two-piece handicap), won by following HINT
+  await wait(0.5); await shot('sl32_s06_game_start');
+  check(await K(() => KINGSROAD.S.session.mode === 'ai' && KINGSROAD.S.session.meta.human === 0), 'the boss game is against the computer, you are Sente');
+  let moves = 0, sawAI = false, sawDropHint = false;
+  for (; moves < 400; moves++) {
+    const st = await K(() => { const s = KINGSROAD.S.session; return { over: !!s.result, mine: s.turn === s.meta.human && !KINGSROAD.S.ai && !KINGSROAD.S.anims.length, ai: !!KINGSROAD.S.ai }; });
+    if (st.over) break;
+    if (st.ai) sawAI = true;
+    if (!st.mine) { await wait(0.3); continue; }
+    await K(() => KINGSROAD.lessonHint());
+    if (moves === 0) { await wait(0.2); await shot('sl33_s06_hint'); }
+    const hint = await K(() => { const h = KINGSROAD.S.lesson.hint, s = KINGSROAD.S.session;
+      // the move the hint shows: same squares; a promotion when there's a choice
+      const c = s.legal().filter(x => x.to === h.to && (h.from < 0 ? x.drop : x.from === h.from));
+      const msg = KINGSROAD.S.lesson.msg && KINGSROAD.S.lesson.msg.text || '';
+      const m = c.find(x => x.drop && msg.includes(SHOGI_NAMES[SG_LETTERS[x.drop]].toLowerCase())) || c.find(x => x.promo) || c[0];
+      KINGSROAD.S.lesson.hint = null; KINGSROAD.commitMove(m); return { drop: !!(m && m.drop) }; });
+    if (hint.drop && !sawDropHint) { sawDropHint = true; }
+    if (moves === 30) { await wait(0.5); await shot('sl34_s06_midgame'); }
+    await wait(0.4);
+  }
+  check(sawAI, 'the computer thought about its moves');
+  const res = await K(() => KINGSROAD.S.session.result);
+  check(res && res.reason === 'checkmate' && res.winner === 0, `beat Pupil by checkmate (${JSON.stringify(res)}, ${await K(() => KINGSROAD.S.session.moves.length)} plies)`);
+  await wait(2.5); await shot('sl35_s06_win');
+  check(await K(() => KINGSROAD.button('l_collect')), 'FINISH button after the win');
+  await wait(1);
+  await wait(3); await shot('sl25_complete');
   const saved = await K(() => JSON.parse(localStorage.getItem('kingsroad.v1')).lessons);
   check(['s01', 's02', 's03', 's04', 's05', 's06'].every(id => saved[id] && saved[id].stars > 0), 'all six shogi lessons saved');
   check(await K(() => KINGSROAD.button('l_next') && KINGSROAD.S.screen === 'map' && !!KINGSROAD.S.map.reward), 'TIER COMPLETE: the shogi tier ceremony');
@@ -76,6 +104,13 @@ const path = require('path');
   check(await K(() => KINGSROAD.button('reward_ok') && !KINGSROAD.S.map.reward), 'ONWARD closes the ceremony');
   check(await K(() => { const r = JSON.parse(localStorage.getItem('kingsroad.v1')).rewards; return r['shogi.tier1'] && !r.tier1; }), 'the shogi reward is remembered apart from chess');
   await wait(0.3); await shot('sl27_map_after');
+  // losing the boss game offers TRY AGAIN with the handicap board back
+  await K(() => KINGSROAD.startLesson(5, 'shogi')); await wait(0.5);
+  for (let i = 0; i < 4 && await K(() => KINGSROAD.S.lesson.run.kind !== 'game'); i++) { await wait(0.5); await K(() => KINGSROAD.button('l_continue')); }
+  await K(() => { for (const id of ['7g7f', '3c3d']) KINGSROAD.S.session.play(id); KINGSROAD.S.ai = null; KINGSROAD.S.session.result = { winner: 1, reason: 'checkmate' }; KINGSROAD.beginOver(false); });
+  await wait(3); await shot('sl36_s06_lost');
+  check(await K(() => KINGSROAD.button('l_retry')), 'TRY AGAIN after a loss');
+  check(await K(() => KINGSROAD.S.session.moves.length === 0 && !KINGSROAD.S.over && KINGSROAD.S.session.mode === 'ai' && KINGSROAD.S.session.variant === 'shogi'), 'shogi board reset for another go');
   // the chess campaign is untouched
   await K(() => { KINGSROAD.toTitle(); KINGSROAD.carSwitch(-1); KINGSROAD.step(1 / 60, 60); KINGSROAD.button('camp'); });
   check(await K(() => KINGSROAD.S.map.vid === 'chess' && !KINGSROAD.S.map.reward), 'chess map still opens, no ceremony');

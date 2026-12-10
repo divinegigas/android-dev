@@ -23,7 +23,7 @@ const path = require('path');
   await K(() => KINGSROAD.carSwitch(1));
   await K(() => KINGSROAD.step(1 / 60, 60));
   await pg.waitForTimeout(400); await shot('s01_title');
-  check(await K(() => { KINGSROAD.step(1 / 60, 1); return KINGSROAD.S.buttons.some(b => b.id === 'pass') && KINGSROAD.S.buttons.find(b => b.id === 'ai_soon').disabled; }), 'shogi menu: PASS & PLAY open, VS COMPUTER not yet');
+  check(await K(() => { KINGSROAD.step(1 / 60, 1); return ['pass', 'ai', 'camp', 'kanji'].every(id => KINGSROAD.S.buttons.some(b => b.id === id)); }), 'shogi menu: LESSONS, PASS & PLAY, PIECES, VS COMPUTER');
   check(await K(() => KINGSROAD.button('pass')), 'PASS & PLAY');
   const st = await K(() => ({ v: KINGSROAD.S.session.variant, files: KINGSROAD.L.grid.files, n: KINGSROAD.S.session.legal().length }));
   check(st.v === 'shogi' && st.files === 9 && st.n === 30, 'a 9 x 9 shogi game with 30 opening moves ' + JSON.stringify(st));
@@ -90,6 +90,27 @@ const path = require('path');
   // a pawn drop that would mate is not allowed
   await K(() => { KINGSROAD.startGame(new Session('shogi', '3lkl3/9/4G4/9/9/9/9/9/4K4 b P 1', 'pass')); KINGSROAD.step(1 / 60, 10); });
   check(await K(() => !KINGSROAD.S.session.legal().some(m => KINGSROAD.S.session.pos.moveId(m) === 'P*5b')), 'no checkmate by dropping a pawn');
+
+  // vs computer: the shogi menu opens the setup with Sente / Gote, the computer answers your move
+  await K(() => { KINGSROAD.toTitle(); KINGSROAD.carSwitch(1); KINGSROAD.step(1 / 60, 60); });
+  check(await K(() => KINGSROAD.button('ai') && KINGSROAD.S.setup && KINGSROAD.S.setup.vid === 'shogi'), 'shogi VS COMPUTER opens the setup');
+  await K(() => KINGSROAD.step(1 / 60, 50)); await pg.waitForTimeout(200); await shot('s13_setup');
+  await K(() => { KINGSROAD.button('side1'); KINGSROAD.button('level1'); KINGSROAD.step(1 / 60, 2); KINGSROAD.button('start_ai'); });
+  check(await K(() => { const s = KINGSROAD.S.session; return s.variant === 'shogi' && s.mode === 'ai' && s.meta.human === 1 && s.meta.level === 1 && KINGSROAD.S.orient === 1; }), 'playing Gote against Squire, board turned round');
+  // the computer (Sente) moves first
+  for (let i = 0; i < 40 && await K(() => KINGSROAD.S.session.moves.length < 1); i++) await K(() => KINGSROAD.step(1 / 60, 15));
+  check(await K(() => KINGSROAD.S.session.moves.length === 1 && KINGSROAD.S.session.turn === 1), 'the computer opened the game');
+  await K(() => KINGSROAD.move('3c3d'));
+  for (let i = 0; i < 40 && await K(() => KINGSROAD.S.session.moves.length < 3); i++) await K(() => KINGSROAD.step(1 / 60, 15));
+  check(await K(() => KINGSROAD.S.session.moves.length === 3), 'the computer answered');
+  await K(() => KINGSROAD.step(1 / 60, 40)); await pg.waitForTimeout(200); await shot('s14_vs_computer');
+  check(await K(() => { KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 30); return JSON.parse(localStorage.getItem('kingsroad.v1')).games['shogi.ai'].moves.length === 3; }), 'the game is saved as shogi.ai');
+  await pg.waitForTimeout(100); await shot('s15_title_continue_ai');
+  // winning: remembered as shogi.<level>, no chess piece set
+  await K(() => { KINGSROAD.startGame(new Session('shogi', '4k4/9/4P4/9/9/9/9/9/4K4 b G 1', 'ai', { level: 0, human: 0 })); KINGSROAD.step(1 / 60, 10); KINGSROAD.move('G*5b'); KINGSROAD.step(1 / 60, 120); });
+  check(await K(() => { const b2 = JSON.parse(localStorage.getItem('kingsroad.v1')).beaten || {}; return !b2.beginner && !KINGSROAD.S.over.unlock; }), 'a made-up position win counts for nothing');
+  await K(() => { KINGSROAD.S.over = null; const s = new Session('shogi', null, 'ai', { level: 0, human: 0 }); s.result = { winner: 0, reason: 'checkmate' }; KINGSROAD.startGame(s); });
+  check(await K(() => { const b2 = JSON.parse(localStorage.getItem('kingsroad.v1')).beaten || {}; return b2['shogi.beginner'] && !b2.beginner && !KINGSROAD.S.over.unlock; }), 'beating Pupil at shogi is remembered apart from chess');
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no errors');
   await b.close();

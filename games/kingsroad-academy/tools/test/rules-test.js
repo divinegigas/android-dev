@@ -426,7 +426,13 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     const L6 = LESSONS.shogi;
     eq(L6.length, 6, 'six shogi lessons');
     ok(L6.every((d, i) => d.id === 's0' + (i + 1) && d.tier === 1), 'shogi lessons s01-s06, all Tier 1');
-    ok(L6.every(d => d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'every shogi lesson has real-game situations');
+    ok(L6.slice(0, 5).every(d => d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'shogi lessons 1-5 have real-game situations');
+    ok(L6[5].steps.some(st => st.game === 0), 'shogi lesson 6 is a real game against Pupil');
+    const run6 = new LessonRun('shogi', L6[5]);
+    while (run6.kind !== 'game') run6.next();
+    ok(run6.session.mode === 'ai' && run6.side === 0 && run6.session.meta.level === 0, 'the shogi boss game: you play Sente against Pupil');
+    // the handicap: Gote has no rook and no bishop
+    ok(!/[rb]/.test(run6.session.pos.toString().split(' ')[0]) && run6.session.legal().length === 30, 'two-piece handicap: Gote without rook and bishop');
     ok(L6.every(d => d.steps.every(st => !st.fen || new Shogi(st.fen))), 'every shogi lesson position loads');
     const cs = campaignState('shogi', {});
     ok(cs.nodes[0].open && !cs.nodes[1].open && cs.nodes[5].skip, 'shogi map: lesson 1 open, the boss can be skipped to');
@@ -442,6 +448,47 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     const chk = ['8i9i', '9a8a', '9i8i', '8a9a'];
     for (let i = 0; i < 3; i++) chk.forEach(id => c.play(id));
     ok(c.result && c.result.winner === 1 && c.result.reason === 'perpetual', 'perpetual check loses ' + JSON.stringify(c.result));
+  }
+  // ---------------------------------------------------------------- the shogi computer player
+  {
+    const { Shogi } = require(path.resolve(__dirname, '../../www/shogi.js'));
+    const { sp } = require(path.resolve(__dirname, '../../www/lessons-shogi.js'));
+    const lv = i => CFG.aiLevels[i];
+    // hash: the same after a move and its undo, different with a different hand, equal for transpositions
+    const p = new Shogi(), h0 = p.hash();
+    for (const m of p.legalMoves()) { p.aiDo(m); p.aiUndo(); }
+    eq(p.hash(), h0, 'shogi hash unchanged after do/undo');
+    const a = new Shogi(), b = new Shogi();
+    ['7g7f', '3c3d', '2g2f'].forEach(id => a.make(a.parseMove(id)));
+    ['2g2f', '3c3d', '7g7f'].forEach(id => b.make(b.parseMove(id)));
+    eq(a.hash(), b.hash(), 'shogi hash: same position by another move order');
+    ok(new Shogi(sp('K5i k5a', 'P')).hash() !== new Shogi(sp('K5i k5a')).hash(), 'shogi hash counts the hand');
+    // the evaluation is the same from either side of a mirrored position, and pieces in hand count
+    const e0 = new Shogi().evaluate(), e1 = new Shogi(Shogi.START.replace(' b ', ' w ')).evaluate();
+    eq(e0, e1, 'shogi evaluation is symmetric at the start');
+    ok(new Shogi(sp('K5i k5a', 'R')).evaluate() > 800, 'a rook in hand is worth a lot');
+    ok(new Shogi(sp('K5i k5a +R5e')).evaluate() > new Shogi(sp('K5i k5a R5e')).evaluate(), 'a dragon beats a rook');
+    // finds a drop mate in one at every level that doesn't blunder on purpose
+    const mate = sp('k5a P5c K5i', 'G');
+    for (const i of [2, 3]) {
+      const s = aiThinkNow(new Shogi(mate), lv(i), [], () => 0.5);
+      eq(s.best && new Shogi(mate).moveId(s.best), 'G*5b', `${lv(i).name} finds the head-gold drop mate`);
+    }
+    // takes a free rook
+    const free = sp('k1a K9i S5h r5g');
+    eq(new Shogi(free).moveId(aiThinkNow(new Shogi(free), lv(2), [], () => 0.5).best), '5h5g', 'Knight takes a hanging rook');
+    const t0 = Date.now(), s3 = aiThinkNow(new Shogi(), lv(2), []);
+    ok(s3.best && Date.now() - t0 < 3000, 'Knight answers the opening quickly ' + (Date.now() - t0) + 'ms');
+    // a short game Knight vs Pupil, all moves legal, ends in a win for Knight
+    const g = new Session('shogi', null, 'ai', { level: 0, human: 1 });
+    let r = 0;
+    while (!g.result && g.moves.length < 400) {
+      const L = g.turn === 0 ? 2 : 0, st = aiThinkNow(new Shogi(g.pos.toString()), lv(L), g.pos.historyHashes(), () => ((r = (r * 9301 + 49297) % 233280) / 233280));
+      const m = g.legal().find(x => g.pos.sameMove(x, st.best));
+      if (!m) break;
+      g.play(m);
+    }
+    ok(g.result && g.result.winner === 0, 'Knight (Sente) beats Pupil in a shogi game: ' + JSON.stringify(g.result) + ' after ' + g.moves.length);
   }
 }
 

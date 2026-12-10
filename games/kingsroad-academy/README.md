@@ -32,7 +32,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    background music ✔; step 3, four piece sets won by beating each computer level ✔.
 4. Shogi ← *now*, in steps: (1) the rules, board, pieces, hands and drops, pass & play ✔; (2) the Basics
    (Tier 1, lessons 1–6) ✔ (moved ahead of the computer, so the moves are learned first); (3) the computer
-   opponent; (4) Tiers 2 and 3.
+   opponent ✔ (VS COMPUTER on the shogi menu, and lesson 6 became a real game against Pupil); (4) Tiers 2 and 3.
 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -48,6 +48,10 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   promotion (optional in the far three ranks, forced where a piece could never move again), nifu, uchifuzume,
   sennichite and perpetual check, SFEN in and out, Western notation (`P-7f`, `Bx2b+`, `N-7c=`, `S*5e`) and USI
   ids (`7g7f`, `8h2b+`, `P*5e`). Board names use `ShogiGrid`: files 9..1 left to right, ranks a..i top to bottom.
+  It also gives the shared AI (`ai.js`) what it needs: a hash with the hands in it, captures for the quiet-down
+  search, and `evaluate()`: material on the board and in hand (`SG_EVAL`, `SG_HAND`), pawns/silvers/knights
+  moving up, and king safety (golds and silvers beside your king are good; enemy pieces near it, and pieces in the
+  enemy's hand, are danger that grows as it piles up).
 - `www/lessons-shogi.js`: the shogi lessons as data (`LESSONS.shogi`), the chess format with shogi squares and
   move ids. Positions are written with `sp('K5i G4i p5c', 'GS')` (pieces on squares, then Sente's hand).
 - `www/art-shogi.js`: how shogi looks: the board (crimson frame, kaya wood, ruled lines, star points) and the
@@ -77,11 +81,13 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   for promotion, a big original victory fanfare for checkmate (a march-tempo brass call: a triplet run up into a stab, again a step higher, then a long high note over the full band with a snare roll, cymbal crash and timpani; rendered just after the first tap so that tap stays instant), a soft chord for draws.
 - `tools/test/rules-test.js`: rules tests (perft on five standard positions, every draw rule, special moves, SAN,
   save/restore, hex geometry; shogi perft from the start, promotion, drops, nifu, uchifuzume, sennichite,
-  perpetual check, notation).
+  perpetual check, notation; the shogi AI: hashes, evaluation, drop mates, and a Knight vs Pupil game).
 - `tools/test/shogi-lessons-smoke.js <folder>`: the shogi Basics played through on the real screen (map, every
-  lesson, a wrong answer and a hint, drops from the hand row, the promote picker, the tier ceremony).
+  lesson, a wrong answer and a hint, drops from the hand row, the promote picker, the lesson 6 game against
+  Pupil won by following HINT, TRY AGAIN after a loss, the tier ceremony).
 - `tools/test/shogi-smoke.js <folder>`: shogi pass & play in headless Chromium: the menu, a promotion, captures
-  flying into the hand, a drop, kanji and flipped boards, the move list, save and continue, a drop checkmate.
+  flying into the hand, a drop, kanji and flipped boards, the move list, save and continue, a drop checkmate,
+  VS COMPUTER (the setup with Sente / Gote, the computer moving first, saving, wins remembered as `shogi.<level>`).
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,
   Scholar's mate and the show, undo, castling, check, flip, promotion, stalemate, save and continue) with screenshots.
 - `tools/test/ai-smoke.js <folder>`: a game against the computer in headless Chromium: setup panel, frame gaps
@@ -293,13 +299,24 @@ piece in hand mates. In lessons your hand is a row under the instruction card (Y
    safe retreat.
 3. **Gold & King**: the six-way bodyguard, the king. Situations: the unguarded capture; answer a check by
    taking the checker.
-4. **Rook & Bishop**: the long-range pieces. Situations: P-7f opens the bishop; a pawn takes the attacking bishop.
-5. **Promotion**: the zone, the picker, tokin, dragon and horse, forced promotion. Situations: promote the pawn;
-   promote the bishop.
-6. **Drops & Checkmate** (the boss): captures go to your hand, drops, nifu and dead-end squares, the head-gold
-   mate. Situations: gold or silver; the smothered knight drop; a free rook or checkmate.
-The puzzle checker verifies the shogi situations with a small material search (two plies plus captures), since
-shogi has no engine yet. Shogi tiers have no board reward; their ceremony is saved as `shogi.tier1`.
+4. **Rook & Bishop** (and promotion): the long-range pieces; then the zone, the picker, tokin, dragon and horse,
+   forced promotion, a dragon warm-up. Situations: P-7f opens the bishop; a pawn takes the attacking bishop;
+   promote the pawn; promote the bishop.
+5. **Drops & Checkmate**: captures go to your hand, drops, nifu and dead-end squares, the head-gold mate.
+   Situations: gold or silver; the smothered knight drop; a free rook or checkmate.
+6. **First Game** (the boss): a real game against Pupil, who plays with a two-piece handicap (no rook, no bishop:
+   a real shogi custom), with tips first. HINT (the computer's suggestion, "DROP THE GOLD" for drops) and UNDO
+   each cost a star. Losing offers TRY AGAIN. (Promotion used to be its own lesson; it joined Rook & Bishop to
+   make room for the game.)
+The puzzle checker verifies the shogi situations with a small material search (two plies plus captures).
+Shogi tiers have no board reward; their ceremony is saved as `shogi.tier1`.
+
+### Shogi vs computer
+VS COMPUTER on the shogi menu: play Sente or Gote (or random) against the same four levels as chess (Pupil,
+Squire, Knight, Master), with the same search (`ai.js`) and shogi's own evaluation. The level and side are saved
+apart from chess (`shogiAiLevel`, `shogiAiSide`), the game under `shogi.ai`. Beating a level from the normal start
+is remembered as `beaten['shogi.<level>']` (shown as ✓ BEATEN); it wins no chess piece set. In self-play tests Master beat
+Knight, Knight beat Squire and Pupil, and Squire beat Pupil, every game.
 
 ### Rules notes
 - Threefold repetition and the fifty-move rule end the game automatically (no claim button). Positions count as

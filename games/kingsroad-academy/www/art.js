@@ -620,7 +620,7 @@ function toTitle() {
 /** A fresh game with the same settings as the current one (pass & play, or the same computer level and side). */
 function newGame() {
   const old = S.session;
-  if (old && old.mode === 'ai') { startAIGame(old.meta.level, old.meta.pick); return; }
+  if (old && old.mode === 'ai') { startAIGame(old.meta.level, old.meta.pick, old.variant); return; }
   startPass(old ? old.variant : 'chess');
 }
 /** A fresh pass & play game of chess or shogi. */
@@ -632,11 +632,11 @@ function toggleKanji() {
   if (ART) ART = makeArt();
   sfx('slash', 0.5); buzz(15);
 }
-/** side: 0 white, 1 black, 2 random. */
-function startAIGame(level, side) {
+/** side: 0 white (sente), 1 black (gote), 2 random. vid: 'chess' or 'shogi'. */
+function startAIGame(level, side, vid = 'chess') {
   const human = side === 2 ? (Math.random() < 0.5 ? 0 : 1) : side;
-  storeGame('chess.ai', null);
-  startGame(new Session('chess', null, 'ai', { level, human, pick: side }));
+  storeGame(vid + '.ai', null);
+  startGame(new Session(vid, null, 'ai', { level, human, pick: side }));
   sfx('castle', 0.8);
 }
 
@@ -854,12 +854,14 @@ function lessonHint() {
   if (run.kind === 'game') {
     const s = S.session;
     if (s.result || !humanTurn() || Ls.hint) { sfx('nope'); return; }
-    const found = aiThinkNow(new Chess(s.pos.toString()), CFG.lessonHintLevel, s.pos.historyHashes()).best;
+    const found = aiThinkNow(new VARIANTS[s.variant](s.pos.toString()), CFG.lessonHintLevel, s.pos.historyHashes()).best;
     const m = found && s.legal().find(x => s.pos.sameMove(x, found));
     if (!m) return;
     run.slips++;
-    Ls.hint = { from: m.from, to: m.to, t0: S.now };
-    showToast('TRY THIS', PAL.goldLight); sfx('tick');
+    const [hf, ht] = moveCells(s.pos.moveId(m));
+    Ls.hint = { from: hf, to: ht, t0: S.now };
+    if (m.drop || m.promo) Ls.msg = { text: m.drop ? `Try dropping the ${SHOGI_NAMES[SG_LETTERS[m.drop]].toLowerCase()} from your hand on ${G9.name(m.to)}.` : 'Try this move, and promote.', t0: S.now, hint: true };
+    showToast(m.drop ? 'DROP THE ' + SHOGI_NAMES[SG_LETTERS[m.drop]].toUpperCase() : m.promo ? 'TRY THIS · PROMOTE' : 'TRY THIS', PAL.goldLight); sfx('tick');
     return;
   }
   const id = run.hint();
@@ -1369,7 +1371,7 @@ function beginOver(instant) {
   };
   // a first win against a computer level wins its piece set
   // (a lesson ending played from a made-up position doesn't count: only full games from the start)
-  if (isAI() && r.winner !== null && r.winner === S.session.meta.human && S.session.variant === 'chess' && (!S.lesson || S.session.start === Chess.START)) S.over.unlock = recordWin(S.session.meta.level | 0);
+  if (isAI() && r.winner !== null && r.winner === S.session.meta.human && (!S.lesson || S.session.start === VARIANTS[S.session.variant].START)) S.over.unlock = recordWin(S.session.meta.level | 0, S.session.variant);
   if (S.over.unlock) setTimeoutFx((instant ? 0 : CFG.overDelay) + 2.2, () => { sfx('star2'); buzz([30, 40, 30]); });
 }
 function updateOver(dt) {
@@ -1541,12 +1543,12 @@ function drawTitle(c) {
     if (T.id === 'shogi') {
       const sst = campaignState('shogi', SAVE.lessons), scur = sst.current >= 0 ? LESSONS.shogi[sst.current] : null;
       item('camp', 'LESSONS', `★ ${mapStarTotal(sst)}${scur ? ` · NEXT: ${scur.title.toUpperCase()}` : ' · BASICS DONE'}`, () => openMap(undefined, 'shogi'), !saved);
+      item('ai', 'VS COMPUTER', 'FOUR LEVELS · PUPIL TO MASTER', () => { S.setup = { t0: S.now, level: SAVE.shogiAiLevel, side: SAVE.shogiAiSide, vid: 'shogi' }; sfx('click'); });
       item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('shogi'));
       item('kanji', 'PIECES', SAVE.shogiKanji ? 'KANJI · TAP FOR LEARNER ICONS' : 'LEARNER ICONS · TAP FOR KANJI', toggleKanji);
-      uiButton(c, 'ai_soon', [x0 + i * stepX, y, bw, bh], 'VS COMPUTER', 21 * u, { sub: 'COMING SOON', disabled: true, enter: enter(0.05 + i * 0.05) }, null);
     } else {
       item('camp', 'CAMPAIGN', `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · NEXT: ${cur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'chess'), !saved);
-      item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE SETS', () => { S.setup = { t0: S.now, level: SAVE.aiLevel, side: SAVE.aiSide }; sfx('click'); });
+      item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE SETS', () => { S.setup = { t0: S.now, level: SAVE.aiLevel, side: SAVE.aiSide, vid: 'chess' }; sfx('click'); });
       item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('chess'));
       item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', openStyle);
     }
@@ -1604,13 +1606,20 @@ function drawSetup(c) {
   // side
   uiTag(c, 'YOU PLAY', lx, top + 84 * u, 11 * u, { ang: -0.04, bg: T.main, color: T.on });
   const sw = 92 * u, sgap = 12 * u, sy = top + 102 * u, sh = 88 * u;
-  ['WHITE', 'BLACK', 'RANDOM'].forEach((name, i) => {
+  const sgS = st.vid === 'shogi';
+  // the two kings: a shogi Gote king points down the board, at you
+  const king = (side, x, y, s) => {
+    if (!sgS) { c.drawImage(ART.big[side ? 'k' : 'K'], x, y, s, s); return; }
+    if (!side) { c.drawImage(shogiBig('K'), x, y, s, s); return; }
+    c.save(); c.translate(x + s / 2, y + s / 2); c.rotate(Math.PI); c.drawImage(shogiBig('k'), -s / 2, -s / 2, s, s); c.restore();
+  };
+  (sgS ? ['SENTE', 'GOTE', 'RANDOM'] : ['WHITE', 'BLACK', 'RANDOM']).forEach((name, i) => {
     const x = lx + i * (sw + sgap), on = st.side === i, pr = S.pressed === 'side' + i, a = in_(i * 0.04);
     c.save(); c.globalAlpha = a; c.translate((1 - a) * 40 * u + (pr ? 2 * u : 0), pr ? 2 * u : 0);
     const state = on ? 'on' : 'off'; uiCard(c, x, sy, sw, sh, state, 8 * u);
     const ks = 52 * u;
-    if (i < 2) c.drawImage(ART.big[i ? 'k' : 'K'], x + (sw - ks) / 2, sy + 4 * u, ks, ks);
-    else { c.drawImage(ART.big.K, x + sw / 2 - ks * 0.78, sy + 6 * u, ks * 0.85, ks * 0.85); c.drawImage(ART.big.k, x + sw / 2 - ks * 0.08, sy + 6 * u, ks * 0.85, ks * 0.85); }
+    if (i < 2) king(i, x + (sw - ks) / 2, sy + 4 * u, ks);
+    else { king(0, x + sw / 2 - ks * 0.78, sy + 6 * u, ks * 0.85); king(1, x + sw / 2 - ks * 0.08, sy + 6 * u, ks * 0.85); }
     headText(c, name, x + sw / 2, sy + sh - 15 * u, 14 * u, { align: 'center', color: uiInk(state)[0], spacing: 1.5 * u });
     c.restore();
     S.buttons.push({ id: 'side' + i, r: [x, sy, sw, sh], fn: () => { st.side = i; sfx('tick'); } });
@@ -1626,7 +1635,9 @@ function drawSetup(c) {
     headText(c, lv.name.toUpperCase(), x + 18 * u, y + 19 * u, 21 * u, { color: ink, spacing: 1 * u });
     text(c, lv.desc, x + 18 * u, y + 38 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: soft });
     // the boss challenge: beat this level once to win a piece set
-    const set = COSMETICS.pieces.find(p => p.level === lv.id), won = SAVE.beaten[lv.id];
+    const set = !sgS && COSMETICS.pieces.find(p => p.level === lv.id), won = SAVE.beaten[(sgS ? 'shogi.' : '') + lv.id];
+    if (sgS) text(c, won ? '✓ BEATEN' : i === 0 ? 'SENTE MOVES FIRST' : '', x + 18 * u, y + 54 * u, 9.5 * u,
+      { align: 'left', font: F_UI, weight: 600, color: on ? T.deep : T.main, spacing: 0.8 * u });
     if (set) text(c, won ? `✓ BEATEN · ${set.name.toUpperCase()} PIECES WON` : `BEAT IT TO WIN ${set.name.toUpperCase()} PIECES`, x + 18 * u, y + 54 * u, 9.5 * u,
       { align: 'left', font: F_UI, weight: 600, color: on ? T.deep : T.main, spacing: 0.8 * u });
     uiPips(c, x + w - 66 * u, y + 22 * u, i + 1, 4, on ? UI_INK : T.main, on ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.18)');
@@ -1634,8 +1645,9 @@ function drawSetup(c) {
     S.buttons.push({ id: 'level' + i, r: [x, y, w, lh], fn: () => { st.level = i; sfx('tick'); } });
   });
   uiButton(c, 'start_ai', [lx + 30 * u, top + 552 * u, W - lx - 70 * u, 58 * u], 'PLAY  ▶', 28 * u, { accent: true, align: 'center', enter: in_(0.35) }, () => {
-    SAVE.aiLevel = st.level; SAVE.aiSide = st.side; saveNow();
-    startAIGame(st.level, st.side);
+    if (sgS) { SAVE.shogiAiLevel = st.level; SAVE.shogiAiSide = st.side; } else { SAVE.aiLevel = st.level; SAVE.aiSide = st.side; }
+    saveNow();
+    startAIGame(st.level, st.side, st.vid || 'chess');
   });
   c.restore();
 }
@@ -2257,6 +2269,12 @@ function drawUnlock(c, o, y, t) {
   }
 }
 const BIGCACHE = {};
+/** A big shogi piece for menus (any screen, whatever board is showing). */
+function shogiBig(ch) {
+  const n = Math.round(120 * L.u), k = 'menu.shogi' + ch + (SAVE.shogiKanji ? 'kj' : '');
+  if (!BIGCACHE[k] || BIGCACHE[k].width !== n) BIGCACHE[k] = makeShogiSprite(ch, n);
+  return BIGCACHE[k];
+}
 function makeBigCached(ch) {
   const n = Math.round(120 * L.u);
   const k = L.vid + ch;

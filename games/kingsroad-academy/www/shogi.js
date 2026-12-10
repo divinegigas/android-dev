@@ -302,12 +302,112 @@ class Shogi {
   }
   sameMove(a, b) { return a.from === b.from && a.to === b.to && a.promo === b.promo && a.drop === b.drop; }
 
-  // ------------------------------------------------------------ what the AI player will need (the AI comes in a later step)
+  // ------------------------------------------------------------ what the AI player needs (see ai.js)
   aiMoves() { return this.legalMoves(); }
+  /** Legal captures only, for the "quiet down" search at the end of each line (the promoting one when there's a choice). */
+  aiCaptures() {
+    const me = this.turn, out = [];
+    for (const m of this.pseudoMoves()) {
+      if (!m.cap) continue;
+      if (!m.promo && sgCanPromote(sgKind(m.p)) && (sgZone(me, m.from / 9 | 0) || sgZone(me, m.to / 9 | 0))) continue;
+      this._do(m);
+      if (!this.attacked(this.kings[me], 1 - me)) out.push(m);
+      this._undo();
+    }
+    return out;
+  }
   aiDo(m) { this._do(m); }
   aiUndo() { this._undo(); }
-  historyHashes() { return []; }
+  /** "Pass" a turn (the search's test for an overwhelming position). Shogi has no zugzwang worth fearing. */
+  aiNull() { this.turn = 1 - this.turn; }
+  aiUnnull() { this.turn = 1 - this.turn; }
+  aiNullOk() { return true; }
+  aiDrawn() { return false; }
+  /** No legal move always loses in shogi. */
+  noMovesScore(ply) { return -AI_MATE + ply; }
+  /** Ordering hint: biggest capture with the smallest piece first; promotions next; then drops near the enemy king. */
+  moveOrder(m) {
+    let v = m.cap ? SG_EVAL[sgKind(m.cap)] * 10 - SG_EVAL[sgKind(m.p)] / 10 : 0;
+    if (m.promo) v += (SG_EVAL[sgKind(m.p) + SG_UP] - SG_EVAL[sgKind(m.p)]) * 5;
+    return v;
+  }
+  moveKey(m) { return m.drop ? 6561 + m.drop * 81 + m.to : m.from * 81 + m.to + (m.promo ? 13000 : 0); }
+  /** A number that (almost certainly) differs for every different position: pieces, hands, side to move. */
+  hash() {
+    let h1 = this.turn ? 0x2545f491 : 0, h2 = this.turn ? 0x1b873593 : 0;
+    const b = this.board;
+    for (let c = 0; c < 81; c++) { const p = b[c]; if (p) { const i = p * 81 + c; h1 ^= SGZ1[i]; h2 ^= SGZ2[i]; } }
+    for (let side = 0; side < 2; side++) for (let k = 1; k < 8; k++) {
+      const n = this.hand[side][k]; if (!n) continue;
+      const i = 32 * 81 + (side * 8 + k) * 19 + Math.min(n, 18); h1 ^= SGZ1[i]; h2 ^= SGZ2[i];
+    }
+    return (h1 >>> 0) + (h2 & 0x1fffff) * 4294967296;
+  }
+  /** Hashes of every earlier position of this game, so the search can see repetitions coming. */
+  historyHashes() {
+    const moves = this.stack.slice(), out = [];
+    for (let i = moves.length - 1; i >= 0; i--) { this._undo(); out.push(this.hash()); }
+    for (const m of moves) this._do(m);
+    return out;
+  }
+  /** How good the position is for the side to move, in hundredths of a pawn.
+   *  Material on the board and in hand, pieces moving up the board, and king safety: friendly generals
+   *  around your king are good, enemy pieces (and pieces in the enemy's hand) near it are dangerous. */
+  evaluate() {
+    const b = this.board, kings = this.kings;
+    let score = 0;
+    const kx = [kings[0] % 9, kings[1] % 9], ky = [kings[0] / 9 | 0, kings[1] / 9 | 0];
+    const near = [0, 0], defend = [0, 0]; // near[s]: enemy pressure on s's king; defend[s]: s's generals beside it
+    for (let c = 0; c < 81; c++) {
+      const p = b[c];
+      if (!p) continue;
+      const k = sgKind(p), side = sgSide(p), sign = side ? -1 : 1, x = c % 9, y = c / 9 | 0;
+      if (k === SG_K) continue;
+      const adv = side ? 8 - y : y; // ranks moved up from its own back rank (0..8)
+      let v = SG_EVAL[k] + (SG_ADV[k] ? SG_ADV[k][adv] : 0);
+      // distance to the enemy king and to its own king
+      const ek = 1 - side;
+      const de = Math.max(Math.abs(x - kx[ek]), Math.abs(y - ky[ek]));
+      if (kings[ek] >= 0 && de <= 2) near[ek] += SG_ATK[k] * (de <= 1 ? 2 : 1);
+      if (kings[side] >= 0 && (k === SG_G || k === SG_S || k > 8 && k < 13)) {
+        const dk = Math.max(Math.abs(x - kx[side]), Math.abs(y - ky[side]));
+        if (dk <= 1) defend[side] += 2; else if (dk === 2) defend[side] += 1;
+      }
+      score += sign * v;
+    }
+    for (let side = 0; side < 2; side++) {
+      const sign = side ? -1 : 1, h = this.hand[side];
+      let attackers = 0;
+      for (let k = 1; k < 8; k++) if (h[k]) { score += sign * h[k] * SG_HAND[k]; attackers += h[k] * SG_ATK[k]; }
+      // the danger to the OTHER king grows with what I hold in hand (drops attack from anywhere)
+      near[1 - side] += attackers;
+    }
+    for (let side = 0; side < 2; side++) {
+      if (kings[side] < 0) continue;
+      const sign = side ? -1 : 1, ry = side ? 8 - ky[side] : ky[side];
+      let safe = Math.min(defend[side], 6) * 18;
+      safe -= Math.min(near[side] * near[side] * 2, 900); // pressure counts more and more as it piles up
+      if (ry > 2) safe -= 25 * (ry - 2);              // a king wandering up the board
+      safe -= kx[side] === 4 ? 12 : 0;                // a king left on the centre file
+      score += sign * safe;
+    }
+    score += this.turn ? -15 : 15; // having the move
+    return Math.round(this.turn ? -score : score);
+  }
 }
+
+// ------------------------------------------------------------ evaluation tables (for the AI)
+// Board value of each kind: pawn lance knight silver gold bishop rook (king), then the promoted kinds.
+const SG_EVAL = [0, 100, 330, 380, 520, 560, 850, 1000, 0, 560, 560, 560, 560, 0, 1150, 1350];
+// In hand a piece is a little more useful (it can be dropped anywhere)
+const SG_HAND = [0, 115, 360, 410, 560, 600, 920, 1080];
+// How much a piece threatens a king it stands near (or could be dropped near)
+const SG_ATK = [0, 1, 2, 2, 3, 3, 3, 4, 0, 3, 3, 3, 3, 0, 4, 5];
+// Bonus for moving up the board (index: ranks from its own back rank)
+const SG_ADV = { [SG_P]: [0, 0, 0, 5, 10, 20, 30, 40, 0], [SG_S]: [0, 5, 12, 18, 22, 25, 22, 15, 10], [SG_N]: [0, 0, 5, 10, 15, 10, 0, -20, -30], [SG_L]: [5, 0, 0, 0, 0, 0, 0, 0, 0] };
+// random numbers for hash(): piece * 81 + cell, then hand counts
+const SGZ1 = new Int32Array(32 * 81 + 16 * 19), SGZ2 = new Int32Array(32 * 81 + 16 * 19);
+(() => { let x = 0x9e3779b9 | 0; const r = () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return x; }; for (let i = 0; i < SGZ1.length; i++) { SGZ1[i] = r(); SGZ2[i] = r(); } })();
 
 Shogi.id = 'shogi';
 Shogi.title = 'Shogi';

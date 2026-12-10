@@ -331,19 +331,21 @@ function cosmeticOpen(kind, id, lessons, beaten = SAVE.beaten) {
   if (item.tier === undefined) return true;
   return campaignState('chess', lessons).tiers[item.tier].complete;
 }
-/** Records a win against a computer level. Returns the piece set it unlocks if this is the first win, else null. */
-function recordWin(levelIdx) {
+/** Records a win against a computer level. Returns the piece set it unlocks if this is the first win, else null.
+ *  Chess wins piece sets; shogi wins are only remembered (as 'shogi.<level>'). */
+function recordWin(levelIdx, vid = 'chess') {
   const lv = CFG.aiLevels[levelIdx];
-  if (!lv || SAVE.beaten[lv.id]) return null;
-  SAVE.beaten[lv.id] = true; saveNow();
-  return COSMETICS.pieces.find(p => p.level === lv.id) || null;
+  const key = (vid === 'chess' ? '' : vid + '.') + (lv && lv.id);
+  if (!lv || SAVE.beaten[key]) return null;
+  SAVE.beaten[key] = true; saveNow();
+  return vid === 'chess' ? COSMETICS.pieces.find(p => p.level === lv.id) || null : null;
 }
 /** Every star earned in every lesson. */
 function starTotal(lessons) { let n = 0; for (const k in lessons) n += lessons[k].stars || 0; return n; }
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0 };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
