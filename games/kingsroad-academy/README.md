@@ -61,7 +61,7 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   full section with the melody, breakdown) with swing, a shared reverb and per-track tone. Notes are scheduled
   0.3 s ahead. `musicRenderOffline()` renders a track for the tests.
 - `www/audio.js`: sounds, synthesized: wooden knocks for moves, captures and castling, a bell for check, a sparkle
-  for promotion, a brass fanfare for checkmate, a soft chord for draws.
+  for promotion, a big original victory fanfare for checkmate (a march-tempo brass call: a triplet run up into a stab, again a step higher, then a long high note over the full band with a snare roll, cymbal crash and timpani; rendered just after the first tap so that tap stays instant), a soft chord for draws.
 - `tools/test/rules-test.js`: rules tests (perft on five standard positions, every draw rule, special moves, SAN,
   save/restore, hex geometry).
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,

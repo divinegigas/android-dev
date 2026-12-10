@@ -30,7 +30,7 @@ function sfx(name, gain = 1, delay = 0) {
   g.gain.value = gain;
   src.connect(g); g.connect(AUDIO.master);
   src.start(AUDIO.ctx.currentTime + delay);
-  if ((name === 'fanfare' || name === 'drawChord') && typeof musicDuck === 'function') musicDuck(name === 'fanfare' ? 3.5 : 2);
+  if ((name === 'fanfare' || name === 'drawChord') && typeof musicDuck === 'function') musicDuck(name === 'fanfare' ? 4.3 : 2);
 }
 
 function buzz(pattern) {
@@ -110,19 +110,69 @@ function buildSounds() {
       d[s0 + i] += (Math.sin(2 * Math.PI * (98 - 10 * t) * t) * 0.8 + lp * 1.5) * gain * Math.exp(-t * 5);
     }
   };
-  // checkmate fanfare: a royal flourish in C major, ending on a held chord with a timpani roll
-  B.fanfare = make(3.4, (d, r) => {
-    const N = st => 261.63 * Math.pow(2, st / 12);
-    const g = 0.055;
-    // pickup triplet, then the call
-    [[7, 0, 0.11], [7, 0.12, 0.11], [7, 0.24, 0.11], [12, 0.38, 0.42], [7, 0.84, 0.18], [12, 1.04, 0.18], [16, 1.24, 0.3]].forEach(([n, s, l]) => brass(d, r, N(n), s, l, g));
-    // the big chord
-    [0, 4, 7, 12, 16].forEach(n => brass(d, r, N(n), 1.6, 1.7, g * 0.75));
-    [-12].forEach(n => brass(d, r, N(n), 1.6, 1.7, g));
-    for (let k = 0; k < 6; k++) timpani(d, r, 1.6 + k * 0.06, 0.12 * (1 - k / 7));
-    timpani(d, r, 0.38, 0.18); timpani(d, r, 1.24, 0.14);
-    bell(1046.5, 1, 0.06)(d, r, Math.floor(1.6 * r));
-  });
+  // big brass: two detuned saw voices, a bright "bwah" attack that mellows, a small scoop up into the note
+  const horn = (d, r, f, start, len, gain, voices = 2) => {
+    const s0 = Math.floor(start * r), n = Math.floor(len * r), H = f > 600 ? 5 : 7;
+    const ph = new Float64Array(H * 2);
+    for (let i = 0; i < n && s0 + i < d.length; i++) {
+      const t = i / r;
+      const env = Math.min(1, t / 0.018) * (t > len - 0.06 ? Math.max(0, (len - t) / 0.06) : 1) * (0.8 + 0.35 * Math.exp(-t * 9));
+      const bright = 0.35 + 0.65 * Math.exp(-t * 5), scoop = 1 - 0.025 * Math.exp(-t * 40);
+      const vib = 1 + 0.005 * Math.sin(2 * Math.PI * 5.8 * t) * Math.min(1, Math.max(0, t - 0.25) * 2);
+      let v = 0, bp = 1;
+      for (let h = 1; h <= H; h++, bp *= bright) {
+        const a = bp / h;
+        for (let k = 0; k < voices; k++) {
+          ph[h * 2 - 2 + k] += 2 * Math.PI * f * h * scoop * vib * (k ? 1.004 : voices > 1 ? 0.996 : 1) / r;
+          v += Math.sin(ph[h * 2 - 2 + k]) * a * (voices > 1 ? 1 : 2);
+        }
+      }
+      d[s0 + i] += v * 0.5 * gain * env;
+    }
+  };
+  const snare = (d, r, start, gain) => {
+    const s0 = Math.floor(start * r); let hp = 0, prev = 0;
+    for (let i = 0; s0 + i < d.length && i < r * 0.18; i++) {
+      const t = i / r, x = rnd(); hp = 0.7 * (hp + x - prev); prev = x;
+      d[s0 + i] += (hp * 0.8 + Math.sin(2 * Math.PI * 190 * t) * 0.5 * Math.exp(-t * 40)) * gain * Math.exp(-t * 22);
+    }
+  };
+  const crash = (d, r, start, gain) => {
+    const s0 = Math.floor(start * r); let hp = 0, prev = 0;
+    for (let i = 0; s0 + i < d.length; i++) {
+      const t = i / r, x = rnd(); hp = 0.85 * (hp + x - prev); prev = x;
+      d[s0 + i] += hp * gain * Math.exp(-t * 1.6) * Math.min(1, t * 400);
+    }
+  };
+  // victory fanfare (checkmate wins, lesson and tier completes): an original brass call in C major at a
+  // brisk march: a triplet run up into a stab, again a step higher, then a turn into a long held high note
+  // over the full band with a snare roll, a cymbal crash and timpani.
+  // (rendered a moment after the first tap, so that tap stays instant; nothing wins a game that fast)
+  setTimeout(() => { B.fanfare = make(4.2, (d, r) => {
+    const N = st => 261.63 * Math.pow(2, st / 12), g = 0.05, T3 = 0.135;
+    // melody [semitones from middle C, start, length] with a harmony line a third/sixth below
+    const mel = [[7, 0, 0.12], [9, T3, 0.12], [11, T3 * 2, 0.12], [12, 0.42, 0.34],
+      [12, 0.84, 0.12], [14, 0.84 + T3, 0.12], [16, 0.84 + T3 * 2, 0.12], [17, 1.26, 0.34],
+      [16, 1.68, 0.18], [14, 1.9, 0.18], [19, 2.12, 1.9]];
+    const har = [[4, 0, 0.12], [5, T3, 0.12], [7, T3 * 2, 0.12], [7, 0.42, 0.34],
+      [9, 0.84, 0.12], [11, 0.84 + T3, 0.12], [12, 0.84 + T3 * 2, 0.12], [12, 1.26, 0.34],
+      [12, 1.68, 0.18], [11, 1.9, 0.18], [16, 2.12, 1.9]];
+    mel.forEach(([n, s, l]) => horn(d, r, N(n), s, l, g * 1.35));
+    har.forEach(([n, s, l]) => horn(d, r, N(n), s, l, g * 0.6, 1));
+    // band stabs under the long notes, and the bass
+    [[[0, 4, 7], 0.42, 0.3], [[5, 9, 12], 1.26, 0.3], [[7, 11, 14], 1.68, 0.4]].forEach(([ch, s, l]) => ch.forEach(n => horn(d, r, N(n - 12), s, l, g * 0.45, 1)));
+    [[-24, 0.42, 0.34], [-19, 1.26, 0.34], [-17, 1.68, 0.4], [-24, 2.12, 1.9]].forEach(([n, s, l]) => horn(d, r, N(n), s, l, g * 0.9));
+    // the big final chord
+    [0, 4, 7, 12].forEach(n => horn(d, r, N(n), 2.12, 1.9, g * 0.75, 1));
+    [-12, -5].forEach(n => horn(d, r, N(n), 2.12, 1.9, g * 0.6, 1));
+    // drums: hits on the stabs, a roll into the last note, crash and timpani on it
+    [0.42, 1.26].forEach(t => { snare(d, r, t, 0.16); timpani(d, r, t, 0.16); });
+    for (let k = 0; k < 8; k++) snare(d, r, 1.68 + k * 0.055, 0.06 + k * 0.012);
+    crash(d, r, 2.12, 0.16); timpani(d, r, 2.12, 0.22);
+    for (let k = 0; k < 8; k++) timpani(d, r, 2.5 + k * 0.07, 0.07 * (1 - k / 9));
+    // sparkle on top
+    [0, 4, 7, 12, 16].forEach((n, k) => bell(1046.5 * Math.pow(2, n / 12), 1, 0.035)(d, r, Math.floor((2.16 + k * 0.06) * r)));
+   }); }, 600);
   // draw: a calm, slightly wistful chord
   B.drawChord = make(2.6, (d, r) => {
     const N = st => 220 * Math.pow(2, st / 12);
