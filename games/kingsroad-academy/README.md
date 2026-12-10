@@ -32,7 +32,8 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    background music ✔; step 3, four piece sets won by beating each computer level ✔.
 4. Shogi ← *now*, in steps: (1) the rules, board, pieces, hands and drops, pass & play ✔; (2) the Basics
    (Tier 1, lessons 1–6) ✔ (moved ahead of the computer, so the moves are learned first); (3) the computer
-   opponent ✔ (VS COMPUTER on the shogi menu, and lesson 6 became a real game against Pupil); (4) Tiers 2 and 3.
+   opponent ✔ (VS COMPUTER on the shogi menu, and lesson 6 became a real game against Pupil); (4) Tier 2, part 1:
+   lessons 7–10 ✔; (5) Tier 2, part 2: lessons 11–15 and the boss; (6) Tier 3.
 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -84,7 +85,7 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   perpetual check, notation; the shogi AI: hashes, evaluation, drop mates, and a Knight vs Pupil game).
 - `tools/test/shogi-lessons-smoke.js <folder>`: the shogi Basics played through on the real screen (map, every
   lesson, a wrong answer and a hint, drops from the hand row, the promote picker, the lesson 6 game against
-  Pupil won by following HINT, TRY AGAIN after a loss, the tier ceremony).
+  Pupil won by following HINT, TRY AGAIN after a loss, the tier ceremony, then Tier 2 lessons 7–10).
 - `tools/test/shogi-smoke.js <folder>`: shogi pass & play in headless Chromium: the menu, a promotion, captures
   flying into the hand, a drop, kanji and flipped boards, the move list, save and continue, a drop checkmate,
   VS COMPUTER (the setup with Sente / Gote, the computer moving first, saving, wins remembered as `shogi.<level>`).
@@ -106,7 +107,7 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   taken back, a HINT), the review set completing the tier, the map ceremony and USE IT NOW for Neon Arcade.
 - `tools/test/puzzle-check.js [lessonId] [-v]`: the puzzle checker (also run by the APK build). Replays every
   lesson: fens, intro / expected / reply / solution moves all legal, goals met within par, a reply scripted after
-  every check. For Tier 2 and up, and Tier 1's SITUATION steps, the engine (5 plies + captures) scores every move of every puzzle: the answer
+  every check. For Tier 2 and up, and Tier 1's SITUATION steps, the engine (5 plies + captures; 4 for shogi) scores every move of every puzzle: the answer
   must be the best move, and no move left out of `expect` may be just as good (unless the step's glowing squares
   point elsewhere; a mate only counts if it's as fast). A scripted reply much weaker than the best defence is a
   warning, unless the step says `typical: true`. `-v` prints the top moves of each step.
@@ -308,8 +309,20 @@ piece in hand mates. In lessons your hand is a row under the instruction card (Y
    a real shogi custom), with tips first. HINT (the computer's suggestion, "DROP THE GOLD" for drops) and UNDO
    each cost a star. Losing offers TRY AGAIN. (Promotion used to be its own lesson; it joined Rook & Bishop to
    make room for the game.)
-The puzzle checker verifies the shogi situations with a small material search (two plies plus captures).
-Shogi tiers have no board reward; their ceremony is saved as `shogi.tier1`.
+The puzzle checker plays every shogi situation against the shogi engine (4 plies plus captures): the answer
+must be the best move. Shogi tiers have no board reward; their ceremony is saved as `shogi.tier1`.
+
+### Shogi Tier 2: guided puzzles (lessons 7–10 so far)
+Opens once the Basics are done. Each lesson: THE LESSON, a WARM-UP, then SITUATIONS; HINT costs a star.
+7. **Piece Values**: P1 L3 N4 S5 G6 B8 R10, and why a bad trade hurts twice in shogi. Situations: a guarded gold or
+   a free silver; silver for bishop; a gold by the king or a free knight.
+8. **The Fork**: knights fork best (nothing they attack can hit back). Warm-up: a knight drop forks rook and gold.
+   Situations: a bishop drop checks the king and hits the rook ("oute-bisha"), then take it and promote; a knight
+   drop forks king and gold.
+9. **Pins & Skewers**: lance, rook and bishop lines. Warm-up: a pinned silver can't defend its gold. Situations:
+   a bishop-drop skewer of king and rook; a dragon pins a silver, a pawn drop wins it.
+10. **Mate in One**: tsume puzzles. Warm-up: gold drop guarded by a silver. Situations: the dragon cuts off the
+   king, but no mate by a dropped pawn (uchifuzume); promote to mate.
 
 ### Shogi vs computer
 VS COMPUTER on the shogi menu: play Sente or Gote (or random) against the same four levels as chess (Pupil,

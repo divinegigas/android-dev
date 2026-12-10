@@ -424,8 +424,11 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     Object.assign(globalThis, { Shogi });
     require(path.resolve(__dirname, '../../www/lessons-shogi.js'));
     const L6 = LESSONS.shogi;
-    eq(L6.length, 6, 'six shogi lessons');
-    ok(L6.every((d, i) => d.id === 's0' + (i + 1) && d.tier === 1), 'shogi lessons s01-s06, all Tier 1');
+    eq(L6.length, 10, 'ten shogi lessons so far');
+    ok(L6.every((d, i) => d.id === 's' + String(i + 1).padStart(2, '0') && d.tier === (i < 6 ? 1 : 2)), 'shogi lessons s01-s06 are Tier 1, s07-s10 Tier 2');
+    ok(L6.slice(6).every(d => d.steps.some(st => /^SITUATION/.test(st.part || '')) && d.steps.some(st => st.part === 'WARM-UP')), 'every shogi Tier 2 lesson has a warm-up and situations');
+    const cs2 = campaignState('shogi', { s06: { stars: 1 } });
+    ok(cs2.tiers[1].reached && cs2.nodes[6].open && !cs2.nodes[7].open && !cs2.nodes[14].open, 'shogi Tier 2: lesson 7 opens after the Basics; no boss yet');
     ok(L6.slice(0, 5).every(d => d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'shogi lessons 1-5 have real-game situations');
     ok(L6[5].steps.some(st => st.game === 0), 'shogi lesson 6 is a real game against Pupil');
     const run6 = new LessonRun('shogi', L6[5]);

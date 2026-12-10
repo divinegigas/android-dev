@@ -104,6 +104,39 @@ const path = require('path');
   check(await K(() => KINGSROAD.button('reward_ok') && !KINGSROAD.S.map.reward), 'ONWARD closes the ceremony');
   check(await K(() => { const r = JSON.parse(localStorage.getItem('kingsroad.v1')).rewards; return r['shogi.tier1'] && !r.tier1; }), 'the shogi reward is remembered apart from chess');
   await wait(0.3); await shot('sl27_map_after');
+  // Tier 2 (lessons 7-10): open on the map, then every puzzle played through
+  await K(() => KINGSROAD.openMap(undefined, 'shogi')); await wait(0.6);
+  check(await K(() => { const n = KINGSROAD.mapLayout().nodes[6]; return !!n; }), 'shogi map has a lesson 7 node');
+  const SHOTS2 = { 6: { 3: 'sl40_s07_sit1' }, 7: { 2: 'sl41_s08_warmup', 3: 'sl42_s08_bishop', 5: 'sl43_s08_knight' }, 8: { 0: 'sl44_s09_pin', 1: 'sl45_s09_skewer', 5: 'sl46_s09_dragon' }, 9: { 0: 'sl47_s10_tsume', 2: 'sl48_s10_pawnrule' } };
+  for (let li = 6; li < 10; li++) {
+    await K(i => KINGSROAD.startLesson(i, 'shogi'), li);
+    for (let guard = 0; guard < 40; guard++) {
+      const st = await K(() => { const l = KINGSROAD.S.lesson, r = l.run; return { i: r.i, kind: r.kind, phase: l.phase }; });
+      if (st.phase === 'done') break;
+      if (st.phase === 'reply') { await wait(0.5); continue; }
+      const name = SHOTS2[li] && SHOTS2[li][st.i];
+      if (name) { await wait(0.6); await shot(name); }
+      if (st.kind === 'read') { await wait(0.4); await K(() => KINGSROAD.button('l_continue')); continue; }
+      const ids = await K(() => { const r = KINGSROAD.S.lesson.run; return r.kind === 'move' ? [r.answer()] : r.step.solution.slice(r.stepMoves); });
+      for (const id of ids) {
+        if (id.endsWith('+') && id[1] !== '*') {
+          await K(id => { KINGSROAD.tapCell(id.slice(0, 2)); KINGSROAD.tapCell(id.slice(2, 4)); }, id);
+          await wait(0.3);
+          if (await K(() => !!KINGSROAD.S.promo)) await K(() => KINGSROAD.button('promo_yes'));
+        } else await K(id => KINGSROAD.move(id), id);
+        await wait(0.7);
+      }
+      if (li === 8 && st.i === 3) { await wait(0.3); await shot('sl49_s09_check'); }
+      if (li === 9 && st.i === 3) { await wait(0.1); await shot('sl50_s10_mate'); }
+      await wait(1.6);
+    }
+    const r = await K(() => { const l = KINGSROAD.S.lesson; return { phase: l.phase, stars: l.done && l.done.stars }; });
+    check(r.phase === 'done' && r.stars === 3, `shogi lesson ${li + 1} complete (${JSON.stringify(r)})`);
+  }
+  await wait(3); await shot('sl51_s10_complete');
+  check(await K(() => ['s07', 's08', 's09', 's10'].every(id => { const l = JSON.parse(localStorage.getItem('kingsroad.v1')).lessons; return l[id] && l[id].stars === 3; })), 'Tier 2 lessons 7-10 saved');
+  await K(() => KINGSROAD.openMap(9, 'shogi')); await wait(1); await shot('sl52_map_tier2');
+
   // losing the boss game offers TRY AGAIN with the handicap board back
   await K(() => KINGSROAD.startLesson(5, 'shogi')); await wait(0.5);
   for (let i = 0; i < 4 && await K(() => KINGSROAD.S.lesson.run.kind !== 'game'); i++) { await wait(0.5); await K(() => KINGSROAD.button('l_continue')); }
