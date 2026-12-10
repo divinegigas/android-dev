@@ -306,7 +306,11 @@ const path = require('path');
   await shot('49_game_over');
   const rec = await E(() => ({ overlay: GODS.S.overlay, best: GODS.SAVE.bests.egypt, inProgress: !!GODS.SAVE.game.egypt }));
   await E(() => { GODS.tapButton('again'); GODS.step(1 / 60, 30); });
+  const againScreen = await E(() => GODS.S.screen);
+  await shot('49b_again_intro');
+  await E(() => { GODS.tapButton('introgo'); GODS.step(1 / 60, 30); });
   const again = await E(() => ({ overlay: GODS.S.overlay, spins: GODS.game.spinsLeft, moves: GODS.game.movesLeft, score: GODS.game.score }));
+  again.intro = againScreen;
   console.log('game over', JSON.stringify({ over, rec, again }));
   await shot('50_play_again');
   // ---------------------------------------------------------------- the tables: Olympus opens at 20,000 in Egypt, Asgard at 30,000 on Olympus
@@ -344,7 +348,7 @@ const path = require('path');
   await E(() => { GODS.setTheme('egypt'); GODS.step(1 / 60, 5); });
   const tablesOk = higher.china && !higher.noChina && higher.japan && higher.fresh === 'china' && tables.lockedStays && tables.unlocked === 'olympus' && tables2.screen === 'tables' && tables3.theme === 'olympus' && tables3.screen === 'game' && tables3.seen && tables3.spun >= 1 && !tables3.asgardOpen && tables3.asgardAfter;
   console.log('tables', JSON.stringify({ tables, tables2, tables3, higher }), 'ok', tablesOk);
-  const loopOk = menusOk && resumed.s0 === 'title' && resumed.screen === 'game' && first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && !again.overlay && again.moves === 0;
+  const loopOk = menusOk && resumed.s0 === 'title' && resumed.screen === 'game' && first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && again.intro === 'intro' && !again.overlay && again.moves === 0;
   console.log('loop ok', loopOk);
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors');

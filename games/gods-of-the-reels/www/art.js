@@ -2515,6 +2515,8 @@ function drawTwistArt(kind, x, y, n, a) {
   }
 }
 /** Pick a table: count in 3, 2, 1 over the blurred machine, then spin by itself (or carry on a saved game). */
+/** A fresh game: the table's welcome card first (LET'S PLAY then counts in). */
+function showIntro() { S.screen = 'intro'; S.introT0 = S.now; S.overlay = null; sfx('special', 0.5); buzz(15); }
 function startCount() { S.screen = 'count'; S.count = { t0: S.now, n: 0 }; S.sel = -1; S.hint = null; }
 function updateCount() {
   const c = S.count, t = S.now - c.t0, n = Math.floor(t) + 1;
@@ -2755,18 +2757,17 @@ function pressButton(id) {
   if (id === 'play') { S.screen = 'tables'; sfx('special', 0.5); buzz(15); }
   else if (id === 'introgo') { sfx('lever', 0.5); buzz(25); startCount(); }
   else if (id === 'back') { S.screen = S.screen === 'intro' ? 'tables' : 'title'; sfx('pop', 0.5); }
-  else if (id === 'introgo') { sfx('lever', 0.5); buzz(25); startCount(); }
   else if (id.startsWith('table:')) {
     const tid = id.slice(6);
     if (!tableUnlocked(tid, SAVE.bests)) { S.lockShake = { id: tid, t0: S.now }; sfx('bad', 0.5); buzz([30, 30, 30]); return; }
     SAVE.seen[tid] = true; setTheme(tid);
     if (S.game.over) newGame();
-    if (S.game.spins === 0) { S.screen = 'intro'; S.introT0 = S.now; sfx('special', 0.5); buzz(15); } // a new game: explain the table first
+    if (S.game.spins === 0) showIntro(); // a new game: explain the table first
     else { sfx('lever', 0.5); buzz(25); startCount(); }
   }
   else if (id === 'tables') { if (S.overlay === 'over' || !busy()) { if (!S.game.over) saveGame(); S.overlay = null; S.confirm = null; S.screen = 'tables'; sfx('pop', 0.5); } }
   else if (id === 'spin') doSpin();
-  else if (id === 'again') { if (S.overlay === 'over') { newGame(); startCount(); } }
+  else if (id === 'again') { if (S.overlay === 'over') { newGame(); showIntro(); } }
   else if (id === 'pays') S.overlay = 'pays';
   else if (id === 'closepays') S.overlay = null;
   else if (id === 'skipbig') { if (S.big && S.now - S.big.t0 > 0.8) endBigWin(); }
@@ -2774,7 +2775,7 @@ function pressButton(id) {
     if (busy()) return;
     const g = S.game, started = g.spins > 0 && !g.over;
     if (started && !(S.confirm && S.confirm.id === 'new')) { S.confirm = { id: 'new', t0: S.now }; sfx('tease', 0.3); return; }
-    S.confirm = null; if (started) recordBest(); newGame(); startCount();
+    S.confirm = null; if (started) recordBest(); newGame(); showIntro();
   }
   else if (id === 'gift') giftSpecials();
   else if (id === 'music') { SAVE.music = !SAVE.music; saveNow(); MUSIC.sync(); }
