@@ -332,7 +332,7 @@ const path = require('path');
   await shot('52_tables_new');
   const tables3 = await E(() => {
     const r = {};
-    GODS.tapButton('table:olympus'); GODS.step(1 / 60, 10); r.intro = GODS.S.screen; GODS.tapButton('introgo'); GODS.step(1 / 60, 220); r.theme = GODS.SAVE.table; r.screen = GODS.S.screen; r.seen = !!GODS.SAVE.seen.olympus; r.spun = GODS.game.spins;
+    GODS.tapButton('table:olympus'); GODS.step(1 / 60, 10); r.intro = GODS.S.screen; GODS.tapButton('introgo'); GODS.step(1 / 60, 200); r.picker = GODS.S.overlay; GODS.tapButton('god:zeus'); GODS.step(1 / 60, 20); r.favour = GODS.game.favour; r.theme = GODS.SAVE.table; r.screen = GODS.S.screen; r.seen = !!GODS.SAVE.seen.olympus; r.spun = GODS.game.spins;
     r.asgardOpen = tableUnlocked('asgard', GODS.SAVE.bests);
     GODS.SAVE.bests.olympus = 30500; r.asgardAfter = tableUnlocked('asgard', GODS.SAVE.bests);
     return r;
@@ -346,7 +346,7 @@ const path = require('path');
   await E(() => { GODS.SAVE.bests = { egypt: 25000, olympus: 35000, asgard: 41000 }; GODS.S.screen = 'tables'; GODS.step(1 / 60, 10); });
   await shot('56_five_tables');
   await E(() => { GODS.setTheme('egypt'); GODS.step(1 / 60, 5); });
-  const tablesOk = higher.china && !higher.noChina && higher.japan && higher.fresh === 'china' && tables.lockedStays && tables.unlocked === 'olympus' && tables2.screen === 'tables' && tables3.theme === 'olympus' && tables3.screen === 'game' && tables3.seen && tables3.spun >= 1 && !tables3.asgardOpen && tables3.asgardAfter;
+  const tablesOk = higher.china && !higher.noChina && higher.japan && higher.fresh === 'china' && tables.lockedStays && tables.unlocked === 'olympus' && tables2.screen === 'tables' && tables3.theme === 'olympus' && tables3.picker === 'favour' && tables3.favour === 'zeus' && tables3.screen === 'game' && tables3.seen && tables3.spun >= 1 && !tables3.asgardOpen && tables3.asgardAfter;
   console.log('tables', JSON.stringify({ tables, tables2, tables3, higher }), 'ok', tablesOk);
   const loopOk = menusOk && resumed.s0 === 'title' && resumed.screen === 'game' && first && loop1.moves >= CFG_MIN && loop1.moves <= CFG_MAX && fill.after === fill.before + 1 && ask.asked && !ask.spun && restored && over && rec.overlay === 'over' && rec.best > 0 && !rec.inProgress && again.intro === 'intro' && !again.overlay && again.moves === 0;
   console.log('loop ok', loopOk);

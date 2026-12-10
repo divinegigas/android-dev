@@ -70,6 +70,12 @@ const THEMES = {
     ],
     symNames: ['Olive Branch', 'Lyre', 'Owl', 'Amphora', 'Bronze Helmet', 'Golden Laurel', 'Marble Column', 'Lightning Bolt (WILD)', 'Pomegranate (SCATTER)'],
     wildWord: 'a lightning bolt', scatterWord: 'pomegranate', jackpot: 'GIFTS OF OLYMPUS', column: 'THUNDERSTRIKE!',
+    twist: ['TABLE TWIST: GODS\' FAVOUR', 'Before every spin, pick a god to bless it:', 'ZEUS 2 WILD reels · POSEIDON a tide of one symbol · ATHENA +2 moves'],
+    intro: { name: 'GODS\' FAVOUR', art: 'favour', lines: [
+      'Before every spin, choose a god to bless it:',
+      'ZEUS: thunderbolts turn 2 reels WILD.',
+      'POSEIDON: the board floods with one symbol.',
+      'ATHENA: wisdom gives you +2 MOVES. Choose well!'] },
     sky: ['#0a1440', '#2a3a8a', '#7a5ab0', '#e08ab0', '#ffd0a0'], hill: '#2a2050', ground: '#181030', scenery: 'temple',
     dawn: ['#101a5a', '#4a3aa0', '#a070e0', '#f0e0ff'], burst: '#fff07a',
     board: ['#140a30', '#3a2a7a', '#4a3a92'], band: ['#0a1a4a', '#1e3a8a', '#0a1a4a'], gem: '#e8e8ff',
@@ -163,6 +169,7 @@ const S = {
   spinA: [],                             // per reel: a spin animation in progress { t0, dur, from, to, mini }
   meterShown: new Array(NREELS).fill(0), // meters fill smoothly
   pipFx: new Array(NREELS).fill(-10), lockFx: new Array(NREELS).fill(-10), sealFx: new Array(NREELS).fill(-10),
+  bolts: [], tideHit: {}, flash: 0, favFx: null, favShow: null, lastGod: null, // Gods' Favour (Mount Olympus)
   winShow: null,                         // payline wins being celebrated { wins, t0, points }
   timers: [],                            // things to do a little later { at, fn }
   overlay: null,                         // null | 'pays' | 'over'
@@ -1300,6 +1307,7 @@ function startPhase(ph) {
   else if (ph.kind === 'reels') beginReels(ph);
   else if (ph.kind === 'jackpot') beginJackpot(ph);
   else if (ph.kind === 'gift') beginGift(ph);
+  else if (ph.kind === 'favour') beginFavour(ph);
 }
 /** A full spin: columns stop left to right; a column that could finish a line (or a scatter run) stops slowly. */
 function beginSpin(ph) {
@@ -1807,6 +1815,11 @@ function drawPieces() {
     return;
   }
   if (ph.kind === 'reels') { for (let i = 0; i < N; i++) if (ph.before[i]) drawPiece(ph.before[i], cellX(i), cellY(i), 1, dim(i)); return; }
+  if (ph.kind === 'favour') { // a god's blessing: the board as it is (Poseidon's tide pieces bob as the wave passes)
+    const cells = S.game.board.cells;
+    for (let i = 0; i < N; i++) if (cells[i]) { const th = S.now - (S.tideHit[i] || -9); drawPiece(cells[i], cellX(i), cellY(i), th < 0.5 ? 1 + 0.3 * Math.sin(th / 0.5 * Math.PI) : 1); }
+    return;
+  }
   if (ph.kind === 'jackpot') {
     const turned = new Map(); ph.transforms.forEach((tr, k) => turned.set(tr.i, [tr, ph.hitAt[k]]));
     for (let i = 0; i < N; i++) {
@@ -2064,6 +2077,7 @@ function drawHud() {
     if (g.spins === 0) { prompt = 'TAP SPIN TO START  ·  THE REELS GIVE YOU MOVES'; loud = true; }
     else if (g.stuck) { prompt = 'NO MOVES ON THE BOARD · SPIN!'; loud = true; }
     else if (g.movesLeft === 0) { prompt = 'OUT OF MOVES · SPIN!'; loud = true; }
+    else if (g.favour && FAVOURS[g.favour] && !S.ph) { const F = FAVOURS[g.favour]; prompt = F.name + '\'S FAVOUR · ' + (g.favour === 'poseidon' && g.tide >= 0 ? 'A TIDE OF ' + THEME.symNames[g.tide].toUpperCase() : F.short); }
     else if (g.board.reels.some(r => r.curse > 0)) { prompt = 'SEALED! MATCH IN ITS REEL 3× TO OPEN IT'; loud = S.now - (S.sealTip || -99) < 10; }
   }
   const pf = S.now - S.promptFx, wob = pf < 0.4 ? Math.sin(pf * 50) * 4 * u * (1 - pf / 0.4) : 0;
@@ -2091,7 +2105,7 @@ function drawHud() {
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 8 · TABLE TWISTS: THE CURSED SARCOPHAGUS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 8 · TABLE TWISTS: GODS\' FAVOUR', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -2245,7 +2259,9 @@ function draw() {
   drawRunGifts();
   drawHint(); drawSelection();
   drawReelOverlays();
+  drawTide();
   ctx.restore();
+  drawBolts();
   if (S.overlay !== 'over' && S.overlay !== 'bigwin') drawFx();
   ctx.restore();
   drawHud();
@@ -2257,6 +2273,7 @@ function draw() {
   drawFlyers();
   if (S.overlay === 'bigwin') { S.buttons = [{ id: 'skipbig', r: [0, 0, L.W, L.H] }]; drawBigWin(); drawFx(); }
   if (S.overlay === 'pays') { S.buttons = [{ id: 'closepays', r: [0, 0, L.W, L.H] }]; drawPays(); }
+  if (S.overlay === 'favour') { S.buttons = []; drawFavour(); }
   if (S.overlay === 'over') { S.buttons = []; drawGameOver(); drawFx(); }
   if (S.screen === 'count') { S.buttons = []; drawCount(); }
 }
@@ -2446,6 +2463,158 @@ function drawTablesScreen() {
   TABLE_ORDER.forEach((id, i) => drawTableCard(id, i, Y(106 + i * 124), 116 * u));
   drawFx();
 }
+// ================================================================== Gods' Favour (Mount Olympus)
+const FAVOURS = {
+  zeus: { name: 'ZEUS', title: 'THUNDERBOLTS', col: '#ffe23a', ring: ['#fff6a0', '#d8a010', '#6a4a00'], short: 'WILD REELS',
+    lines: () => [CFG.zeusBolts + ' reels struck WILD', 'right where they win most'] },
+  poseidon: { name: 'POSEIDON', title: 'THE TIDE', col: '#4ae0f0', ring: ['#c0fbff', '#1aa0c0', '#063a5a'], short: 'A TIDE',
+    lines: () => ['The board floods with the', 'symbol the reels show most'] },
+  athena: { name: 'ATHENA', title: 'WISDOM', col: '#d0a8ff', ring: ['#f4e4ff', '#9a6ae0', '#34145a'], short: '+' + CFG.athenaMoves + ' MOVES',
+    lines: () => ['+' + CFG.athenaMoves + ' MOVES', 'for this spin'] },
+};
+/** A god's medallion: a coloured coin with a gold rim and the god's sign (bolt, trident, owl), drawn in code. */
+function godIcon(god, x, y, r) {
+  const F = FAVOURS[god], u = r / 30;
+  ctx.save(); ctx.translate(x, y);
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = goldGrad(ctx, -r, r); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.86, 0, TAU);
+  const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 0.9); g.addColorStop(0, F.ring[0]); g.addColorStop(0.45, F.ring[1]); g.addColorStop(1, F.ring[2]);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (god === 'zeus') {
+    ctx.beginPath(); ctx.moveTo(4 * u, -22 * u); ctx.lineTo(-11 * u, 3 * u); ctx.lineTo(-1 * u, 3 * u); ctx.lineTo(-6 * u, 22 * u); ctx.lineTo(12 * u, -5 * u); ctx.lineTo(2 * u, -5 * u); ctx.lineTo(9 * u, -22 * u); ctx.closePath();
+    ctx.fillStyle = lin(ctx, 0, -22 * u, 0, 22 * u, ['#ffffff', '#fff27a', '#ffb800']); ctx.fill(); ctx.lineWidth = 2.2 * u; ctx.strokeStyle = '#4a2a00'; ctx.stroke();
+  } else if (god === 'poseidon') {
+    ctx.strokeStyle = '#06283a'; ctx.fillStyle = '#f2fdff';
+    const prong = (px, top) => { ctx.beginPath(); ctx.moveTo(px, -4 * u); ctx.lineTo(px, top + 5 * u); ctx.lineTo(px - 3.5 * u, top + 7 * u); ctx.lineTo(px, top); ctx.lineTo(px + 3.5 * u, top + 7 * u); ctx.lineTo(px, top + 5 * u); };
+    ctx.lineWidth = 6 * u; ctx.strokeStyle = '#06283a';
+    ctx.beginPath(); ctx.moveTo(0, 23 * u); ctx.lineTo(0, -4 * u); ctx.moveTo(-11 * u, -4 * u); ctx.quadraticCurveTo(0, 4 * u, 11 * u, -4 * u); ctx.stroke();
+    [-11, 0, 11].forEach(px => { prong(px * u, px ? -18 * u : -23 * u); ctx.stroke(); });
+    ctx.lineWidth = 3 * u; ctx.strokeStyle = '#f2fdff';
+    ctx.beginPath(); ctx.moveTo(0, 23 * u); ctx.lineTo(0, -4 * u); ctx.moveTo(-11 * u, -4 * u); ctx.quadraticCurveTo(0, 4 * u, 11 * u, -4 * u); ctx.stroke();
+    [-11, 0, 11].forEach(px => { prong(px * u, px ? -18 * u : -23 * u); ctx.stroke(); });
+  } else { // Athena's owl
+    ctx.fillStyle = '#5a3a2a'; ctx.strokeStyle = '#1a0a08'; ctx.lineWidth = 2 * u;
+    ctx.beginPath(); ctx.moveTo(-14 * u, -12 * u); ctx.lineTo(-11 * u, -21 * u); ctx.lineTo(-5 * u, -15 * u); ctx.lineTo(5 * u, -15 * u); ctx.lineTo(11 * u, -21 * u); ctx.lineTo(14 * u, -12 * u);
+    ctx.bezierCurveTo(19 * u, 4 * u, 12 * u, 21 * u, 0, 21 * u); ctx.bezierCurveTo(-12 * u, 21 * u, -19 * u, 4 * u, -14 * u, -12 * u); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c8a07a'; ctx.beginPath(); ctx.ellipse(0, 9 * u, 8 * u, 10 * u, 0, 0, TAU); ctx.fill();
+    for (const ex of [-6.5, 6.5]) {
+      ctx.beginPath(); ctx.arc(ex * u, -6 * u, 6.2 * u, 0, TAU); ctx.fillStyle = '#fff6d0'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex * u, -6 * u, 3.4 * u, 0, TAU); ctx.fillStyle = '#ffb020'; ctx.fill();
+      ctx.beginPath(); ctx.arc(ex * u, -6 * u, 1.8 * u, 0, TAU); ctx.fillStyle = '#100800'; ctx.fill();
+    }
+    ctx.beginPath(); ctx.moveTo(-2.5 * u, -1 * u); ctx.lineTo(2.5 * u, -1 * u); ctx.lineTo(0, 4 * u); ctx.closePath(); ctx.fillStyle = '#ffc040'; ctx.fill();
+  }
+  ctx.restore();
+}
+/** Before a spin on Mount Olympus: three god cards; tap one to spin with their blessing. */
+function drawFavour() {
+  const u = L.u, a = S.now - (S.favT0 || 0), cxm = L.W / 2;
+  ctx.fillStyle = `rgba(4,2,20,${Math.min(0.92, a * 4)})`; ctx.fillRect(0, 0, L.W, L.H);
+  titleRays(cxm, Y(70), 380 * u, 18, 0.05, S.now * 0.1);
+  text(ctx, 'CHOOSE YOUR FAVOUR', cxm, Y(64), 25 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(52), Y(76)), stroke: '#1a0a00', strokeW: 4 * u });
+  text(ctx, 'A GOD OF OLYMPUS BLESSES THIS SPIN', cxm, Y(90), 9.5 * u, { weight: 900, fill: '#e8c87a' });
+  const ids = CFG.favours, h = 132 * u, gap = 16 * u, w = 320 * u, x = cxm - w / 2;
+  ids.forEach((god, i) => {
+    const F = FAVOURS[god], y = Y(116) + i * (h + gap), at = a - 0.08 - i * 0.09;
+    S.buttons.push({ id: 'god:' + god, r: [x, y, w, h] });
+    if (at < 0) return;
+    const k = easeBack(Math.min(1, at / 0.32)), slide = (1 - Math.min(1, at / 0.32)) * (i % 2 ? 1 : -1) * 120 * u;
+    const pressed = S.pressed === 'god:' + god, sc = pressed ? 0.96 : 1;
+    ctx.save(); ctx.translate(cxm + slide, y + h / 2); ctx.scale(sc * (0.9 + 0.1 * k), sc * (0.9 + 0.1 * k)); ctx.translate(-cxm, -y - h / 2);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 + 0.12 * Math.sin(S.now * 3 + i * 2);
+    ctx.drawImage(SPR.aura, x - 20 * u, y - 20 * u, w + 40 * u, h + 40 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    rrect(ctx, x, y, w, h, 16 * u); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
+    rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 13 * u); ctx.fillStyle = lin(ctx, x, y, x + w, y + h, [F.ring[2], '#0e0a2a', '#140a36']); ctx.fill();
+    ctx.save(); rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 13 * u); ctx.clip(); titleRays(x + 66 * u, y + h / 2, 140 * u, 12, 0.06, S.now * 0.25 + i); ctx.restore();
+    godIcon(god, x + 66 * u, y + h / 2, 46 * u * (1 + 0.03 * Math.sin(S.now * 3 + i)));
+    const tx = x + 208 * u;
+    fitText(ctx, F.name, tx, y + 32 * u, 26 * u, 190 * u, { font: F_TITLE, fill: goldGrad(ctx, y + 20 * u, y + 44 * u), stroke: '#1a0a00', strokeW: 4 * u });
+    text(ctx, F.title, tx, y + 56 * u, 11 * u, { weight: 900, fill: F.col, stroke: '#0a0418', strokeW: 2.5 * u });
+    F.lines().forEach((ln, n) => text(ctx, ln, tx, y + 82 * u + n * 18 * u, n ? 10 * u : 11.5 * u, { weight: n ? 700 : 900, fill: n ? '#e8dcc0' : '#ffffff' }));
+    if (S.lastGod === god) text(ctx, 'LAST PICK', x + 66 * u, y + h - 12 * u, 7.5 * u, { weight: 900, fill: '#e8c87a' });
+    ctx.restore();
+  });
+  button('favourno', 'NOT YET', cxm - 60 * u, Y(116) + 3 * (h + gap) + 4 * u, 120 * u, 34 * u);
+}
+/** The blessing, right after the reels land: Zeus's bolts, Poseidon's wave, Athena's moves. */
+function beginFavour(ph) {
+  const u = L.u, F = FAVOURS[ph.god]; S.favFx = { god: ph.god, t0: S.now, ph };
+  if (ph.god === 'zeus') {
+    banner('ZEUS STRIKES!', ph.ks.length + ' REELS TURN WILD'); sfx('thunder', 0.35, 0.7); S.shake = Math.max(S.shake, 4 * u);
+    ph.ks.forEach((k, n) => later(1.3 + n * 0.45, () => { // after the banner, so every strike is seen
+      if (S.ph !== ph) return;
+      const pts = [], x1 = reelCX(k), y1 = reelCY(k); let x = x1 + rand(-40, 40) * u, y = Y(0);
+      for (let j = 0; j <= 9; j++) { const f = j / 9; pts.push([x + (x1 - x) * f + (j && j < 9 ? rand(-14, 14) * u : 0), y + (y1 - y) * f]); }
+      S.bolts.push({ pts, t0: S.now });
+      const rv = S.rv.slice(); rv[k] = ph.after[k]; S.rv = rv;
+      sfx('thunder', 0.8); later(0.05, () => sfx('wildconv', 0.6)); buzz([60, 30, 90]);
+      S.shake = Math.max(S.shake, 10 * u); S.flash = S.now; S.reelFx[k] = S.now; S.hitFx[k] = S.now;
+      sparkle(x1, y1, '#fff27a', 36); sparkle(x1, y1, '#ffffff', 18);
+      floater('WILD!', x1, y1, '#ffe23a', 18, 1.3);
+    }));
+    ph.dur = 1.3 + ph.ks.length * 0.45 + 0.7;
+  } else if (ph.god === 'poseidon') {
+    banner('POSEIDON\'S TIDE', 'THE BOARD FLOODS WITH ' + THEME.symNames[ph.sym].toUpperCase());
+    sfx('shuffle', 0.7, 0.7); later(0.2, () => sfx('scatter', 0.45, 0.8)); buzz([30, 40, 30]);
+    const b = S.game.board, cells = []; for (let i = 0; i < N; i++) if (b.cells[i] && b.cells[i].s === ph.sym) cells.push(i);
+    cells.forEach(i => later(0.25 + (cy(i) / H) * 0.8, () => { if (S.ph === ph) { sparkle(cellX(i), cellY(i), F.col, 5); S.tideHit[i] = S.now; } }));
+    later(1.1, () => { if (S.ph === ph) floater(ph.count + ' ' + THEME.symNames[ph.sym].toUpperCase() + 'S!', L.W / 2, L.by + L.bh * 0.5, F.col, 20, 1.3); });
+    ph.dur = 1.9;
+  } else {
+    banner('ATHENA\'S WISDOM', '+' + ph.moves + ' MOVES FOR THIS SPIN');
+    sfx('bell', 0.6); buzz([20, 20, 40]);
+    later(0.35, () => {
+      if (S.ph !== ph) return;
+      S.hud.moves += ph.moves; S.movesFx = S.now; sfx('charge', 0.6, 1.3); sfx('coin', 0.5, 1.2);
+      floater('+' + ph.moves + ' MOVES!', L.W / 2 + 120 * u, Y(128), '#8affc0', 18, 1.4);
+      sparkle(L.W / 2 + 132 * u, Y(118), F.col, 30); sparkle(L.W / 2 + 132 * u, Y(118), '#8affc0', 20);
+    });
+    ph.dur = 1.3;
+  }
+  // the god's medallion rises over the board while the blessing plays
+  S.favShow = { god: ph.god, t0: S.now, dur: ph.dur };
+}
+/** Zeus's lightning (with a white flash) and the god's medallion over the board. */
+function drawBolts() {
+  const u = L.u;
+  if (S.flash && S.now - S.flash < 0.18) { ctx.fillStyle = `rgba(255,255,240,${0.5 * (1 - (S.now - S.flash) / 0.18)})`; ctx.fillRect(0, 0, L.W, L.H); }
+  S.bolts = S.bolts.filter(b => S.now - b.t0 < 0.5);
+  for (const b of S.bolts) {
+    const f = 1 - (S.now - b.t0) / 0.5, fl = 0.6 + 0.4 * Math.sin((S.now - b.t0) * 80);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    [[16, `rgba(255,220,80,${0.25 * f})`], [7, `rgba(255,240,150,${0.7 * f * fl})`], [2.5, `rgba(255,255,255,${f})`]].forEach(([wd, col]) => {
+      ctx.beginPath(); b.pts.forEach(([x, y], j) => j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.lineWidth = wd * u; ctx.strokeStyle = col; ctx.stroke();
+    });
+    ctx.restore();
+  }
+  const fs = S.favShow; if (!fs) return;
+  const a = S.now - fs.t0; if (a > fs.dur) { S.favShow = null; return; }
+  const k = a < 0.3 ? easeBack(a / 0.3) : a > fs.dur - 0.25 ? (fs.dur - a) / 0.25 : 1;
+  const x = L.W / 2, y = L.by - 6 * u;
+  ctx.save(); ctx.globalAlpha = clamp(k, 0, 1);
+  ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(SPR.aura, x - 60 * u, y - 60 * u, 120 * u, 120 * u); ctx.globalCompositeOperation = 'source-over';
+  godIcon(fs.god, x, y, 30 * u * Math.max(0.01, k));
+  ctx.restore();
+}
+/** Poseidon's wave: a band of sea washing down the board; the tide's symbols glow as it passes. */
+function drawTide() {
+  const fx = S.favFx; if (!fx || fx.god !== 'poseidon') return;
+  const u = L.u, a = S.now - fx.t0; if (a > 1.6) return;
+  const wy = L.by - 60 * u + (L.bh + 120 * u) * clamp((a - 0.15) / 1.0, 0, 1);
+  const g = ctx.createLinearGradient(0, wy - 70 * u, 0, wy + 20 * u);
+  g.addColorStop(0, 'rgba(40,200,240,0)'); g.addColorStop(0.75, 'rgba(60,210,250,0.45)'); g.addColorStop(0.92, 'rgba(220,255,255,0.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(L.bx, wy - 70 * u);
+  for (let x = 0; x <= L.bw; x += 8 * u) ctx.lineTo(L.bx + x, wy + Math.sin(x / (22 * u) + a * 8) * 6 * u);
+  ctx.lineTo(L.bx + L.bw, wy - 70 * u); ctx.closePath(); ctx.fill();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const i in S.tideHit) {
+    const t = S.now - S.tideHit[i]; if (t > 1.2) continue;
+    ctx.globalAlpha = 0.7 * (1 - t / 1.2); ctx.drawImage(SPR.aura, cellX(+i) - L.cs * 0.7, cellY(+i) - L.cs * 0.7, L.cs * 1.4, L.cs * 1.4);
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+}
+
 /** The welcome screen when you start a game at a table: its WILD, what's special about it, and PLAY. */
 function drawIntro() {
   const u = L.u, t = S.now, a = t - (S.introT0 || 0), T = THEME, I = T.intro, cxm = L.W / 2;
@@ -2495,6 +2664,17 @@ function drawIntro() {
 /** A little looping picture of a table's twist, for the welcome screen. */
 function drawTwistArt(kind, x, y, n, a) {
   const u = L.u;
+  if (kind === 'favour') { // the three gods, each taking a turn in the spotlight with their blessing
+    const ids = CFG.favours, on = Math.floor(a / 1.6) % 3, f = (a % 1.6) / 1.6;
+    ids.forEach((god, i) => {
+      const gx = x + (i - 1) * 96 * u, lit = i === on, k = lit ? 1 + 0.18 * Math.sin(Math.min(1, f * 4) * Math.PI / 2) : 0.82;
+      if (lit) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; ctx.drawImage(SPR.aura, gx - 60 * u, y - 70 * u, 120 * u, 120 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+      ctx.globalAlpha = lit ? 1 : 0.55; godIcon(god, gx, y - 12 * u, 30 * u * k); ctx.globalAlpha = 1;
+      text(ctx, FAVOURS[god].name, gx, y + 30 * u, 10 * u, { font: F_TITLE, fill: lit ? '#ffe27a' : '#a898c0', stroke: '#1a0a00', strokeW: 2.5 * u });
+      if (lit) text(ctx, FAVOURS[god].short, gx, y + 46 * u, 8.5 * u, { weight: 900, fill: FAVOURS[god].col });
+    });
+    return;
+  }
   if (kind === 'sarcophagus') { // seals crack one by one, then it bursts open with a prize
     const cyc = 5.5, f = a % cyc, left = f < 1.4 ? 3 : f < 2.2 ? 2 : f < 3.0 ? 1 : 0, open = f >= 3.0, of = f - 3.0;
     const s = n, bx = x - s * 0.62, by = y - s * 0.62, bw = s * 1.24;
@@ -2556,7 +2736,7 @@ function clearShow() {
   S.ph = null; S.queue = []; S.sel = -1; S.hint = null; S.lastAct = S.now;
   S.particles = []; S.fx = []; S.floaters = []; S.timers = []; S.spinA = []; S.winShow = null; S.confirm = null; S.overlay = null;
   S.splash = null; S.big = null; S.bigThen = null; S.flyers = []; S.jpShow = null; S.moveRespins = 0; S.lastMove = null; S.lastSpin = null; S.run = null; S.runGifts = 0; S.runGiftCells = []; S.sun = null;
-  S.banner = null; S.chainText = null; S.build = null; MUSIC.setMode('normal');
+  S.banner = null; S.chainText = null; S.build = null; S.bolts = []; S.tideHit = {}; S.favFx = null; S.favShow = null; MUSIC.setMode('normal');
 }
 function newGame(seed, test) {
   clearShow();
@@ -2693,13 +2873,14 @@ function trySwap(a, b) {
   return r.ok;
 }
 /** The big SPIN button: every reel spins and the board is dealt fresh. Spinning with moves left asks first. */
-function doSpin(force) {
+function doSpin(force, god) {
   const g = S.game;
   if (busy() || S.overlay) return false;
   if (!g.canSpin()) { S.promptFx = S.now; sfx('bad', 0.4); return false; }
   if (!force && g.canMove() && !(S.confirm && S.confirm.id === 'spin')) { S.confirm = { id: 'spin', t0: S.now }; sfx('tease', 0.3); buzz(10); return false; }
   S.confirm = null;
-  const r = g.spin();
+  if (g.needsFavour() && !FAVOURS[god]) { S.overlay = 'favour'; S.favT0 = S.now; S.sel = -1; S.hint = null; sfx('special', 0.5); buzz(15); return false; } // Mount Olympus: pick a god first
+  const r = g.spin(god);
   S.sel = -1; S.hint = null; S.lastAct = S.now; S.winShow = null; S.lastMove = null;
   syncHud(); S.hud.moves = r.phases[0].moves.base; S.movesFx = S.now;
   S.lastSpin = r;
@@ -2767,6 +2948,8 @@ function pressButton(id) {
   }
   else if (id === 'tables') { if (S.overlay === 'over' || !busy()) { if (!S.game.over) saveGame(); S.overlay = null; S.confirm = null; S.screen = 'tables'; sfx('pop', 0.5); } }
   else if (id === 'spin') doSpin();
+  else if (id.startsWith('god:')) { if (S.overlay === 'favour') { S.overlay = null; S.lastGod = id.slice(4); sfx('lever', 0.5); doSpin(true, id.slice(4)); } }
+  else if (id === 'favourno') { S.overlay = null; sfx('pop', 0.4); }
   else if (id === 'again') { if (S.overlay === 'over') { newGame(); showIntro(); } }
   else if (id === 'pays') S.overlay = 'pays';
   else if (id === 'closepays') S.overlay = null;

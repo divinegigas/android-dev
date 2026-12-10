@@ -33,8 +33,8 @@ synthesized in code.
    (unlocked by scoring 30,000 on Mount Olympus). ← **done**
 7. **Two more tables**: the Palace of Four Kings (unlocked by scoring 40,000 in Asgard) and the Sakura Shrine
    (unlocked by scoring 50,000 at the Palace). Five tables on a compact table screen. ← **done**
-8. **Table twists**, one table at a time (the owner's picks): Temple of Ra = the Cursed Sarcophagus ← **done (this
-   step)**; Olympus = Gods' Favour (pick a god's gift before each spin); Asgard = Frozen Reels; Palace of Four Kings =
+8. **Table twists**, one table at a time (the owner's picks): Temple of Ra = the Cursed Sarcophagus ← **done**;
+   Olympus = Gods' Favour (pick a god's gift before each spin) ← **done (this step)**; Asgard = Frozen Reels; Palace of Four Kings =
    the Four Kings (lock the four corner reels) + Lucky 8s; Sakura Shrine = Blossom Season.
 
 ## How it plays right now (step 1)
@@ -149,6 +149,18 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
   doubled. The prompt under the board explains it while one is sealed; the paytable has a TABLE TWIST section.
 - Balance (simulated, random play): about 2.4 sealed and 1.3 opened a game; free spin runs go from about 1.1 to 1.7
   a game and a game from about 4.8 to 5.4 minutes; the median score rises from about 16k to 20k.
+- **Mount Olympus: Gods' Favour.** Every regular spin (not free spin runs) first opens **CHOOSE YOUR FAVOUR**: three
+  god cards. The blessing plays right after the reels land, before the lines pay (`Game.spin(god)`, a `favour` phase):
+  - **ZEUS, thunderbolts**: 2 reels (`zeusBolts`) are struck WILD, each picked where a WILD wins the most (never a
+    pomegranate); if no reel helps, one in the middle column. Lightning, a white flash, thunder.
+  - **POSEIDON, the tide**: the fresh board is dealt with the symbol the reels landed on most at 3× its odds
+    (`tideOdds`), so it's full of it: big cascades and lock charges. Refills are normal (at 5× with refills too,
+    cascades never ended: scores in the millions). A wave washes down the board.
+  - **ATHENA, wisdom**: +2 moves (`athenaMoves`).
+  - "NOT YET" closes the picker without spinning. The prompt under the board names the blessing in play.
+- Balance (simulated, random play, Olympus): with no blessing the average game is about 26k; Zeus about 42k,
+  Poseidon about 37k, Athena about 37k, so each god is worth roughly the same and the choice is about style. Scoring
+  30,000 on Olympus (to open Asgard) goes from about 31% of games to about 50%.
 
 ## Title screen, table select and count-in (step 5)
 - The app opens on the **title screen**: the logo floating over the turning rays of Ra's sun disk, the gods' symbols
@@ -242,6 +254,7 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 | RISING SUN: points for a column of 3 Ra sun disks (`risingSunPoints`) | 1,000 |
 | Temple of Ra twist: seals to break / most sealed at once (`curseSeals`, `curseMax`) | 3 / 1 |
 | Sarcophagus prize odds: points / special / +1 SPIN (`curseGifts`), points (`cursePoints`) | 55 / 33 / 12, 1,000 × opened (max ×5) |
+| Olympus twist: Zeus's WILD reels (`zeusBolts`), Poseidon's tide odds (`tideOdds`), Athena's moves (`athenaMoves`) | 2, ×3, +2 |
 | Free spin run: multiplier start, step per winning spin (`freeSpinMult`, `runMultStep`); special per line length (`runGifts`) | ×2, +1; 3: POWER, 4: CROSS, 5: WILD ORB |
 | Treasure of Ra: what it creates (`jackpotGives`), points (`jackpotPoints`, × level) | 3 POWER, 2 CROSS, 1 ORB; 1,500 |
 | REEL FRENZY: re-spins in one move (`frenzyAt`), bonus per reel (`frenzyPerReel`, × cascade) | 4; 250 |

@@ -82,6 +82,14 @@ const CFG = {
   curseMax: 1,           // most sealed at once (more makes free spins far too common)
   curseGifts: [55, 33, 12], // odds of what's inside: points, a special in that reel, +1 SPIN
   cursePoints: 1000,     // the points prize (x the number of sarcophagi opened this game, up to x5)
+  // MOUNT OLYMPUS, Gods' Favour: before every spin you pick a god to bless it (free spin runs are not blessed)
+  //   ZEUS: his thunderbolt strikes the reel where a WILD does the most good (it stays WILD until the next spin)
+  //   POSEIDON: a tide of the symbol the reels landed on most: the board is dealt (and refills) with far more of it
+  //   ATHENA: wisdom, plain and simple: extra moves
+  favours: ['zeus', 'poseidon', 'athena'],
+  zeusBolts: 2,          // Zeus: reels struck
+  tideOdds: 3,           // Poseidon: that symbol's odds on the board are multiplied by this until the next spin
+  athenaMoves: 2,        // Athena: extra moves
 
   // ---- REEL FRENZY: one move whose clears re-spin this many reels is a frenzy; each re-spun reel pays a bonus
   frenzyAt: 4,
@@ -151,7 +159,10 @@ class Board {
     if (!opts.empty) this.deal();
   }
   piece(s, sp = SP_NONE) { return { id: this.nid++, s, sp }; }
-  randomSym() { return pickWeighted(CFG.cellOdds, this.rng); }
+  randomSym() {
+    if (!(this.tide >= 0)) return pickWeighted(CFG.cellOdds, this.rng);
+    return pickWeighted(CFG.cellOdds.map((v, s) => s === this.tide ? v * CFG.tideOdds : v), this.rng); // Poseidon's tide
+  }
 
   /** Fills every match-3 cell: no ready-made matches, at least one move. */
   deal() {
@@ -490,6 +501,8 @@ class Game {
     this.seed = seed; this.table = table;
     this.opened = 0;       // sarcophagi opened this game (Temple of Ra)
     this.pendingGifts = []; // specials won during a move, placed when it ends
+    this.favour = null;    // the god blessing this spin (Mount Olympus)
+    this.tide = -1;        // Poseidon's tide: the symbol the board is full of until the next spin
     this.rng = mulberry32(seed);
     this.board = new Board(this.rng);
     this.board.onClear = ph => this.afterClear(ph);
@@ -585,10 +598,14 @@ class Game {
   /** Spins every reel (locked reels are held, then unlock) and deals a fresh match board. */
   /** Free spins are used first, then regular ones. */
   canSpin() { return !this.over && (this.freeSpins > 0 || this.spinsLeft > 0); }
-  spin() {
+  /** Mount Olympus asks you to pick a god before a (regular) spin. */
+  needsFavour() { return this.table === 'olympus' && this.freeSpins === 0; }
+  spin(favour) {
     if (!this.canSpin()) return null;
     const b = this.board, before = b.cells.slice();
     const free = this.freeSpins > 0;
+    if (!this.needsFavour() || !CFG.favours.includes(favour)) favour = null;
+    this.favour = favour; this.tide = b.tide = -1;
     if (free) this.freeSpins--; else this.spinsLeft--;
     this.spinFree = free; this.spins++;
     this.stuck = false;
@@ -598,14 +615,16 @@ class Game {
       if (!held) r.sym = this.rollReel();
       return { k, from, to: r.sym, held, sealed: r.curse > 0 };
     });
-    b.deal();
+    if (favour === 'poseidon') this.tide = b.tide = this.tideSym();
+    b.deal(); b.tide = -1; // the tide shapes the fresh board only (refills are normal, or cascades never end)
     // the moves this spin gives: each reel adds its symbol's moves
     const per = b.reels.map(r => CFG.reelMoves[r.sym]), sum = CFG.movesBase + per.reduce((a, v) => a + v, 0);
     this.movesLeft = this.movesGiven = Math.max(CFG.movesMin, sum);
     const moves = { base: CFG.movesBase, per, topUp: this.movesGiven - sum, total: this.movesGiven };
     this.paid = {}; this.sunPaid = {}; this.lastScatter = 0;
     const tease = this.teaseCols();
-    const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, moves, reelsAfter: this.reelsSnapshot() }];
+    const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, moves, reelsAfter: this.reelsSnapshot(), favour }];
+    if (favour) phases.push(this.blessing(favour));
     const wins = this.payLines(), scatter = this.checkScatter(), sun = this.risingSuns();
     const points = wins.reduce((t, w) => t + w.pay, 0) + sun.points;
     const seals = this.sealSarcophagi(scatter, b.reels.map((_, k) => k));
@@ -675,6 +694,42 @@ class Game {
     this.spinFree = false; this.runMult = 0;
     if (!b.findMove()) this.stuck = true;
     return { phases, run: { spins: n, total, specials: made, mult, best } };
+  }
+
+  // ---------------------------------------------------------------- Gods' Favour (Mount Olympus)
+  /** Poseidon's tide: the regular symbol most of the reels landed on (ties: the rarer, richer one). */
+  tideSym() {
+    const n = new Array(NREG).fill(0); this.board.reels.forEach(r => { if (r.sym < NREG) n[r.sym]++; });
+    let best = 0; for (let s = 1; s < NREG; s++) if (n[s] >= n[best]) best = s;
+    return best;
+  }
+  /** Zeus: the reel where a WILD wins the most (a free reel, not a sarcophagus); if none wins, one in the middle column. */
+  zeusReel(skip = []) {
+    const reels = this.board.reels, value = () => this.evalLines().reduce((t, w) => t + w.pay, 0), base = value();
+    let best = -1, bestV = base;
+    for (let k = 0; k < NREELS; k++) {
+      const r = reels[k]; if (skip.includes(k) || r.wild || r.sym === SCATTER || r.sym === WILD) continue;
+      r.wild = true; const v = value(); r.wild = false;
+      if (v > bestV || (v === bestV && best >= 0 && v > base && this.rng() < 0.5)) { best = k; bestV = v; }
+    }
+    if (best < 0) {
+      const ok = k => !skip.includes(k) && !reels[k].wild && reels[k].sym !== SCATTER;
+      const mid = [2, 7, 12].filter(ok), any = [...Array(NREELS).keys()].filter(ok), pool = mid.length ? mid : any;
+      best = pool.length ? pool[(this.rng() * pool.length) | 0] : 7;
+    }
+    return best;
+  }
+  /** The god's blessing, right after the reels land (before the lines pay): a 'favour' phase. */
+  blessing(god) {
+    const ph = { kind: 'favour', god };
+    if (god === 'zeus') {
+      ph.ks = [];
+      for (let n = 0; n < CFG.zeusBolts; n++) { const k = this.zeusReel(ph.ks), r = this.board.reels[k]; r.wild = true; r.meter = 0; r.charge = 0; ph.ks.push(k); }
+    }
+    else if (god === 'poseidon') { ph.sym = this.tide; ph.count = this.board.cells.filter(p => p && p.s === this.tide).length; }
+    else if (god === 'athena') { this.movesLeft += CFG.athenaMoves; this.movesGiven += CFG.athenaMoves; ph.moves = CFG.athenaMoves; }
+    ph.after = this.reelsSnapshot();
+    return ph;
   }
 
   // ---------------------------------------------------------------- the Cursed Sarcophagus (Temple of Ra)
@@ -844,7 +899,7 @@ class Game {
   toSave() {
     const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
       'paid', 'sunPaid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
-      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'table', 'opened'];
+      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'table', 'opened', 'favour', 'tide'];
     const o = {}; for (const k of keys) o[k] = this[k];
     o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);
     o.reels = this.reelsSnapshot();

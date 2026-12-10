@@ -605,4 +605,44 @@ test('Temple of Ra twist: a lone sarcophagus is SEALED, held through spins, and 
   assert.strictEqual(Game.load(JSON.parse(JSON.stringify(g.toSave()))).table, 'egypt');
 });
 
+test('Mount Olympus twist: Gods\' Favour blesses each regular spin (Zeus: WILD reels, Poseidon: a tide, Athena: moves)', () => {
+  const { Game, CFG, SCATTER, NREELS, WILD } = G;
+  assert.ok(!new Game(1, 'egypt').needsFavour(), 'only Olympus asks for a god');
+  assert.ok(new Game(1, 'olympus').needsFavour());
+  // Zeus: his bolts turn reels WILD (never a pomegranate), and the blessing plays before the lines pay
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = new Game(seed, 'olympus'), r = g.spin('zeus'), fav = r.phases.find(p => p.kind === 'favour');
+    assert.strictEqual(fav.god, 'zeus'); assert.strictEqual(fav.ks.length, CFG.zeusBolts);
+    if (r.run) continue; // a free spin run followed: its spins re-rolled the reels
+    assert.strictEqual(new Set(fav.ks).size, CFG.zeusBolts);
+    fav.ks.forEach(k => { assert.ok(g.board.reels[k].wild); assert.notStrictEqual(g.board.reels[k].sym, SCATTER); });
+    assert.strictEqual(r.phases[1].kind, 'favour', 'right after the reels land');
+    assert.ok(r.phases[0].reelsAfter.every(x => !x.wild), 'the reels land plain; the bolts come after');
+    assert.strictEqual(g.favour, 'zeus');
+  }
+  // Zeus aims where a WILD wins: one bolt never does worse than leaving the reels alone
+  const gz = new Game(3, 'olympus'), before = gz.evalLines().reduce((t, w) => t + w.pay, 0), k = gz.zeusReel();
+  gz.board.reels[k].wild = true; assert.ok(gz.evalLines().reduce((t, w) => t + w.pay, 0) >= before);
+  // Poseidon: the board is dealt with far more of the symbol the reels show most; refills are normal again
+  let tideCells = 0, plainCells = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = new Game(seed, 'olympus'); if (g.spin('poseidon').run) continue; // a free spin run re-rolled the reels
+    const counts = new Array(7).fill(0); g.board.reels.forEach(r => { if (r.sym < 7) counts[r.sym]++; });
+    assert.strictEqual(counts[g.tide], Math.max(...counts));
+    tideCells += g.board.cells.filter(p => p.s === g.tide).length;
+    assert.ok(!(g.board.tide >= 0), 'refills are not part of the tide');
+    const h = new Game(seed, 'olympus'); h.spin('athena'); plainCells += h.board.cells.filter(p => p.s === g.tide).length;
+    assert.ok(!G.Board.prototype.findRuns.call(g.board).length && g.board.findMove(), 'still a fair board: no ready matches, a move');
+  }
+  assert.ok(tideCells > plainCells * 1.6, 'a real flood: ' + tideCells + ' vs ' + plainCells);
+  // Athena: extra moves on top of what the reels give
+  const ga = new Game(9, 'olympus'), gb = new Game(9, 'olympus'); ga.spin('athena'); gb.spin();
+  assert.strictEqual(ga.movesLeft, gb.movesLeft + CFG.athenaMoves);
+  // free spins are never blessed, other tables ignore a god, and the next spin clears the last blessing
+  const gf = new Game(4, 'olympus'); gf.freeSpins = 1; assert.ok(!gf.needsFavour());
+  const ge = new Game(4, 'egypt'); const re = ge.spin('zeus'); assert.ok(!re.phases.some(p => p.kind === 'favour')); assert.strictEqual(ge.favour, null);
+  const gp = new Game(5, 'olympus'); gp.spin('poseidon'); gp.spin('athena'); assert.strictEqual(gp.tide, -1); assert.strictEqual(gp.favour, 'athena');
+  const sv = Game.load(JSON.parse(JSON.stringify(gp.toSave()))); assert.strictEqual(sv.favour, 'athena');
+});
+
 console.log(`\n${passed} tests passed`);
