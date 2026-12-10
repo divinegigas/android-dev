@@ -33,7 +33,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 4. Shogi ← *now*, in steps: (1) the rules, board, pieces, hands and drops, pass & play ✔; (2) the Basics
    (Tier 1, lessons 1–6) ✔ (moved ahead of the computer, so the moves are learned first); (3) the computer
    opponent ✔ (VS COMPUTER on the shogi menu, and lesson 6 became a real game against Pupil); (4) Tier 2, part 1:
-   lessons 7–10 ✔; (5) Tier 2, part 2: lessons 11–15 and the boss; (6) Tier 3.
+   lessons 7–10 ✔; (5) Tier 2, part 2: lessons 11–15 and the boss ✔; (6) Tier 3. Balancing after playtesting.
 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -85,7 +85,7 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   perpetual check, notation; the shogi AI: hashes, evaluation, drop mates, and a Knight vs Pupil game).
 - `tools/test/shogi-lessons-smoke.js <folder>`: the shogi Basics played through on the real screen (map, every
   lesson, a wrong answer and a hint, drops from the hand row, the promote picker, the lesson 6 game against
-  Pupil won by following HINT, TRY AGAIN after a loss, the tier ceremony, then Tier 2 lessons 7–10).
+  Pupil won by following HINT, TRY AGAIN after a loss, the tier ceremony, then all of Tier 2 and its ceremony).
 - `tools/test/shogi-smoke.js <folder>`: shogi pass & play in headless Chromium: the menu, a promotion, captures
   flying into the hand, a drop, kanji and flipped boards, the move list, save and continue, a drop checkmate,
   VS COMPUTER (the setup with Sente / Gote, the computer moving first, saving, wins remembered as `shogi.<level>`).
@@ -312,7 +312,7 @@ piece in hand mates. In lessons your hand is a row under the instruction card (Y
 The puzzle checker plays every shogi situation against the shogi engine (4 plies plus captures): the answer
 must be the best move. Shogi tiers have no board reward; their ceremony is saved as `shogi.tier1`.
 
-### Shogi Tier 2: guided puzzles (lessons 7–10 so far)
+### Shogi Tier 2: guided puzzles (lessons 7–15)
 Opens once the Basics are done. Each lesson: THE LESSON, a WARM-UP, then SITUATIONS; HINT costs a star.
 7. **Piece Values**: P1 L3 N4 S5 G6 B8 R10, and why a bad trade hurts twice in shogi. Situations: a guarded gold or
    a free silver; silver for bishop; a gold by the king or a free knight.
@@ -323,6 +323,18 @@ Opens once the Basics are done. Each lesson: THE LESSON, a WARM-UP, then SITUATI
    a bishop-drop skewer of king and rook; a dragon pins a silver, a pawn drop wins it.
 10. **Mate in One**: tsume puzzles. Warm-up: gold drop guarded by a silver. Situations: the dragon cuts off the
    king, but no mate by a dropped pawn (uchifuzume); promote to mate.
+11. **Castles**: the Mino castle (king 2h, silver 3h, golds 4i and 5h), built move by move. Situations: the
+   castle's own pawn takes a checking knight; the head-gold mate against a king that never castled.
+12. **Opening Traps**: P-7f and P-2f, the bishops facing each other. Situations: S-4b leaves Gote's bishop
+   unguarded (take it); after the bishop trade, Gote's rook leaves 8b and B*6e hits two pawns.
+13. **Mate in Three**: check, the king runs, mate. Warm-up: the bishop promotes with check, then a rook drop.
+   Situations: gold, gold; rook, silver.
+14. **Defend!**: look at the threat first. Warm-up: capture the attacking pawn. Situations: a knight forks gold
+   and silver (take the knight); a free rook or stop the head-gold mate threat (take the tokin).
+15. **The Review Set** (the boss, "SHOGI TACTICS MASTERED!"): mate in one, piece values, the bishop fork, the pin,
+   and a mate in three (gold sacrifice, then a knight). Its ceremony is saved as `shogi.tier2`.
+Most mate puzzles were found by a small solver (check, every king move, mate; the first move must be the only one
+that works) and then confirmed by the puzzle checker.
 
 ### Shogi vs computer
 VS COMPUTER on the shogi menu: play Sente or Gote (or random) against the same four levels as chess (Pupil,
