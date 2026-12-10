@@ -630,7 +630,7 @@ function startGame(session) {
   S.session = session || new Session('chess', null, 'pass');
   useVariant(S.session.variant);
   S.slot = S.session.variant + '.' + S.session.mode;
-  S.screen = 'game'; S.setup = null; S.ai = null; S.review = null; S.list = null; S.lesson = null;
+  S.screen = 'game'; S.setup = null; S.pick = null; S.ai = null; S.review = null; S.list = null; S.lesson = null;
   S.sel = -1; S.targets = []; S.drag = null; S.anims = []; S.fades = []; S.promo = null; S.over = null; S.fx = []; S.toast = null;
   S.orient = isAI() ? S.session.meta.human : SAVE.autoFlip ? S.session.turn : 0; S.flip = null; S.autoFlipAt = 0;
   if (S.session.result) beginOver(true);
@@ -862,6 +862,7 @@ function lessonMoved(m, id) {
       Ls.phase = 'good'; Ls.msg = { text: run.step.good || 'Well done!', t0: S.now };
       sfx('good', 0.9, 0.12); buzz(25);
       if (s.result && s.result.reason === 'checkmate') { showToast('CHECKMATE!', PAL.goldLight); sfx('promote', 0.8, 0.05); S.shake = 0.25; }
+      if (s.result && (s.result.reason === 'escape' || s.result.reason === 'kingCaptured')) { showToast(s.result.reason === 'escape' ? 'ESCAPED!' : 'KING TAKEN!', PAL.goldLight); sfx('promote', 0.8, 0.05); S.shake = 0.25; }
       burst(cellCenter(m.to), 28, ['#fff0c2', '#e3b55a', '#ffffff'], 1.2);
       setTimeoutFx(CFG.lessonStepPause, () => { if (S.lesson === Ls) advanceLesson(); });
     } else {
@@ -935,7 +936,7 @@ const tierBoss = (k, vid) => (TIER_BOSS[vid] || [])[k] || CAMPAIGN.tiers[k].boss
 function openMap(focus, vid) {
   vid = vid || (S.lesson && S.lesson.run.variant) || (S.map && S.map.vid) || 'chess';
   if (THEME_ORDER.indexOf(vid) >= 0) S.car.i = THEME_ORDER.indexOf(vid);
-  S.screen = 'map'; S.lesson = null; S.over = null; S.ai = null; S.review = null; S.list = null; S.promo = null; S.setup = null;
+  S.screen = 'map'; S.lesson = null; S.over = null; S.ai = null; S.review = null; S.list = null; S.promo = null; S.setup = null; S.pick = null;
   S.toast = null; S.anims = []; S.fades = [];
   const st = campaignState(vid, SAVE.lessons);
   S.map = { vid, scroll: 0, drag: null, sel: -1, selT0: 0, reward: null, t0: S.now };
@@ -1064,7 +1065,7 @@ function drawMapNode(c, x, y, r, n, current, sel) {
     c.fillStyle = n.done ? UI_WHITE : open ? UI_INK : '#2a2a30'; c.fillRect(-s, -s, s * 2, s * 2);
     c.strokeStyle = n.done ? UI_INK : open ? UI_WHITE : 'rgba(255,255,255,0.25)'; c.lineWidth = 2 * u; c.strokeRect(-s + 5 * u, -s + 5 * u, s * 2 - 10 * u, s * 2 - 10 * u);
     c.restore();
-    const ks = r * 1.5, img = tintSil(S.map.vid === 'shogi' ? 'shogiK' : 'chess:k', ks, n.done ? UI_INK : open ? T.main : '#55555e');
+    const ks = r * 1.5, img = tintSil(mapSil(S.map.vid), ks, n.done ? UI_INK : open ? T.main : '#55555e');
     c.drawImage(img, x - img.width / 2, y - img.height / 2 - 2 * u);
     if (!n.open) uiLock(c, x + r * 0.85, y + r * 0.7, 9 * u);
     if (n.done) { c.fillStyle = T.main; slant(c, x + r * 0.55, y + r * 0.45, 22 * u, 20 * u, 3 * u); c.fill(); headText(c, '✓', x + r * 0.55 + 11 * u, y + r * 0.45 + 11 * u, 14 * u, { align: 'center', color: T.on }); }
@@ -1127,12 +1128,15 @@ function drawNodeCard(c, st) {
     button(c, 'card_play', [x + 20 * u, by, w - 44 * u, 48 * u], label, 20 * u, { hot: true }, () => startLesson(n.i));
   } else button(c, 'card_play', [x + 20 * u, by, w - 44 * u, 48 * u], def ? 'LOCKED' : 'COMING SOON', 18 * u, { disabled: true }, null);
 }
+/** The king silhouette a game's campaign map uses. */
+const mapSil = vid => vid === 'shogi' ? 'shogiK' : vid === 'tafl' ? 'taflK' : 'chess:k';
 /** A tier finished for the first time: big banner, the shield, and what it unlocked. */
 function drawTierReward(c) {
   const u = L.u, W = L.W, T = uiTheme(), R = S.map.reward, t = S.now - R.t0, tier0 = CAMPAIGN.tiers[R.tier];
   // each game's tiers unlock its own boards
   const sgR = S.map.vid === 'shogi', boards = COSMETICS[sgR ? 'shogiBoards' : 'boards'];
-  const tier = sgR ? Object.assign({}, tier0, { reward: (boards.find(b => b.tier === R.tier) || {}).id || null }) : tier0;
+  const tier = sgR ? Object.assign({}, tier0, { reward: (boards.find(b => b.tier === R.tier) || {}).id || null })
+    : S.map.vid === 'chess' ? tier0 : Object.assign({}, tier0, { reward: null }); // Hnefatafl has no prize boards yet
   if (t < 0) return;
   S.buttons.push({ id: 'reward_bg', r: [0, 0, W, L.H], fn: null });
   const fade = ease(t / 0.3), cy = L.H * 0.42;
@@ -1149,7 +1153,7 @@ function drawTierReward(c) {
     c.fillStyle = UI_WHITE; c.fillRect(-s - 7 * u, -s - 7 * u, s * 2 + 14 * u, s * 2 + 14 * u);
     c.fillStyle = UI_INK; c.fillRect(-s, -s, s * 2, s * 2);
     c.restore();
-    const img = tintSil(S.map.vid === 'shogi' ? 'shogiK' : 'chess:k', 96 * u, T.main); c.drawImage(img, -img.width / 2, -img.height / 2 - 2 * u);
+    const img = tintSil(mapSil(S.map.vid), 96 * u, T.main); c.drawImage(img, -img.width / 2, -img.height / 2 - 2 * u);
     c.restore();
   }
   c.globalAlpha = ease((t - 0.5) / 0.3);
@@ -1482,7 +1486,7 @@ function update(dt) {
 function draw() {
   S.buttons = [];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (S.screen === 'title') { drawTitle(ctx); if (S.setup) drawSetup(ctx); }
+  if (S.screen === 'title') { drawTitle(ctx); if (S.setup) drawSetup(ctx); if (S.pick) drawPick(ctx); }
   else if (S.screen === 'map') drawMap(ctx);
   else if (S.screen === 'style') drawStyle(ctx);
   else { ctx.drawImage(playLayer(uiTheme().id), 0, 0); drawGame(ctx); }
@@ -1584,9 +1588,10 @@ function drawTitle(c) {
       }, true);
     }
     if (T.id === 'tafl') {
-      item('pass', 'PASS & PLAY', '11 × 11 HNEFATAFL · TWO PLAYERS', () => startPass('tafl'), !saved);
-      item('quick', 'QUICK GAME', '7 × 7 BRANDUBH · TWO PLAYERS', () => startPass('brandubh'));
-      item('soon', 'CAMPAIGN', 'LESSONS AND THE COMPUTER: COMING NEXT', () => { sfx('nope'); buzz(30); });
+      const tst = campaignState('tafl', SAVE.lessons), tcur = tst.current >= 0 ? LESSONS.tafl[tst.current] : null;
+      item('camp', 'CAMPAIGN', `★ ${mapStarTotal(tst)} / ${CAMPAIGN.size * 3}${tcur ? ` · NEXT: ${tcur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'tafl'), !saved);
+      item('pass', 'PASS & PLAY', 'TWO PLAYERS · CHOOSE 11 × 11 OR 7 × 7', () => openPick('tafl'));
+      item('soon', 'VS COMPUTER', 'COMING SOON', () => { sfx('nope'); buzz(30); });
     } else if (T.id === 'shogi') {
       const sst = campaignState('shogi', SAVE.lessons), scur = sst.current >= 0 ? LESSONS.shogi[sst.current] : null;
       item('camp', 'CAMPAIGN', `★ ${mapStarTotal(sst)} / ${CAMPAIGN.size * 3}${scur ? ` · NEXT: ${scur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'shogi'), !saved);
@@ -1695,6 +1700,76 @@ function drawSetup(c) {
     startAIGame(st.level, st.side, st.vid || 'chess');
   });
   c.restore();
+}
+/** PASS & PLAY with a choice of boards: a panel like the VS COMPUTER one, one big card per board. */
+const BOARD_PICKS = {
+  tafl: [
+    { v: 'tafl', name: 'HNEFATAFL', size: '11 × 11', desc: '24 attackers against 12 defenders and the king. The full Viking game.', time: 'LONG GAME' },
+    { v: 'brandubh', name: 'BRANDUBH', size: '7 × 7', desc: '8 attackers against 4 defenders and the king. Quick, and a good place to start.', time: 'QUICK GAME' },
+  ],
+};
+function openPick(vid) { S.pick = { t0: S.now, vid }; sfx('click'); }
+/** A small picture of a board in its starting position (Hnefatafl sizes). */
+function startPreview(v, size) {
+  const k = 'start' + v + size;
+  if (PREVIEWS[k]) return PREVIEWS[k];
+  const V = VARIANTS[v], N = V.grid.files, fr = Math.round(size * 0.04), sq = Math.floor((size - fr * 2) / N), bw = sq * N + fr * 2;
+  const c = drawTaflBoard(V, 0, bw, fr, sq, L.dpr), x = c.getContext('2d'), pos = new V();
+  for (let cell = 0; cell < V.grid.size; cell++) {
+    const ch = pos.pieceAt(cell); if (!ch) continue;
+    x.drawImage(makeTaflSprite(ch, sq), fr + (cell % N) * sq, fr + (N - 1 - Math.floor(cell / N)) * sq);
+  }
+  return (PREVIEWS[k] = c);
+}
+function drawPick(c) {
+  const u = L.u, W = L.W, H = L.H, st = S.pick, T = uiTheme(), e = ease((S.now - st.t0) / 0.32);
+  const top = L.safeTop + Math.max(0, (H - L.safeTop - L.safeBottom - 740 * u) / 2) + 14 * u;
+  const close = () => { S.pick = null; sfx('tick'); };
+  c.fillStyle = `rgba(0,0,0,${0.5 * e})`; c.fillRect(0, 0, W, H);
+  S.buttons.push({ id: 'pick_close_bg', r: [0, 0, W, H], fn: close });
+  const sk = -H * 0.03, px = 24 * u + (1 - e) * W;
+  c.fillStyle = T.main; slant(c, px - 10 * u, -10 * u, W * 1.2, H + 20 * u, sk); c.fill();
+  c.fillStyle = UI_WHITE; slant(c, px - 4 * u, -10 * u, W * 1.2, H + 20 * u, sk); c.fill();
+  c.fillStyle = UI_INK; slant(c, px, -10 * u, W * 1.2, H + 20 * u, sk); c.fill();
+  S.buttons.push({ id: 'pick_panel', r: [px, 0, W, H], fn: null });
+  c.save(); c.translate((1 - e) * W, 0);
+  const lx = 32 * u, in_ = t => ease((S.now - st.t0 - 0.12 - t) / 0.25);
+  headText(c, 'PASS', lx, top + 32 * u, 46 * u, { ang: -0.06, color: T.main, shadow: UI_WHITE, sx: 0.04, sy: 0.05 });
+  headText(c, '& PLAY', lx + 112 * u, top + 28 * u, 34 * u, { ang: -0.06, color: UI_WHITE, spacing: 1 * u });
+  const xid = 'pick_x', xp = S.pressed === xid, xx = W - 52 * u, xy = top + 10 * u;
+  c.fillStyle = xp ? T.main : UI_WHITE; slant(c, xx, xy, 36 * u, 32 * u, 5 * u); c.fill();
+  headText(c, '✕', xx + 18 * u, xy + 16 * u, 16 * u, { align: 'center', color: UI_INK });
+  S.buttons.push({ id: xid, r: [xx - 6 * u, xy - 6 * u, 48 * u, 44 * u], fn: close });
+  uiTag(c, 'CHOOSE A BOARD · TWO PLAYERS, ONE PHONE', lx, top + 84 * u, 11 * u, { ang: -0.04, bg: T.main, color: T.on });
+  const ch = 230 * u;
+  (BOARD_PICKS[st.vid] || []).forEach((o, i) => {
+    const x = lx - 8 * u + i * 8 * u, w = W - x - 30 * u, y = top + 106 * u + i * (ch + 18 * u), id = 'pick_' + o.v, pr = S.pressed === id, a = in_(i * 0.08);
+    const state = i === 0 ? 'on' : 'off', [ink, soft] = uiInk(state);
+    c.save(); c.globalAlpha = a; c.translate((1 - a) * 60 * u + (pr ? 2 * u : 0), pr ? 2 * u : 0);
+    uiCard(c, x, y, w, ch, state, 8 * u);
+    const ps = 150 * u;
+    c.drawImage(startPreview(o.v, Math.round(ps)), x + 16 * u, y + 16 * u, ps, ps);
+    headText(c, o.size, x + 16 * u + ps / 2, y + ch - 30 * u, 22 * u, { align: 'center', color: ink, spacing: 1 * u });
+    const tx = x + ps + 30 * u, tw = w - ps - 42 * u;
+    headText(c, o.name, tx, y + 30 * u, 22 * u, { color: ink, spacing: 1 * u });
+    uiTag(c, o.time, tx, y + 58 * u, 9.5 * u, { ang: -0.04, bg: i === 0 ? UI_INK : T.main, color: i === 0 ? UI_WHITE : T.on });
+    wrapText(c, o.desc, tx, y + 86 * u, tw, 15 * u, 11.5 * u, soft);
+    headText(c, 'PLAY ▶', tx, y + ch - 30 * u, 18 * u, { color: i === 0 ? T.main : UI_WHITE, spacing: 1 * u });
+    c.restore();
+    S.buttons.push({ id, r: [x, y, w, ch], fn: () => { S.pick = null; startPass(o.v); } });
+  });
+  c.restore();
+}
+/** Plain text wrapped into lines of at most `w` px, `lh` apart. */
+function wrapText(c, s, x, y, w, lh, size, color) {
+  c.font = `500 ${size}px ${F_UI}`;
+  let line = '', yy = y;
+  for (const word of s.split(' ')) {
+    const t = line ? line + ' ' + word : word;
+    if (c.measureText(t).width > w && line) { text(c, line, x, yy, size, { align: 'left', font: F_UI, weight: 500, color }); line = word; yy += lh; }
+    else line = t;
+  }
+  if (line) text(c, line, x, yy, size, { align: 'left', font: F_UI, weight: 500, color });
 }
 function crown(c, x, y, r, filled, on) {
   c.beginPath();
@@ -2358,7 +2433,7 @@ function onDown(x, y) {
   // the move list scrolls by dragging (a drag cancels the tap on a row)
   if (S.list) { const R = listRect(); if (x >= R.x && x <= R.x + R.w && y >= R.y + R.head && y <= R.y + R.h) S.list.drag = { y0: y, s0: S.list.scroll, moved: false }; }
   if (S.screen === 'map' && !S.map.reward && !(b && /^(card|map_menu)/.test(b.id))) S.map.drag = { y0: y, s0: S.map.scroll, moved: false };
-  if (S.screen === 'title' && !S.setup) S.car.drag = { x0: x, y0: y, dx: 0, moved: false };
+  if (S.screen === 'title' && !S.setup && !S.pick) S.car.drag = { x0: x, y0: y, dx: 0, moved: false };
   if (b) { S.pressed = b.id; return; }
   if (S.screen !== 'game' || S.flip || S.review) return;
   if (S.lesson && S.lesson.phase !== 'play') return;
@@ -2433,7 +2508,7 @@ cv.addEventListener('pointermove', e => { onMove(...pt(e)); e.preventDefault(); 
 cv.addEventListener('pointerup', e => { onUp(...pt(e)); e.preventDefault(); });
 cv.addEventListener('pointercancel', () => { S.touch.down = false; S.drag = null; S.pressed = null; });
 window.addEventListener('keydown', e => {
-  if (S.screen === 'title' && !S.setup && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { carSwitch(e.key === 'ArrowLeft' ? -1 : 1); return; }
+  if (S.screen === 'title' && !S.setup && !S.pick && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { carSwitch(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (S.screen === 'style' && e.key === 'Escape') toTitle();
   if (S.screen === 'map' && e.key === 'Escape') { if (S.map.reward) S.map.reward = null; else if (S.map.sel >= 0) S.map.sel = -1; else toTitle(); }
   if (S.screen !== 'game') return;
@@ -2492,5 +2567,5 @@ window.KINGSROAD = {
   },
   startPass, toggleKanji,
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, isTafl, setShogiBoard, setShogiPieces, toggleKanji, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
+  startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, isTafl, openPick, setShogiBoard, setShogiPieces, toggleKanji, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
 };

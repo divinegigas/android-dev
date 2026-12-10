@@ -207,6 +207,7 @@ class LessonRun {
     if (e === 'any') return true;
     if (e === 'check') return s.pos.inCheck();
     if (e === 'mate') return !!s.result && s.result.reason === 'checkmate';
+    if (e === 'win') return !!s.result && s.result.winner === this.side; // Hnefatafl: the king escapes or is taken
     return false;
   }
   /** A move that completes a move step. */

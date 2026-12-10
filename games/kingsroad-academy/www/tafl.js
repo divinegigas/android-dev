@@ -72,7 +72,7 @@ function makeTaflClass(id, title, size, start, kingRule) {
     // ------------------------------------------------------------ moves
     /** Every move: { from, to, p, caps: [cells captured] }. Captures are worked out here so the screen can show them. */
     legalMoves() {
-      if (this.kings[1] < 0 || this.kingTaken) return [];
+      if (this.kingTaken) return []; // (lesson positions may have no king at all)
       const out = [], b = this.board;
       for (let from = 0; from < G.size; from++) {
         const p = b[from];

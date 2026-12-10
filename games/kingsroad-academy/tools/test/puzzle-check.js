@@ -16,11 +16,13 @@ const { AISearch } = require(path.resolve(__dirname, '../../www/ai.js'));
 require(path.resolve(__dirname, '../../www/lessons-chess.js'));
 Object.assign(globalThis, require(path.resolve(__dirname, '../../www/shogi.js')));
 require(path.resolve(__dirname, '../../www/lessons-shogi.js'));
+Object.assign(globalThis, require(path.resolve(__dirname, '../../www/tafl.js')));
+require(path.resolve(__dirname, '../../www/lessons-tafl.js'));
 
 const DEPTH = 5;          // plies the engine looks ahead for each root move (plus captures to the end)
 const TOL = 60;           // centipawns: a move within this of the best counts as "as good"
 const REPLY_TOL = 150;    // a reply this much worse than the best defence gets a warning
-const only = process.argv.find(a => /^[cs]\d\d$/.test(a));
+const only = process.argv.find(a => /^[cst]\d\d$/.test(a));
 const verbose = process.argv.includes('-v');
 
 let errors = 0, warnings = 0;
@@ -46,7 +48,7 @@ const SHOGI_DEPTH = 4;    // shogi has far more moves per position: one ply less
 
 const fmt = v => Math.abs(v) > AI_MATE - 500 ? (v > 0 ? 'mate' : '-mate') : (v > 0 ? '+' : '') + v;
 
-for (const [variant, def] of LESSONS.chess.map(d => ['chess', d]).concat(LESSONS.shogi.map(d => ['shogi', d]))) {
+for (const [variant, def] of LESSONS.chess.map(d => ['chess', d]).concat(LESSONS.shogi.map(d => ['shogi', d]), LESSONS.tafl.map(d => ['tafl', d]))) {
   if (only && def.id !== only) continue;
   const V = VARIANTS[variant], run = new LessonRun(variant, def);
   let ok = true;
@@ -61,7 +63,8 @@ for (const [variant, def] of LESSONS.chess.map(d => ['chess', d]).concat(LESSONS
     for (const sq of st.show || []) if (V.grid.cellOf(sq) < 0) err(where, `bad square ${sq}`);
     if (st.showMoves && V.grid.cellOf(st.showMoves) < 0) err(where, `bad showMoves ${st.showMoves}`);
     for (const a of st.arrows || []) if (V.grid.cellOf(a.slice(0, 2)) < 0 || V.grid.cellOf(a.slice(2, 4)) < 0) err(where, `bad arrow ${a}`);
-    const tactics = (def.tier >= 2 || /^SITUATION/.test(run.part || '')) && !st.free; // `free`: a teaching move, several would do
+    // (Hnefatafl has no engine yet: its situations get the simpler check below)
+    const tactics = variant !== 'tafl' && (def.tier >= 2 || /^SITUATION/.test(run.part || '')) && !st.free; // `free`: a teaching move, several would do
     if (run.kind === 'read') { run.next(); continue; }
     if (run.kind === 'goal') {
       for (const id of st.solution) {
@@ -80,6 +83,12 @@ for (const [variant, def] of LESSONS.chess.map(d => ['chess', d]).concat(LESSONS
     if (Array.isArray(e) && !e.some(id => s.legal().some(m => s.pos.moveId(m) === id))) err(where, `no expected move is legal (${e.join(' ')})`);
     const answers = s.legal().map(m => s.pos.moveId(m)).filter(id => { s.play(id); const y = run.matches(id); s.undo(); return y; });
     if (!answers.length) { err(where, 'no move completes this step'); ok = false; break; }
+    if (variant === 'tafl' && !st.free) {
+      // Hnefatafl: if the answer wins (or captures), no other move may win (or capture) and be called wrong
+      const effect = id => { const m = s.pos.parseMove(id); s.play(id); const w = !!s.result && s.result.winner === run.side; s.undo(); return w ? 2 : m.caps.length ? 1 : 0; };
+      const okSet = new Set(answers), best = Math.min(...answers.map(effect));
+      if (best > 0) for (const m of s.legal()) { const id = s.pos.moveId(m); if (!okSet.has(id) && effect(id) >= best) err(where, `${id} ${best === 2 ? 'wins' : 'captures'} too but would be called wrong`); }
+    }
     if (tactics) {
       const scores = variant === 'shogi' ? scoreMoves(new Shogi(s.pos.toString()), SHOGI_DEPTH) : scoreMoves(new Chess(s.pos.toString()), DEPTH);
       const best = scores[0].v, okSet = new Set(answers);

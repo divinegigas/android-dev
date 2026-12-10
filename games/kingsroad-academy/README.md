@@ -41,7 +41,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    lessons 7–10 ✔; (5) Tier 2, part 2: lessons 11–15 and the boss ✔; (6) the same menu as chess (CAMPAIGN, STYLE),
    placeholder prizes, and a first draft of Tier 3 ✔. Balancing and a Tier 3 rework after playtesting.
 5. Hnefatafl (+ Brandubh) ← *now*, in steps: (1) the rules, board, pieces and pass & play for both sizes ✔;
-   next: lessons and the computer. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
+   (2) PASS & PLAY picks the board size; the Basics (Tier 1, lessons 1–6) ✔. Next: the computer, then lesson 6 as a real game. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
 Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo, `F` flip the board, `Esc` menu.
@@ -70,6 +70,9 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   (`A` attacker, `d` defender, `k` king) then `a` or `d` for the side to move; moves are ids like `d1d4`
   (`a4a11` on the big board) and read `d1-d4xd5` (`#` when the king is taken). A move object lists every
   piece it captures (`caps`), so the screen can show double and triple captures.
+- `www/lessons-tafl.js`: the Hnefatafl lessons as data (`LESSONS.tafl`), on the 11 x 11 board. Positions are written
+  with `tf('kf6 de5 Ad3', 'd')` (pieces on squares, then whose move). Answers may be `expect: 'win'` (the king
+  escapes, or is taken).
 - `www/art-tafl.js`: how Hnefatafl looks: pale ash squares in a dark frame with a blue inlay, the throne and
   corners in Viking blue with carved knots, and round domed pieces (blue glass attackers, bone defenders, a
   king in a golden horned helmet).
@@ -106,6 +109,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   VS COMPUTER (the setup with Sente / Gote, the computer moving first, saving, wins remembered as `shogi.<level>`).
 - `tools/test/tafl-smoke.js <folder>`: Hnefatafl in headless Chromium: the menu, 11 x 11 pass & play, a double
   capture, the king surrounded and falling over, Brandubh and a king escape, save and continue, chess after.
+- `tools/test/tafl-lessons-smoke.js <folder>`: the Hnefatafl Basics played through in headless Chromium, with the
+  Tier 1 ceremony.
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,
   Scholar's mate and the show, undo, castling, check, flip, promotion, stalemate, save and continue) with screenshots.
 - `tools/test/ai-smoke.js <folder>`: a game against the computer in headless Chromium: setup panel, frame gaps
@@ -368,8 +373,9 @@ is remembered as `beaten['shogi.<level>']` (shown as ✓ BEATEN); it wins that l
 Knight, Knight beat Squire and Pupil, and Squire beat Pupil, every game.
 
 ### Hnefatafl (pass & play)
-HNEFATAFL on the title screen: PASS & PLAY is the full 11 x 11 Copenhagen game; QUICK GAME is 7 x 7 Brandubh.
-CAMPAIGN (lessons, the computer) comes next. Both sides are human for now.
+HNEFATAFL on the title screen: CAMPAIGN (the Basics, below), PASS & PLAY (a panel to choose the board: the full
+11 x 11 Copenhagen game or the quick 7 x 7 Brandubh; `BOARD_PICKS` in art.js, ready for other games' variants),
+and VS COMPUTER (coming soon).
 - **Attackers** (24 blue glass pieces; 8 in Brandubh) move first. **Defenders** (12 bone pieces and the king; 4
   and the king in Brandubh) start in the middle. Every piece moves like a chess rook.
 - The **throne** (centre) and the four **corners** are for the king only; others may cross the empty throne.
@@ -382,6 +388,24 @@ CAMPAIGN (lessons, the computer) comes next. Both sides are human for now.
 - No legal move loses. The same position three times: the defenders lose (they may not stall forever).
 - Not yet: shieldwall captures on the edge, edge forts and the "surround everyone" win of the full Copenhagen
   rules. The plates count the pieces each side has taken.
+
+### Hnefatafl Basics (Tier 1, lessons 1–6)
+All on the 11 x 11 board, on a blue map. You play whichever side is to move: attackers or defenders.
+1. **Pieces & Moves**: the two armies and their goals; rook moves; no jumping; the throne and corners are the
+   king's (others may cross the empty throne). Warm-up: two moves over the throne. Situations: which attacker can
+   close a road; the king next to a corner.
+2. **Capture**: the sandwich; moving in between is safe; diagonals don't count. Situations: find the capture; the
+   king helps capture an attacker.
+3. **Corners & Throne**: both are hostile; the empty throne helps both sides. Situations: capture against a corner;
+   the defenders trap an attacker against the empty throne.
+4. **The King Escapes**: run to a corner; the double threat (a king who sees two corners can't be stopped).
+   Situations: make a double threat; make one and then escape.
+5. **Trap the King**: four sides, three plus the empty throne, safe on the edge. Situations: block his road to a
+   corner; close the fourth side.
+6. **The Review Set** (the boss, "HNEFATAFL BASICS COMPLETE!"): one situation per idea. It becomes a real game
+   against Pupil once the computer plays Hnefatafl. No board prize yet; the ceremony is saved as `tafl.tier1`.
+The puzzle checker has no Hnefatafl engine yet; it checks that no other move also wins (or captures) where the
+answer does, so a right idea is never called wrong.
 
 ### Rules notes
 - Threefold repetition and the fifty-move rule end the game automatically (no claim button). Positions count as

@@ -596,6 +596,18 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
   const back = Session.restore(s.serialize());
   eq(back && back.pos.toString(), s.pos.toString(), 'a saved tafl game comes back');
   ok(s.undo() && s.moves.length === 3, 'undo');
+  // the Hnefatafl Basics: six Tier 1 lessons on the 11 x 11 board, every position loads
+  require(path.resolve(__dirname, '../../www/lessons-tafl.js'));
+  const TL = LESSONS.tafl;
+  ok(TL.length === 6 && TL.every((d, i) => d.id === 't0' + (i + 1) && d.tier === 1), 'six Hnefatafl lessons, Tier 1');
+  ok(TL.every(d => d.steps.every(st => !st.fen || new Hnefatafl(st.fen))), 'every Hnefatafl lesson position loads');
+  ok(TL.every(d => d.steps.some(st => st.part === 'WARM-UP') && d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'each Hnefatafl lesson has a warm-up and situations');
+  const tc = campaignState('tafl', {});
+  ok(tc.nodes[0].open && !tc.nodes[1].open && tc.nodes[5].skip, 'Hnefatafl map: lesson 1 open, the boss can be skipped to');
+  ok(campaignState('tafl', { t06: { stars: 1 } }).tiers[0].complete, 'beating the Hnefatafl boss completes Tier 1');
+  // 'win' steps: the king escaping counts for the defenders, a captured king for the attackers
+  const esc = new LessonRun('tafl', TL[3]); esc.next();
+  ok(esc.kind === 'move' && esc.side === 1 && esc.answer() && /^a5a(1|11)$/.test(esc.answer()), 'an escape step: the king runs to a corner');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

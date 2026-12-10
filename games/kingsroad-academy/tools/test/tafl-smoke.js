@@ -26,8 +26,10 @@ const path = require('path');
   await K(() => KINGSROAD.carSwitch(1)); await wait(1);
   await K(() => KINGSROAD.carSwitch(1)); await wait(1.2);
   await pg.waitForTimeout(200); await shot('t01_title');
-  check(await K(() => ['pass', 'quick', 'soon'].every(id => KINGSROAD.S.buttons.some(b => b.id === id))), 'Hnefatafl menu: PASS & PLAY, QUICK GAME, CAMPAIGN (soon)');
-  check(await K(() => KINGSROAD.button('pass') && KINGSROAD.S.session.variant === 'tafl'), 'PASS & PLAY starts an 11 x 11 game');
+  check(await K(() => ['camp', 'pass', 'soon'].every(id => KINGSROAD.S.buttons.some(b => b.id === id))), 'Hnefatafl menu: CAMPAIGN, PASS & PLAY, VS COMPUTER (soon)');
+  check(await K(() => KINGSROAD.button('pass') && !!KINGSROAD.S.pick), 'PASS & PLAY opens the board picker');
+  await wait(0.8); await shot('t01b_pick');
+  check(await K(() => KINGSROAD.button('pick_tafl') && KINGSROAD.S.session.variant === 'tafl' && !KINGSROAD.S.pick), 'picking 11 x 11 starts Hnefatafl');
   const st = await K(() => ({ files: KINGSROAD.L.grid.files, n: KINGSROAD.S.session.legal().length, turn: KINGSROAD.S.session.turn }));
   check(st.files === 11 && st.n === 116 && st.turn === 0, 'an 11 x 11 board, attackers to move, 116 moves ' + JSON.stringify(st));
   await wait(0.5); await shot('t02_start');
@@ -57,7 +59,7 @@ const path = require('path');
   await wait(2.5); await shot('t09_attackers_win');
   // Brandubh, the quick game: menu, then the king escapes
   await K(() => { KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 60); });
-  check(await K(() => KINGSROAD.button('quick') && KINGSROAD.S.session.variant === 'brandubh' && KINGSROAD.L.grid.files === 7 && KINGSROAD.S.session.legal().length === 40), 'QUICK GAME: Brandubh on 7 x 7');
+  check(await K(() => KINGSROAD.button('pass') && KINGSROAD.button('pick_brandubh') && KINGSROAD.S.session.variant === 'brandubh' && KINGSROAD.L.grid.files === 7 && KINGSROAD.S.session.legal().length === 40), 'the picker 7 x 7: Brandubh');
   await wait(0.5); await shot('t10_brandubh');
   await K(() => { KINGSROAD.move('d6b6'); });
   await wait(0.6); await shot('t11_brandubh_move');
@@ -68,7 +70,7 @@ const path = require('path');
   check(r2 && r2.winner === 1 && r2.reason === 'escape', 'the king reaches a corner: defenders win ' + JSON.stringify(r2));
   await wait(2.5); await shot('t13_defenders_win');
   // save and continue
-  await K(() => { KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 30); KINGSROAD.button('pass'); KINGSROAD.move('d1d3'); KINGSROAD.step(1 / 60, 30); KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 60); });
+  await K(() => { KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 30); KINGSROAD.button('pass'); KINGSROAD.button('pick_tafl'); KINGSROAD.move('d1d3'); KINGSROAD.step(1 / 60, 30); KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 60); });
   await pg.waitForTimeout(100); await shot('t14_continue');
   check(await K(() => KINGSROAD.button('continue') && KINGSROAD.S.session.variant === 'tafl' && KINGSROAD.S.session.moves.length === 1), 'CONTINUE brings the saved game back');
   // chess is still chess
