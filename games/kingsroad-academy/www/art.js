@@ -576,25 +576,10 @@ function woodPanel(c, x, y, w, h, r, opts = {}) {
   c.lineWidth = Math.max(1, L.u * (opts.lw || 1.2)); c.strokeStyle = opts.edge || 'rgba(227,181,90,0.55)'; c.stroke();
 }
 
-/** A tappable button, registered for this frame. */
+/** A tappable button, registered for this frame: the slanted menu style from ui.js, centred.
+ *  opts.hot: the main action (the game's colour); opts.on: a chosen option (white). */
 function button(c, id, r, label, size, opts, onTap) {
-  const [x, y, w, h] = r, u = L.u;
-  const pressed = S.pressed === id, off = opts.disabled;
-  c.save();
-  if (pressed && !off) { c.translate(x + w / 2, y + h / 2); c.scale(0.96, 0.96); c.translate(-x - w / 2, -y - h / 2); }
-  if (opts.hot && !off) {
-    const g = c.createLinearGradient(x, y, x, y + h);
-    g.addColorStop(0, '#f6d27a'); g.addColorStop(0.5, '#d9a440'); g.addColorStop(1, '#a8701e');
-    c.fillStyle = g; c.beginPath(); c.roundRect(x, y, w, h, h * 0.22); c.fill();
-    c.lineWidth = 1.5 * u; c.strokeStyle = '#fff1c4'; c.stroke();
-    text(c, label, x + w / 2, y + h / 2 + 1, size, { color: '#3a1c06', shadow: 'rgba(255,240,200,0.6)', spacing: size * 0.06 });
-  } else {
-    woodPanel(c, x, y, w, h, h * 0.22, { edge: off ? 'rgba(227,181,90,0.2)' : opts.on ? PAL.gold : 'rgba(227,181,90,0.55)', lw: opts.on ? 2 : 1.2 });
-    text(c, label, x + w / 2, y + h / 2 + 1, size, { color: off ? 'rgba(246,230,196,0.35)' : opts.on ? PAL.goldLight : PAL.cream, spacing: size * 0.05 });
-  }
-  if (opts.sub) text(c, opts.sub, x + w / 2, y + h - 8 * u, 9 * u, { font: F_UI, weight: 500, color: off ? 'rgba(246,230,196,0.35)' : 'rgba(246,230,196,0.7)' });
-  c.restore();
-  S.buttons.push({ id, r, fn: onTap, disabled: off });
+  uiButton(c, id, r, label, size, { accent: opts.hot && !opts.disabled, hot: opts.on && !opts.disabled, disabled: opts.disabled, sub: opts.sub, align: 'center', sk: r[3] * 0.18 }, onTap);
 }
 
 // ================================================================== game flow
@@ -881,7 +866,7 @@ function openMap(focus) {
       SAVE.rewards[key] = true; saveNow();
       S.map.reward = { tier: k, t0: S.now + 0.3 };
       setTimeoutFx(0.3, () => { sfx('fanfare', 1); buzz([40, 60, 40, 60, 200]); for (let i = 0; i < 4; i++) setTimeoutFx(i * 0.3, () => confetti(80)); });
-      setTimeoutFx(1.9, () => { sfx('star2'); burst([L.W / 2, L.H * 0.42], 40, ['#fff0c2', '#ffd27a', '#ffffff'], 1.6); });
+      setTimeoutFx(1.9, () => { sfx('star2'); burst([L.W / 2, L.H * 0.42], 40, [uiTheme().main, '#ffffff', UI_INK], 1.6); });
     }
   });
 }
@@ -907,38 +892,41 @@ function mapLayout() {
 function mapStarTotal(st) { return st.nodes.reduce((a, n) => a + n.stars, 0); }
 
 function drawMap(c) {
-  const u = L.u, W = L.W, M = S.map, st = campaignState('chess', SAVE.lessons), lay = mapLayout();
+  const u = L.u, W = L.W, M = S.map, T = uiTheme(), st = campaignState('chess', SAVE.lessons), lay = mapLayout();
   M.scroll = clamp(M.scroll, 0, lay.maxScroll);
   const top = lay.top, sy = y => top + y - M.scroll; // content y -> screen y
+  drawThemeBackground(c, T.id);
   // tap anywhere empty to close the card
   S.buttons.push({ id: 'map_bg', r: [0, top, W, lay.viewH], fn: () => { if (M.sel >= 0) { M.sel = -1; sfx('tick', 0.5); } } });
   c.save(); c.beginPath(); c.rect(0, top, W, lay.viewH); c.clip();
-  // the path between lessons: gold where you've been, dashed ahead
+  // the road between lessons: solid black where you've been, dashed ahead
   for (let n = 1; n < lay.nodes.length; n++) {
     const a = lay.nodes[n - 1], b = lay.nodes[n], walked = st.nodes[n - 1].done && (st.nodes[n].done || st.nodes[n].open);
     const ay = sy(a.y), by = sy(b.y);
     if (by < top - 60 * u || ay > top + lay.viewH + 60 * u) continue;
     const mx = (a.x + b.x) / 2 + (b.x > a.x ? -1 : 1) * 20 * u, my = (ay + by) / 2;
     c.beginPath(); c.moveTo(a.x, ay); c.quadraticCurveTo(mx, my, b.x, by);
-    if (walked) { c.setLineDash([]); c.lineWidth = 5 * u; c.strokeStyle = 'rgba(227,181,90,0.75)'; }
-    else { c.setLineDash([3 * u, 7 * u]); c.lineWidth = 4 * u; c.strokeStyle = 'rgba(227,181,90,0.28)'; }
-    c.lineCap = 'round'; c.stroke();
+    if (walked) { c.setLineDash([]); c.lineWidth = 7 * u; c.strokeStyle = UI_INK; c.stroke(); c.lineWidth = 2 * u; c.strokeStyle = UI_WHITE; }
+    else { c.setLineDash([4 * u, 8 * u]); c.lineWidth = 4 * u; c.strokeStyle = 'rgba(11,11,13,0.45)'; }
+    c.lineCap = 'butt'; c.stroke();
   }
   c.setLineDash([]);
-  // tier banners
+  // tier banners: black slabs with the tier number in a colour tag
   for (const b of lay.banners) {
-    const y = sy(b.y), t = CAMPAIGN.tiers[b.k], ts = st.tiers[b.k];
+    const y = sy(b.y) + 8 * u, t = CAMPAIGN.tiers[b.k], ts = st.tiers[b.k];
     if (y > top + lay.viewH || y + MAP_BANNER * u < top) continue;
-    const bw = Math.min(W - 24 * u, 330 * u), bx = W / 2 - bw / 2, bh = 70 * u;
-    woodPanel(c, bx, y, bw, bh, 12 * u, { edge: ts.complete ? PAL.gold : ts.reached ? 'rgba(227,181,90,0.6)' : 'rgba(227,181,90,0.25)', lw: ts.complete ? 2 : 1.2,
-      top: ts.reached ? '#5a2e16' : '#2e180c', bottom: ts.reached ? '#2a140a' : '#1a0d06' });
+    const bw = Math.min(W - 32 * u, 326 * u), bx = W / 2 - bw / 2 - 2 * u, bh = 68 * u;
+    uiCard(c, bx, y, bw, bh, ts.reached ? 'off' : 'locked', 8 * u);
     const tierStars = st.nodes.filter(n => n.tier === b.k).reduce((a, n) => a + n.stars, 0), max = (t.to - t.from + 1) * 3;
-    text(c, `TIER ${t.n}`, bx + 16 * u, y + 18 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.85)', spacing: 2 * u });
-    text(c, t.name.toUpperCase(), bx + 16 * u, y + 39 * u, 19 * u, { align: 'left', color: ts.reached ? PAL.goldLight : 'rgba(246,230,196,0.4)', spacing: 1.5 * u });
-    text(c, t.desc, bx + 16 * u, y + 58 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: ts.reached ? 'rgba(246,230,196,0.7)' : 'rgba(246,230,196,0.35)' });
-    const right = ts.complete ? 'COMPLETE ✓' : ts.reached ? `★ ${tierStars} / ${max}` : '🔒 LOCKED';
-    text(c, right, bx + bw - 14 * u, y + 20 * u, 11 * u, { align: 'right', font: F_UI, weight: 600, color: ts.complete ? '#bfe08a' : ts.reached ? PAL.gold : 'rgba(246,230,196,0.4)', spacing: 1 * u });
-    if (!ts.reached) text(c, `Beat the Tier ${t.n - 1} boss`, bx + bw - 14 * u, y + 40 * u, 10 * u, { align: 'right', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.4)' });
+    uiTag(c, `TIER ${t.n}`, bx + 14 * u, y, 11 * u, { ang: -0.05, bg: ts.reached ? T.main : '#3a3a42', color: ts.reached ? T.on : UI_WHITE });
+    headText(c, t.name.toUpperCase(), bx + 20 * u, y + 32 * u, 22 * u, { ang: -0.03, color: ts.reached ? UI_WHITE : 'rgba(255,255,255,0.4)', shadow: ts.reached ? T.deep : null, spacing: 0.5 * u });
+    text(c, t.desc, bx + 20 * u, y + 54 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: ts.reached ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.35)' });
+    if (ts.complete) uiTag(c, 'COMPLETE ✓', bx + bw - 10 * u, y + 20 * u, 10 * u, { align: 'right', ang: -0.05, bg: UI_WHITE, color: UI_INK });
+    else if (ts.reached) headText(c, `★ ${tierStars} / ${max}`, bx + bw - 14 * u, y + 20 * u, 14 * u, { align: 'right', color: T.main, spacing: 0.5 * u });
+    else {
+      uiLock(c, bx + bw - 24 * u, y + 20 * u, 9 * u);
+      text(c, `Beat the Tier ${t.n - 1} boss`, bx + bw - 14 * u, y + 40 * u, 10 * u, { align: 'right', font: F_UI, weight: 500, color: 'rgba(255,255,255,0.45)' });
+    }
   }
   // lessons
   for (const p of lay.nodes) {
@@ -946,76 +934,76 @@ function drawMap(c) {
     if (y < top - 80 * u || y > top + lay.viewH + 80 * u) continue;
     drawMapNode(c, p.x, y, p.r, n, p.i === st.current, M.sel === p.i);
     if (y > top && y < top + lay.viewH) S.buttons.push({ id: 'node' + p.i, r: [p.x - p.r - 8 * u, y - p.r - 8 * u, (p.r + 8 * u) * 2, (p.r + 8 * u) * 2 + 16 * u], fn: () => selectNode(p.i) });
-    // label beside the node (or under the boss)
+    // label beside the node (or under the boss): white words with a black outline read on colour and silhouettes alike
     const def = n.def, name = def ? def.title.toUpperCase() : 'COMING SOON';
-    const dim = n.open ? 1 : def ? 0.45 : 0.3;
+    c.save(); c.globalAlpha = n.open || n.done ? 1 : def ? 0.6 : 0.45;
     if (n.boss) {
-      text(c, (def ? 'BOSS · ' : '') + name, W / 2, y + p.r + 22 * u, 13 * u, { color: `rgba(255,240,194,${dim})`, spacing: 2 * u });
+      headText(c, (def ? 'BOSS · ' : '') + name, W / 2, y + p.r + 24 * u, 15 * u, { align: 'center', color: UI_WHITE, stroke: UI_INK, strokeW: 5 * u, spacing: 1 * u });
       if (n.skip) {
         const pulse = 0.5 + 0.5 * Math.sin(S.now * 4);
-        c.fillStyle = `rgba(200,60,30,${0.75 + 0.25 * pulse})`; c.beginPath(); c.roundRect(W / 2 - 56 * u, y + p.r + 34 * u, 112 * u, 20 * u, 10 * u); c.fill();
-        text(c, 'SKIP AHEAD?', W / 2, y + p.r + 44.5 * u, 10 * u, { font: F_UI, weight: 600, color: '#fff0e0', spacing: 1.5 * u });
-      } else if (n.done) drawStarRow(c, W / 2, y + p.r + 42 * u, n.stars, 7 * u);
+        c.save(); c.translate(W / 2, y + p.r + 48 * u); c.scale(1 + 0.05 * pulse, 1 + 0.05 * pulse);
+        uiTag(c, 'SKIP AHEAD?', 0, 0, 11 * u, { align: 'center', ang: -0.04, bg: UI_INK, color: pulse > 0.5 ? UI_WHITE : T.main });
+        c.restore();
+      } else if (n.done) drawStarRow(c, W / 2, y + p.r + 46 * u, n.stars, 7 * u);
     } else {
-      const right = p.x < W / 2 + 10 * u, lx = right ? p.x + p.r + 12 * u : p.x - p.r - 12 * u;
-      text(c, `LESSON ${p.i + 1}`, lx, y - 9 * u, 9.5 * u, { align: right ? 'left' : 'right', font: F_UI, weight: 600, color: `rgba(227,181,90,${0.85 * dim})`, spacing: 1.5 * u });
-      text(c, name, lx, y + 8 * u, 13 * u, { align: right ? 'left' : 'right', color: `rgba(246,230,196,${dim})`, spacing: 0.5 * u });
-      if (n.done) drawStarRow(c, right ? lx + 21 * u : lx - 21 * u, y + 26 * u, n.stars, 6 * u);
+      const right = p.x < W / 2 + 10 * u, lx = right ? p.x + p.r + 14 * u : p.x - p.r - 14 * u;
+      uiTag(c, `LESSON ${p.i + 1}`, lx, y - 11 * u, 8.5 * u, { align: right ? 'left' : 'right', ang: -0.05, bg: UI_INK, color: n.open || n.done ? T.main : UI_WHITE });
+      headText(c, name, lx, y + 8 * u, 15 * u, { align: right ? 'left' : 'right', ang: -0.03, color: UI_WHITE, stroke: UI_INK, strokeW: 5 * u, spacing: 0.4 * u });
+      if (n.done) drawStarRow(c, right ? lx + 21 * u : lx - 21 * u, y + 28 * u, n.stars, 6.5 * u);
     }
+    c.restore();
   }
   c.restore();
-  // fades at the top and bottom of the scrolling area
-  const fg = c.createLinearGradient(0, top, 0, top + 24 * u); fg.addColorStop(0, 'rgba(18,9,4,0.9)'); fg.addColorStop(1, 'rgba(18,9,4,0)');
-  c.fillStyle = fg; c.fillRect(0, top, W, 24 * u);
-  // header
-  button(c, 'map_menu', [10 * u, L.safeTop + 12 * u, 74 * u, 34 * u], '◂ MENU', 13 * u, {}, () => { sfx('click'); toTitle(); });
-  text(c, 'CAMPAIGN', W / 2, L.safeTop + 24 * u, 17 * u, { color: PAL.goldLight, spacing: 3 * u });
-  text(c, 'CHESS', W / 2, L.safeTop + 42 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 2 * u });
-  drawStar(c, W - 66 * u, L.safeTop + 29 * u, 9 * u, true);
-  text(c, `${mapStarTotal(st)}`, W - 52 * u, L.safeTop + 30 * u, 15 * u, { align: 'left', font: F_UI, weight: 600, color: PAL.goldLight });
-  text(c, `/ ${CAMPAIGN.size * 3}`, W - 52 * u, L.safeTop + 46 * u, 9 * u, { align: 'left', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.55)' });
+  // header: a black slab cut on a slant, with the title and your star count
+  const hb = top;
+  c.fillStyle = UI_INK; c.beginPath(); c.moveTo(0, 0); c.lineTo(W, 0); c.lineTo(W, hb - 14 * u); c.lineTo(0, hb - 2 * u); c.closePath(); c.fill();
+  c.strokeStyle = UI_WHITE; c.lineWidth = 2 * u; c.beginPath(); c.moveTo(0, hb + 3 * u); c.lineTo(W, hb - 9 * u); c.stroke();
+  uiBack(c, 'map_menu', 'MENU', 12 * u, L.safeTop + 12 * u, () => { sfx('click'); toTitle(); });
+  headText(c, 'CAMPAIGN', 96 * u, L.safeTop + 26 * u, 27 * u, { ang: -0.05, color: UI_WHITE, shadow: T.deep, spacing: 1 * u });
+  uiTag(c, 'CHESS', 100 * u, L.safeTop + 50 * u, 9 * u, { ang: -0.05, bg: T.main, color: T.on });
+  drawStar(c, W - 76 * u, L.safeTop + 22 * u, 10 * u, true, true);
+  headText(c, `${mapStarTotal(st)}`, W - 60 * u, L.safeTop + 22 * u, 19 * u, { color: UI_WHITE });
+  text(c, `/ ${CAMPAIGN.size * 3}`, W - 60 * u, L.safeTop + 39 * u, 9.5 * u, { align: 'left', font: F_UI, weight: 600, color: T.main });
   if (M.sel >= 0) drawNodeCard(c, st);
   if (M.reward) drawTierReward(c);
 }
-function drawStarRow(c, x, y, n, r) {
-  for (let k = 0; k < 3; k++) drawStar(c, x + (k - 1) * r * 2.4, y, r, k < n);
+function drawStarRow(c, x, y, n, r, dark) {
+  for (let k = 0; k < 3; k++) drawStar(c, x + (k - 1) * r * 2.4, y, r, k < n, dark);
 }
 function drawMapNode(c, x, y, r, n, current, sel) {
-  const u = L.u, pulse = 0.5 + 0.5 * Math.sin(S.now * 4);
-  if (current || sel) { // a warm glow under the lesson to play next
-    const g = c.createRadialGradient(x, y, r * 0.5, x, y, r * 2.2);
-    g.addColorStop(0, `rgba(255,210,110,${sel ? 0.55 : 0.3 + 0.25 * pulse})`); g.addColorStop(1, 'rgba(255,210,110,0)');
-    c.fillStyle = g; c.fillRect(x - r * 2.2, y - r * 2.2, r * 4.4, r * 4.4);
-  }
+  const u = L.u, T = uiTheme(), pulse = 0.5 + 0.5 * Math.sin(S.now * 4);
   if (n.boss) {
-    c.save(); if (!n.open && !n.done) c.globalAlpha = 0.45;
-    shield(c, x, y - 2 * u, r * 0.95);
-    const ks = r * 1.45; c.drawImage(ART.crest, x - ks / 2, y - ks / 2 - 4 * u, ks, ks);
+    // a big tilted diamond with the king's silhouette
+    const s = r * 1.12, open = n.open || n.done;
+    c.save(); c.translate(x, y); c.rotate(Math.PI / 4 - 0.12);
+    if (sel || current) { c.fillStyle = UI_WHITE; c.globalAlpha = sel ? 1 : 0.5 + 0.5 * pulse; c.fillRect(-s - 6 * u, -s - 6 * u, s * 2 + 12 * u, s * 2 + 12 * u); c.globalAlpha = 1; }
+    c.fillStyle = UI_INK; c.fillRect(-s + 6 * u, -s + 6 * u, s * 2, s * 2);
+    c.fillStyle = n.done ? UI_WHITE : open ? UI_INK : '#2a2a30'; c.fillRect(-s, -s, s * 2, s * 2);
+    c.strokeStyle = n.done ? UI_INK : open ? UI_WHITE : 'rgba(255,255,255,0.25)'; c.lineWidth = 2 * u; c.strokeRect(-s + 5 * u, -s + 5 * u, s * 2 - 10 * u, s * 2 - 10 * u);
     c.restore();
-    if (!n.open) drawLock(c, x + r * 0.7, y + r * 0.6, 9 * u);
-    if (n.done) { c.fillStyle = '#9fd060'; c.beginPath(); c.arc(x + r * 0.75, y + r * 0.65, 10 * u, 0, Math.PI * 2); c.fill(); text(c, '✓', x + r * 0.75, y + r * 0.65 + 0.5 * u, 12 * u, { font: F_UI, weight: 700, color: '#1a0c04' }); }
+    const ks = r * 1.5, img = tintSil('chess:k', ks, n.done ? UI_INK : open ? T.main : '#55555e');
+    c.drawImage(img, x - img.width / 2, y - img.height / 2 - 2 * u);
+    if (!n.open) uiLock(c, x + r * 0.85, y + r * 0.7, 9 * u);
+    if (n.done) { c.fillStyle = T.main; slant(c, x + r * 0.55, y + r * 0.45, 22 * u, 20 * u, 3 * u); c.fill(); headText(c, '✓', x + r * 0.55 + 11 * u, y + r * 0.45 + 11 * u, 14 * u, { align: 'center', color: T.on }); }
     return;
   }
-  const bounce = current ? Math.abs(Math.sin(S.now * 3)) * 3 * u : 0;
+  const bounce = current ? Math.abs(Math.sin(S.now * 3)) * 4 * u : 0;
   y -= bounce;
-  c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.ellipse(x, y + r + bounce + 2 * u, r * 0.8, 4 * u, 0, 0, Math.PI * 2); c.fill();
-  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
-  if (n.done) c.fillStyle = goldFill(c, y - r, y + r);
-  else if (n.open) { const g = c.createLinearGradient(0, y - r, 0, y + r); g.addColorStop(0, '#7a4220'); g.addColorStop(1, '#3a1c0c'); c.fillStyle = g; }
-  else c.fillStyle = '#24130a';
-  c.fill();
-  c.lineWidth = (n.open || n.done ? 3 : 1.5) * u; c.strokeStyle = n.done ? '#fff6d6' : n.open ? PAL.gold : 'rgba(227,181,90,0.3)';
-  if (!n.def) c.setLineDash([3 * u, 4 * u]);
-  c.stroke(); c.setLineDash([]);
-  if (n.def && !n.open) drawLock(c, x, y, 8 * u);
-  else text(c, n.def ? String(n.i + 1) : '?', x, y + 1 * u, 18 * u, { color: n.done ? '#3a1c06' : n.def ? PAL.goldLight : 'rgba(246,230,196,0.3)' });
-}
-function drawLock(c, x, y, s) {
-  c.save(); c.strokeStyle = 'rgba(227,181,90,0.7)'; c.fillStyle = 'rgba(227,181,90,0.7)'; c.lineWidth = s * 0.28;
-  c.beginPath(); c.arc(x, y - s * 0.25, s * 0.5, Math.PI, 0); c.stroke();
-  c.beginPath(); c.roundRect(x - s * 0.75, y - s * 0.25, s * 1.5, s * 1.1, s * 0.2); c.fill();
+  const s = r * 0.92, open = n.open || n.done;
+  c.save(); c.translate(x, y); c.rotate(-0.12);
+  if (sel) { c.fillStyle = UI_WHITE; slant(c, -s - 5 * u, -s - 5 * u, s * 2 + 10 * u, s * 2 + 10 * u, 4 * u); c.fill(); }
+  else if (current) { const g = (6 + 4 * pulse) * u; c.strokeStyle = UI_WHITE; c.lineWidth = 3 * u; slant(c, -s - g, -s - g, s * 2 + g * 2, s * 2 + g * 2, 4 * u); c.stroke(); }
+  if (n.def) { c.fillStyle = UI_INK; slant(c, -s + 5 * u, -s + 5 * u, s * 2, s * 2, 4 * u); c.fill(); }
+  if (!n.def) { c.setLineDash([4 * u, 4 * u]); c.strokeStyle = 'rgba(11,11,13,0.55)'; c.lineWidth = 2.5 * u; slant(c, -s, -s, s * 2, s * 2, 4 * u); c.stroke(); c.setLineDash([]); }
+  else {
+    c.fillStyle = n.done ? UI_WHITE : open ? UI_INK : '#2a2a30'; slant(c, -s, -s, s * 2, s * 2, 4 * u); c.fill();
+    if (open && !n.done) { c.strokeStyle = UI_WHITE; c.lineWidth = 1.5 * u; slant(c, -s + 4 * u, -s + 4 * u, s * 2 - 8 * u, s * 2 - 8 * u, 3 * u); c.stroke(); }
+  }
   c.restore();
+  if (n.def && !open) uiLock(c, x, y, 8 * u);
+  else headText(c, n.def ? String(n.i + 1) : '?', x, y + 1 * u, 21 * u, { align: 'center', ang: -0.12, color: n.done ? UI_INK : n.def ? (current ? T.main : UI_WHITE) : 'rgba(11,11,13,0.5)' });
 }
+function drawLock(c, x, y, s) { uiLock(c, x, y, s); }
 function selectNode(i) {
   const M = S.map;
   if (M.sel === i) { M.sel = -1; sfx('tick', 0.5); return; }
@@ -1026,93 +1014,85 @@ function selectNode(i) {
 }
 /** The card that slides up for the chosen lesson: what it is, your stars, and PLAY (or why it's locked). */
 function drawNodeCard(c, st) {
-  const u = L.u, W = L.W, M = S.map, n = st.nodes[M.sel], def = n.def, t = CAMPAIGN.tiers[n.tier];
+  const u = L.u, W = L.W, M = S.map, T = uiTheme(), n = st.nodes[M.sel], def = n.def, t = CAMPAIGN.tiers[n.tier];
   const ch = 184 * u, slide = 1 - ease((S.now - M.selT0) / 0.25);
-  const x = 10 * u, w = W - 20 * u, y = L.H - L.safeBottom - ch - 8 * u + slide * (ch + 20 * u);
+  const x = 14 * u, w = W - 30 * u, y = L.H - L.safeBottom - ch - 12 * u + slide * (ch + 30 * u);
   S.buttons.push({ id: 'card_bg', r: [x, y, w, ch], fn: null }); // taps on the card don't close it
-  woodPanel(c, x, y, w, ch, 16 * u, { edge: n.skip ? '#ff8a6a' : PAL.gold, lw: 2, top: '#5a2e16', bottom: '#24100a' });
-  const cx = W / 2;
+  uiCard(c, x, y, w, ch, 'off', 10 * u);
   let kicker = `TIER ${t.n} · LESSON ${n.i + 1}`;
   if (n.boss) kicker = `TIER ${t.n} BOSS · LESSON ${n.i + 1}`;
-  text(c, kicker, cx, y + 20 * u, 10 * u, { font: F_UI, weight: 600, color: n.skip ? '#ffb89a' : 'rgba(227,181,90,0.9)', spacing: 2 * u });
-  text(c, def ? def.title.toUpperCase() : 'COMING SOON', cx, y + 46 * u, 22 * u, { color: PAL.goldLight, spacing: 1.5 * u });
-  let line = def ? def.subtitle : 'This lesson is still being written.', line2 = '';
-  if (n.skip) { line = 'Already know how the pieces move? Skip the Basics:'; line2 = `${t.boss[0].toLowerCase() + t.boss.slice(1)} to complete Tier ${t.n}. The lessons stay open.`; }
+  uiTag(c, kicker, x + 18 * u, y, 10 * u, { ang: -0.04, bg: n.skip ? UI_WHITE : T.main, color: n.skip ? UI_INK : T.on });
+  const title = def ? def.title.toUpperCase() : 'COMING SOON';
+  c.font = `700 ${28 * u}px ${F_HEAD}`;
+  const tsz = Math.min(28 * u, 28 * u * (w - 44 * u) / c.measureText(title).width);
+  headText(c, title, x + 22 * u, y + 40 * u, tsz, { ang: -0.03, color: UI_WHITE, shadow: T.deep, spacing: 0.5 * u });
+  let line = def ? def.subtitle : 'This lesson is still being written.';
+  if (n.skip) line = `Already know how the pieces move? Skip the Basics: ${t.boss[0].toLowerCase() + t.boss.slice(1)} to complete Tier ${t.n}. The lessons stay open.`;
   else if (def && !n.open) {
     const ts = st.tiers[n.tier];
     line = ts.reached ? `Finish lesson ${n.i} to open this one.` : `Complete Tier ${t.n - 1} to open this tier.`;
-    line2 = ts.reached && n.tier === 0 ? `Or skip ahead: challenge the boss, lesson ${t.to + 1}.` : '';
+    if (ts.reached && n.tier === 0) line += ` Or skip ahead: challenge the boss, lesson ${t.to + 1}.`;
   }
-  text(c, line, cx, y + 72 * u, 12.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.8)' });
-  if (line2) text(c, line2, cx, y + 90 * u, 12.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.8)' });
-  else if (def && n.open) drawStarRow(c, cx, y + 96 * u, n.stars, 10 * u);
-  const by = y + ch - 66 * u;
+  c.font = `500 ${12.5 * u}px ${F_UI}`;
+  const lines = wrapLines(c, line, w - 44 * u).slice(0, 3);
+  lines.forEach((ln, i) => text(c, ln, x + 22 * u, y + 68 * u + i * 16 * u, 12.5 * u, { align: 'left', font: F_UI, weight: 500, color: 'rgba(255,255,255,0.8)' }));
+  if (def && n.open && !n.skip) drawStarRow(c, x + w - 52 * u, y + 40 * u, n.stars, 8 * u, true);
+  const by = y + ch - 64 * u;
   if (n.open) {
     const label = n.skip ? 'CHALLENGE THE BOSS' : n.done ? '↺ PLAY AGAIN' : n.boss ? 'FACE THE BOSS' : 'PLAY  ▸';
-    button(c, 'card_play', [cx - 140 * u, by, 280 * u, 50 * u], label, 17 * u, { hot: true }, () => startLesson(n.i));
-  } else button(c, 'card_play', [cx - 140 * u, by, 280 * u, 50 * u], def ? '🔒 LOCKED' : 'COMING SOON', 16 * u, { disabled: true }, null);
+    button(c, 'card_play', [x + 20 * u, by, w - 44 * u, 48 * u], label, 20 * u, { hot: true }, () => startLesson(n.i));
+  } else button(c, 'card_play', [x + 20 * u, by, w - 44 * u, 48 * u], def ? 'LOCKED' : 'COMING SOON', 18 * u, { disabled: true }, null);
 }
 /** A tier finished for the first time: big banner, the shield, and what it unlocked. */
 function drawTierReward(c) {
-  const u = L.u, W = L.W, R = S.map.reward, t = S.now - R.t0, tier = CAMPAIGN.tiers[R.tier];
+  const u = L.u, W = L.W, T = uiTheme(), R = S.map.reward, t = S.now - R.t0, tier = CAMPAIGN.tiers[R.tier];
   if (t < 0) return;
   S.buttons.push({ id: 'reward_bg', r: [0, 0, W, L.H], fn: null });
-  const fade = ease(t / 0.4), cy = L.H * 0.42;
-  c.fillStyle = `rgba(8,4,2,${0.85 * fade})`; c.fillRect(0, 0, W, L.H);
-  c.save(); c.translate(W / 2, cy - 40 * u); c.rotate(S.now * 0.3); c.globalAlpha = fade;
-  for (let i = 0; i < 20; i++) {
-    c.rotate(Math.PI / 10);
-    const rg = c.createLinearGradient(0, 0, 0, -L.H * 0.7);
-    rg.addColorStop(0, 'rgba(255,214,120,0.34)'); rg.addColorStop(1, 'rgba(255,214,120,0)');
-    c.fillStyle = rg; c.beginPath(); c.moveTo(0, 0); c.lineTo(-W * 0.07, -L.H * 0.7); c.lineTo(W * 0.07, -L.H * 0.7); c.closePath(); c.fill();
+  const fade = ease(t / 0.3), cy = L.H * 0.42;
+  c.fillStyle = `rgba(11,11,13,${0.9 * fade})`; c.fillRect(0, 0, W, L.H);
+  // colour slashes sweep across behind the emblem and the word
+  showBand(c, cy - 120 * u, 150 * u, (t - 0.05) / 0.35, T.main, -0.16);
+  showBand(c, cy + 18 * u, 70 * u, (t - 0.5) / 0.3, UI_WHITE, 0.05);
+  // the emblem drops in: a tilted black diamond holding the king
+  const st = ease((t - 0.2) / 0.45), sc = 1.8 - 0.8 * st;
+  if (st > 0) {
+    c.save(); c.globalAlpha = st; c.translate(W / 2, cy - 124 * u); c.scale(sc, sc);
+    c.save(); c.rotate(Math.PI / 4 + Math.sin(S.now * 1.5) * 0.04);
+    const s = 56 * u;
+    c.fillStyle = UI_WHITE; c.fillRect(-s - 7 * u, -s - 7 * u, s * 2 + 14 * u, s * 2 + 14 * u);
+    c.fillStyle = UI_INK; c.fillRect(-s, -s, s * 2, s * 2);
+    c.restore();
+    const img = tintSil('chess:k', 96 * u, T.main); c.drawImage(img, -img.width / 2, -img.height / 2 - 2 * u);
+    c.restore();
   }
-  c.restore();
-  // the shield drops in
-  const st = ease((t - 0.2) / 0.5), sc = 0.4 + 0.6 * st;
-  c.save(); c.globalAlpha = st; c.translate(W / 2, cy - 130 * u); c.scale(sc, sc);
-  shield(c, 0, 0, 62 * u); const ks = ART.crest.width; c.drawImage(ART.crest, -ks / 2, -ks / 2 - 2 * u);
-  c.restore();
-  c.globalAlpha = ease((t - 0.5) / 0.4);
-  text(c, `TIER ${tier.n}`, W / 2, cy - 22 * u, 16 * u, { color: PAL.cream, spacing: 8 * u, shadow: 'rgba(0,0,0,0.6)' });
+  c.globalAlpha = ease((t - 0.5) / 0.3);
+  uiTag(c, `TIER ${tier.n}`, W / 2, cy - 46 * u, 14 * u, { align: 'center', ang: -0.05, bg: UI_INK, color: UI_WHITE });
   c.globalAlpha = 1;
-  const word = 'COMPLETE', size = 42 * u;
-  c.save(); c.font = `900 ${size}px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  let x = W / 2 - c.measureText(word).width / 2;
-  for (let i = 0; i < word.length; i++) {
-    const ch = word[i], cw = c.measureText(ch).width, lt = clamp((t - 0.7 - i * 0.06) / 0.18, 0, 1);
-    if (lt > 0) {
-      const s2 = 1 + 1.4 * (1 - ease(lt));
-      c.save(); c.translate(x + cw / 2, cy + 18 * u); c.scale(s2, s2); c.globalAlpha = lt;
-      c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillText(ch, 0, 4 * u); c.fillStyle = goldFill(c, -size / 2, size / 2); c.fillText(ch, 0, 0);
-      c.restore();
-    }
-    x += cw;
-  }
-  c.restore();
+  slamWord(c, 'COMPLETE', W / 2, cy + 16 * u, 54 * u, t, { delay: 0.7, shadow: T.main });
   const a2 = ease((t - 1.6) / 0.4);
   if (a2 > 0) {
     c.globalAlpha = a2;
-    text(c, `${tier.name.toUpperCase()} MASTERED`, W / 2, cy + 58 * u, 15 * u, { color: PAL.goldLight, spacing: 3 * u, shadow: 'rgba(0,0,0,0.6)' });
-    let y = cy + 92 * u;
+    headText(c, `${tier.name.toUpperCase()} MASTERED`, W / 2, cy + 70 * u, 17 * u, { align: 'center', ang: -0.03, color: T.main, spacing: 2 * u });
+    let y = cy + 116 * u;
     if (tier.reward) {
-      const pulse = 0.5 + 0.5 * Math.sin(S.now * 4), bw = 290 * u;
-      woodPanel(c, W / 2 - bw / 2, y - 22 * u, bw, 54 * u, 12 * u, { edge: `rgba(255,214,120,${0.6 + 0.4 * pulse})`, lw: 2 });
+      const bw = 290 * u, bx = W / 2 - bw / 2;
+      uiCard(c, bx, y - 26 * u, bw, 58 * u, 'on', 8 * u);
       const bd = COSMETICS.boards.find(b => b.id === tier.reward), ps = 46 * u;
-      c.drawImage(boardPreview(bd.id, Math.round(ps)), W / 2 - bw / 2 + 8 * u, y - 18 * u, ps, ps);
-      text(c, 'NEW BOARD UNLOCKED', W / 2 + 26 * u, y - 6 * u, 10 * u, { font: F_UI, weight: 600, color: PAL.gold, spacing: 2 * u });
-      text(c, bd.name.toUpperCase(), W / 2 + 26 * u, y + 14 * u, 15 * u, { color: PAL.goldLight, spacing: 1 * u });
+      c.drawImage(boardPreview(bd.id, Math.round(ps)), bx + 12 * u, y - 20 * u, ps, ps);
+      uiTag(c, 'NEW BOARD UNLOCKED', bx + 70 * u, y - 10 * u, 9 * u, { ang: -0.04, bg: UI_INK, color: T.main });
+      headText(c, bd.name.toUpperCase(), bx + 72 * u, y + 14 * u, 18 * u, { color: UI_INK, spacing: 0.5 * u });
       y += 50 * u;
     }
     const next = CAMPAIGN.tiers[R.tier + 1];
-    if (next) text(c, `TIER ${next.n} · ${next.name.toUpperCase()} IS OPEN`, W / 2, y + 6 * u, 12 * u, { font: F_UI, weight: 600, color: '#bfe08a', spacing: 1.5 * u });
+    if (next) headText(c, `TIER ${next.n} · ${next.name.toUpperCase()} IS OPEN`, W / 2, y + 8 * u, 13 * u, { align: 'center', color: UI_WHITE, spacing: 1.5 * u });
     c.globalAlpha = 1;
   }
   if (t > 2.2) {
     const bd = tier.reward && COSMETICS.boards.find(b => b.id === tier.reward);
     if (bd) {
-      button(c, 'reward_use', [W / 2 - 150 * u, cy + 180 * u, 300 * u, 50 * u], 'USE IT NOW', 18 * u, { hot: true }, () => { setBoard(bd.id); S.map.reward = null; sfx('promote'); });
-      button(c, 'reward_ok', [W / 2 - 100 * u, cy + 240 * u, 200 * u, 38 * u], 'MAYBE LATER', 13 * u, {}, () => { S.map.reward = null; sfx('click'); });
-    } else button(c, 'reward_ok', [W / 2 - 120 * u, cy + 190 * u, 240 * u, 50 * u], 'ONWARD  ▸', 18 * u, { hot: true }, () => { S.map.reward = null; sfx('click'); });
+      button(c, 'reward_use', [W / 2 - 150 * u, cy + 196 * u, 300 * u, 50 * u], 'USE IT NOW', 20 * u, { hot: true }, () => { setBoard(bd.id); S.map.reward = null; sfx('promote'); });
+      button(c, 'reward_ok', [W / 2 - 100 * u, cy + 258 * u, 200 * u, 38 * u], 'MAYBE LATER', 14 * u, {}, () => { S.map.reward = null; sfx('click'); });
+    } else button(c, 'reward_ok', [W / 2 - 120 * u, cy + 190 * u, 240 * u, 50 * u], 'ONWARD  ▸', 20 * u, { hot: true }, () => { S.map.reward = null; sfx('click'); });
   }
 }
 
@@ -1276,15 +1256,15 @@ function listRect() {
   return { x: L.bx, y: top, w: L.bw, h: L.btnY - top - 4 * u, head: 64 * u };
 }
 function drawMoveList(c) {
-  const u = L.u, s = S.session, R = listRect(), t = ease((S.now - S.list.t0) / 0.22);
-  c.fillStyle = `rgba(8,4,2,${0.55 * t})`; c.fillRect(0, 0, L.W, L.H);
+  const u = L.u, s = S.session, T = uiTheme(), R = listRect(), t = ease((S.now - S.list.t0) / 0.22);
+  c.fillStyle = `rgba(11,11,13,${0.6 * t})`; c.fillRect(0, 0, L.W, L.H);
   S.buttons.push({ id: 'list_bg', r: [0, 0, L.W, L.H], fn: () => { S.list = null; sfx('tick'); } });
-  c.save(); c.globalAlpha = t; c.translate(0, (1 - t) * 40 * u);
-  woodPanel(c, R.x, R.y, R.w, R.h, 14 * u, { edge: PAL.gold, lw: 2, top: '#4a2614', bottom: '#23110a' });
+  c.save(); c.globalAlpha = t; c.translate((1 - t) * 60 * u, 0);
+  uiCard(c, R.x, R.y, R.w, R.h, 'off', 8 * u);
   S.buttons.push({ id: 'list_panel', r: [R.x, R.y, R.w, R.h], fn: null });
-  text(c, 'MOVES', R.x + R.w / 2, R.y + 24 * u, 18 * u, { color: PAL.goldLight, spacing: 3 * u });
-  button(c, 'list_x', [R.x + R.w - 44 * u, R.y + 8 * u, 34 * u, 32 * u], '✕', 15 * u, {}, () => { S.list = null; sfx('tick'); });
-  button(c, 'list_start', [R.x + 10 * u, R.y + 8 * u, 74 * u, 32 * u], '⏮ START', 11 * u, {}, () => { openReview(0); S.list = null; });
+  headText(c, 'MOVES', R.x + R.w / 2, R.y + 25 * u, 24 * u, { align: 'center', ang: -0.04, color: UI_WHITE, shadow: T.deep, spacing: 2 * u });
+  uiChip(c, 'list_x', '✕', R.x + R.w - 48 * u, R.y + 10 * u, 34 * u, () => { S.list = null; sfx('tick'); });
+  uiChip(c, 'list_start', '⏮ START', R.x + 14 * u, R.y + 10 * u, 74 * u, () => { openReview(0); S.list = null; }, { size: 11 * u });
   // the rows: move number, White's move, Black's move (scrolls by dragging)
   const vy = R.y + R.head, vh = R.h - R.head - 10 * u, rowH = LIST_ROW * u;
   const rows = Math.ceil(s.sans.length / 2);
@@ -1292,23 +1272,21 @@ function drawMoveList(c) {
   S.list.scroll = clamp(S.list.scroll, 0, maxScroll);
   const cur = S.review ? S.review.ply - 1 : s.sans.length - 1;
   const colW = (R.w - 64 * u) / 2;
-  text(c, 'WHITE', R.x + 56 * u + 10 * u, R.y + 54 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.75)', spacing: 1.5 * u });
-  text(c, 'BLACK', R.x + 56 * u + colW + 10 * u, R.y + 54 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: 'rgba(227,181,90,0.75)', spacing: 1.5 * u });
+  uiTag(c, 'WHITE', R.x + 62 * u, R.y + 54 * u, 9 * u, { bg: UI_WHITE, color: UI_INK });
+  uiTag(c, 'BLACK', R.x + 62 * u + colW, R.y + 54 * u, 9 * u, { bg: T.main, color: T.on });
   c.save(); c.beginPath(); c.rect(R.x, vy, R.w, vh); c.clip();
   for (let r = 0; r < rows; r++) {
     const y = vy + r * rowH - S.list.scroll;
     if (y + rowH < vy || y > vy + vh) continue;
-    if (r % 2 === 0) { c.fillStyle = 'rgba(255,220,160,0.04)'; c.fillRect(R.x + 8 * u, y, R.w - 16 * u, rowH); }
-    text(c, (r + 1) + '.', R.x + 46 * u, y + rowH / 2, 13 * u, { align: 'right', font: F_UI, weight: 500, color: 'rgba(227,181,90,0.7)' });
+    if (r % 2 === 0) { c.fillStyle = 'rgba(255,255,255,0.05)'; c.fillRect(R.x + 8 * u, y, R.w - 16 * u, rowH); }
+    headText(c, (r + 1) + '.', R.x + 48 * u, y + rowH / 2, 14 * u, { align: 'right', color: T.main });
     for (let k = 0; k < 2; k++) {
       const i = r * 2 + k;
       if (i >= s.sans.length) break;
       const x = R.x + 56 * u + k * colW, on = i === cur, id = 'mv' + i;
       const pressed = S.pressed === id;
-      c.fillStyle = on ? 'rgba(255,214,120,0.28)' : pressed ? 'rgba(255,214,120,0.14)' : 'rgba(0,0,0,0)';
-      c.beginPath(); c.roundRect(x, y + 3 * u, colW - 8 * u, rowH - 6 * u, 7 * u); c.fill();
-      if (on) { c.lineWidth = 1.5 * u; c.strokeStyle = PAL.gold; c.stroke(); }
-      text(c, s.sans[i], x + 10 * u, y + rowH / 2 + 0.5 * u, 15 * u, { align: 'left', font: F_UI, weight: 500, color: on ? PAL.goldLight : PAL.cream });
+      if (on || pressed) { c.fillStyle = on ? T.main : 'rgba(255,255,255,0.16)'; slant(c, x + 2 * u, y + 4 * u, colW - 12 * u, rowH - 8 * u, 4 * u); c.fill(); }
+      text(c, s.sans[i], x + 12 * u, y + rowH / 2 + 0.5 * u, 15 * u, { align: 'left', font: F_UI, weight: on ? 700 : 500, color: on ? T.on : UI_WHITE });
       // only rows inside the visible window can be tapped
       const top = Math.max(y + 3 * u, vy), bot = Math.min(y + rowH - 3 * u, vy + vh);
       if (bot > top) S.buttons.push({ id, r: [x, top, colW - 8 * u, bot - top], fn: () => { openReview(i + 1); S.list = null; } });
@@ -1316,8 +1294,8 @@ function drawMoveList(c) {
   }
   c.restore();
   // scroll hints: fades at the cut edges
-  if (S.list.scroll > 0) { const g = c.createLinearGradient(0, vy, 0, vy + 18 * u); g.addColorStop(0, 'rgba(30,14,6,0.9)'); g.addColorStop(1, 'rgba(30,14,6,0)'); c.fillStyle = g; c.fillRect(R.x + 2 * u, vy, R.w - 4 * u, 18 * u); }
-  if (S.list.scroll < maxScroll) { const g = c.createLinearGradient(0, vy + vh - 18 * u, 0, vy + vh); g.addColorStop(0, 'rgba(30,14,6,0)'); g.addColorStop(1, 'rgba(30,14,6,0.9)'); c.fillStyle = g; c.fillRect(R.x + 2 * u, vy + vh - 18 * u, R.w - 4 * u, 18 * u); }
+  if (S.list.scroll > 0) { const g = c.createLinearGradient(0, vy, 0, vy + 18 * u); g.addColorStop(0, 'rgba(11,11,13,0.95)'); g.addColorStop(1, 'rgba(11,11,13,0)'); c.fillStyle = g; c.fillRect(R.x + 6 * u, vy, R.w - 12 * u, 18 * u); }
+  if (S.list.scroll < maxScroll) { const g = c.createLinearGradient(0, vy + vh - 18 * u, 0, vy + vh); g.addColorStop(0, 'rgba(11,11,13,0)'); g.addColorStop(1, 'rgba(11,11,13,0.95)'); c.fillStyle = g; c.fillRect(R.x + 6 * u, vy + vh - 18 * u, R.w - 12 * u, 18 * u); }
   c.restore();
 }
 
@@ -1354,7 +1332,7 @@ function updateOver(dt) {
     } else { sfx('drawChord'); buzz(60); confetti(30, true); }
   }
   if (o.r.winner !== null && !o.lost && t > 0 && t < 4 && Math.random() < dt * 6) {
-    burst([rand(0.15, 0.85) * L.W, rand(0.2, 0.5) * L.H], 24, ['#fff0c2', '#e3b55a', '#ffd27a', '#ffffff'], 1.6);
+    burst([rand(0.15, 0.85) * L.W, rand(0.2, 0.5) * L.H], 24, [uiTheme().main, '#ffffff', uiTheme().deep], 1.6);
   }
 }
 const TIMERS = [];
@@ -1368,7 +1346,7 @@ function burst([x, y], n, colors, power = 1) {
   }
 }
 function confetti(n, calm) {
-  const u = L.u, colors = calm ? ['#e8dcc4', '#bba98a', '#ffffff'] : ['#f6d27a', '#e3b55a', '#fff0c2', '#9a6136', '#c84a2a', '#ffffff'];
+  const u = L.u, T = uiTheme(), colors = calm ? ['#d8d8de', '#8a8a94', '#ffffff'] : [T.main, '#ffffff', UI_INK, T.deep, T.main, '#ffffff'];
   for (let i = 0; i < n; i++) {
     S.fx.push({ kind: 'leaf', x: rand(0, L.W), y: rand(-L.H * 0.3, -10 * u), vx: rand(-40, 40) * u, vy: rand(80, 200) * u, life: 6, age: 0,
       size: rand(4, 9) * u, color: colors[i % colors.length], rot: rand(0, 6), vr: rand(-8, 8), wob: rand(0, 6) });
@@ -1407,11 +1385,10 @@ function update(dt) {
 function draw() {
   S.buttons = [];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(BG, 0, 0);
   if (S.screen === 'title') { drawTitle(ctx); if (S.setup) drawSetup(ctx); }
   else if (S.screen === 'map') drawMap(ctx);
   else if (S.screen === 'style') drawStyle(ctx);
-  else drawGame(ctx);
+  else { ctx.drawImage(playLayer(uiTheme().id), 0, 0); drawGame(ctx); }
   drawFx(ctx);
 }
 
@@ -1666,15 +1643,14 @@ function variantIcon(c, id, x, y, on) {
 
 // ------------------------------------------------------------------ game screen
 function drawGame(c) {
-  const u = L.u, W = L.W, s = S.session;
-  // top bar
+  const u = L.u, W = L.W, s = S.session, T = uiTheme();
+  // top bar: the back chip and the title sit on the colour slash
   const Ls = S.lesson;
-  if (Ls) button(c, 'menu', [10 * u, L.top + 4 * u, 74 * u, 34 * u], '◂ MAP', 13 * u, {}, () => { sfx('click'); openMap(Ls.idx); });
-  else button(c, 'menu', [10 * u, L.top + 4 * u, 74 * u, 34 * u], '◂ MENU', 13 * u, {}, () => { sfx('click'); toTitle(); });
-  if (!Ls) button(c, 'flip', [W - 84 * u, L.top + 4 * u, 74 * u, 34 * u], 'FLIP ⟲', 13 * u, {}, flipBoard);
-  text(c, Ls ? 'LESSON ' + (Ls.idx + 1) : 'CHESS', W / 2, L.top + 15 * u, 16 * u, { color: PAL.goldLight, spacing: 3 * u });
-  if (Ls) text(c, Ls.run.def.title.toUpperCase(), W / 2, L.top + 31 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 1.5 * u });
-  else text(c, isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : 'PASS & PLAY', W / 2, L.top + 31 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 1.5 * u });
+  if (Ls) uiChip(c, 'menu', '◂ MAP', 10 * u, L.top + 8 * u, 70 * u, () => { sfx('click'); openMap(Ls.idx); });
+  else uiChip(c, 'menu', '◂ MENU', 10 * u, L.top + 8 * u, 70 * u, () => { sfx('click'); toTitle(); });
+  if (!Ls) uiChip(c, 'flip', 'FLIP ⟲', W - 82 * u, L.top + 8 * u, 70 * u, flipBoard, { dark: true });
+  headText(c, Ls ? 'LESSON ' + (Ls.idx + 1) : 'CHESS', 94 * u, L.top + 15 * u, 21 * u, { ang: -0.05, color: T.on, spacing: 1 * u });
+  uiTag(c, Ls ? Ls.run.def.title.toUpperCase() : isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : 'PASS & PLAY', 96 * u, L.top + 35 * u, 8.5 * u, { ang: -0.05, bg: UI_INK, color: UI_WHITE });
 
   // board (squashes through the middle while it turns around)
   let squash = 1;
@@ -1684,43 +1660,43 @@ function drawGame(c) {
   c.translate(sh, 0);
   const midY = L.by + L.bw / 2;
   c.translate(0, midY); c.scale(1, squash); c.translate(0, -midY);
-  // board shadow
-  c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.roundRect(L.bx + 4 * u, L.by + 8 * u, L.bw, L.bw, L.frame * 0.6); c.fill();
+  // board shadow: a hard offset block in the game's colour
+  c.fillStyle = T.main; c.fillRect(L.bx + 6 * u, L.by + 6 * u, L.bw, L.bw);
   c.drawImage(ART.board[S.orient], L.bx, L.by);
   drawBoardMarks(c);
   drawPieces(c);
   if (S.review) {
-    c.lineWidth = 3 * u; c.strokeStyle = rgba(PAL.gold, 0.55 + 0.3 * Math.sin(S.now * 4));
-    c.beginPath(); c.roundRect(L.bx - 2 * u, L.by - 2 * u, L.bw + 4 * u, L.bw + 4 * u, L.frame * 0.6); c.stroke();
+    c.lineWidth = 3 * u; c.strokeStyle = rgba(T.main, 0.6 + 0.35 * Math.sin(S.now * 4));
+    c.strokeRect(L.bx - 3 * u, L.by - 3 * u, L.bw + 6 * u, L.bw + 6 * u);
   }
   c.restore();
 
   if (Ls && Ls.run.kind !== 'game') { drawLessonUI(c); drawToast(c); if (S.promo) drawPromo(c); if (Ls.phase === 'done') drawLessonDone(c); return; }
   // plates: the side at the bottom of the board sits below it
-  drawPlate(c, 1 - S.orient, L.plateTop + 4 * u, squash);
-  drawPlate(c, S.orient, L.plateBot + 6 * u, squash);
+  drawPlate(c, 1 - S.orient, L.plateTop + 2 * u, squash);
+  drawPlate(c, S.orient, L.plateBot + 8 * u, squash);
   drawTicker(c);
   // buttons
-  const by = L.btnY + 4 * u, gap = 8 * u;
+  const by = L.btnY + 4 * u, gap = 10 * u;
   // the ticker opens the move list too
   if (s.moves.length) S.buttons.push({ id: 'ticker', r: [L.bx, L.ticker, L.bw, 30 * u], fn: openMoveList });
   if (S.review) {
     const n = s.moves.length;
-    button(c, 'rev_prev', [W / 2 - 170 * u, by, 70 * u, 44 * u], '◀', 18 * u, { disabled: S.review.ply === 0 }, () => stepReview(-1));
-    button(c, 'rev_next', [W / 2 - 92 * u, by, 70 * u, 44 * u], '▶', 18 * u, { disabled: S.review.ply === n }, () => stepReview(1));
-    button(c, 'rev_back', [W / 2 - 14 * u, by, 184 * u, 44 * u], 'BACK TO GAME', 15 * u, { hot: true }, closeReview);
+    button(c, 'rev_prev', [W / 2 - 170 * u, by, 66 * u, 44 * u], '◀', 18 * u, { disabled: S.review.ply === 0 }, () => stepReview(-1));
+    button(c, 'rev_next', [W / 2 - 94 * u, by, 66 * u, 44 * u], '▶', 18 * u, { disabled: S.review.ply === n }, () => stepReview(1));
+    button(c, 'rev_back', [W / 2 - 18 * u, by, 184 * u, 44 * u], 'BACK TO GAME', 16 * u, { hot: true }, closeReview);
   } else {
-    const bw = (Math.min(W - 16 * u, 344 * u) - 2 * gap) / 3, bx = W / 2 - (bw * 3 + gap * 2) / 2;
-    button(c, 'undo', [bx, by, bw, 44 * u], '↶ UNDO', 14 * u, { disabled: !s.moves.length || !!s.result }, undoMove);
-    button(c, 'moves', [bx + bw + gap, by, bw, 44 * u], '☰ MOVES', 14 * u, { disabled: !s.moves.length }, openMoveList);
-    if (Ls) button(c, 'l_hint', [bx + 2 * (bw + gap), by, bw, 44 * u], 'HINT', 14 * u, { disabled: !!s.result || !humanTurn() || !!Ls.hint || !!S.ai }, lessonHint);
-    else button(c, 'new', [bx + 2 * (bw + gap), by, bw, 44 * u], 'NEW GAME', 14 * u, {}, () => {
+    const bw = (Math.min(W - 24 * u, 336 * u) - 2 * gap) / 3, bx = W / 2 - (bw * 3 + gap * 2) / 2 - 2 * u;
+    button(c, 'undo', [bx, by, bw, 44 * u], '↶ UNDO', 15 * u, { disabled: !s.moves.length || !!s.result }, undoMove);
+    button(c, 'moves', [bx + bw + gap, by, bw, 44 * u], '☰ MOVES', 15 * u, { disabled: !s.moves.length }, openMoveList);
+    if (Ls) button(c, 'l_hint', [bx + 2 * (bw + gap), by, bw, 44 * u], 'HINT', 15 * u, { disabled: !!s.result || !humanTurn() || !!Ls.hint || !!S.ai }, lessonHint);
+    else button(c, 'new', [bx + 2 * (bw + gap), by, bw, 44 * u], 'NEW GAME', 15 * u, { on: !!S.confirmNew }, () => {
       if (s.moves.length && !s.result && !S.confirmNew) { S.confirmNew = S.now; sfx('tick'); return; }
       S.confirmNew = 0; newGame();
     });
   }
   if (S.confirmNew && S.now - S.confirmNew < 2.5) {
-    text(c, 'Tap NEW GAME again to start over', W / 2, L.btnY + 60 * u, 11 * u, { font: F_UI, weight: 500, color: PAL.goldLight });
+    uiTag(c, 'TAP NEW GAME AGAIN TO START OVER', W / 2, L.btnY + 66 * u, 9.5 * u, { align: 'center', ang: -0.03, bg: T.main, color: T.on });
   } else S.confirmNew = 0;
 
   drawToast(c);
@@ -1788,121 +1764,90 @@ function drawArrow(c, from, to, color, k) {
   c.restore();
 }
 function drawLessonUI(c) {
-  const Ls = S.lesson, run = Ls.run, u = L.u, W = L.W, n = run.def.steps.length;
-  // progress: one gem per step
-  const py = L.plateTop + 30 * u, gap = Math.min(28 * u, (L.bw - 40 * u) / n), gx = W / 2 - gap * (n - 1) / 2;
-  text(c, run.part || `STEP ${Math.min(run.i + 1, n)} OF ${n}`, W / 2, L.plateTop + 10 * u, 10 * u, { font: F_UI, weight: 600, color: 'rgba(227,181,90,0.85)', spacing: 2 * u });
-  c.strokeStyle = 'rgba(227,181,90,0.35)'; c.lineWidth = 2 * u;
-  c.beginPath(); c.moveTo(gx, py); c.lineTo(gx + gap * (n - 1), py); c.stroke();
-  for (let k = 0; k < n; k++) {
-    const cur = k === run.i && Ls.phase !== 'done', done = k < run.i || Ls.phase === 'done' || (k === run.i && Ls.phase === 'good');
-    const r = (cur ? 6.5 : 5) * u * (cur ? 1 + 0.12 * Math.sin(S.now * 5) : 1);
-    c.save(); c.translate(gx + k * gap, py); c.rotate(Math.PI / 4);
-    c.fillStyle = done ? PAL.gold : cur ? '#7a4a20' : '#3a2010';
-    c.fillRect(-r, -r, r * 2, r * 2);
-    c.lineWidth = 1.5 * u; c.strokeStyle = cur || done ? PAL.goldLight : 'rgba(227,181,90,0.4)'; c.strokeRect(-r, -r, r * 2, r * 2);
-    c.restore();
-  }
-  if (Ls.phase === 'done') return;
-  // the instruction card (or the latest feedback)
-  const cx = L.bx, cy = L.plateBot + 6 * u, cw = L.bw, ch = L.btnY - cy - 2 * u;
+  const Ls = S.lesson, run = Ls.run, u = L.u, W = L.W, T = uiTheme(), n = run.def.steps.length;
+  // progress: a tag with the part, then one slanted pip per step
+  const done = Ls.phase === 'done';
+  uiTag(c, run.part || `STEP ${Math.min(run.i + 1, n)} OF ${n}`, W / 2, L.plateTop + 12 * u, 10 * u, { align: 'center', ang: -0.03, bg: T.main, color: T.on });
+  uiStepPips(c, W / 2, L.plateTop + 36 * u, n, done ? -1 : run.i, done ? n : run.i + (Ls.phase === 'good' ? 1 : 0));
+  if (done) return;
+  // the instruction card (or the latest feedback): white like a speech box; the colour when right, black when wrong
+  const cx = L.bx + 2 * u, cy = L.plateBot + 8 * u, cw = L.bw - 8 * u, ch = L.btnY - cy - 6 * u;
   const m0 = Ls.msg, msg = m0 && (Ls.phase === 'good' || Ls.phase === 'wrong' || m0.hint || S.now - m0.t0 < 3) ? m0 : null;
   const good = msg && !msg.bad && !msg.hint, bad = msg && msg.bad;
-  const pop = msg ? 1 + 0.06 * Math.max(0, 1 - (S.now - msg.t0) * 6) : 1;
+  const pop = msg ? 1 + 0.06 * Math.max(0, 1 - (S.now - msg.t0) * 6) : 1, sk = 6 * u;
   c.save(); c.translate(cx + cw / 2, cy + ch / 2); c.scale(pop, pop); c.translate(-cx - cw / 2, -cy - ch / 2);
-  woodPanel(c, cx, cy, cw, ch, 12 * u, { edge: good ? '#bfe08a' : bad ? '#ff8a6a' : 'rgba(227,181,90,0.6)', lw: msg ? 2 : 1.2,
-    top: good ? '#3e4a1c' : bad ? '#4a1e12' : '#4a2614', bottom: good ? '#1f2a0e' : bad ? '#260c06' : '#2a140a' });
+  c.fillStyle = good ? UI_WHITE : bad ? '#ff2a48' : T.main; slant(c, cx + 6 * u, cy + 6 * u, cw, ch, sk); c.fill();
+  c.fillStyle = good ? T.main : bad ? UI_INK : UI_WHITE; slant(c, cx, cy, cw, ch, sk); c.fill();
+  const ink = good ? T.on : bad ? UI_WHITE : UI_INK;
   const str = msg ? msg.text : run.step.say, icon = good ? '✓' : bad ? '✗' : msg && msg.hint ? '?' : '';
-  const tx = cx + (icon ? 48 : 16) * u, tw = cw - (icon ? 62 : 32) * u;
+  const tx = cx + (icon ? 50 : 18) * u, tw = cw - (icon ? 64 : 34) * u;
   if (icon) {
-    c.fillStyle = good ? '#9fd060' : bad ? '#ff8a6a' : PAL.gold;
-    c.beginPath(); c.arc(cx + 25 * u, cy + ch / 2, 14 * u, 0, Math.PI * 2); c.fill();
-    text(c, icon, cx + 25 * u, cy + ch / 2 + 1 * u, 17 * u, { font: F_UI, weight: 700, color: '#1a0c04' });
+    c.fillStyle = bad ? '#ff2a48' : UI_INK; slant(c, cx + 12 * u, cy + ch / 2 - 15 * u, 28 * u, 30 * u, 4 * u); c.fill();
+    headText(c, icon, cx + 26 * u, cy + ch / 2 + 1 * u, 18 * u, { align: 'center', color: UI_WHITE });
   }
   let size = 15 * u, lines;
   for (;;) { c.font = `500 ${size}px ${F_UI}`; lines = wrapLines(c, str, tw); if (lines.length * size * 1.25 <= ch - 10 * u || size < 11 * u) break; size -= 0.5 * u; }
   const lh = size * 1.25, ty = cy + ch / 2 - (lines.length - 1) * lh / 2;
-  lines.forEach((ln, i) => text(c, ln, tx, ty + i * lh, size, { align: 'left', font: F_UI, weight: 500, color: good ? '#e8f5c8' : bad ? '#ffd8c8' : PAL.cream }));
+  lines.forEach((ln, i) => text(c, ln, tx, ty + i * lh, size, { align: 'left', font: F_UI, weight: 500, color: ink }));
   c.restore();
   // buttons
   const by = L.btnY + 4 * u;
   if (Ls.phase === 'read') {
     const ready = S.now - Ls.stepT0 > 0.35; // no accidental double-tap skipping
-    button(c, 'l_continue', [W / 2 - 150 * u, by, 300 * u, 46 * u], 'CONTINUE  ▸', 18 * u, { hot: true }, () => { if (!ready) return; sfx('click'); advanceLesson(); });
+    button(c, 'l_continue', [W / 2 - 150 * u, by, 300 * u, 46 * u], 'CONTINUE  ▸', 20 * u, { hot: true }, () => { if (!ready) return; sfx('click'); advanceLesson(); });
   } else if (Ls.phase === 'play' || Ls.phase === 'wrong' || Ls.phase === 'reply') {
-    const bw = 150 * u, gap = 10 * u, busy = Ls.phase !== 'play', goal = run.kind === 'goal';
+    const bw = 150 * u, gap = 12 * u, busy = Ls.phase !== 'play', goal = run.kind === 'goal';
     // HINT alone for single moves; HINT + RESTART when the step takes several moves
-    button(c, 'l_hint', goal ? [W / 2 - bw - gap / 2, by, bw, 44 * u] : [W / 2 - bw / 2, by, bw, 44 * u], 'HINT', 15 * u, { disabled: busy || !!Ls.hint, sub: '' }, lessonHint);
-    if (goal) button(c, 'l_restart', [W / 2 + gap / 2, by, bw, 44 * u], '↺ RESTART', 15 * u, { disabled: busy || !run.stepMoves }, lessonRestart);
+    button(c, 'l_hint', goal ? [W / 2 - bw - gap / 2, by, bw, 44 * u] : [W / 2 - bw / 2, by, bw, 44 * u], 'HINT', 16 * u, { disabled: busy || !!Ls.hint }, lessonHint);
+    if (goal) button(c, 'l_restart', [W / 2 + gap / 2, by, bw, 44 * u], '↺ RESTART', 16 * u, { disabled: busy || !run.stepMoves }, lessonRestart);
   } else if (Ls.phase === 'good') {
-    text(c, 'Next step coming up…', W / 2, by + 22 * u, 12 * u, { font: F_UI, weight: 500, color: 'rgba(227,181,90,0.7)', spacing: 1 * u });
+    headText(c, 'NEXT STEP COMING UP…', W / 2, by + 22 * u, 13 * u, { align: 'center', ang: -0.03, color: T.main, spacing: 1.5 * u });
   }
 }
 function starPos(k) { const u = L.u, cy = L.by + L.bw * 0.2; return [L.W / 2 + (k - 1) * 72 * u, cy + 70 * u + (k === 1 ? -12 : 0) * u]; }
-function drawStar(c, x, y, r, fill) {
+function drawStar(c, x, y, r, fill, dark) {
   c.beginPath();
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
   c.closePath();
-  c.lineWidth = 2 * L.u; c.lineJoin = 'round';
-  if (fill) { c.fillStyle = goldFill(c, y - r, y + r); c.fill(); c.strokeStyle = '#fff6d6'; c.stroke(); }
-  else { c.fillStyle = 'rgba(0,0,0,0.4)'; c.fill(); c.strokeStyle = 'rgba(227,181,90,0.45)'; c.stroke(); }
+  c.lineWidth = Math.max(1.5 * L.u, r * 0.16); c.lineJoin = 'round';
+  // light screens: white stars with black outlines; dark screens: stars in the game's colour, outlined white
+  if (fill) { c.fillStyle = dark ? uiTheme().main : UI_WHITE; c.fill(); c.strokeStyle = dark ? UI_WHITE : UI_INK; c.stroke(); }
+  else { c.fillStyle = dark ? 'rgba(255,255,255,0.08)' : 'rgba(11,11,13,0.35)'; c.fill(); c.strokeStyle = dark ? 'rgba(255,255,255,0.3)' : 'rgba(11,11,13,0.55)'; c.stroke(); }
 }
 function drawLessonDone(c) {
-  const Ls = S.lesson, d = Ls.done, u = L.u, W = L.W, t = S.now - d.t0;
+  const Ls = S.lesson, d = Ls.done, u = L.u, W = L.W, T = uiTheme(), t = S.now - d.t0;
   if (t < 0) return;
-  const fade = ease(t / 0.5), cy = L.by + L.bw * 0.2;
-  c.fillStyle = `rgba(8,4,2,${0.72 * fade})`; c.fillRect(0, 0, W, L.H);
-  // turning rays behind the stars
-  c.save(); c.translate(W / 2, cy + 64 * u); c.rotate(S.now * 0.25); c.globalAlpha = fade;
-  for (let i = 0; i < 16; i++) {
-    c.rotate(Math.PI / 8);
-    const rg = c.createLinearGradient(0, 0, 0, -W * 0.9);
-    rg.addColorStop(0, 'rgba(255,214,120,0.3)'); rg.addColorStop(1, 'rgba(255,214,120,0)');
-    c.fillStyle = rg; c.beginPath(); c.moveTo(0, 0); c.lineTo(-W * 0.08, -W * 0.9); c.lineTo(W * 0.08, -W * 0.9); c.closePath(); c.fill();
-  }
-  c.restore();
-  c.globalAlpha = ease((t - 0.1) / 0.4);
-  text(c, `LESSON ${Ls.idx + 1}`, W / 2, cy - 34 * u, 16 * u, { color: PAL.cream, spacing: 6 * u, shadow: 'rgba(0,0,0,0.6)' });
+  const fade = ease(t / 0.4), cy = L.by + L.bw * 0.2;
+  c.fillStyle = `rgba(11,11,13,${0.85 * fade})`; c.fillRect(0, 0, W, L.H);
+  // a slash of colour sweeps in behind the word
+  showBand(c, cy, 96 * u, (t - 0.05) / 0.3, T.main, -0.1);
+  c.globalAlpha = ease((t - 0.1) / 0.3);
+  uiTag(c, `LESSON ${Ls.idx + 1}`, W / 2 - 40 * u, cy - 50 * u, 14 * u, { align: 'center', ang: -0.1, bg: UI_WHITE, color: UI_INK });
   c.globalAlpha = 1;
-  // COMPLETE: the letters slam in one by one
-  const word = 'COMPLETE', size = 40 * u;
-  c.save(); c.font = `900 ${size}px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  let x = W / 2 - c.measureText(word).width / 2;
-  for (let i = 0; i < word.length; i++) {
-    const ch = word[i], cw = c.measureText(ch).width, lt = clamp((t - 0.3 - i * 0.06) / 0.18, 0, 1);
-    if (lt > 0) {
-      const sc = 1 + 1.4 * (1 - ease(lt));
-      c.save(); c.translate(x + cw / 2, cy); c.scale(sc, sc); c.globalAlpha = lt;
-      c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillText(ch, 0, 4 * u);
-      c.fillStyle = goldFill(c, -size / 2, size / 2); c.fillText(ch, 0, 0);
-      c.restore();
-    }
-    x += cw;
-  }
-  c.restore();
+  slamWord(c, 'COMPLETE', W / 2, cy + 2 * u, 52 * u, t, { delay: 0.3, shadow: UI_INK, ang: -0.1 });
   // stars pop in one by one
   for (let k = 0; k < 3; k++) {
     const [sx, sy] = starPos(k), st = t - 1.2 - k * 0.38, on = k < d.stars;
     if (t < 1.0) continue;
-    if (st < 0 || !on) { drawStar(c, sx, sy, 26 * u, false); continue; }
-    drawStar(c, sx, sy, 26 * u * (1 + 0.8 * Math.max(0, 1 - st * 4)), true);
+    if (st < 0 || !on) { drawStar(c, sx, sy + 12 * u, 26 * u, false, true); continue; }
+    drawStar(c, sx, sy + 12 * u, 26 * u * (1 + 0.8 * Math.max(0, 1 - st * 4)), true, true);
   }
   const at = ease((t - 2.4) / 0.4);
   if (at > 0) {
     c.globalAlpha = at;
     const slips = Ls.run.slips;
-    text(c, Ls.run.def.done || Ls.run.def.title.toUpperCase() + ' LEARNED', W / 2, cy + 122 * u, 15 * u, { color: PAL.goldLight, spacing: 3 * u, shadow: 'rgba(0,0,0,0.6)' });
-    text(c, slips ? `${slips} slip${slips > 1 ? 's' : ''} (${Ls.run.kind === 'game' ? 'hints and undos' : 'wrong moves, hints, long ways round'}). Replay for more stars.` : 'Flawless: not a single slip!', W / 2, cy + 144 * u, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.75)' });
+    headText(c, Ls.run.def.done || Ls.run.def.title.toUpperCase() + ' LEARNED', W / 2, cy + 132 * u, 17 * u, { align: 'center', ang: -0.03, color: T.main, spacing: 1.5 * u });
+    text(c, slips ? `${slips} slip${slips > 1 ? 's' : ''} (${Ls.run.kind === 'game' ? 'hints and undos' : 'wrong moves, hints, long ways round'}). Replay for more stars.` : 'Flawless: not a single slip!', W / 2, cy + 154 * u, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.75)' });
     c.globalAlpha = 1;
   }
   if (t > 2.6) {
     // next: the lesson after this one if it's open, else (a tier just finished, or nothing written yet) the map
-    const by = cy + 170 * u, cst = campaignState('chess', SAVE.lessons), tierDone = cst.tiers.some((t, k) => t.complete && !SAVE.rewards['tier' + (k + 1)]);
+    const by = cy + 178 * u, cst = campaignState('chess', SAVE.lessons), tierDone = cst.tiers.some((t, k) => t.complete && !SAVE.rewards['tier' + (k + 1)]);
     const nx = cst.nodes[Ls.idx + 1], hasNext = !tierDone && nx && nx.open && !nx.skip;
-    if (hasNext) button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], `NEXT: LESSON ${nx.i + 1}`, 17 * u, { hot: true }, () => startLesson(nx.i));
-    else button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], tierDone ? 'TIER COMPLETE  ▸' : 'TO THE MAP  ▸', 17 * u, { hot: true }, () => { sfx('click'); openMap(Ls.idx); });
-    button(c, 'l_replay', [W / 2 - 150 * u, by + 62 * u, 145 * u, 42 * u], '↺ REPLAY', 14 * u, {}, () => startLesson(Ls.idx));
-    button(c, 'l_menu', [W / 2 + 5 * u, by + 62 * u, 145 * u, 42 * u], 'MAP', 14 * u, {}, () => { sfx('click'); openMap(Ls.idx); });
+    if (hasNext) button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], `NEXT: LESSON ${nx.i + 1}  ▸`, 20 * u, { hot: true }, () => startLesson(nx.i));
+    else button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], tierDone ? 'TIER COMPLETE  ▸' : 'TO THE MAP  ▸', 20 * u, { hot: true }, () => { sfx('click'); openMap(Ls.idx); });
+    button(c, 'l_replay', [W / 2 - 150 * u, by + 64 * u, 142 * u, 42 * u], '↺ REPLAY', 15 * u, {}, () => startLesson(Ls.idx));
+    button(c, 'l_menu', [W / 2 + 8 * u, by + 64 * u, 142 * u, 42 * u], 'MAP', 15 * u, {}, () => { sfx('click'); openMap(Ls.idx); });
   }
 }
 
@@ -2003,33 +1948,33 @@ function material(side) {
 }
 
 function drawPlate(c, side, y, squash) {
-  const u = L.u, s = S.session, x = L.bx, w = L.bw, h = 40 * u;
+  const u = L.u, s = S.session, T = uiTheme(), x = L.bx + 2 * u, w = L.bw - 8 * u, h = 40 * u, sk = 6 * u;
   // while looking back, the plates describe that moment of the game
   const vp = viewPos(), result = S.review ? null : s.result;
   const toMove = !result && vp.turn === side, inCheck = toMove && vp.inCheck();
   const won = result && result.winner === side;
-  if (toMove || won) {
-    const pulse = 0.5 + 0.5 * Math.sin(S.now * 4);
-    c.save(); c.shadowColor = inCheck ? '#ff5030' : PAL.gold; c.shadowBlur = (8 + 8 * pulse) * u;
-    c.fillStyle = 'rgba(0,0,0,0.01)'; c.beginPath(); c.roundRect(x, y, w, h, 10 * u); c.fill(); c.restore();
-  }
-  woodPanel(c, x, y, w, h, 10 * u, { edge: inCheck ? '#ff7050' : toMove || won ? PAL.gold : 'rgba(227,181,90,0.3)', lw: toMove ? 2 : 1 });
+  // the side to move gets a white plate with a pulsing hard shadow; the winner turns the game's colour
+  const pulse = 0.5 + 0.5 * Math.sin(S.now * 4), off = (toMove ? 4 + 3 * pulse : 5) * u;
+  c.fillStyle = inCheck ? '#ff2a48' : won ? UI_WHITE : toMove ? T.main : 'rgba(0,0,0,0.5)'; slant(c, x + off, y + off, w, h, sk); c.fill();
+  c.fillStyle = won ? T.main : toMove ? UI_WHITE : UI_INK; slant(c, x, y, w, h, sk); c.fill();
+  if (!toMove && !won) { c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1 * u; slant(c, x + 3 * u, y + 3 * u, w - 6 * u, h - 6 * u, sk * 0.8); c.stroke(); }
+  const ink = won ? T.on : toMove ? UI_INK : UI_WHITE;
   // king badge
   const ks = 30 * u;
-  c.drawImage(ART.big[side ? 'k' : 'K'], x + 8 * u, y + (h - ks) / 2 - 1 * u, ks, ks);
-  text(c, sideName(side), x + 44 * u, y + 14 * u, 13 * u, { align: 'left', color: toMove || won ? PAL.goldLight : PAL.cream, spacing: 1.5 * u });
+  c.drawImage(ART.big[side ? 'k' : 'K'], x + 10 * u, y + (h - ks) / 2 - 1 * u, ks, ks);
+  headText(c, sideName(side), x + 46 * u, y + 14 * u, 15 * u, { color: ink, spacing: 1 * u });
   const thinking = isAI() && toMove && side === aiSide() && !S.review;
   const extra = won ? 'WINNER' : result ? (result.winner === null ? 'DRAW' : '') : inCheck ? 'IN CHECK!'
     : thinking ? 'THINKING' + '.'.repeat(1 + Math.floor(S.now * 3) % 3) : toMove ? (isAI() ? 'YOUR MOVE' : 'TO MOVE') : '';
   // the computer's plate always says which level it is
   const status = isAI() && side === aiSide() ? aiLevel().name.toUpperCase() + (extra ? ' · ' + extra : '') : extra;
-  text(c, status, x + 44 * u, y + 29 * u, 9.5 * u, { align: 'left', font: F_UI, weight: 600, color: inCheck ? '#ff9a7a' : 'rgba(246,230,196,0.7)', spacing: 1 * u });
+  text(c, status, x + 46 * u, y + 30 * u, 9.5 * u, { align: 'left', font: F_UI, weight: 700, color: inCheck ? '#e0102e' : won ? T.on : toMove ? 'rgba(11,11,13,0.6)' : 'rgba(255,255,255,0.6)', spacing: 1 * u });
   // pieces this side has taken, and the material lead
   const caps = capturedBy(side), ss = 17 * u;
-  let cx = x + w - 10 * u;
+  let cx = x + w - 12 * u;
   const lead = material(side);
-  if (lead > 0) { text(c, '+' + lead, cx, y + h / 2, 12 * u, { align: 'right', font: F_UI, weight: 600, color: PAL.goldLight }); cx -= 22 * u; }
-  const maxW = w - 130 * u;
+  if (lead > 0) { headText(c, '+' + lead, cx, y + h / 2, 14 * u, { align: 'right', color: toMove ? UI_INK : won ? T.on : T.main }); cx -= 24 * u; }
+  const maxW = w - 134 * u;
   const step = Math.min(ss * 0.62, caps.length > 1 ? maxW / caps.length : ss);
   for (let i = caps.length - 1; i >= 0; i--) {
     c.drawImage(ART.small[caps[i]], cx - ss, y + (h - ss) / 2, ss, ss);
@@ -2038,28 +1983,30 @@ function drawPlate(c, side, y, squash) {
 }
 
 function drawTicker(c) {
-  const u = L.u, s = S.session, y = L.ticker + 15 * u;
+  const u = L.u, s = S.session, T = uiTheme(), y = L.ticker + 17 * u;
   if (S.review) {
     const p = S.review.ply, n = s.moves.length;
     const label = p === 0 ? 'Start position' : `${Math.ceil(p / 2)}.${p % 2 ? '' : '..'} ${s.sans[p - 1]}`;
-    text(c, `LOOKING BACK · ${label} · move ${p} of ${n}`, L.W / 2, y, 12 * u, { font: F_UI, weight: 600, color: PAL.goldLight, spacing: 0.5 * u });
+    const tw = uiTag(c, 'LOOKING BACK', L.bx + 6 * u, y, 10 * u, { ang: -0.04, bg: T.main, color: T.on });
+    text(c, `${label} · move ${p} of ${n}`, L.bx + tw + 16 * u, y, 12 * u, { align: 'left', font: F_UI, weight: 600, color: UI_WHITE, spacing: 0.3 * u });
     return;
   }
-  if (!s.sans.length) { text(c, isAI() ? (s.meta.human ? 'You play Black. The computer opens.' : 'You play White. Tap a piece, then where it goes.') : 'White moves first. Tap a piece, then tap where it goes.', L.W / 2, y, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.6)' }); return; }
-  // the last few moves, newest on the right
+  if (!s.sans.length) { text(c, isAI() ? (s.meta.human ? 'You play Black. The computer opens.' : 'You play White. Tap a piece, then where it goes.') : 'White moves first. Tap a piece, then tap where it goes.', L.W / 2, y, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.65)' }); return; }
+  // the last few moves, newest on the right in a colour chip
   const parts = [];
   const from = Math.max(0, s.sans.length - CFG.moveListShown);
   for (let i = from - (from % 2); i < s.sans.length; i++) {
     if (i % 2 === 0) parts.push({ t: (i / 2 + 1) + '.', num: true });
     parts.push({ t: s.sans[i], last: i === s.sans.length - 1 });
   }
-  c.font = `500 ${12.5 * u}px ${F_UI}`;
-  let total = 0; const gap = 5 * u;
-  for (const p of parts) { p.w = c.measureText(p.t).width; total += p.w + gap; }
+  c.font = `600 ${13 * u}px ${F_UI}`;
+  let total = 0; const gap = 6 * u;
+  for (const p of parts) { p.w = c.measureText(p.t).width; total += p.w + gap + (p.last ? 10 * u : 0); }
   let x = Math.max(L.bx + 6 * u, L.W / 2 - total / 2);
   for (const p of parts) {
-    text(c, p.t, x, y, 12.5 * u, { align: 'left', font: F_UI, weight: 500, color: p.num ? 'rgba(227,181,90,0.6)' : p.last ? PAL.goldLight : 'rgba(246,230,196,0.8)' });
-    x += p.w + gap;
+    if (p.last) { c.fillStyle = T.main; slant(c, x - 2 * u, y - 10 * u, p.w + 12 * u, 20 * u, 3 * u); c.fill(); x += 4 * u; }
+    text(c, p.t, x, y, 13 * u, { align: 'left', font: F_UI, weight: 600, color: p.num ? rgba(T.main, 0.7) : p.last ? T.on : 'rgba(255,255,255,0.85)' });
+    x += p.w + gap + (p.last ? 6 * u : 0);
   }
 }
 
@@ -2068,125 +2015,105 @@ function drawToast(c) {
   if (!t) return;
   const age = S.now - t.t0;
   if (age > CFG.checkToast) { S.toast = null; return; }
-  const u = L.u, a = Math.min(1, (CFG.checkToast - age) * 4), sc = 1 + 0.6 * Math.max(0, 1 - age * 8);
-  const y = L.by + L.bw / 2;
-  c.save(); c.translate(L.W / 2, y); c.scale(sc, sc); c.globalAlpha = a;
-  c.font = `900 ${30 * u}px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const pw = Math.max(180 * u, c.measureText(t.text).width + 50 * u);
-  c.fillStyle = 'rgba(20,8,4,0.6)'; c.beginPath(); c.roundRect(-pw / 2, -26 * u, pw, 52 * u, 26 * u); c.fill();
-  c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillText(t.text, 0, 3 * u);
-  c.fillStyle = t.color; c.fillText(t.text, 0, 0);
+  const u = L.u, T = uiTheme(), a = Math.min(1, (CFG.checkToast - age) * 4), sc = 1 + 0.6 * Math.max(0, 1 - age * 8);
+  const hot = t.color !== PAL.goldLight, shadow = hot ? '#ff2a48' : T.main;
+  // a black slab slams in, tilted, with a hard shadow (red for check)
+  c.save(); c.translate(L.W / 2 + (1 - ease(age / 0.12)) * 60 * u, L.by + L.bw / 2); c.rotate(-0.08); c.scale(sc, sc); c.globalAlpha = a;
+  c.font = `700 ${34 * u}px ${F_HEAD}`;
+  const pw = Math.max(170 * u, c.measureText(t.text).width + 56 * u), ph = 58 * u;
+  c.fillStyle = shadow; slant(c, -pw / 2 + 8 * u, -ph / 2 + 8 * u, pw, ph, 10 * u); c.fill();
+  c.fillStyle = UI_INK; slant(c, -pw / 2, -ph / 2, pw, ph, 10 * u); c.fill();
+  c.strokeStyle = UI_WHITE; c.lineWidth = 2 * u; slant(c, -pw / 2 + 5 * u, -ph / 2 + 5 * u, pw - 10 * u, ph - 10 * u, 8 * u); c.stroke();
+  headText(c, t.text, 0, 2 * u, 34 * u, { align: 'center', color: UI_WHITE, shadow, sx: 0.05, sy: 0.06, spacing: 1.5 * u });
   c.restore();
 }
 
 function drawPromo(c) {
-  const u = L.u, p = S.promo, side = S.session.turn;
+  const u = L.u, p = S.promo, side = S.session.turn, T = uiTheme();
   const t = ease((S.now - p.t0) / 0.2);
-  c.fillStyle = `rgba(10,5,2,${0.55 * t})`; c.fillRect(0, 0, L.W, L.H);
-  const w = 300 * u, h = 132 * u, x = (L.W - w) / 2, y = L.by + L.bw / 2 - h / 2;
-  c.save(); c.translate(L.W / 2, y + h / 2); c.scale(0.8 + 0.2 * t, 0.8 + 0.2 * t); c.translate(-L.W / 2, -y - h / 2); c.globalAlpha = t;
-  woodPanel(c, x, y, w, h, 14 * u, { edge: PAL.gold, lw: 2 });
-  text(c, 'PROMOTE TO', L.W / 2, y + 20 * u, 14 * u, { color: PAL.goldLight, spacing: 3 * u });
+  c.fillStyle = `rgba(11,11,13,${0.6 * t})`; c.fillRect(0, 0, L.W, L.H);
+  const w = 300 * u, h = 140 * u, x = (L.W - w) / 2, y = L.by + L.bw / 2 - h / 2;
+  c.save(); c.translate((1 - t) * 60 * u, 0); c.globalAlpha = t;
+  uiCard(c, x, y, w, h, 'off', 8 * u);
+  uiTag(c, 'PROMOTE TO', x + 16 * u, y, 12 * u, { ang: -0.04, bg: T.main, color: T.on });
   // tapping anywhere else cancels (registered first so the piece buttons sit on top of it)
   S.buttons.push({ id: 'promo_cancel', r: [0, 0, L.W, L.H], fn: () => { S.promo = null; select(-1); sfx('tick'); } });
   const order = ['q', 'r', 'b', 'n'], cw = 66 * u;
   order.forEach((t2, i) => {
-    const ch = side ? t2 : t2.toUpperCase(), cx = x + 18 * u + i * (cw + 2 * u), cy = y + 38 * u;
+    const ch = side ? t2 : t2.toUpperCase(), cx = x + 20 * u + i * (cw + 2 * u), cy = y + 34 * u;
     const m = p.moves.find(mm => typeOf(mm.promo) === ' pnbrqk'.indexOf(t2));
     const id = 'promo_' + t2, pressed = S.pressed === id;
-    c.fillStyle = pressed ? 'rgba(255,220,140,0.3)' : 'rgba(255,220,140,0.08)';
-    c.beginPath(); c.roundRect(cx, cy, cw - 2 * u, 82 * u, 10 * u); c.fill();
-    c.drawImage(ART.big[ch], cx + (cw - 2 * u - 60 * u) / 2, cy + 4 * u, 60 * u, 60 * u);
-    text(c, { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[t2], cx + (cw - 2 * u) / 2, cy + 72 * u, 10 * u, { font: F_UI, weight: 500 });
-    S.buttons.push({ id, r: [cx, cy, cw - 2 * u, 82 * u], fn: () => commitMove(m, p.dropPx) });
+    c.fillStyle = pressed ? T.main : side ? UI_WHITE : '#2c2c34'; slant(c, cx, cy, cw - 6 * u, 90 * u, 4 * u); c.fill();
+    c.drawImage(ART.big[ch], cx + (cw - 6 * u - 58 * u) / 2, cy + 6 * u, 58 * u, 58 * u);
+    headText(c, { q: 'QUEEN', r: 'ROOK', b: 'BISHOP', n: 'KNIGHT' }[t2], cx + (cw - 6 * u) / 2, cy + 76 * u, 11 * u, { align: 'center', color: pressed ? T.on : side ? UI_INK : UI_WHITE, spacing: 0.5 * u });
+    S.buttons.push({ id, r: [cx, cy, cw - 2 * u, 90 * u], fn: () => commitMove(m, p.dropPx) });
   });
   c.restore();
 }
 
 function drawOver(c) {
-  const o = S.over, u = L.u, W = L.W, t = S.now - o.t0;
+  const o = S.over, u = L.u, W = L.W, T = uiTheme(), t = S.now - o.t0;
   if (t < 0 || !o.shown) {
-    if (!o.shown) button(c, 'show', [W / 2 - 80 * u, L.btnY + 52 * u, 160 * u, 30 * u], 'SHOW RESULT', 12 * u, {}, () => { o.shown = true; o.t0 = S.now - 1.2; sfx('click'); });
+    if (!o.shown) button(c, 'show', [W / 2 - 80 * u, L.btnY + 54 * u, 160 * u, 30 * u], 'SHOW RESULT', 13 * u, { hot: true }, () => { o.shown = true; o.t0 = S.now - 1.2; sfx('click'); });
     return;
   }
   const win = o.r.winner !== null && !o.lost;
-  const fade = ease(t / 0.5);
-  c.fillStyle = `rgba(8,4,2,${0.62 * fade})`; c.fillRect(0, 0, W, L.H);
+  const fade = ease(t / 0.4);
+  c.fillStyle = `rgba(11,11,13,${0.78 * fade})`; c.fillRect(0, 0, W, L.H);
   const cy = L.by + L.bw * 0.42;
-  // rotating rays behind the banner
-  c.save(); c.translate(W / 2, cy); c.rotate(S.now * 0.25); c.globalAlpha = fade * (win ? 1 : 0.5);
-  for (let i = 0; i < 16; i++) {
-    c.rotate(Math.PI / 8);
-    const rg = c.createLinearGradient(0, 0, 0, -W);
-    rg.addColorStop(0, win ? 'rgba(255,214,120,0.35)' : 'rgba(220,220,230,0.18)'); rg.addColorStop(1, 'rgba(255,214,120,0)');
-    c.fillStyle = rg; c.beginPath(); c.moveTo(0, 0); c.lineTo(-W * 0.09, -W); c.lineTo(W * 0.09, -W); c.closePath(); c.fill();
-  }
-  c.restore();
+  // slashes of colour sweep across (grey when you lost)
+  const band = win ? T.main : o.lost ? '#6e6e78' : '#b8b8c2';
+  showBand(c, cy - 4 * u, 104 * u, (t - 0.05) / 0.3, band, -0.1);
+  if (win) showBand(c, cy - 120 * u, 26 * u, (t - 0.2) / 0.3, UI_WHITE, 0.14);
   // the winner's king, big, rising in
   const kt = ease((t - 0.1) / 0.6);
   if (win) {
     const ch = o.r.winner ? 'k' : 'K', ks = 120 * u * (0.6 + 0.4 * kt);
     c.globalAlpha = kt;
-    c.drawImage(makeBigCached(ch), W / 2 - ks / 2, cy - 150 * u + (1 - kt) * 30 * u, ks, ks);
+    c.drawImage(makeBigCached(ch), W / 2 - ks / 2, cy - 166 * u + (1 - kt) * 30 * u, ks, ks);
     c.globalAlpha = 1;
   }
-  // banner word, letters slam in one by one
+  // banner word: letters slam in one by one
   const word = o.r.reason === 'checkmate' ? 'CHECKMATE' : o.r.reason === 'stalemate' ? 'STALEMATE' : 'DRAW';
-  const size = (word.length > 6 ? 40 : 50) * u;
-  c.save();
-  c.font = `900 ${size}px ${F_DISPLAY}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const total = c.measureText(word).width;
-  let x = W / 2 - total / 2;
-  for (let i = 0; i < word.length; i++) {
-    const ch = word[i], cw = c.measureText(ch).width;
-    const lt = clamp((t - 0.25 - i * 0.06) / 0.18, 0, 1);
-    if (lt > 0) {
-      const sc = 1 + 1.4 * (1 - ease(lt));
-      c.save(); c.translate(x + cw / 2, cy); c.scale(sc, sc); c.globalAlpha = lt;
-      c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillText(ch, 0, 4 * u);
-      c.fillStyle = win ? goldFill(c, -size / 2, size / 2) : '#e8e2d6'; c.fillText(ch, 0, 0);
-      c.restore();
-    }
-    x += cw;
-  }
-  c.restore();
+  slamWord(c, word, W / 2, cy - 4 * u, (word.length > 6 ? 54 : 68) * u, t, { delay: 0.25, ang: -0.1, shadow: UI_INK, color: win ? UI_WHITE : '#e4e4ea' });
   // subtitle
-  const st = ease((t - 0.25 - word.length * 0.06 - 0.1) / 0.4);
+  const st = ease((t - 0.25 - word.length * 0.05 - 0.1) / 0.4);
   if (st > 0) {
     c.globalAlpha = st;
     const sub = o.lost ? 'THE COMPUTER WINS' : win ? (isAI() ? 'YOU WIN!' : `${SIDE_NAMES[o.r.winner]} WINS`) : o.r.reason === 'stalemate' ? `${sideName(S.session.turn)} ${isAI() && S.session.turn === S.session.meta.human ? 'HAVE' : 'HAS'} NO MOVE · DRAW` : REASONS[o.r.reason].toUpperCase();
-    text(c, sub, W / 2, cy + 42 * u, (sub.length > 18 ? 14 : 18) * u, { color: win ? PAL.goldLight : PAL.cream, spacing: 4 * u, shadow: 'rgba(0,0,0,0.6)' });
+    uiTag(c, sub, W / 2, cy + 68 * u, (sub.length > 18 ? 13 : 17) * u, { align: 'center', ang: -0.04, bg: win ? UI_WHITE : UI_INK, color: win ? UI_INK : UI_WHITE });
     const nm = Math.ceil(S.session.moves.length / 2);
-    text(c, `${nm} move${nm === 1 ? '' : 's'}`, W / 2, cy + 66 * u, 12 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)' });
+    text(c, `${nm} move${nm === 1 ? '' : 's'}`, W / 2, cy + 96 * u, 12 * u, { font: F_UI, weight: 600, color: 'rgba(255,255,255,0.7)', spacing: 1 * u });
     c.globalAlpha = 1;
   }
   // buttons
   if (t > 1.2) {
-    const bw = 140 * u, by = cy + 96 * u;
-    if (S.lesson && win) button(c, 'l_collect', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'FINISH ★', 17 * u, { hot: true }, finishLesson);
-    else if (S.lesson) button(c, 'l_retry', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'TRY AGAIN', 17 * u, { hot: true }, lessonGameRetry);
-    else button(c, 'rematch', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'REMATCH', 17 * u, { hot: true }, newGame);
-    if (S.lesson) button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MAP', 17 * u, {}, () => { sfx('click'); openMap(S.lesson.idx); });
-    else button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MENU', 17 * u, {}, () => { sfx('click'); toTitle(); });
-    button(c, 'review', [W / 2 - 80 * u, by + 58 * u, 160 * u, 34 * u], 'SEE THE BOARD', 12 * u, {}, () => { o.shown = false; sfx('click'); });
+    const bw = 144 * u, by = cy + 116 * u;
+    if (S.lesson && win) button(c, 'l_collect', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'FINISH ★', 19 * u, { hot: true }, finishLesson);
+    else if (S.lesson) button(c, 'l_retry', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'TRY AGAIN', 19 * u, { hot: true }, lessonGameRetry);
+    else button(c, 'rematch', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'REMATCH', 19 * u, { hot: true }, newGame);
+    if (S.lesson) button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MAP', 19 * u, {}, () => { sfx('click'); openMap(S.lesson.idx); });
+    else button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MENU', 19 * u, {}, () => { sfx('click'); toTitle(); });
+    button(c, 'review', [W / 2 - 84 * u, by + 60 * u, 168 * u, 34 * u], 'SEE THE BOARD', 13 * u, {}, () => { o.shown = false; sfx('click'); });
   }
-  if (o.unlock && t > 2.2) drawUnlock(c, o, cy + 200 * u, t - 2.2);
+  if (o.unlock && t > 2.2) drawUnlock(c, o, cy + 222 * u, t - 2.2);
 }
 /** The piece set a first win earns: its king and queen, the name, and USE IT NOW. */
 function drawUnlock(c, o, y, t) {
-  const u = L.u, W = L.W, set = o.unlock, a = ease(t / 0.4), pw = 320 * u, ph = 96 * u, x = W / 2 - pw / 2;
-  const pop = 1 + 0.25 * Math.max(0, 1 - t * 4), pulse = 0.5 + 0.5 * Math.sin(S.now * 4);
+  const u = L.u, W = L.W, T = uiTheme(), set = o.unlock, a = ease(t / 0.4), pw = 320 * u, ph = 96 * u, x = W / 2 - pw / 2;
+  const pop = 1 + 0.25 * Math.max(0, 1 - t * 4);
   c.save(); c.globalAlpha = a; c.translate(W / 2, y + ph / 2); c.scale(pop, pop); c.translate(-W / 2, -y - ph / 2);
-  woodPanel(c, x, y, pw, ph, 14 * u, { edge: `rgba(255,214,120,${0.6 + 0.4 * pulse})`, lw: 2.5, top: '#5a2e16', bottom: '#24100a' });
+  uiCard(c, x, y, pw, ph, 'on', 8 * u);
   const ps = 58 * u;
-  c.drawImage(setSprite(set.id, 'Q', Math.round(ps)), x + 8 * u, y + 6 * u, ps, ps);
-  c.drawImage(setSprite(set.id, 'k', Math.round(ps)), x + 40 * u, y + 6 * u, ps, ps);
-  text(c, 'NEW PIECES WON', x + 112 * u, y + 20 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: PAL.gold, spacing: 2 * u });
-  text(c, set.name.toUpperCase(), x + 112 * u, y + 42 * u, 17 * u, { align: 'left', color: PAL.goldLight, spacing: 1 * u });
+  c.drawImage(setSprite(set.id, 'Q', Math.round(ps)), x + 10 * u, y + 8 * u, ps, ps);
+  c.drawImage(setSprite(set.id, 'k', Math.round(ps)), x + 42 * u, y + 8 * u, ps, ps);
+  uiTag(c, 'NEW PIECES WON', x + 112 * u, y + 16 * u, 9.5 * u, { ang: -0.04, bg: UI_INK, color: T.main });
+  headText(c, set.name.toUpperCase(), x + 114 * u, y + 40 * u, 19 * u, { color: UI_INK, spacing: 0.5 * u });
   c.restore();
+  uiTag(c, 'NEW!', x - 4 * u, y - 2 * u, 11 * u, { ang: -0.2, bg: T.main, color: T.on });
   if (t > 0.3) {
-    if (PIECES_ID === set.id) text(c, 'EQUIPPED ✓', W / 2 + 50 * u, y + 74 * u, 12 * u, { font: F_UI, weight: 600, color: '#bfe08a', spacing: 1 * u });
-    else button(c, 'unlock_use', [x + 112 * u, y + 56 * u, pw - 124 * u, 32 * u], 'USE IT NOW', 13 * u, { hot: true }, () => { setPieces(set.id); sfx('promote'); burst([W / 2, y + ph / 2], 30, ['#fff0c2', '#e3b55a', '#ffffff'], 1.3); });
+    if (PIECES_ID === set.id) headText(c, 'EQUIPPED ✓', x + 114 * u, y + 72 * u, 13 * u, { color: UI_INK, spacing: 1 * u });
+    else button(c, 'unlock_use', [x + 112 * u, y + 56 * u, pw - 128 * u, 32 * u], 'USE IT NOW', 14 * u, { hot: true }, () => { setPieces(set.id); sfx('promote'); burst([W / 2, y + ph / 2], 30, [T.main, '#ffffff', UI_INK], 1.3); });
   }
 }
 const BIGCACHE = {};

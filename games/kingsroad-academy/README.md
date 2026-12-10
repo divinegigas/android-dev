@@ -49,9 +49,9 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   (`slant`), tilted headings (`headText`), cut-out letters (`cutoutWord`), tags (`uiTag`), slanted buttons
   (`uiButton`), the cached colour layers with halftone and stripes (`themeLayer`), piece silhouettes
   (`silhouette`, `SILHOUETTES`) and the diagonal slash wipe between games (`drawThemeWipe`).
-- `www/art.js`: everything you see: the Classic Wood skin (`SKIN`), the turned wooden pieces (drawn as lathe
-  profiles in code), the board, title screen, plates, promotion picker, the checkmate and draw shows, input, main
-  loop. Test hook: `window.KINGSROAD`.
+- `www/art.js`: everything you see: the board skins (`SKIN`), the pieces (drawn as lathe profiles in code), the
+  board, every screen (built from ui.js parts), plates, promotion picker, the checkmate and draw shows, input,
+  main loop. Test hook: `window.KINGSROAD`.
 - `www/lessons-chess.js`: the chess lessons as data (`LESSONS.chess`). The format is documented at the top of the
   file: each step has an instruction, glowing squares, and either nothing (a CONTINUE step), the expected move(s),
   or a goal (reach a square / capture everything) with a solution and a par. `LessonRun` in game.js runs any of
@@ -120,7 +120,27 @@ hexagons). Being rolled out screen by screen:
    tracks as staircases (equipped = white card; locked = hatched dark card with a padlock), and messages as a
    slanted strip at the bottom. Shared parts in ui.js: `uiCard`, `uiInk`, `uiHeader`, `uiBack`, `uiLock`, `uiPop`,
    `uiPips`; `uiButton` also has an `accent` look (the game's colour).
-3. Next: the campaign map, the lesson screens, the in-game buttons and plates, and the win / lose shows.
+3. **Every other screen** ✔.
+   - **Campaign map** on the game's colour background: a black header slab cut on a slant (◂ MENU chip, CAMPAIGN,
+     your stars), tier banners as black slabs with a TIER tag, lessons as tilted black squares (white once done,
+     a white frame pulsing round the next one, dark with a padlock when locked), names in white outlined letters,
+     a solid road where you've been, the boss as a big diamond with a king silhouette. The lesson card is a
+     black slab sliding up with a big PLAY bar. The tier ceremony: colour and white slashes sweep across, the
+     king diamond drops in, COMPLETE slams in letter by letter, the new board on a white card.
+   - **Board screens** (games and lessons) sit on a mostly black background so the board stands out, with the
+     game's colour slashed across the top bar and the bottom corner, faint tinted silhouettes and halftone. The
+     board gets a hard coloured shadow. Plates are slanted: white with a pulsing coloured shadow for the side to
+     move (red shadow and IN CHECK! in red), the game's colour for the winner, black otherwise. The newest move
+     in the ticker sits in a colour chip. CHECK! and other call-outs slam in on a tilted black slab. Promotion
+     picker and move list are black slabs with tags.
+   - **Lessons**: a STEP / SITUATION tag and slanted progress pips; the instruction is a white speech box (the
+     game's colour with ✓ when right, black with a red shadow and ✗ when wrong). Lesson complete: a colour band
+     sweeps in, COMPLETE slams in, stars in the game's colour.
+   - **Win / lose**: a colour band (grey when you lose) with CHECKMATE / STALEMATE / DRAW slamming in, the
+     winner's king rising over it, the result in a tag; NEW PIECES WON is a white card. Confetti uses the game's
+     colour, white and black.
+   - Shared parts added to ui.js: `playLayer` (the board background), `uiChip`, `slamWord`, `showBand`,
+     `uiStepPips`, `tintSil`. art.js's `button()` now draws ui.js's slanted button, so every button matches.
 
 ## How it plays
 - **Music:** three original tracks. **Study Hall** (76 bpm lo-fi: swung soft beat, warm electric-piano chords, a

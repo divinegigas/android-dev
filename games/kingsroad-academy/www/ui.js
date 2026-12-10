@@ -205,7 +205,7 @@ function uiTag(c, s, x, y, size, opts = {}) {
   if ('letterSpacing' in c) c.letterSpacing = size * 0.08 + 'px';
   const w = c.measureText(s).width + size * 1.1, h = size * 1.7;
   c.translate(x, y); c.rotate(opts.ang || 0);
-  const bx = opts.align === 'right' ? -w : 0;
+  const bx = opts.align === 'right' ? -w : opts.align === 'center' ? -w / 2 : 0;
   c.fillStyle = opts.bg || UI_INK; slant(c, bx, -h / 2, w, h, h * 0.18); c.fill();
   c.fillStyle = opts.color || UI_WHITE; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(s, bx + w / 2 + size * 0.04, size * 0.04);
@@ -282,4 +282,103 @@ function uiPop(c, pop) {
 function uiPips(c, x, y, n, total, onColor, offColor) {
   const u = L.u;
   for (let k = 0; k < total; k++) { c.fillStyle = k < n ? onColor : offColor; slant(c, x + k * 13 * u, y - (5 + k * 2) * u, 9 * u, (10 + k * 4) * u, 2 * u); c.fill(); }
+}
+
+// ------------------------------------------------------------------ the play screens (board, lessons)
+/** The background behind the board: mostly black so the board stands out, with the game's colour in
+ *  slashes across the top and bottom, halftone dots, and big faint silhouettes tinted in the colour. */
+function playLayer(id) {
+  const key = `play:${id}:${L.W}x${L.H}`;
+  if (UI_CACHE.layers[key]) return UI_CACHE.layers[key];
+  const T = THEMES[id], W = L.W, H = L.H, u = L.u, c = canvas(W, H), x = c.getContext('2d');
+  x.fillStyle = '#121216'; x.fillRect(0, 0, W, H);
+  // big faint silhouettes in the colour
+  for (const [kind, fx, fy, size, tilt] of SILHOUETTES[id]) {
+    const img = silhouette(kind, size * u), t = canvas(img.width, img.height), tx = t.getContext('2d');
+    tx.drawImage(img, 0, 0); tx.globalCompositeOperation = 'source-in'; tx.fillStyle = T.main; tx.fillRect(0, 0, t.width, t.height);
+    x.save(); x.globalAlpha = 0.07; x.translate(fx * W, fy * H); x.rotate(tilt); x.drawImage(t, -t.width / 2, -t.height / 2); x.restore();
+  }
+  // halftone dots, thick in the corners
+  const step = 9 * u; x.fillStyle = rgba(T.main, 0.16);
+  for (let yy = 0; yy < H + step; yy += step) for (let xx = (yy / step) % 2 ? step / 2 : 0; xx < W + step; xx += step) {
+    const a = clamp(1 - (xx / W + yy / H * 1.6) / 0.7, 0, 1), b = clamp((1 - xx / W) * 0.6 + yy / H - 1.05, 0, 1);
+    const rr = step * 0.45 * Math.max(a, b * 1.6);
+    if (rr > 0.6) { x.beginPath(); x.arc(xx, yy, rr, 0, Math.PI * 2); x.fill(); }
+  }
+  // the colour slashes: one behind the top bar, one across the bottom corner
+  const top = L.top !== undefined ? L.top : 0;
+  x.fillStyle = T.main; x.beginPath(); x.moveTo(0, 0); x.lineTo(W * 0.72, 0); x.lineTo(W * 0.5, top + 46 * u); x.lineTo(0, top + 46 * u); x.closePath(); x.fill();
+  x.fillStyle = T.deep; x.beginPath(); x.moveTo(W * 0.72, 0); x.lineTo(W * 0.8, 0); x.lineTo(W * 0.58, top + 46 * u); x.lineTo(W * 0.5, top + 46 * u); x.closePath(); x.fill();
+  x.fillStyle = T.main; x.beginPath(); x.moveTo(W, H); x.lineTo(W * 0.35, H); x.lineTo(W, H - 120 * u); x.closePath(); x.fill();
+  x.fillStyle = T.deep; x.beginPath(); x.moveTo(W * 0.35, H); x.lineTo(W * 0.27, H); x.lineTo(W, H - 136 * u); x.lineTo(W, H - 120 * u); x.closePath(); x.fill();
+  // thin speed stripes
+  x.strokeStyle = rgba(T.main, 0.2); x.lineWidth = 2 * u;
+  for (let i = 0; i < 4; i++) { const o = H * (0.08 + i * 0.03); x.beginPath(); x.moveTo(W, o); x.lineTo(W * 0.6, o + H * 0.2); x.stroke(); }
+  UI_CACHE.layers[key] = c;
+  return c;
+}
+
+/** A small slanted chip (like the back chip) with any label. `dark`: black with white words. */
+function uiChip(c, id, label, x, y, w, onTap, opts = {}) {
+  const u = L.u, h = opts.h || 30 * u, pr = S.pressed === id && !opts.disabled, T = uiTheme();
+  c.save(); if (pr) c.translate(2 * u, 2 * u);
+  if (!pr) { c.fillStyle = opts.dark ? T.main : 'rgba(0,0,0,0.5)'; slant(c, x + 3 * u, y + 3 * u, w, h, 5 * u); c.fill(); }
+  c.fillStyle = pr ? T.main : opts.dark ? UI_INK : UI_WHITE; slant(c, x, y, w, h, 5 * u); c.fill();
+  headText(c, label, x + w / 2, y + h / 2 + 1 * u, opts.size || 13 * u, { align: 'center', color: pr ? T.on : opts.dark ? (opts.disabled ? 'rgba(255,255,255,0.3)' : UI_WHITE) : UI_INK, spacing: 1 * u });
+  c.restore();
+  S.buttons.push({ id, r: [x - 6 * u, y - 6 * u, w + 12 * u, h + 12 * u], fn: onTap, disabled: opts.disabled });
+}
+
+/** The big "show" word (COMPLETE, CHECKMATE...): heavy tilted letters that slam in one by one,
+ *  each a little bigger or smaller, white with a black outline and a hard shadow in the colour.
+ *  t: seconds since the show began (letters start at `delay`). */
+function slamWord(c, word, cx, cy, size, t, opts = {}) {
+  const u = L.u, T = uiTheme(), r = seeded(opts.seed || 3), delay = opts.delay || 0;
+  c.save(); c.font = `700 ${size}px ${F_HEAD}`;
+  const sizes = [...word].map((ch, i) => i === 0 ? 1.2 : 0.86 + r() * 0.24), tilts = [...word].map(() => (r() - 0.5) * 0.18);
+  const ws = [...word].map((ch, i) => c.measureText(ch).width * sizes[i] * 0.98), total = ws.reduce((a, b) => a + b, 0);
+  let x = cx - total / 2;
+  for (let i = 0; i < word.length; i++) {
+    const lt = clamp((t - delay - i * 0.05) / 0.16, 0, 1);
+    if (lt > 0) {
+      const sc = sizes[i] * (1 + 1.6 * (1 - ease(lt)));
+      c.save(); c.translate(x + ws[i] / 2, cy + (i % 2 ? 2 : -2) * u); c.rotate((opts.ang || -0.06) + tilts[i]); c.scale(sc, sc); c.globalAlpha = lt;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = opts.shadow || T.main; c.fillText(word[i], size * 0.07, size * 0.08);
+      c.lineJoin = 'round'; c.lineWidth = size * 0.14; c.strokeStyle = UI_INK; c.strokeText(word[i], 0, 0);
+      c.fillStyle = opts.color || UI_WHITE; c.fillText(word[i], 0, 0);
+      c.restore();
+    }
+    x += ws[i];
+  }
+  c.restore();
+}
+
+/** A broad diagonal band of colour swept across the screen behind a show (k: 0..1 to grow in). */
+function showBand(c, cy, h, k, color, ang = -0.12) {
+  const W = L.W, e = ease(k);
+  c.save(); c.translate(W / 2, cy); c.rotate(ang);
+  c.fillStyle = UI_INK; c.fillRect(-W, -h / 2 - h * 0.16, W * 2 * e, h * 1.32);
+  c.fillStyle = color; c.fillRect(W - W * 2 * e, -h / 2, W * 2 * e, h);
+  c.restore();
+}
+
+/** Slanted step pips for lesson progress: done (colour), current (white, pulsing), ahead (outline). */
+function uiStepPips(c, cx, y, n, cur, doneTo) {
+  const u = L.u, T = uiTheme(), gap = Math.min(24 * u, (L.bw - 40 * u) / n), w = gap - 6 * u, x0 = cx - (gap * n - 6 * u) / 2;
+  for (let k = 0; k < n; k++) {
+    const x = x0 + k * gap, isCur = k === cur, done = k < doneTo, h = (isCur ? 12 : 8) * u * (isCur ? 1 + 0.15 * Math.sin(S.now * 6) : 1);
+    if (done || isCur) { c.fillStyle = UI_INK; slant(c, x + 2 * u, y - h / 2 + 2 * u, w, h, 2 * u); c.fill(); }
+    c.fillStyle = done ? T.main : isCur ? UI_WHITE : 'rgba(255,255,255,0.08)'; slant(c, x, y - h / 2, w, h, 2 * u); c.fill();
+    if (!done && !isCur) { c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1 * u; slant(c, x, y - h / 2, w, h, 2 * u); c.stroke(); }
+  }
+}
+
+/** A silhouette filled with one colour (white kings on black, and so on). */
+function tintSil(kind, size, color) {
+  const key = 'tint:' + kind + ':' + Math.round(size) + ':' + color;
+  if (UI_CACHE.sil[key]) return UI_CACHE.sil[key];
+  const img = silhouette(kind, size), c = canvas(img.width, img.height), x = c.getContext('2d');
+  x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
+  return (UI_CACHE.sil[key] = c);
 }
