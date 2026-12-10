@@ -35,12 +35,13 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    puzzle checker ✔; (5) Tier 3 challenges ✔.
    Inserted: **the STYLE menu** (boards, piece sets, music) — step 1, the menu and the four boards ✔; step 2,
    background music ✔; step 3, four piece sets won by beating each computer level ✔.
-4. Shogi ← *now*, in steps: (1) the rules, board, pieces, hands and drops, pass & play ✔; (2) the Basics
+4. Shogi ✔ (balancing after playtesting), in steps: (1) the rules, board, pieces, hands and drops, pass & play ✔; (2) the Basics
    (Tier 1, lessons 1–6) ✔ (moved ahead of the computer, so the moves are learned first); (3) the computer
    opponent ✔ (VS COMPUTER on the shogi menu, and lesson 6 became a real game against Pupil); (4) Tier 2, part 1:
    lessons 7–10 ✔; (5) Tier 2, part 2: lessons 11–15 and the boss ✔; (6) the same menu as chess (CAMPAIGN, STYLE),
    placeholder prizes, and a first draft of Tier 3 ✔. Balancing and a Tier 3 rework after playtesting.
-5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
+5. Hnefatafl (+ Brandubh) ← *now*, in steps: (1) the rules, board, pieces and pass & play for both sizes ✔;
+   next: lessons and the computer. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
 Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo, `F` flip the board, `Esc` menu.
@@ -64,6 +65,14 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `www/art-shogi.js`: how shogi looks: the board (crimson frame, kaya wood, ruled lines, star points) and the
   five-sided pieces in two faces (learner icons: a letter plus a map of where the piece can go, dots for one
   step and arrows for sliding; or kanji), red when promoted.
+- `www/tafl.js`: the Hnefatafl rules, one class per size from `makeTaflClass`: `Hnefatafl` (`'tafl'`, Copenhagen
+  11 x 11) and `Brandubh` (`'brandubh'`, 7 x 7). Same interface as `Chess`. Positions are FEN-like rows
+  (`A` attacker, `d` defender, `k` king) then `a` or `d` for the side to move; moves are ids like `d1d4`
+  (`a4a11` on the big board) and read `d1-d4xd5` (`#` when the king is taken). A move object lists every
+  piece it captures (`caps`), so the screen can show double and triple captures.
+- `www/art-tafl.js`: how Hnefatafl looks: pale ash squares in a dark frame with a blue inlay, the throne and
+  corners in Viking blue with carved knots, and round domed pieces (blue glass attackers, bone defenders, a
+  king in a golden horned helmet).
 - `www/ai.js`: the AI player (`AISearch`), one engine for every variant: alpha-beta with iterative deepening
   and a time limit, a transposition table, killer/history move ordering, null-move pruning, check extension and
   a captures-only "quiet down" search. It thinks in slices of `CFG.aiSliceMs` per frame (a generator that pauses),
@@ -95,6 +104,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `tools/test/shogi-smoke.js <folder>`: shogi pass & play in headless Chromium: the menu, a promotion, captures
   flying into the hand, a drop, kanji and flipped boards, the move list, save and continue, a drop checkmate,
   VS COMPUTER (the setup with Sente / Gote, the computer moving first, saving, wins remembered as `shogi.<level>`).
+- `tools/test/tafl-smoke.js <folder>`: Hnefatafl in headless Chromium: the menu, 11 x 11 pass & play, a double
+  capture, the king surrounded and falling over, Brandubh and a king escape, save and continue, chess after.
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,
   Scholar's mate and the show, undo, castling, check, flip, promotion, stalemate, save and continue) with screenshots.
 - `tools/test/ai-smoke.js <folder>`: a game against the computer in headless Chromium: setup panel, frame gaps
@@ -355,6 +366,22 @@ Squire, Knight, Master), with the same search (`ai.js`) and shogi's own evaluati
 apart from chess (`shogiAiLevel`, `shogiAiSide`), the game under `shogi.ai`. Beating a level from the normal start
 is remembered as `beaten['shogi.<level>']` (shown as ✓ BEATEN); it wins that level's shogi piece style, not a chess set. In self-play tests Master beat
 Knight, Knight beat Squire and Pupil, and Squire beat Pupil, every game.
+
+### Hnefatafl (pass & play)
+HNEFATAFL on the title screen: PASS & PLAY is the full 11 x 11 Copenhagen game; QUICK GAME is 7 x 7 Brandubh.
+CAMPAIGN (lessons, the computer) comes next. Both sides are human for now.
+- **Attackers** (24 blue glass pieces; 8 in Brandubh) move first. **Defenders** (12 bone pieces and the king; 4
+  and the king in Brandubh) start in the middle. Every piece moves like a chess rook.
+- The **throne** (centre) and the four **corners** are for the king only; others may cross the empty throne.
+- **Capture** by sandwiching: move so an enemy piece is between your piece and another of yours, in a line.
+  The corners always count as an enemy; so does the empty throne. Moving in between two enemies is safe. One move
+  can take two or three pieces (DOUBLE CAPTURE! / TRIPLE CAPTURE!).
+- **Defenders win** when the king reaches a corner (ESCAPED!). **Attackers win** by capturing the king (KING
+  TAKEN, and he falls over). Hnefatafl: attackers on all four sides (or three plus the empty throne); a king
+  on the edge is safe. Brandubh: two attackers, like any piece, but four on or next to the throne.
+- No legal move loses. The same position three times: the defenders lose (they may not stall forever).
+- Not yet: shieldwall captures on the edge, edge forts and the "surround everyone" win of the full Copenhagen
+  rules. The plates count the pieces each side has taken.
 
 ### Rules notes
 - Threefold repetition and the fifty-move rule end the game automatically (no claim button). Positions count as

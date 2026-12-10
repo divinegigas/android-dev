@@ -1,0 +1,183 @@
+'use strict';
+// Kingsroad Academy: the rules of Hnefatafl, the Viking board game, in two sizes:
+//   'tafl'      Copenhagen Hnefatafl, 11 x 11: 24 attackers against 12 defenders and their king
+//   'brandubh'  Brandubh, 7 x 7: a quick game, 8 attackers against 4 defenders and the king
+// Attackers (side 0) move first. Every piece moves like a chess rook. Only the king may stop on the throne (the
+// centre) and the four corners; any piece may pass over the empty throne. A piece is captured when the moving
+// side traps it between two of its pieces in a straight line (the king helps); the corners, and the throne
+// (for defenders only while it is empty), count as hostile too. Captures only happen to the piece you move next to.
+// Defenders win when the king reaches a corner. Attackers win by capturing the king:
+//   Hnefatafl  attackers on all four sides (or three and the throne); a king on the board's edge is safe;
+//   Brandubh   two attackers, like any piece, except on or next to the throne, where it takes four.
+// A side with no legal move loses. The same position three times: the defenders lose (they may not stall).
+// Not yet: shieldwall captures, edge forts, and the encirclement win.
+// Positions are written like FEN rows (top rank first, digits for gaps, 'A' attacker, 'd' defender, 'k' king)
+// then 'a' or 'd' for the side to move. Moves are ids 'd1d4' (from, to).
+// Uses the shared core in game.js (SquareGrid, VARIANTS), which loads first.
+
+const TAFL_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+function makeTaflClass(id, title, size, start, kingRule) {
+  const G = new SquareGrid(size, size);
+  const mid = Math.floor(size / 2), THRONE = G.at(mid, mid);
+  const CORNERS = [G.at(0, 0), G.at(size - 1, 0), G.at(0, size - 1), G.at(size - 1, size - 1)];
+  const special = new Uint8Array(G.size); // 1 throne, 2 corner
+  special[THRONE] = 1; for (const c of CORNERS) special[c] = 2;
+  const nbr = []; // nbr[cell][d] = neighbouring cell or -1
+  for (let c = 0; c < G.size; c++) nbr[c] = TAFL_DIRS.map(d => G.step(c, d));
+  const sideOfCh = ch => (ch === 'A' ? 0 : 1);
+
+  class Tafl {
+    constructor(str) { this.load(str || Tafl.START); }
+    load(str) {
+      const parts = str.trim().split(/\s+/), rows = parts[0].split('/');
+      if (rows.length !== size) throw new Error('bad position: ' + str);
+      this.board = new Array(G.size).fill('');
+      this.kings = [-1, -1];
+      rows.forEach((row, i) => {
+        const y = size - 1 - i; let x = 0;
+        for (const t of row.match(/\d+|[Adk]/g) || []) {
+          if (/\d/.test(t)) { x += +t; continue; }
+          if (x >= size) throw new Error('bad position: ' + str);
+          this.board[G.at(x, y)] = t;
+          if (t === 'k') this.kings = [G.at(x, y), G.at(x, y)];
+          x++;
+        }
+        if (x !== size) throw new Error('bad position: ' + str);
+      });
+      this.turn = parts[1] === 'd' ? 1 : 0;
+      this.kingTaken = false;
+      this.stack = [];
+      this.keys = [this.key()];
+    }
+    toString() {
+      const rows = [];
+      for (let y = size - 1; y >= 0; y--) {
+        let row = '', gap = 0;
+        for (let x = 0; x < size; x++) {
+          const ch = this.board[G.at(x, y)];
+          if (!ch) { gap++; continue; }
+          if (gap) { row += gap; gap = 0; }
+          row += ch;
+        }
+        rows.push(row + (gap || ''));
+      }
+      return rows.join('/') + ' ' + (this.turn ? 'd' : 'a');
+    }
+    key() { return this.board.join(',') + '|' + this.turn; }
+    pieceAt(c) { return this.board[c] || ''; }
+    /** Hnefatafl has no check; the screen asks. */
+    inCheck() { return false; }
+
+    // ------------------------------------------------------------ moves
+    /** Every move: { from, to, p, caps: [cells captured] }. Captures are worked out here so the screen can show them. */
+    legalMoves() {
+      if (this.kings[1] < 0 || this.kingTaken) return [];
+      const out = [], b = this.board;
+      for (let from = 0; from < G.size; from++) {
+        const p = b[from];
+        if (!p || sideOfCh(p) !== this.turn) continue;
+        for (let d = 0; d < 4; d++) {
+          for (let to = nbr[from][d]; to >= 0; to = nbr[to][d]) {
+            if (b[to]) break;
+            if (special[to] && p !== 'k') { if (special[to] === 1) continue; break; } // pass over the empty throne
+            const caps = this.capturesFor(from, to, p), ki = caps.indexOf(this.kings[1]);
+            if (ki >= 0) caps.splice(ki, 1); // a captured king stays on the board (and falls over): the game is won
+            out.push({ from, to, p, caps, kingCap: ki >= 0 });
+          }
+        }
+      }
+      return out;
+    }
+    hasMove() { return this.legalMoves().length > 0; }
+    /** Is cell c (next to a piece of side `victim`) hostile to it: an enemy piece, a corner, or the throne? */
+    hostile(c, victim, b) {
+      if (c < 0) return false;
+      const q = b[c];
+      if (q) return sideOfCh(q) !== victim;
+      if (special[c] === 2) return true;
+      if (special[c] === 1) return true; // empty throne: hostile to everyone
+      return false;
+    }
+    /** The cells a piece moving from -> to would capture. */
+    capturesFor(from, to, p) {
+      const b = this.board, me = sideOfCh(p), caps = [];
+      b[from] = ''; b[to] = p;
+      for (let d = 0; d < 4; d++) {
+        const n = nbr[to][d]; if (n < 0) continue;
+        const q = b[n]; if (!q || sideOfCh(q) === me) continue;
+        if (q === 'k') { if (this.kingTrapped(n, b)) caps.push(n); continue; }
+        const far = nbr[n][d];
+        if (this.hostile(far, sideOfCh(q), b)) caps.push(n);
+      }
+      b[to] = ''; b[from] = p;
+      return caps;
+    }
+    /** After an attacker's move next to it: is the king captured? */
+    kingTrapped(k, b) {
+      const hostileK = c => c >= 0 && (b[c] === 'A' || (special[c] === 1 && !b[c]));
+      if (kingRule === 'four') return nbr[k].every(hostileK); // off the board (an edge) never counts
+      // Brandubh: four round the throne, two (in a line) elsewhere
+      const nearThrone = k === THRONE || nbr[k].includes(THRONE);
+      if (nearThrone) return nbr[k].every(hostileK);
+      return [[0, 1], [2, 3]].some(([d1, d2]) => {
+        const a = nbr[k][d1], c = nbr[k][d2];
+        const h = x => x >= 0 && (b[x] === 'A' || special[x] === 2);
+        return h(a) && h(c);
+      });
+    }
+    make(m) { this._do(m); this.keys.push(this.key()); return true; }
+    undo() { if (!this.stack.length) return false; this.keys.pop(); this._undo(); return true; }
+    _do(m) {
+      const b = this.board, capP = m.caps.map(c => b[c]);
+      b[m.from] = ''; b[m.to] = m.p;
+      for (const c of m.caps) b[c] = '';
+      const k0 = this.kings[1];
+      if (m.p === 'k') this.kings = [m.to, m.to];
+      if (m.kingCap) this.kingTaken = true;
+      this.stack.push({ m, capP, k0 });
+      this.turn = 1 - this.turn;
+    }
+    _undo() {
+      const { m, capP, k0 } = this.stack.pop(), b = this.board;
+      b[m.to] = ''; b[m.from] = m.p;
+      m.caps.forEach((c, i) => { b[c] = capP[i]; });
+      this.kings = [k0, k0];
+      if (m.kingCap) this.kingTaken = false;
+      this.turn = 1 - this.turn;
+    }
+    result() {
+      if (this.kingTaken) return { winner: 0, reason: 'kingCaptured' };
+      if (this.kings[1] < 0) return null;
+      if (special[this.kings[1]] === 2) return { winner: 1, reason: 'escape' };
+      if (!this.hasMove()) return { winner: 1 - this.turn, reason: 'nomoves' };
+      const cur = this.keys[this.keys.length - 1];
+      if (this.keys.filter(k => k === cur).length >= 3) return { winner: 0, reason: 'taflRepeat' };
+      return null;
+    }
+
+    // ------------------------------------------------------------ notation
+    moveId(m) { return G.name(m.from) + G.name(m.to); }
+    parseMove(id) { return this.legalMoves().find(m => this.moveId(m) === id) || null; }
+    /** 'd1-d4', with the captured cells: 'd1-d4xd5'. */
+    san(m) { return G.name(m.from) + '-' + G.name(m.to) + m.caps.map(c => 'x' + G.name(c)).join('') + (m.kingCap ? '#' : ''); }
+    sameMove(a, b) { return a.from === b.from && a.to === b.to; }
+    /** Hands the move to the other side without a move (lessons where only one side plays). */
+    passTurn() { this.turn = 1 - this.turn; this.keys.push(this.key()); }
+    /** How many pieces of each side are on the board: [attackers, defenders (with the king)]. */
+    counts() { let a = 0, d = 0; for (const ch of this.board) if (ch === 'A') a++; else if (ch) d++; return [a, d]; }
+  }
+  Tafl.id = id; Tafl.title = title; Tafl.grid = G; Tafl.START = start;
+  Tafl.THRONE = THRONE; Tafl.CORNERS = CORNERS; Tafl.special = special;
+  return Tafl;
+}
+
+const Hnefatafl = makeTaflClass('tafl', 'Hnefatafl', 11,
+  '3AAAAA3/5A5/11/A4d4A/A3ddd3A/AA1ddkdd1AA/A3ddd3A/A4d4A/11/5A5/3AAAAA3 a', 'four');
+const Brandubh = makeTaflClass('brandubh', 'Brandubh', 7,
+  '3A3/3A3/3d3/AAdkdAA/3d3/3A3/3A3 a', 'brandubh');
+VARIANTS.tafl = Hnefatafl;
+VARIANTS.brandubh = Brandubh;
+const isTaflId = v => v === 'tafl' || v === 'brandubh';
+
+if (typeof module !== 'undefined') module.exports = { Hnefatafl, Brandubh, isTaflId };

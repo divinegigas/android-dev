@@ -512,5 +512,91 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
   }
 }
 
+// ---------------------------------------------------------------- Hnefatafl (11 x 11 Copenhagen) and Brandubh (7 x 7)
+{
+  const { Hnefatafl, Brandubh } = require(path.resolve(__dirname, '../../www/tafl.js'));
+  /** A position from a list like 'A d5, d e5, k f6' (cells by name) and the side to move ('a' or 'd'). */
+  const tp = (V, list, turn = 'a') => {
+    const G = V.grid, n = G.files, b = new Array(G.size).fill('');
+    list.split(',').map(t => t.trim()).filter(Boolean).forEach(t => { const [ch, nm] = t.split(' '); b[G.cellOf(nm)] = ch; });
+    const rows = [];
+    for (let y = n - 1; y >= 0; y--) { let row = '', gap = 0; for (let x = 0; x < n; x++) { const ch = b[G.at(x, y)]; if (!ch) { gap++; continue; } if (gap) { row += gap; gap = 0; } row += ch; } rows.push(row + (gap || '')); }
+    return new V(rows.join('/') + ' ' + turn);
+  };
+  const mv = (p, id) => { const m = p.parseMove(id); if (m) p.make(m); return m; };
+  const h = new Hnefatafl(), bd = new Brandubh();
+  eq(h.legalMoves().length, 116, 'Copenhagen: attackers have 116 opening moves');
+  eq(bd.legalMoves().length, 40, 'Brandubh: attackers have 40 opening moves');
+  eq(h.turn, 0, 'attackers move first');
+  eq(new Hnefatafl(h.toString()).toString(), h.toString(), 'a tafl position reads back the same');
+  ok(h.counts()[0] === 24 && h.counts()[1] === 13 && bd.counts()[0] === 8 && bd.counts()[1] === 5, '24 v 12 + king; 8 v 4 + king');
+  // moving: like a rook; only the king stops on the throne or a corner; others may cross the empty throne
+  let p = tp(Hnefatafl, 'd f2, k a6, A k11', 'd');
+  ok(!p.parseMove('f2f6') && p.parseMove('f2f9'), 'a defender crosses the empty throne but may not stop on it');
+  p = tp(Hnefatafl, 'A b1, k f6, d k11');
+  ok(!p.parseMove('b1a1'), 'only the king may enter a corner');
+  // custodial capture: the moving side sandwiches an enemy
+  p = tp(Hnefatafl, 'A d1, d e5, A f5, k j9');
+  let m = mv(p, 'd1d5');
+  ok(m && m.caps.length === 1 && p.pieceAt(Hnefatafl.grid.cellOf('e5')) === '', 'a defender trapped between two attackers is taken');
+  eq(new Hnefatafl(tp(Hnefatafl, 'A d1, d e5, A f5, k j9').toString()).san(tp(Hnefatafl, 'A d1, d e5, A f5, k j9').parseMove('d1d5')), 'd1-d5xe5', 'notation shows the capture');
+  p = tp(Hnefatafl, 'A d5, A f5, d e1, k j9', 'd');
+  m = mv(p, 'e1e5');
+  ok(m && m.caps.length === 0 && p.pieceAt(Hnefatafl.grid.cellOf('e5')) === 'd', 'moving in between two enemies is safe');
+  p = tp(Hnefatafl, 'd b1, A c3, k j9');
+  m = mv(p, 'c3c1');
+  ok(m && m.caps.length === 1, 'a corner counts as an enemy: a piece next to it can be taken');
+  p = tp(Hnefatafl, 'd f7, A a8, k j9');
+  m = mv(p, 'a8f8');
+  ok(m && m.caps.length === 1, 'the empty throne is hostile to defenders');
+  p = tp(Hnefatafl, 'A f7, k f6, d a8', 'd');
+  m = mv(p, 'a8f8');
+  ok(m && m.caps.length === 1, 'the king on his throne helps capture an attacker');
+  p = tp(Hnefatafl, 'd c5, d d5, A b5, A d1, k j9');
+  m = mv(p, 'd1d4');
+  ok(m && m.caps.length === 0 && mv(tp(Hnefatafl, 'd c5, d d5, A b5, A g5, k j9'), 'g5e5').caps.length === 0, 'two defenders side by side are safe');
+  p = tp(Hnefatafl, 'd c5, d e5, A b5, A f5, A d9, k j9');
+  m = mv(p, 'd9d5');
+  eq(m && m.caps.length, 2, 'one move can capture two pieces');
+  // the king: four attackers (or three and the throne); never on the edge
+  p = tp(Hnefatafl, 'k e4, A d4, A f4, A e3, A a5');
+  m = mv(p, 'a5e5');
+  ok(m && m.kingCap && p.result() && p.result().winner === 0 && p.result().reason === 'kingCaptured', 'four attackers capture the king');
+  ok(p.pieceAt(Hnefatafl.grid.cellOf('e4')) === 'k', 'the captured king stays on the board to fall over');
+  p = tp(Hnefatafl, 'k e4, A d4, A f4, A a5');
+  m = mv(p, 'a5e5');
+  ok(m && !m.kingCap && !p.result(), 'three attackers are not enough');
+  p = tp(Hnefatafl, 'k f7, A e7, A g7, A a8');
+  m = mv(p, 'a8f8');
+  ok(m && m.kingCap, 'next to the empty throne: three attackers and the throne capture the king');
+  p = tp(Hnefatafl, 'k a5, A a4, A b5, A c6');
+  m = mv(p, 'c6a6');
+  ok(m && !m.kingCap, 'a king on the edge cannot be captured');
+  // escape
+  p = tp(Hnefatafl, 'k a5, A k11', 'd');
+  mv(p, 'a5a1');
+  ok(p.result() && p.result().winner === 1 && p.result().reason === 'escape', 'the king in a corner wins for the defenders');
+  // Brandubh: two attackers take the king, except on or next to the throne
+  let q = tp(Brandubh, 'k b5, A a5, A c1');
+  m = mv(q, 'c1c5');
+  ok(m && m.kingCap, 'Brandubh: two attackers capture the king away from the throne');
+  q = tp(Brandubh, 'k d5, A c5, A e1');
+  m = mv(q, 'e1e5');
+  ok(m && !m.kingCap, 'Brandubh: next to the throne, two are not enough');
+  // repetition: the defenders lose; no moves: you lose
+  const r = new Session('tafl', tp(Hnefatafl, 'k e5, d b2, A j9, A j3').toString(), 'pass');
+  for (let i = 0; i < 2; i++) ['j9j8', 'e5e6', 'j8j9', 'e6e5'].forEach(id => r.play(id));
+  ok(r.result && r.result.winner === 0 && r.result.reason === 'taflRepeat', 'the same position three times: defenders lose ' + JSON.stringify(r.result));
+  q = tp(Brandubh, 'A a2, d b2, d a3, k g4');
+  ok(q.result() && q.result().winner === 1 && q.result().reason === 'nomoves', 'no legal move loses');
+  // sessions: ids with two-digit ranks, undo, save and restore
+  const s = new Session('tafl', null, 'pass');
+  ok(s.play('d1d3') && s.play('f4c4') && s.sans[1] === 'f4-c4', 'a tafl session plays moves by id');
+  ok(s.play('a4a3') && s.play('f8f9'), 'more moves');
+  const back = Session.restore(s.serialize());
+  eq(back && back.pos.toString(), s.pos.toString(), 'a saved tafl game comes back');
+  ok(s.undo() && s.moves.length === 3, 'undo');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
