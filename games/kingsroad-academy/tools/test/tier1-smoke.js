@@ -19,8 +19,9 @@ const path = require('path');
   const check = (cond, msg) => { if (!cond) { errs.push('CHECK FAILED: ' + msg); console.log('FAIL', msg); } else console.log('ok  ', msg); };
   const wait = s => K(s => KINGSROAD.step(1 / 60, Math.round(s * 60)), s);
   // shots: lesson index -> step index -> name
-  const SHOTS = { 1: { 3: 't_c02_bishop_two' }, 2: { 2: 't_c03_knight_box' }, 3: { 6: 't_c04_promote' },
-    4: { 1: 't_c05_check', 2: 't_c05_escape', 5: 't_c05_mate', 6: 't_c05_stalemate', 9: 't_c05_enpassant' } };
+  const SHOTS = { 0: { 10: 't_c01_s2' }, 1: { 3: 't_c02_bishop_two', 10: 't_c02_s1', 11: 't_c02_s2' }, 2: { 2: 't_c03_knight_box', 10: 't_c03_s1', 11: 't_c03_s2' },
+    3: { 6: 't_c04_promote', 8: 't_c04_s1', 9: 't_c04_s2' },
+    4: { 1: 't_c05_check', 2: 't_c05_escape', 6: 't_c05_enpassant', 7: 't_c05_mate', 8: 't_c05_stalemate', 10: 't_c05_s1', 11: 't_c05_s2' } };
 
   for (let li = 0; li < 6; li++) {
     await K(i => KINGSROAD.startLesson(i), li);
@@ -29,7 +30,7 @@ const path = require('path');
       if (st.phase === 'done' || st.kind === 'game') break;
       if (st.phase === 'reply') { await wait(0.5); continue; }
       const name = SHOTS[li] && SHOTS[li][st.i];
-      if (name) { await wait(st.i === 9 ? 1.2 : 0.6); await shot(name); }
+      if (name) { await wait(li === 4 && st.i === 6 ? 1.2 : 0.6); await shot(name); }
       if (st.kind === 'read') { await wait(0.4); await K(() => KINGSROAD.button('l_continue')); continue; }
       const ids = await K(() => { const r = KINGSROAD.S.lesson.run; return r.kind === 'move' ? [r.answer()] : r.step.solution.slice(r.stepMoves); });
       for (const id of ids) {
@@ -37,12 +38,13 @@ const path = require('path');
           await K(id => { KINGSROAD.tapCell(id.slice(0, 2)); KINGSROAD.tapCell(id.slice(2, 4)); }, id);
           await wait(0.3);
           if (li === 3 && id === 'e7e8q') await shot('t_c04_picker');
+          if (li === 3 && id === 'c7c8q') await shot('t_c04_s2_picker');
           check(await K(() => !!KINGSROAD.S.promo), 'promotion picker opens');
           await K(() => KINGSROAD.button('promo_q'));
         } else await K(id => KINGSROAD.move(id), id);
         await wait(0.7);
       }
-      if (li === 4 && st.i === 5) await shot('t_c05_mate_done');
+      if (li === 4 && st.i === 7) await shot('t_c05_mate_done');
       await wait(1.6);
     }
     const r = await K(() => { const l = KINGSROAD.S.lesson; return { phase: l.phase, kind: l.run.kind, stars: l.done && l.done.stars, slips: l.run.slips }; });

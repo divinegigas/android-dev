@@ -17,7 +17,7 @@ const path = require('path');
   const K = (fn, arg) => pg.evaluate(fn, arg);
   const check = (cond, msg) => { if (!cond) { errs.push('CHECK FAILED: ' + msg); console.log('FAIL', msg); } else console.log('ok  ', msg); };
   const wait = s => K(s => KINGSROAD.step(1 / 60, Math.round(s * 60)), s);
-  const L = () => K(() => { const l = KINGSROAD.S.lesson; return l && { i: l.run.i, phase: l.phase, slips: l.run.slips, moves: l.run.stepMoves, fen: KINGSROAD.S.session.pos.toString() }; });
+  const L = () => K(() => { const l = KINGSROAD.S.lesson; return l && { i: l.run.i, phase: l.phase, part: l.run.part, slips: l.run.slips, moves: l.run.stepMoves, fen: KINGSROAD.S.session.pos.toString() }; });
 
   await shot('l00_title');
   check(await K(() => KINGSROAD.button('camp') && KINGSROAD.S.screen === 'map'), 'CAMPAIGN opens the map');
@@ -72,6 +72,11 @@ const path = require('path');
   await wait(0.5); await shot('l09_final_test');
   for (const m of ['a1a6', 'a6f6', 'f6f2']) { await K(m => KINGSROAD.move(m), m); await wait(0.4); }
   await wait(1.6);
+  await shot('l09b_situation1');
+  check(/^SITUATION 1/.test((await L()).part || ''), 'the warm-up leads into SITUATION 1');
+  await K(() => KINGSROAD.move('d1d6')); await wait(2);
+  await shot('l09c_situation2');
+  await K(() => KINGSROAD.move('h3c3')); await wait(2);
   check((await L()).phase === 'done', 'lesson complete');
   await wait(0.8); await shot('l10_complete_early');
   await wait(3); await shot('l11_complete');
@@ -83,7 +88,7 @@ const path = require('path');
 
   // a flawless replay gives three stars
   await K(() => KINGSROAD.startLesson(0));
-  const ids = ['', 'd4d8', 'd8a8', 'a8a1', '', 'a1a3 a3h3 h3h8', '', 'd1d6', 'a1a6 a6f6 f6f2'];
+  const ids = ['', 'd4d8', 'd8a8', 'a8a1', '', 'a1a3 a3h3 h3h8', '', 'd1d6', 'a1a6 a6f6 f6f2', 'd1d6', 'h3c3'];
   for (const st of ids) {
     if (!st) { await wait(0.4); await K(() => KINGSROAD.button('l_continue')); continue; }
     for (const m of st.split(' ')) { await K(m => KINGSROAD.move(m), m); await wait(0.5); }

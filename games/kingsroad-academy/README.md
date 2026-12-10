@@ -79,7 +79,7 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   taken back, a HINT), the review set completing the tier, the map ceremony and USE IT NOW for Neon Arcade.
 - `tools/test/puzzle-check.js [lessonId] [-v]`: the puzzle checker (also run by the APK build). Replays every
   lesson: fens, intro / expected / reply / solution moves all legal, goals met within par, a reply scripted after
-  every check. For Tier 2 and up the engine (5 plies + captures) scores every move of every puzzle: the answer
+  every check. For Tier 2 and up, and Tier 1's SITUATION steps, the engine (5 plies + captures) scores every move of every puzzle: the answer
   must be the best move, and no move left out of `expect` may be just as good (unless the step's glowing squares
   point elsewhere; a mate only counts if it's as fast). A scripted reply much weaker than the best defence is a
   warning, unless the step says `typical: true`. `-v` prints the top moves of each step.
@@ -169,8 +169,14 @@ hexagons). Being rolled out screen by screen:
   Knight, Master) in Freeplay or in a lesson game (Lesson 6's win over Pupil counts). The win screen then shows a
   "NEW PIECES WON" panel with USE IT NOW. The VS COMPUTER panel says under each level which set it gives, or
   "✓ BEATEN · … PIECES WON". Saved in `beaten` and `pieces`; a set no longer unlocked falls back to Classic Wood.
-- **Tier 1 lessons:** 1 The Rook · 2 Bishop & Queen · 3 Knight & King · 4 The Pawn (incl. promotion) · 5 Check &
-  Mate (check, escaping check, checkmate, stalemate, castling, en passant) · 6 First Game (a real game against
+- **Tier 1 lessons:** same three parts as Tier 2 (see below), gentler: THE LESSON (the piece's moves, hands-on on
+  empty boards), a WARM-UP (the old "final test"), then two SITUATIONS from real games with both kings, where you
+  use that piece for real. 1 The Rook (a loose knight up the open file; a capture along the row) · 2 Bishop &
+  Queen (the long diagonal to a cornered rook; the queen picks the knight over a pawn) · 3 Knight & King (the
+  knight takes a queen brought out too early; the king takes an unguarded queen that gave check) · 4 The Pawn
+  (a pawn takes a bishop; promote to a queen in an ending) · 5 Check & Mate (check, escaping check, castling,
+  en passant, checkmate, stalemate; warm-up: queen and king mate; situations: a back-row mate, the Scholar's
+  Mate trap) · 6 First Game (a real game against
   Pupil; win by checkmate. HINT asks a quick 3-move search for a good move and shows it with an arrow; UNDO and
   HINT each cost a slip; losing or drawing offers TRY AGAIN; winning shows FINISH ★, then LESSON COMPLETE with
   "FIRST VICTORY!").
@@ -185,7 +191,7 @@ hexagons). Being rolled out screen by screen:
   queen skewers in endings) · 11 Discovered Attack (a real opening trap, a bishop sacrifice with check) · 12
   Mating Patterns (back rank, long diagonal, smothered mate) · 13 Remove the Guard (win a piece, then a mate) ·
   14 Mate in Two (rook ladder, queen sacrifice on the back rank, the smothered-mate combination) · 15 **The Review
-  Set** (boss: five puzzles, one of each trick; "TACTICS MASTERED!"; completes Tier 2 and unlocks Neon Arcade).
+  Set** (boss: a fork warm-up, then four situations: pin, skewer, discovered attack, mate in two; "TACTICS MASTERED!"; completes Tier 2 and unlocks Neon Arcade).
   Every puzzle is engine-checked (`tools/test/puzzle-check.js`). A wrong move that happens to give check slides
   back without the CHECK! fanfare.
 - **Campaign map:** CAMPAIGN on the title (its line shows your stars and the next lesson) opens a winding path
