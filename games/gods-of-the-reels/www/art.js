@@ -43,6 +43,12 @@ const THEMES = {
     symNames: ['Scarab', 'Ankh', 'Eye of Horus', 'Cat Statue', 'Pyramid', 'Pharaoh Mask', 'Sacred Lotus', 'Ra Sun Disk (WILD)', 'Sarcophagus (SCATTER)'],
     wildWord: 'a Ra sun disk', scatterWord: 'sarcophagus', jackpot: 'TREASURE OF RA', column: 'RISING SUN!',
     twist: ['TABLE TWIST: THE CURSED SARCOPHAGUS', 'A sarcophagus with no free spins is SEALED and stays put.', 'Match in its reel 3× to break the seals: a prize inside!'],
+    // the welcome screen's longer explanation of the twist (shown when you start a game at this table)
+    intro: { name: 'THE CURSED SARCOPHAGUS', art: 'sarcophagus', lines: [
+      'A sarcophagus that lands without free spins',
+      'is SEALED and stays on its reel, spin after spin.',
+      'Match inside its reel 3 times to break the seals.',
+      'It bursts open: points, a special or +1 SPIN!'] },
     sky: ['#05051a', '#141040', '#3a1a50', '#8a3a3a', '#e08a3a'], hill: '#2a1020', ground: '#1a0816', scenery: 'pyramids',
     dawn: ['#2a0a40', '#a02a40', '#ff8a2a', '#ffd070'], burst: '#ffb020',
     board: ['#050c26', '#14317a', '#1a3f92'], band: ['#3a1a08', '#7a2a10', '#3a1a08'], gem: '#1d3aa8',
@@ -1135,7 +1141,7 @@ function drawReelsFront() {
 
 /** A sealed sarcophagus reel (Temple of Ra): crossed chains, a purple glow and its unbroken wax seals. */
 function drawSealed(k, x, y, rw, rh, left) {
-  const u = L.u, sf = S.now - S.sealFx[k], jig = sf >= 0 && sf < 0.4 ? Math.sin(sf * 60) * 3 * u * (1 - sf / 0.4) : 0;
+  const u = L.u, sf = k >= 0 ? S.now - S.sealFx[k] : 9, jig = sf >= 0 && sf < 0.4 ? Math.sin(sf * 60) * 3 * u * (1 - sf / 0.4) : 0;
   ctx.save(); ctx.translate(jig, 0);
   ctx.fillStyle = 'rgba(50,0,60,0.28)'; ctx.fillRect(x, y, rw, rh);
   ctx.setLineDash([4.5 * u, 2.5 * u]); ctx.lineCap = 'round';
@@ -1144,7 +1150,7 @@ function drawSealed(k, x, y, rw, rh, left) {
     ctx.lineWidth = 3.5 * u; ctx.strokeStyle = 'rgba(30,10,30,0.55)'; ctx.stroke(); ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(220,200,160,0.6)'; ctx.stroke();
   }
   ctx.setLineDash([]);
-  ctx.lineWidth = 3 * u; ctx.strokeStyle = `rgba(190,90,255,${0.65 + 0.3 * Math.sin(S.now * 4 + k)})`; ctx.strokeRect(x + 2 * u, y + 2 * u, rw - 4 * u, rh - 4 * u);
+  ctx.lineWidth = 3 * u; ctx.strokeStyle = `rgba(190,90,255,${0.65 + 0.3 * Math.sin(S.now * 4 + Math.max(0, k))})`; ctx.strokeRect(x + 2 * u, y + 2 * u, rw - 4 * u, rh - 4 * u);
   tag('SEALED', x + rw / 2, y + 8 * u, '#a040e0');
   for (let j = 0; j < CFG.curseSeals; j++) { // the wax seals: red while whole, cracked grey once broken
     const on = j < left, px = x + rw / 2 + (j - (CFG.curseSeals - 1) / 2) * 11 * u, py = y + rh - 8 * u, pop = !on && j === left && sf >= 0 && sf < 0.4 ? 1 + (1 - sf / 0.4) : 1;
@@ -2225,6 +2231,7 @@ function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (S.screen === 'title') { drawTitleScreen(); return; }
   if (S.screen === 'tables') { drawTablesScreen(); return; }
+  if (S.screen === 'intro') { drawIntro(); return; }
   ctx.drawImage(BG, 0, 0);
   ctx.save();
   if (S.shake) ctx.translate(rand(-1, 1) * S.shake, rand(-1, 1) * S.shake);
@@ -2438,6 +2445,74 @@ function drawTablesScreen() {
   text(ctx, 'CHOOSE YOUR TABLE', L.W / 2, Y(82), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(70), Y(94)), stroke: '#3a1400', strokeW: 4 * u });
   TABLE_ORDER.forEach((id, i) => drawTableCard(id, i, Y(106 + i * 124), 116 * u));
   drawFx();
+}
+/** The welcome screen when you start a game at a table: its WILD, what's special about it, and PLAY. */
+function drawIntro() {
+  const u = L.u, t = S.now, a = t - (S.introT0 || 0), T = THEME, I = T.intro, cxm = L.W / 2;
+  ctx.drawImage(BG, 0, 0);
+  titleRays(cxm, Y(190), 420 * u, 20, 0.05, t * 0.1);
+  button('back', '‹ TABLES', 14 * u, Y(18), 84 * u, 30 * u);
+  const k = a < 0.35 ? easeBack(a / 0.35) : 1, x = 20 * u, w = L.W - 40 * u, y = Y(62), h = 620 * u;
+  ctx.save(); ctx.translate(cxm, y + h / 2); ctx.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k); ctx.translate(-cxm, -y - h / 2); ctx.globalAlpha = clamp(a / 0.25, 0, 1);
+  rrect(ctx, x, y, w, h, 18 * u); ctx.fillStyle = goldGrad(ctx, y, y + h); ctx.fill();
+  rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 15 * u); ctx.fillStyle = lin(ctx, 0, y, 0, y + h, T.card); ctx.fill();
+  text(ctx, '✦  WELCOME TO  ✦', cxm, y + 26 * u, 10 * u, { weight: 900, fill: '#e8c87a' });
+  fitText(ctx, T.table, cxm, y + 56 * u, 28 * u, w - 30 * u, { font: F_TITLE, fill: goldGrad(ctx, y + 42 * u, y + 70 * u), stroke: '#1a0a00', strokeW: 4 * u });
+  text(ctx, T.sub, cxm, y + 80 * u, 8.5 * u, { weight: 900, fill: '#e8c87a' });
+  // the table's WILD, big, rays turning behind it
+  const wy = y + 160 * u;
+  ctx.save(); rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 15 * u); ctx.clip(); titleRays(cxm, wy, 160 * u, 14, 0.09, t * 0.3); ctx.restore();
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45 + 0.15 * Math.sin(t * 3); ctx.drawImage(SPR.aura, cxm - 90 * u, wy - 90 * u, 180 * u, 180 * u); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  const wn = 112 * u * (1 + 0.04 * Math.sin(t * 2.4)); ctx.drawImage(hugeSprite(WILD), cxm - wn / 2, wy - wn / 2, wn, wn);
+  let ty = y + 246 * u;
+  if (I) {
+    text(ctx, '★  TABLE TWIST  ★', cxm, ty, 10 * u, { weight: 900, fill: '#ff8ae0', stroke: '#2a0a20', strokeW: 2.5 * u });
+    fitText(ctx, I.name, cxm, ty + 24 * u, 20 * u, w - 30 * u, { font: F_TITLE, fill: goldGrad(ctx, ty + 12 * u, ty + 36 * u), stroke: '#1a0a00', strokeW: 3.5 * u });
+    drawTwistArt(I.art, cxm, ty + 92 * u, 84 * u, a);
+    I.lines.forEach((ln, n) => text(ctx, ln, cxm, ty + 156 * u + n * 17 * u, 10.5 * u, { weight: 700, fill: n === I.lines.length - 1 ? '#ffe27a' : '#f0e0ff' }));
+    ty += 156 * u + I.lines.length * 17 * u + 8 * u;
+  } else {
+    text(ctx, '★  HOW IT PLAYS  ★', cxm, ty, 10 * u, { weight: 900, fill: '#ff8ae0', stroke: '#2a0a20', strokeW: 2.5 * u });
+    const how = ['SPIN to land the reels and pay the 10 lines.', 'Then swap symbols to match 3 or more.', 'Clear ' + CFG.respinMeter + ' in a reel and it RE-SPINS.', 'Match a reel\'s own symbol ' + CFG.lockCharge + '× and it LOCKS.', 'Big lines, big cascades, big jackpots!'];
+    how.forEach((ln, n) => text(ctx, ln, cxm, ty + 30 * u + n * 19 * u, 11 * u, { weight: 700, fill: n === how.length - 1 ? '#ffe27a' : '#f0e0ff' }));
+    ty += 30 * u + how.length * 19 * u;
+    rrect(ctx, x + 40 * u, ty, w - 80 * u, 34 * u, 10 * u); ctx.fillStyle = 'rgba(255,138,224,0.12)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,138,224,0.5)'; ctx.lineWidth = 1 * u; ctx.stroke();
+    text(ctx, 'THIS TABLE\'S OWN TWIST IS COMING SOON!', cxm, ty + 17 * u, 9.5 * u, { weight: 900, fill: '#ffc0ee' });
+    ty += 50 * u;
+  }
+  // the basics, in the table's own words
+  ctx.fillStyle = 'rgba(246,198,74,0.3)'; ctx.fillRect(x + 40 * u, ty, w - 80 * u, 1 * u);
+  const basics = [[WILD, 'Match ' + T.wildWord + ': its reel turns WILD'], [SCATTER, '3+ ' + T.scatterWord + ' reels: a FREE SPIN RUN']];
+  basics.forEach(([sym, ln], n) => {
+    const by = ty + 18 * u + n * 24 * u; ctx.drawImage(SPR.plain[sym], x + 34 * u, by - 10 * u, 20 * u, 20 * u);
+    text(ctx, ln, x + 62 * u, by + 0.5 * u, 10 * u, { weight: 700, fill: '#e8dcc0', align: 'left' });
+  });
+  ctx.globalAlpha = 1; ctx.restore();
+  playPill('introgo', "LET'S PLAY", '', cxm, y + h - 44 * u, 210 * u, 54 * u);
+  text(ctx, 'TAP PAYS IN THE GAME FOR ALL THE RULES', cxm, y + h + 18 * u, 8.5 * u, { weight: 700, fill: '#c8b48a' });
+  drawFx();
+}
+/** A little looping picture of a table's twist, for the welcome screen. */
+function drawTwistArt(kind, x, y, n, a) {
+  const u = L.u;
+  if (kind === 'sarcophagus') { // seals crack one by one, then it bursts open with a prize
+    const cyc = 5.5, f = a % cyc, left = f < 1.4 ? 3 : f < 2.2 ? 2 : f < 3.0 ? 1 : 0, open = f >= 3.0, of = f - 3.0;
+    const s = n, bx = x - s * 0.62, by = y - s * 0.62, bw = s * 1.24;
+    ctx.fillStyle = lin(ctx, 0, by, 0, by + bw, [THEME.tile[0], THEME.tile[1], THEME.tile[0]]); ctx.fillRect(bx, by, bw, bw);
+    ctx.lineWidth = 2 * u; ctx.strokeStyle = '#e8b440'; ctx.strokeRect(bx, by, bw, bw);
+    if (!open) {
+      const jig = [1.4, 2.2, 3.0].some(tt => f > tt - 0.25 && f < tt) ? Math.sin(a * 60) * 2.5 * u : 0;
+      ctx.drawImage(SPR.reel[SCATTER], bx + jig, by, bw, bw);
+      drawSealed(-1, bx + jig, by, bw, bw, left);
+    } else {
+      const k = 1 + 0.25 * Math.sin(Math.min(1, of / 0.4) * Math.PI);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = clamp(1 - of / 2, 0, 1); ctx.drawImage(SPR.aura, x - s, y - s, s * 2, s * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.drawImage(SPR.reel[SCATTER], x - bw * k / 2, y - bw * k / 2, bw * k, bw * k);
+      if (of < 0.1 && !S.twistBurst) { S.twistBurst = true; sparkle(x, y, '#c070ff', 26); sparkle(x, y, '#ffd34a', 18); sfx('bigwin', 0.25); }
+      text(ctx, ['+1,000', 'A POWER INSIDE!', '+1 SPIN!'][Math.floor(a / cyc) % 3], x, y - s * 0.2 - of * 12 * u, 16 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 3 * u });
+    }
+    if (!open) S.twistBurst = false;
+  }
 }
 /** Pick a table: count in 3, 2, 1 over the blurred machine, then spin by itself (or carry on a saved game). */
 function startCount() { S.screen = 'count'; S.count = { t0: S.now, n: 0 }; S.sel = -1; S.hint = null; }
@@ -2678,13 +2753,16 @@ function onUp(x, y) {
 }
 function pressButton(id) {
   if (id === 'play') { S.screen = 'tables'; sfx('special', 0.5); buzz(15); }
-  else if (id === 'back') { S.screen = 'title'; sfx('pop', 0.5); }
+  else if (id === 'introgo') { sfx('lever', 0.5); buzz(25); startCount(); }
+  else if (id === 'back') { S.screen = S.screen === 'intro' ? 'tables' : 'title'; sfx('pop', 0.5); }
+  else if (id === 'introgo') { sfx('lever', 0.5); buzz(25); startCount(); }
   else if (id.startsWith('table:')) {
     const tid = id.slice(6);
     if (!tableUnlocked(tid, SAVE.bests)) { S.lockShake = { id: tid, t0: S.now }; sfx('bad', 0.5); buzz([30, 30, 30]); return; }
     SAVE.seen[tid] = true; setTheme(tid);
     if (S.game.over) newGame();
-    sfx('lever', 0.5); buzz(25); startCount();
+    if (S.game.spins === 0) { S.screen = 'intro'; S.introT0 = S.now; sfx('special', 0.5); buzz(15); } // a new game: explain the table first
+    else { sfx('lever', 0.5); buzz(25); startCount(); }
   }
   else if (id === 'tables') { if (S.overlay === 'over' || !busy()) { if (!S.game.over) saveGame(); S.overlay = null; S.confirm = null; S.screen = 'tables'; sfx('pop', 0.5); } }
   else if (id === 'spin') doSpin();

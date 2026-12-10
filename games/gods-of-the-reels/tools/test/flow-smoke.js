@@ -21,11 +21,13 @@ const path = require('path');
   await shot('00a_title');
   await E(() => { GODS.tapButton('play'); GODS.step(1 / 60, 30); }); menus.tables = await E(() => GODS.S.screen);
   await shot('00b_tables');
-  await E(() => { GODS.tapButton('table:egypt'); GODS.step(1 / 60, 70); }); menus.count = await E(() => GODS.S.screen);
+  await E(() => { GODS.tapButton('table:egypt'); GODS.step(1 / 60, 40); }); menus.intro = await E(() => GODS.S.screen);
+  await shot('00b2_intro');
+  await E(() => { GODS.tapButton('introgo'); GODS.step(1 / 60, 70); }); menus.count = await E(() => GODS.S.screen);
   await shot('00c_count');
   menus.after = await E(() => { GODS.step(1 / 60, 140); return { screen: GODS.S.screen, spins: GODS.game.spins, ph: GODS.S.ph && GODS.S.ph.kind }; });
   console.log('menus', JSON.stringify(menus));
-  const menusOk = menus.title === 'title' && menus.tables === 'tables' && menus.count === 'count' && menus.after.screen === 'game' && menus.after.spins === 1;
+  const menusOk = menus.intro === 'intro' && menus.title === 'title' && menus.tables === 'tables' && menus.count === 'count' && menus.after.screen === 'game' && menus.after.spins === 1;
   await E(() => { GODS.newGame(7, { spinsLeft: 99, movesLeft: 999 }); GODS.step(1 / 60, 120); });
   await shot('01_board');
 
@@ -283,7 +285,7 @@ const path = require('path');
   console.log('restored', restored, JSON.stringify({ saved: { score: saved.score, spins: saved.spins }, back: { score: back.score, spins: back.spins } }));
   // back in through the title and the table: the count-in, then the saved game carries on (out of moves: it spins)
   const resumed = await E(() => {
-    const s0 = GODS.S.screen; GODS.tapButton('play'); GODS.step(1 / 60, 10); GODS.tapButton('table:egypt'); GODS.step(1 / 60, 200);
+    const s0 = GODS.S.screen; GODS.tapButton('play'); GODS.step(1 / 60, 10); GODS.tapButton('table:egypt'); GODS.step(1 / 60, 10); if (GODS.S.screen === 'intro') GODS.tapButton('introgo'); GODS.step(1 / 60, 200);
     for (let k = 0; k < 4000 && GODS.busy(); k++) GODS.step(1 / 60, 1);
     return { s0, screen: GODS.S.screen };
   });
@@ -326,7 +328,7 @@ const path = require('path');
   await shot('52_tables_new');
   const tables3 = await E(() => {
     const r = {};
-    GODS.tapButton('table:olympus'); GODS.step(1 / 60, 220); r.theme = GODS.SAVE.table; r.screen = GODS.S.screen; r.seen = !!GODS.SAVE.seen.olympus; r.spun = GODS.game.spins;
+    GODS.tapButton('table:olympus'); GODS.step(1 / 60, 10); r.intro = GODS.S.screen; GODS.tapButton('introgo'); GODS.step(1 / 60, 220); r.theme = GODS.SAVE.table; r.screen = GODS.S.screen; r.seen = !!GODS.SAVE.seen.olympus; r.spun = GODS.game.spins;
     r.asgardOpen = tableUnlocked('asgard', GODS.SAVE.bests);
     GODS.SAVE.bests.olympus = 30500; r.asgardAfter = tableUnlocked('asgard', GODS.SAVE.bests);
     return r;

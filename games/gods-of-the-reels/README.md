@@ -135,6 +135,10 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 
 ## Table twists (step 8)
 Every table keeps the same rules; each adds its own twist (`Game.table` says which table a game is on).
+- **Welcome screen.** Starting a new game at a table (from the tables screen) first shows a welcome card: the
+  table's name, its big WILD, its twist with a looping picture and 4 lines of explanation (`THEME.intro` in art.js),
+  and the WILD / free-spin basics in that table's words. LET'S PLAY starts the 3-2-1 count-in; ‹ TABLES goes back.
+  Resuming a game already in progress skips it. Tables whose twist isn't built yet show "how it plays" instead.
 - **Temple of Ra: the Cursed Sarcophagus.** A sarcophagus (scatter) reel that lands without winning free spins is
   **SEALED**: crossed chains, a purple glow and 3 red wax seals. It is held through spins and free spin runs, still
   counting towards free spins, and gets no meter, lock pips or WILD while sealed. Each match touching its reel breaks
