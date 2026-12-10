@@ -275,25 +275,26 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 
 SCATTER (the sarcophagus) doesn't appear on match-3 cells (odds 0): it only lands on reels.
 
-## The look (2018 restyle)
-The art was restyled from a late-90s look (flat shapes with thick cartoon outlines, banded chrome gold, square
-pixel particles, serif text everywhere) to a 2018 mobile-game look. Layout, hit areas and rules did not change.
-- **Symbols** are drawn on their own layer, then lit like polished game pieces: soft round shading, a thinner
-  outline, a glossy highlight band and a hot specular spot, a bright rim along the top-left edge, a coloured bloom
-  around each one and a soft contact shadow (`glossLayer`, `tinted`, `symbolSprite`).
-- **Board:** each reel is a dark glass well with one soft checker of rounded tiles across the board (no grid
-  lines), a curved-glass sheen and an inner shadow (`boardBg`). Reel dividers are slim polished metal with a lit
-  edge and a jewel where they cross (`reelFrames`, `gem`).
-- **Cabinet:** a rounded polished frame on a big soft shadow, a glossy band, a neon rim in the table's colour
-  around the playfield, round jewels in the corners and LED chase lights with a soft bloom (`cabinet`, `bulb`).
-- **Backdrop:** a glow behind the machine, shafts of light from above, round soft stars, bokeh lights, and the
-  scenery in two layers fading into a haze (`backdrop`).
-- **UI kit:** glossy *candy* buttons that sit on a darker lip and press down onto it (`candy`, `CANDY` colours:
-  green SPIN / PLAY, pink free spins and NEW!, blue small buttons, grey when off), dark *glass panels* with a lit top
-  edge for the score, paytable, game over, table cards, welcome and unlock cards (`panel`).
-- **Text:** big words and numbers use **Lilita One** (chunky display face) with a solid extruded shadow under a
-  rounded outline (`text` with a `stroke`); everything else uses **Nunito** (rounded sans) with a soft drop shadow.
-  Cinzel Decorative stays only for the GODS OF THE REELS logo. Fonts are SIL OFL, bundled in `www/fonts`.
+## The look (early-2020s video slot)
+The art was restyled from a late-90s look (flat shapes with thick cartoon outlines, banded chrome gold, chase bulbs,
+serif text) to an early-2020s video slot with Bejeweled-style 3D pieces inside it. Layout, hit areas and rules did
+not change.
+- **Symbols are 3D pieces:** each is drawn on its own layer, lit with soft round shading, a gloss band and a hot
+  specular spot, then given a strong bevel (a lit rim top-left, a shaded rim bottom-right), a solid body under the
+  face so you see its thickness, a thin dark edge, a coloured glow and a contact shadow (`symbolSprite`,
+  `glossLayer`, `dilate`, `tinted`).
+- **Board:** 15 rounded dark-glass reel panels with thin gaps, a soft checker of sunken sockets under the pieces
+  and a faint rim in the table's colour (`boardBg`, `reelFrames`).
+- **Cabinet:** dark gunmetal with a brushed sheen and polished gold bevels, and an LED strip in a groove round the
+  frame: always softly lit in the table's colour with bright pulses running round it, racing (plus chase lights)
+  when something big happens (`cabinet`, `drawCabinet`).
+- **Backdrop:** a rich sky in the table's colours with big soft rays fanning out from behind the machine, a glow,
+  light shafts, a few stars, bokeh and the scenery in two hazy layers (`backdrop`). A glass bar sits behind the
+  score at the top.
+- **UI kit:** glossy *candy* buttons that sit on a darker lip and press down onto it (`candy`, `CANDY` colours),
+  dark *glass panels* with a lit top edge (`panel`).
+- **Text:** big words, numbers and the logo use **Lilita One** (chunky display face) with a solid extruded shadow
+  under a rounded outline; everything else uses **Nunito**. Fonts are SIL OFL, bundled in `www/fonts`.
 - **Effects:** round glowing sparks with the odd four-point twinkle, a soft ring of light where each symbol pops,
   and coins with a rim and a glint.
 

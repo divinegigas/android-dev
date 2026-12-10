@@ -11,7 +11,7 @@ const ctx = cv.getContext('2d');
 // Cinzel Decorative is kept only for the GODS OF THE REELS logo (the mythic brand mark).
 const F_TITLE = '"Lilita One", "Nunito", sans-serif';
 const F_UI = '"Nunito", sans-serif';
-const F_LOGO = '"Cinzel Decorative", "Cinzel", serif';
+const F_LOGO = F_TITLE; // the logo too: chunky and rounded, not the old engraved serif
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -867,7 +867,7 @@ const ART = { egypt: SYMBOL_ART, olympus: OLYMPUS_ART, asgard: ASGARD_ART, china
 function symbolSprite(s, n, variant = 'plain') {
   const c = canvas(n, n), x = c.getContext('2d'), col = THEME.sym[s], art = ART[THEME.id];
   x.translate(n / 2, n / 2);
-  const r = n * (variant === 'big' ? 0.44 : 0.4);
+  const r = n * (variant === 'big' ? 0.41 : 0.39); // a touch smaller: the piece's thickness shows under it
   if (variant === 'power') { // a hot glowing halo
     const g = x.createRadialGradient(0, 0, r * 0.3, 0, 0, n * 0.5);
     g.addColorStop(0, rgba(col[1], 0.95)); g.addColorStop(0.55, rgba(col[0], 0.6)); g.addColorStop(1, rgba(col[0], 0));
@@ -879,18 +879,26 @@ function symbolSprite(s, n, variant = 'plain') {
     x.fillStyle = lin(x, 0, -n / 2, 0, n / 2, ['rgba(255,255,255,0)', 'rgba(255,250,220,0.85)', 'rgba(255,255,255,0)']);
     x.fillRect(-n * 0.1, -n / 2, n * 0.2, n);
   }
-  // the symbol on its own layer first, so it can be lit, glossed and given a glow and a shadow of its exact shape
+  // the symbol on its own layer first, so it can be lit, glossed and outlined in its exact shape
   const lay = canvas(n, n), lx = lay.getContext('2d');
   lx.translate(n / 2, n / 2); lx.save(); lx.scale(r, r); if (variant === 'power') lx.scale(0.86, 0.86);
   art[s](lx, col);
   lx.restore();
   glossLayer(lay, n, col);
-  const blur = Math.max(1, n * 0.035);
-  // a coloured bloom around it (the 2018 "glowing gem" look), then a soft contact shadow, then the symbol
-  x.save(); x.globalAlpha = variant === 'big' ? 0.55 : 0.4; x.filter = 'blur(' + blur * 1.6 + 'px)';
+  // 3D: a solid body under the face (its thickness, seen from a little above), a thin dark edge, a coloured
+  // glow and a contact shadow, so every symbol reads as a rendered game piece standing off the board
+  const th = n * (variant === 'big' ? 0.035 : 0.05), edge = dilate(lay, Math.max(1, n * 0.014), shade(col[2], 0.45));
+  const side = canvas(n, n), sx = side.getContext('2d'), dark = tinted(edge, shade(col[2], 0.75));
+  for (let k = 1; k <= 8; k++) sx.drawImage(dark, 0, th * k / 8);
+  sx.globalCompositeOperation = 'source-atop';
+  sx.fillStyle = lin(sx, 0, 0, n, 0, ['rgba(0,0,0,0.35)', 'rgba(255,255,255,0.12)', 'rgba(0,0,0,0.45)']); sx.fillRect(0, 0, n, n);
+  const blur = Math.max(1, n * 0.03);
+  x.save(); x.globalAlpha = variant === 'big' ? 0.5 : 0.35; x.filter = 'blur(' + blur * 2 + 'px)';
   x.drawImage(tinted(lay, col[0]), -n / 2, -n / 2); x.restore();
-  x.save(); x.globalAlpha = 0.5; x.filter = 'blur(' + blur + 'px)';
-  x.drawImage(tinted(lay, '#000000'), -n / 2, -n / 2 + n * 0.045); x.restore();
+  x.save(); x.globalAlpha = 0.55; x.filter = 'blur(' + blur + 'px)';
+  x.drawImage(tinted(edge, '#000000'), -n / 2, -n / 2 + th + n * 0.03); x.restore();
+  x.drawImage(side, -n / 2, -n / 2);
+  x.drawImage(edge, -n / 2, -n / 2);
   x.drawImage(lay, -n / 2, -n / 2);
   if (variant === 'cross') { // four gold arrowheads pointing out along the row and column
     for (let k = 0; k < 4; k++) {
@@ -900,6 +908,13 @@ function symbolSprite(s, n, variant = 'plain') {
       x.restore();
     }
   }
+  return c;
+}
+/** A sprite layer grown outwards by rad pixels in one colour: the outline of a sticker. */
+function dilate(src, rad, col) {
+  const t = tinted(src, col), c = canvas(src.width, src.height), x = c.getContext('2d');
+  for (let k = 0; k < 16; k++) { const a = k * TAU / 16; x.drawImage(t, Math.cos(a) * rad, Math.sin(a) * rad); x.drawImage(t, Math.cos(a) * rad * 0.5, Math.sin(a) * rad * 0.5); }
+  x.drawImage(t, 0, 0);
   return c;
 }
 /** A copy of a sprite layer filled with one colour (for glows and shadows of its exact shape). */
@@ -914,19 +929,27 @@ function glossLayer(lay, n, col) {
   const x = lay.getContext('2d');
   x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop';
   // depth: the lower half sinks into shadow
-  x.fillStyle = lin(x, 0, n * 0.35, 0, n * 0.95, ['rgba(0,0,30,0)', 'rgba(0,0,30,0.32)']); x.fillRect(0, 0, n, n);
+  x.fillStyle = lin(x, 0, n * 0.35, 0, n * 0.95, ['rgba(0,0,30,0)', 'rgba(0,0,30,0.45)']); x.fillRect(0, 0, n, n);
   // the gloss: a soft-edged curved band of light over the top half
   x.beginPath(); x.ellipse(n * 0.44, n * 0.2, n * 0.5, n * 0.27, -0.25, 0, TAU);
-  x.fillStyle = lin(x, 0, n * 0.0, 0, n * 0.47, ['rgba(255,255,255,0.55)', 'rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']); x.fill();
+  x.fillStyle = lin(x, 0, n * 0.0, 0, n * 0.47, ['rgba(255,255,255,0.62)', 'rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']); x.fill();
   // a small hot specular spot
   const sp = x.createRadialGradient(n * 0.34, n * 0.26, 0, n * 0.34, n * 0.26, n * 0.13);
-  sp.addColorStop(0, 'rgba(255,255,255,0.7)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
+  sp.addColorStop(0, 'rgba(255,255,255,0.9)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = sp; x.fillRect(0, 0, n, n);
   x.restore();
-  // rim light: the symbol's own edge, shifted down-right and cut away, leaves a thin bright line on the top-left
-  const rim = tinted(lay, col[1]), rx = rim.getContext('2d'), o = Math.max(1, n * 0.022);
+  // the bevel: the face's own edge, shifted and cut away, softened, gives a lit rim top-left and a shaded rim bottom-right
+  const bev = Math.max(1, n * 0.045), soft = Math.max(0.5, n * 0.012);
+  const hi = tinted(lay, '#ffffff'), hx = hi.getContext('2d'); hx.globalCompositeOperation = 'destination-out'; hx.drawImage(lay, bev, bev);
+  const lo = tinted(lay, '#000018'), lo2 = lo.getContext('2d'); lo2.globalCompositeOperation = 'destination-out'; lo2.drawImage(lay, -bev, -bev);
+  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop'; x.filter = 'blur(' + soft + 'px)';
+  x.globalAlpha = 0.5; x.drawImage(lo, 0, 0);
+  x.globalAlpha = 0.75; x.drawImage(hi, 0, 0);
+  x.restore();
+  // and a crisp thin highlight right on the top-left edge
+  const rim = tinted(lay, col[1]), rx = rim.getContext('2d'), o = Math.max(1, n * 0.015);
   rx.globalCompositeOperation = 'destination-out'; rx.drawImage(lay, o, o);
-  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.85; x.drawImage(rim, 0, 0); x.restore();
+  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.9; x.drawImage(rim, 0, 0); x.restore();
 }
 /** The WILD ORB: a spinning rainbow sphere. */
 function orbSprite(n) {
@@ -1015,7 +1038,13 @@ function scenery(x, base, w, h) {
 }
 function backdrop() {
   const c = canvas(L.W, L.H), x = c.getContext('2d');
-  x.fillStyle = lin(x, 0, 0, 0, L.H, THEME.sky); x.fillRect(0, 0, L.W, L.H);
+  const D = THEME.dawn;
+  x.fillStyle = lin(x, 0, 0, 0, L.H, [D[0], D[1], shade(D[2], 0.85), shade(D[2], 0.55)]); x.fillRect(0, 0, L.W, L.H);
+  // big soft rays fanning out from behind the machine
+  x.save(); x.translate(L.W / 2, L.H * 0.45); x.globalCompositeOperation = 'lighter';
+  for (let k = 0; k < 18; k++) { const a0 = k * TAU / 18, a1 = a0 + TAU / 36;
+    x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, L.H, a0, a1); x.closePath(); x.fillStyle = 'rgba(255,255,255,0.05)'; x.fill(); }
+  x.restore();
   // a big soft glow behind where the machine stands
   const gl = x.createRadialGradient(L.W / 2, L.H * 0.42, 0, L.W / 2, L.H * 0.42, L.H * 0.6);
   gl.addColorStop(0, rgba(THEME.burst, 0.22)); gl.addColorStop(0.5, rgba(THEME.burst, 0.07)); gl.addColorStop(1, rgba(THEME.burst, 0));
@@ -1028,8 +1057,8 @@ function backdrop() {
     x.fillStyle = lin(x, 0, 0, 0, L.H * 0.85, ['rgba(255,245,220,0.07)', 'rgba(255,245,220,0.025)', 'rgba(255,245,220,0)']); x.fill();
   }
   // round, soft stars (a few with a little cross of light)
-  for (let k = 0; k < 120; k++) {
-    const sx = rand(0, L.W), sy = rand(0, L.H * 0.62), r = rand(0.4, 1.3) * L.dpr, a = rand(0.25, 0.9) * (1 - k / 170);
+  for (let k = 0; k < 40; k++) {
+    const sx = rand(0, L.W), sy = rand(0, L.H * 0.4), r = rand(0.4, 1.3) * L.dpr, a = rand(0.25, 0.9) * (1 - k / 170);
     x.beginPath(); x.arc(sx, sy, r, 0, TAU); x.fillStyle = `rgba(255,246,230,${a})`; x.fill();
     if (k % 17 === 0) { x.fillStyle = `rgba(255,246,230,${a * 0.5})`; x.fillRect(sx - r * 5, sy - r * 0.25, r * 10, r * 0.5); x.fillRect(sx - r * 0.25, sy - r * 5, r * 0.5, r * 10); }
   }
@@ -1072,44 +1101,41 @@ function backdrop() {
   scenery(x, base, L.W, L.H);
   x.fillStyle = THEME.ground; x.beginPath(); x.moveTo(0, base); for (let k = 0; k <= 10; k++) x.lineTo(L.W * k / 10, base - Math.sin(k * 1.3) * L.H * 0.015); x.lineTo(L.W, L.H); x.lineTo(0, L.H); x.fill();
   const vg = x.createRadialGradient(L.W / 2, L.H * 0.4, L.W * 0.2, L.W / 2, L.H * 0.4, L.H * 0.8);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); x.fillStyle = vg; x.fillRect(0, 0, L.W, L.H);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.28)'); x.fillStyle = vg; x.fillRect(0, 0, L.W, L.H);
   return c;
 }
-/** The 10 x 9 playfield: 15 reels, each a dark glass well with a soft checker of tiles and an inner shadow. */
+/** The 10 x 9 playfield: 15 bright rounded reel panels, each cell a soft rounded socket for its piece. */
 function boardBg() {
   const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), rw = REEL_W * cs, rh = REEL_H * cs, B = THEME.board;
+  const gap = Math.max(1, Math.round(cs * 0.05)), u = L.u;
   for (let k = 0; k < NREELS; k++) {
     const ox = (k % REELS_X) * rw, oy = ((k / REELS_X) | 0) * rh;
-    x.fillStyle = lin(x, 0, oy, 0, oy + rh, [B[0], B[1], B[2], B[1], B[0]]); x.fillRect(ox, oy, rw, rh);
-    x.fillStyle = 'rgba(0,0,12,0.28)'; x.fillRect(ox, oy, rw, rh);           // deeper, richer than the old flat lapis
-    // a curved-glass sheen down the middle of each reel
-    x.fillStyle = lin(x, ox, 0, ox + rw, 0, ['rgba(255,255,255,0)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0)']); x.fillRect(ox, oy, rw, rh);
-    // soft tiles: every other cell a touch lighter, all with rounded corners (no hard grid lines)
+    rrect(x, ox + gap, oy + gap, rw - gap * 2, rh - gap * 2, cs * 0.3);
+    x.fillStyle = lin(x, 0, oy, 0, oy + rh, [rgba(shade(B[1], 0.8), 0.92), rgba(shade(B[0], 0.9), 0.94), rgba(shade(B[1], 0.6), 0.92)]); x.fill();
+    x.save(); rrect(x, ox + gap, oy + gap, rw - gap * 2, rh - gap * 2, cs * 0.3); x.clip();
     for (let gy = 0; gy < REEL_H; gy++) for (let gx = 0; gx < REEL_W; gx++) {
-      const odd = (Math.round(ox / cs) + gx + Math.round(oy / cs) + gy) % 2, ins = Math.max(1, cs * 0.06); // one checker across the whole board
-      rrect(x, ox + gx * cs + ins, oy + gy * cs + ins, cs - ins * 2, cs - ins * 2, cs * 0.18);
-      x.fillStyle = odd ? 'rgba(255,255,255,0.055)' : 'rgba(255,255,255,0.02)'; x.fill();
+      const odd = (Math.round(ox / cs) + gx + Math.round(oy / cs) + gy) % 2, ins = cs * 0.08, sx = ox + gx * cs + ins, sy = oy + gy * cs + ins, sw = cs - ins * 2;
+      rrect(x, sx, sy, sw, sw, cs * 0.24); x.fillStyle = odd ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.04)'; x.fill();
+      x.fillStyle = lin(x, 0, sy, 0, sy + sw * 0.45, ['rgba(0,0,20,0.35)', 'rgba(0,0,20,0)']); x.fill();   // sunk in: shade at the top
     }
-    // inner shadow along the top, a faint lift along the bottom
-    x.fillStyle = lin(x, 0, oy, 0, oy + rh * 0.22, ['rgba(0,0,10,0.5)', 'rgba(0,0,10,0)']); x.fillRect(ox, oy, rw, rh * 0.22);
-    x.fillStyle = lin(x, 0, oy + rh * 0.85, 0, oy + rh, ['rgba(255,255,255,0)', 'rgba(255,255,255,0.05)']); x.fillRect(ox, oy + rh * 0.85, rw, rh * 0.15);
+    x.fillStyle = lin(x, 0, oy, 0, oy + rh * 0.5, ['rgba(255,255,255,0.08)', 'rgba(255,255,255,0)']); x.fillRect(ox, oy, rw, rh * 0.5); // a glassy sheen
+    x.restore();
+    rrect(x, ox + gap + 0.75 * u, oy + gap + 0.75 * u, rw - gap * 2 - 1.5 * u, rh - gap * 2 - 1.5 * u, cs * 0.3);
+    x.lineWidth = 1 * u; x.strokeStyle = rgba(THEME.burst, 0.35); x.stroke();
   }
   return c;
 }
-/** Reel dividers, drawn over the reel pictures and under the symbols (frames are only looks): slim polished
- *  metal with a lit edge, and a little jewel where they cross. */
+/** Over the reel pictures: keeps the thin gaps between the rounded reel panels clean (frames are only looks). */
 function reelFrames() {
-  const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), lw = Math.max(2, Math.round(cs * 0.1));
-  const bar = (vert, at, w, style) => { x.fillStyle = style; if (vert) x.fillRect(at - w / 2, 0, w, L.bh); else x.fillRect(0, at - w / 2, L.bw, w); };
-  for (let k = 1; k < REELS_X; k++) { const at = k * REEL_W * cs;
-    bar(true, at, lw + 3, 'rgba(0,0,10,0.55)');
-    bar(true, at, lw * 0.6, lin(x, at - lw, 0, at + lw, 0, ['#8a5410', '#ffe9a8', '#c98a20']));
-    bar(true, at, Math.max(1, lw * 0.18), 'rgba(255,250,225,0.85)'); }
-  for (let k = 1; k < REELS_Y; k++) { const at = k * REEL_H * cs;
-    bar(false, at, lw + 3, 'rgba(0,0,10,0.55)');
-    bar(false, at, lw * 0.6, lin(x, 0, at - lw, 0, at + lw, ['#8a5410', '#ffe9a8', '#c98a20']));
-    bar(false, at, Math.max(1, lw * 0.18), 'rgba(255,250,225,0.85)'); }
-  for (let i = 1; i < REELS_X; i++) for (let j = 1; j < REELS_Y; j++) gem(x, i * REEL_W * cs, j * REEL_H * cs, lw * 1.15, THEME.gem);
+  const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), gap = Math.max(1, Math.round(cs * 0.05)), col = shade(THEME.board[0], 0.7);
+  x.fillStyle = col;
+  for (let k = 1; k < REELS_X; k++) x.fillRect(k * REEL_W * cs - gap, 0, gap * 2, L.bh);
+  for (let k = 1; k < REELS_Y; k++) x.fillRect(0, k * REEL_H * cs - gap, L.bw, gap * 2);
+  // the rounded corners of each panel stay clean too
+  x.globalCompositeOperation = 'destination-out';
+  for (let k = 0; k < NREELS; k++) { const ox = (k % REELS_X) * REEL_W * cs, oy = ((k / REELS_X) | 0) * REEL_H * cs; rrect(x, ox + gap, oy + gap, REEL_W * cs - gap * 2, REEL_H * cs - gap * 2, cs * 0.3); x.fill(); }
+  x.globalCompositeOperation = 'destination-over';
+  x.fillStyle = col; x.fillRect(0, 0, L.bw, L.bh);
   return c;
 }
 /** A round polished jewel (cabinet corners, frame crossings). */
@@ -1121,33 +1147,31 @@ function gem(x, px, py, r, col) {
   x.beginPath(); x.arc(px, py, r * 0.8, 0, TAU); x.fillStyle = g; x.fill();
   x.beginPath(); x.ellipse(px - r * 0.22, py - r * 0.35, r * 0.32, r * 0.16, -0.5, 0, TAU); x.fillStyle = 'rgba(255,255,255,0.75)'; x.fill();
 }
-/** The cabinet: a rounded, polished frame with a lit glossy band, an inner neon rim and jewels in the corners. */
+/** The cabinet: a modern video slot frame: dark gunmetal with polished gold bevels and a groove that the LED strip
+ *  runs in (the strip itself is lit live in drawCabinet). */
 function cabinet() {
-  const pad = Math.round(16 * L.u), w = L.bw + pad * 2, h = L.bh + pad * 2, c = canvas(w, h), x = c.getContext('2d'), u = L.u;
-  // outer body, floating on a big soft shadow
-  x.shadowColor = 'rgba(0,0,0,0.75)'; x.shadowBlur = 18 * u; x.shadowOffsetY = 6 * u;
-  rrect(x, 3, 3, w - 6, h - 6, 18 * u); x.fillStyle = goldGrad(x, 0, h); x.fill();
+  const pad = Math.round(16 * L.u), w = L.bw + pad * 2, h = L.bh + pad * 2, c = canvas(w, h), x = c.getContext('2d'), u = L.u, R = 20 * u;
+  x.shadowColor = 'rgba(0,0,0,0.8)'; x.shadowBlur = 20 * u; x.shadowOffsetY = 8 * u;
+  rrect(x, 3, 3, w - 6, h - 6, R); x.fillStyle = goldGrad(x, 0, h); x.fill();
   x.shadowBlur = 0; x.shadowOffsetY = 0; x.shadowColor = 'rgba(0,0,0,0)';
-  // a bright top edge and a darker lip at the bottom: the frame reads as one rounded, solid piece
-  rrect(x, 3, 3, w - 6, h - 6, 18 * u); x.lineWidth = 1.5 * u; x.strokeStyle = 'rgba(255,255,240,0.8)'; x.stroke();
-  // the coloured band
-  rrect(x, pad * 0.3, pad * 0.3, w - pad * 0.6, h - pad * 0.6, 13 * u);
-  x.fillStyle = lin(x, 0, 0, 0, h, THEME.band); x.fill();
-  x.save(); rrect(x, pad * 0.3, pad * 0.3, w - pad * 0.6, h - pad * 0.6, 13 * u); x.clip();
-  x.fillStyle = lin(x, 0, 0, w, h, ['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0)', 'rgba(0,0,0,0.25)']); x.fillRect(0, 0, w, h);
+  // gunmetal body inside a thin gold bevel, brushed with a diagonal sheen
+  rrect(x, 3 + 2.5 * u, 3 + 2.5 * u, w - 6 - 5 * u, h - 6 - 5 * u, R - 2.5 * u);
+  x.fillStyle = lin(x, 0, 0, 0, h, ['#5a5f6e', '#262a34', '#14161c', '#2a2e38']); x.fill();
+  x.save(); x.clip();
+  x.fillStyle = lin(x, 0, 0, w, h, ['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0)']); x.fillRect(0, 0, w, h);
   x.restore();
-  // inner rim: polished gold, then a soft neon line in the table's colour hugging the playfield
-  rrect(x, pad * 0.75, pad * 0.75, w - pad * 1.5, h - pad * 1.5, 6 * u); x.fillStyle = goldGrad(x, 0, h); x.fill();
-  x.save(); x.globalCompositeOperation = 'lighter'; x.shadowColor = rgba(THEME.burst, 0.9); x.shadowBlur = 8 * u;
-  rrect(x, pad - 1.5 * u, pad - 1.5 * u, w - pad * 2 + 3 * u, h - pad * 2 + 3 * u, 4 * u); x.lineWidth = 1.5 * u; x.strokeStyle = rgba(THEME.burst, 0.8); x.stroke();
-  x.restore();
-  for (const [px, py] of [[pad / 2, pad / 2], [w - pad / 2, pad / 2], [pad / 2, h - pad / 2], [w - pad / 2, h - pad / 2]]) gem(x, px, py, pad * 0.36, THEME.gem);
-  c.pad = pad;
-  // bulb positions along the middle of the band, clear of the corner jewels
-  const m = pad * 0.52, step = 20 * L.u, pts = [];
-  const side = (x0, y0, x1, y1) => { const len = Math.hypot(x1 - x0, y1 - y0), cnt = Math.round(len / step); for (let k = 0; k < cnt; k++) pts.push([lerp(x0, x1, k / cnt), lerp(y0, y1, k / cnt)]); };
-  side(m, m, w - m, m); side(w - m, m, w - m, h - m); side(w - m, h - m, m, h - m); side(m, h - m, m, m);
-  c.bulbs = pts.filter(p => Math.hypot(Math.min(p[0], w - p[0]) - m, Math.min(p[1], h - p[1]) - m) > pad * 0.6);
+  // the LED groove
+  const m = pad * 0.36;
+  rrect(x, m, m, w - m * 2, h - m * 2, R - m + 3); x.lineWidth = 4 * u; x.strokeStyle = 'rgba(0,0,0,0.7)'; x.stroke();
+  // the inner gold bevel around the playfield, and the dark well under it
+  rrect(x, pad * 0.66, pad * 0.66, w - pad * 1.32, h - pad * 1.32, 10 * u); x.fillStyle = goldGrad(x, pad, h - pad); x.fill();
+  rrect(x, pad * 0.66 + 2 * u, pad * 0.66 + 2 * u, w - pad * 1.32 - 4 * u, h - pad * 1.32 - 4 * u, 8 * u); x.fillStyle = shade(THEME.board[0], 0.55); x.fill();
+  c.pad = pad; c.led = { m, R: R - m + 3 };
+  // where the chase lights go when something big happens: along the LED groove, clear of the corners
+  const step = 20 * L.u, pts = [];
+  const sideLine = (x0, y0, x1, y1) => { const len = Math.hypot(x1 - x0, y1 - y0), cnt = Math.round(len / step); for (let k = 0; k < cnt; k++) pts.push([lerp(x0, x1, k / cnt), lerp(y0, y1, k / cnt)]); };
+  sideLine(m, m, w - m, m); sideLine(w - m, m, w - m, h - m); sideLine(w - m, h - m, m, h - m); sideLine(m, h - m, m, m);
+  c.bulbs = pts.filter(p => Math.hypot(Math.min(p[0], w - p[0]) - m, Math.min(p[1], h - p[1]) - m) > R * 0.7);
   return c;
 }
 /** A chase light: a little glass dome, or a bright LED with a wide soft bloom. */
@@ -2230,6 +2254,7 @@ function button(id, label, x, y, w, h, on = true) {
 }
 function drawHud() {
   const u = L.u, g = S.game;
+  panel(ctx, L.W / 2 - 174 * u, Y(3), 348 * u, 113 * u, 20 * u, [shade(THEME.dawn[0], 1.1), shade(THEME.dawn[0], 0.55)], '#ffffff');
   // title
   ctx.save(); ctx.shadowColor = 'rgba(255,170,40,0.6)'; ctx.shadowBlur = 12 * u;
   text(ctx, 'GODS OF THE REELS', L.W / 2, Y(26), 22 * u, { font: F_LOGO, fill: goldGrad(ctx, Y(14), Y(38)), stroke: '#3a1400', strokeW: 4 * u });
@@ -2461,12 +2486,23 @@ function drawSelection() {
 function drawCabinet() {
   const pad = CAB.pad, x0 = L.bx - pad, y0 = L.by - pad;
   ctx.drawImage(CAB, x0, y0);
-  // chasing lights: a running pattern, all flashing together when something big happens
-  const hype = S.hype > S.now, n = CAB.bulbs.length, step = Math.floor(S.now * (hype ? 16 : 7)), bs = BULB[0].width;
+  // the LED strip: always softly lit in the table's colour, with bright pulses running round it
+  const { m, R } = CAB.led, w = CAB.width, h = CAB.height, u = L.u, hype = S.hype > S.now;
+  const per = 2 * (w + h - 4 * m), sp = hype ? 1.6 : 0.35;
+  ctx.save(); ctx.translate(x0, y0); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  rrect(ctx, m, m, w - m * 2, h - m * 2, R);
+  ctx.lineWidth = 3 * u; ctx.strokeStyle = rgba(THEME.burst, hype ? 0.55 : 0.32); ctx.stroke();
+  ctx.setLineDash([per * 0.08, per * (hype ? 0.17 : 0.42)]); ctx.lineDashOffset = -S.now * per * sp;
+  ctx.lineWidth = 6 * u; ctx.strokeStyle = rgba(THEME.burst, 0.35); ctx.stroke();
+  ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(255,255,240,0.95)'; ctx.stroke();
+  ctx.setLineDash([]); ctx.restore();
+  // when something big happens, lights race round the frame too
+  if (!hype) return;
+  const n = CAB.bulbs.length, step = Math.floor(S.now * 16), bs = BULB[1].width;
   for (let k = 0; k < n; k++) {
+    if ((k + step) % 2) continue;
     const [bx, by] = CAB.bulbs[k];
-    const on = hype ? (k + step) % 2 === 0 : (k + step) % 5 === 0 || (k + step) % 5 === 1;
-    ctx.drawImage(BULB[on ? 1 : 0], x0 + bx - bs / 2, y0 + by - bs / 2);
+    ctx.drawImage(BULB[1], x0 + bx - bs / 2, y0 + by - bs / 2);
   }
 }
 
