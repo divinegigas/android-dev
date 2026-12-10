@@ -18,7 +18,12 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
   **boards** unlock by completing a tier (Tier 1 Cartoony Candy, Tier 2 Neon Arcade, Tier 3 90s CGI Chrome; Classic
   Wood is the default), **piece sets** by beating each computer level for the first time (Pupil → Cartoony, Squire → Ivory & Onyx, Knight → Royal Gold, Master → 90s CGI), **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
 - **Shogi pieces:** a toggle between kanji and learner icons, icons by default (assumed, not yet asked). The
-  toggle is PIECES on the shogi menu and the KANJI / ICONS chip in a game (saved as `shogiKanji`).
+  toggle is FACES on the shogi STYLE → PIECES tab and the KANJI / ICONS chip in a game (saved as `shogiKanji`).
+- **Shogi prizes (placeholders, to be reworked):** shogi has its own STYLE menu, like chess. Boards: **Classic
+  Kaya** (default), Tier 1 **Cherry Blossom**, Tier 2 **Ink & Steel**, Tier 3 **Gold Leaf**. Piece styles, won by
+  beating each computer level at shogi: **Boxwood** (default), Pupil → **Cherry Wood**, Squire → **Ebony**,
+  Knight → **Jade**, Master → **Gilded**. They are recolourings of the one board and piece drawing in
+  `art-shogi.js` (`SHOGI_BOARDS`, `SHOGI_PIECE_STYLES`); saved as `shogiBoard` / `shogiPieces`.
 
 ## Build stages
 1. **Core and chess rules** ✔: board geometry (square and hex), full chess rules, pass-and-play, Classic
@@ -33,7 +38,8 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 4. Shogi ← *now*, in steps: (1) the rules, board, pieces, hands and drops, pass & play ✔; (2) the Basics
    (Tier 1, lessons 1–6) ✔ (moved ahead of the computer, so the moves are learned first); (3) the computer
    opponent ✔ (VS COMPUTER on the shogi menu, and lesson 6 became a real game against Pupil); (4) Tier 2, part 1:
-   lessons 7–10 ✔; (5) Tier 2, part 2: lessons 11–15 and the boss ✔; (6) Tier 3. Balancing after playtesting.
+   lessons 7–10 ✔; (5) Tier 2, part 2: lessons 11–15 and the boss ✔; (6) the same menu as chess (CAMPAIGN, STYLE),
+   placeholder prizes, and a first draft of Tier 3 ✔. Balancing and a Tier 3 rework after playtesting.
 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -289,7 +295,7 @@ hexagons). Being rolled out screen by screen:
   enemy camp) has no special rule.
 
 ### Shogi Basics (Tier 1 of the shogi campaign)
-Six lessons, opened from LESSONS on the shogi menu, on their own crimson map (stars count toward the music
+Six lessons, opened from CAMPAIGN on the shogi menu, on their own crimson map (stars count toward the music
 unlocks too). Each has THE LESSON (meet the pieces with glowing squares and dots), a WARM-UP, then real-game
 SITUATIONS where several moves are possible and only one is right: which capture is the bigger prize, which
 piece is guarded, the knight fork, the one safe square, the pawn that opens the bishop, promote or keep, which
@@ -310,7 +316,7 @@ piece in hand mates. In lessons your hand is a row under the instruction card (Y
    each cost a star. Losing offers TRY AGAIN. (Promotion used to be its own lesson; it joined Rook & Bishop to
    make room for the game.)
 The puzzle checker plays every shogi situation against the shogi engine (4 plies plus captures): the answer
-must be the best move. Shogi tiers have no board reward; their ceremony is saved as `shogi.tier1`.
+must be the best move. Each shogi tier's ceremony gives its shogi board (saved as `shogi.tier1`, ...).
 
 ### Shogi Tier 2: guided puzzles (lessons 7–15)
 Opens once the Basics are done. Each lesson: THE LESSON, a WARM-UP, then SITUATIONS; HINT costs a star.
@@ -336,11 +342,18 @@ Opens once the Basics are done. Each lesson: THE LESSON, a WARM-UP, then SITUATI
 Most mate puzzles were found by a small solver (check, every king move, mate; the first move must be the only one
 that works) and then confirmed by the puzzle checker.
 
+### Shogi Tier 3: challenges (lessons 16–20, first draft)
+No hints. Placeholder quality, to be reworked after playtesting.
+16. **Tsume I**: three mates in three (every move a check). 17. **Handicap Game**: a full game against Knight, who
+plays without rook and bishop (par 60). 18. **Tsume II**: three harder mates in three. 19. **The Gauntlet**: a
+knight-drop fork of king and rook, then two mates in three. 20. **The Final Position** (boss, "SHOGI GRADUATE!"):
+a bishop drop forks king and rook, take it, then beat Knight from there (par 60).
+
 ### Shogi vs computer
 VS COMPUTER on the shogi menu: play Sente or Gote (or random) against the same four levels as chess (Pupil,
 Squire, Knight, Master), with the same search (`ai.js`) and shogi's own evaluation. The level and side are saved
 apart from chess (`shogiAiLevel`, `shogiAiSide`), the game under `shogi.ai`. Beating a level from the normal start
-is remembered as `beaten['shogi.<level>']` (shown as ✓ BEATEN); it wins no chess piece set. In self-play tests Master beat
+is remembered as `beaten['shogi.<level>']` (shown as ✓ BEATEN); it wins that level's shogi piece style, not a chess set. In self-play tests Master beat
 Knight, Knight beat Squire and Pupil, and Squire beat Pupil, every game.
 
 ### Rules notes

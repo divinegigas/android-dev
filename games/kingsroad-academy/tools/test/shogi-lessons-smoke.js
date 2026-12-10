@@ -23,7 +23,7 @@ const path = require('path');
   // the shogi menu: LESSONS opens the shogi map
   await K(() => KINGSROAD.carSwitch(1)); await wait(1);
   await shot('sl01_menu');
-  check(await K(() => KINGSROAD.button('camp') && KINGSROAD.S.screen === 'map' && KINGSROAD.S.map.vid === 'shogi'), 'LESSONS opens the shogi campaign');
+  check(await K(() => KINGSROAD.button('camp') && KINGSROAD.S.screen === 'map' && KINGSROAD.S.map.vid === 'shogi'), 'CAMPAIGN opens the shogi campaign');
   await wait(0.6); await shot('sl02_map');
   await K(() => KINGSROAD.button('node0')); await wait(0.4); await shot('sl03_card');
   check(await K(() => KINGSROAD.button('card_play') && KINGSROAD.S.lesson.run.variant === 'shogi' && KINGSROAD.L.grid.files === 9), 'PLAY starts shogi lesson 1 on a 9 x 9 board');
@@ -142,6 +142,43 @@ const path = require('path');
   check(await K(() => KINGSROAD.button('reward_ok') && !KINGSROAD.S.map.reward), 'ONWARD closes the Tier 2 ceremony');
   check(await K(() => JSON.parse(localStorage.getItem('kingsroad.v1')).rewards['shogi.tier2']), 'the shogi Tier 2 reward is remembered');
   await wait(1); await shot('sl52b_map_tier2');
+
+  // Tier 3 (lessons 16-20): no hints; puzzles played through, the games against Knight won by fiat
+  const SHOTS3 = { 15: { 2: 'sl70_s16_sit1' }, 16: { 0: 'sl71_s17_intro' }, 17: { 6: 'sl72_s18_sit3' }, 18: { 2: 'sl73_s19_fork' }, 19: { 0: 'sl75_s20_boss', 1: 'sl76_s20_strike' } };
+  for (let li = 15; li < 20; li++) {
+    await K(i => KINGSROAD.startLesson(i, 'shogi'), li);
+    for (let guard = 0; guard < 40; guard++) {
+      const st = await K(() => { const l = KINGSROAD.S.lesson, r = l.run; return { i: r.i, kind: r.kind, phase: l.phase }; });
+      if (st.phase === 'done' || st.kind === 'game') break;
+      if (st.phase === 'reply') { await wait(0.5); continue; }
+      const name = SHOTS3[li] && SHOTS3[li][st.i];
+      if (name) { await wait(0.6); await shot(name); }
+      if (st.kind === 'read') { await wait(0.4); await K(() => KINGSROAD.button('l_continue')); continue; }
+      check(await K(() => { const b = KINGSROAD.S.buttons.find(x => x.id === 'l_hint'); return !b || b.disabled; }), `lesson ${li + 1} step ${st.i}: no HINT`);
+      const id = await K(() => KINGSROAD.S.lesson.run.answer());
+      if (id.endsWith('+') && id[1] !== '*') {
+        await K(id => { KINGSROAD.tapCell(id.slice(0, 2)); KINGSROAD.tapCell(id.slice(2, 4)); }, id);
+        await wait(0.3);
+        if (await K(() => !!KINGSROAD.S.promo)) await K(() => KINGSROAD.button('promo_yes'));
+      } else await K(id => KINGSROAD.move(id), id);
+      await wait(2.2);
+    }
+    const g = await K(() => { const l = KINGSROAD.S.lesson; return { phase: l.phase, kind: l.run.kind, stars: l.done && l.done.stars }; });
+    if (li === 16 || li === 19) {
+      check(g.kind === 'game' && await K(() => KINGSROAD.S.session.meta.level === 2 && KINGSROAD.S.session.meta.human === 0), `shogi lesson ${li + 1} reaches a game against Knight`);
+      await wait(0.6); await shot(li === 16 ? 'sl74_s17_game' : 'sl77_s20_game');
+      await K(() => { KINGSROAD.S.ai = null; KINGSROAD.S.session.result = { winner: 0, reason: 'checkmate' }; KINGSROAD.beginOver(false); });
+      await wait(3);
+      check(await K(() => KINGSROAD.button('l_collect')), `lesson ${li + 1}: FINISH after the win`);
+      await wait(1.5);
+    } else check(g.phase === 'done' && g.stars === 3, `shogi lesson ${li + 1} complete (${JSON.stringify(g)})`);
+  }
+  await wait(3); await shot('sl78_s20_complete');
+  check(await K(() => ['s16', 's17', 's18', 's19', 's20'].every(id => { const l = JSON.parse(localStorage.getItem('kingsroad.v1')).lessons; return l[id] && l[id].stars > 0; })), 'Tier 3 lessons 16-20 saved');
+  check(await K(() => KINGSROAD.button('l_next') && KINGSROAD.S.screen === 'map' && !!KINGSROAD.S.map.reward), 'TIER 3 COMPLETE: the final ceremony');
+  await wait(2.8); await shot('sl79_tier3_reward');
+  check(await K(() => KINGSROAD.button('reward_use') && SAVE.shogiBoard === 'lacquer'), 'USE IT NOW puts on the Gold Leaf board');
+  await wait(1); await shot('sl80_map_done');
 
   // losing the boss game offers TRY AGAIN with the handicap board back
   await K(() => KINGSROAD.startLesson(5, 'shogi')); await wait(0.5);

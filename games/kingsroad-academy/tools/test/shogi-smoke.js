@@ -23,7 +23,27 @@ const path = require('path');
   await K(() => KINGSROAD.carSwitch(1));
   await K(() => KINGSROAD.step(1 / 60, 60));
   await pg.waitForTimeout(400); await shot('s01_title');
-  check(await K(() => { KINGSROAD.step(1 / 60, 1); return ['pass', 'ai', 'camp', 'kanji'].every(id => KINGSROAD.S.buttons.some(b => b.id === id)); }), 'shogi menu: LESSONS, PASS & PLAY, PIECES, VS COMPUTER');
+  check(await K(() => { KINGSROAD.step(1 / 60, 1); return ['pass', 'ai', 'camp', 'style'].every(id => KINGSROAD.S.buttons.some(b => b.id === id)); }), 'shogi menu: CAMPAIGN, VS COMPUTER, PASS & PLAY, STYLE');
+  // the shogi STYLE screen: its own boards and piece styles
+  check(await K(() => KINGSROAD.button('style') && KINGSROAD.S.screen === 'style' && KINGSROAD.S.style.vid === 'shogi'), 'shogi STYLE opens');
+  await settle(); await shot('s01a_style_boards');
+  check(await K(() => KINGSROAD.button('board_sakura') && SAVE.shogiBoard === 'kaya'), 'a locked shogi board cannot be equipped');
+  await K(() => { SAVE.lessons.s06 = { stars: 1 }; SAVE.rewards['shogi.tier1'] = true; saveNow(); }); await settle();
+  check(await K(() => KINGSROAD.button('board_sakura') && SAVE.shogiBoard === 'sakura'), 'Sakura equipped after the shogi Basics');
+  await settle(); await shot('s01b_style_sakura');
+  await K(() => KINGSROAD.button('tab_pieces')); await settle(); await shot('s01c_style_pieces');
+  check(await K(() => KINGSROAD.button('pieces_cherry') && SAVE.shogiPieces === 'boxwood'), 'a locked piece style cannot be equipped');
+  await K(() => { SAVE.beaten['shogi.beginner'] = true; saveNow(); }); await settle();
+  check(await K(() => KINGSROAD.button('pieces_cherry') && SAVE.shogiPieces === 'cherry'), 'Cherry pieces equipped after beating Pupil');
+  check(await K(() => KINGSROAD.button('kanji') && SAVE.shogiKanji === true), 'the kanji switch lives in STYLE');
+  await settle(); await shot('s01d_style_kanji');
+  await K(() => { KINGSROAD.button('kanji'); KINGSROAD.startGame(new Session('shogi', null, 'pass')); KINGSROAD.step(1 / 60, 60); });
+  await pg.waitForTimeout(200); await shot('s01e_sakura_cherry_game');
+  for (const id of ['ink', 'lacquer']) {
+    await K(id => { SAVE.lessons.s15 = { stars: 1 }; SAVE.lessons.s20 = { stars: 1 }; KINGSROAD.setShogiBoard(id); KINGSROAD.setShogiPieces(id === 'ink' ? 'ebony' : 'gilded'); KINGSROAD.step(1 / 60, 30); }, id);
+    await pg.waitForTimeout(100); await shot('s01f_board_' + id);
+  }
+  await K(() => { KINGSROAD.setShogiBoard('kaya'); KINGSROAD.setShogiPieces('boxwood'); KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 60); });
   check(await K(() => KINGSROAD.button('pass')), 'PASS & PLAY');
   const st = await K(() => ({ v: KINGSROAD.S.session.variant, files: KINGSROAD.L.grid.files, n: KINGSROAD.S.session.legal().length }));
   check(st.v === 'shogi' && st.files === 9 && st.n === 30, 'a 9 x 9 shogi game with 30 opening moves ' + JSON.stringify(st));

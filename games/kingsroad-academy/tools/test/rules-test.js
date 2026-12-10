@@ -424,9 +424,9 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     Object.assign(globalThis, { Shogi });
     require(path.resolve(__dirname, '../../www/lessons-shogi.js'));
     const L6 = LESSONS.shogi;
-    eq(L6.length, 15, 'fifteen shogi lessons: Tiers 1 and 2');
-    ok(L6.every((d, i) => d.id === 's' + String(i + 1).padStart(2, '0') && d.tier === (i < 6 ? 1 : 2)), 'shogi lessons s01-s06 are Tier 1, s07-s15 Tier 2');
-    ok(L6.slice(6).every(d => d.steps.some(st => /^SITUATION/.test(st.part || '')) && d.steps.some(st => st.part === 'WARM-UP')), 'every shogi Tier 2 lesson has a warm-up and situations');
+    eq(L6.length, 20, 'twenty shogi lessons: the whole campaign');
+    ok(L6.every((d, i) => d.id === 's' + String(i + 1).padStart(2, '0') && d.tier === (i < 6 ? 1 : i < 15 ? 2 : 3)), 'shogi lessons s01-s06 are Tier 1, s07-s15 Tier 2, s16-s20 Tier 3');
+    ok(L6.slice(6, 15).every(d => d.steps.some(st => /^SITUATION/.test(st.part || '')) && d.steps.some(st => st.part === 'WARM-UP')), 'every shogi Tier 2 lesson has a warm-up and situations');
     const cs2 = campaignState('shogi', { s06: { stars: 1 } });
     ok(cs2.tiers[1].reached && cs2.nodes[6].open && !cs2.nodes[7].open && cs2.nodes[14].skip, 'shogi Tier 2: lesson 7 opens after the Basics; the boss can be skipped to');
     ok(campaignState('shogi', { s06: { stars: 1 }, s15: { stars: 2 } }).tiers[1].complete && L6[14].done, 'beating the shogi Tier 2 boss completes Tier 2');
@@ -438,6 +438,22 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     // the handicap: Gote has no rook and no bishop
     ok(!/[rb]/.test(run6.session.pos.toString().split(' ')[0]) && run6.session.legal().length === 30, 'two-piece handicap: Gote without rook and bishop');
     ok(L6.every(d => d.steps.every(st => !st.fen || new Shogi(st.fen))), 'every shogi lesson position loads');
+    ok(L6.slice(15).every(d => d.noHints) && L6[19].done && L6[16].steps.some(st => st.game === 2) && L6[19].steps.some(st => st.game === 2 && st.par), 'shogi Tier 3: no hints, two games against Knight, a final boss');
+    const cs3 = campaignState('shogi', { s06: { stars: 1 }, s15: { stars: 1 } });
+    ok(cs3.tiers[2].reached && cs3.nodes[15].open && cs3.nodes[19].skip, 'shogi Tier 3 opens after the Tier 2 boss; its boss can be skipped to');
+    ok(campaignState('shogi', { s06: { stars: 1 }, s15: { stars: 1 }, s20: { stars: 1 } }).tiers[2].complete, 'beating the shogi final boss completes Tier 3');
+    const run20 = new LessonRun('shogi', L6[19]);
+    while (run20.kind !== 'game') run20.next();
+    ok(run20.side === 0 && run20.session.meta.level === 2 && run20.session.pos.turn === 0, 'the shogi final game: Sente to move against Knight');
+    // shogi prizes: boards from the tiers, piece styles from the computer levels
+    ok(['kaya', 'sakura', 'ink', 'lacquer'].every(id => COSMETICS.shogiBoards.some(b => b.id === id)) && COSMETICS.shogiPieces.length === 5, 'four shogi boards and five piece styles');
+    ok(cosmeticOpen('shogiBoards', 'kaya', {}) && !cosmeticOpen('shogiBoards', 'sakura', {}) && cosmeticOpen('shogiBoards', 'sakura', { s06: { stars: 1 } }), 'the first shogi prize board opens with the shogi Basics');
+    ok(!cosmeticOpen('shogiBoards', 'sakura', { c06: { stars: 1 } }), 'chess lessons do not open shogi boards');
+    const svB = SAVE.beaten; SAVE.beaten = { beginner: true };
+    ok(!cosmeticOpen('shogiPieces', 'cherry', {}), 'beating Pupil at chess does not open shogi pieces');
+    SAVE.beaten = { 'shogi.beginner': true };
+    ok(cosmeticOpen('shogiPieces', 'cherry', {}) && !cosmeticOpen('pieces', COSMETICS.pieces[1].id, {}), 'beating Pupil at shogi opens Cherry pieces, not a chess set');
+    SAVE.beaten = svB;
     const cs = campaignState('shogi', {});
     ok(cs.nodes[0].open && !cs.nodes[1].open && cs.nodes[5].skip, 'shogi map: lesson 1 open, the boss can be skipped to');
     ok(campaignState('shogi', { s06: { stars: 1 } }).tiers[0].complete, 'beating the shogi boss completes its Tier 1');

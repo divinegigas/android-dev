@@ -316,6 +316,20 @@ const COSMETICS = {
     { id: 'royal', name: 'Royal Gold', desc: 'Gold against royal purple', level: 'club' },
     { id: 'cgi', name: '90s CGI', desc: 'Mirror chrome against candy-red glass', level: 'expert' },
   ],
+  // shogi prizes (placeholders: the same board and pieces in new colours, to be redesigned)
+  shogiBoards: [
+    { id: 'kaya', name: 'Classic Kaya', desc: 'Golden kaya wood in a crimson frame' },
+    { id: 'sakura', name: 'Cherry Blossom', desc: 'Pale pink wood, a blossom-pink frame', tier: 0 },
+    { id: 'ink', name: 'Ink & Steel', desc: 'Cool grey wood, black frame, red inlay', tier: 1 },
+    { id: 'lacquer', name: 'Gold Leaf', desc: 'Gold leaf on black lacquer', tier: 2 },
+  ],
+  shogiPieces: [
+    { id: 'boxwood', name: 'Boxwood', desc: 'Classic pale yellow boxwood' },
+    { id: 'cherry', name: 'Cherry Wood', desc: 'Rosy pink pieces', level: 'beginner' },
+    { id: 'ebony', name: 'Ebony', desc: 'Black pieces, white ink', level: 'casual' },
+    { id: 'jade', name: 'Jade', desc: 'Carved green stone', level: 'club' },
+    { id: 'gilded', name: 'Gilded', desc: 'Solid gold, for a master', level: 'expert' },
+  ],
   music: [
     { id: 'hall', name: 'Study Hall', desc: 'Lo-fi beats, warm keys and harp', stars: 0 },
     { id: 'tourney', name: 'Grand Tourney', desc: 'A swaggering march of brass and drums', stars: 8 },
@@ -326,26 +340,27 @@ const COSMETICS = {
 function cosmeticOpen(kind, id, lessons, beaten = SAVE.beaten) {
   const item = COSMETICS[kind].find(x => x.id === id);
   if (!item || item.soon) return false;
-  if (item.level) return !!(beaten && beaten[item.level]);
+  const vid = kind.startsWith('shogi') ? 'shogi' : 'chess';
+  if (item.level) return !!(beaten && beaten[(vid === 'chess' ? '' : vid + '.') + item.level]);
   if (item.stars !== undefined) return starTotal(lessons) >= item.stars;
   if (item.tier === undefined) return true;
-  return campaignState('chess', lessons).tiers[item.tier].complete;
+  return campaignState(vid, lessons).tiers[item.tier].complete;
 }
 /** Records a win against a computer level. Returns the piece set it unlocks if this is the first win, else null.
- *  Chess wins piece sets; shogi wins are only remembered (as 'shogi.<level>'). */
+ *  Chess wins chess piece sets; shogi wins shogi piece styles (remembered as 'shogi.<level>'). */
 function recordWin(levelIdx, vid = 'chess') {
   const lv = CFG.aiLevels[levelIdx];
   const key = (vid === 'chess' ? '' : vid + '.') + (lv && lv.id);
   if (!lv || SAVE.beaten[key]) return null;
   SAVE.beaten[key] = true; saveNow();
-  return vid === 'chess' ? COSMETICS.pieces.find(p => p.level === lv.id) || null : null;
+  return COSMETICS[vid === 'chess' ? 'pieces' : vid + 'Pieces'].find(p => p.level === lv.id) || null;
 }
 /** Every star earned in every lesson. */
 function starTotal(lessons) { let n = 0; for (const k in lessons) n += lessons[k].stars || 0; return n; }
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0 };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0, shogiBoard: 'kaya', shogiPieces: 'boxwood' };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
