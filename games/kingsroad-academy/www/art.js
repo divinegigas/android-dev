@@ -1117,103 +1117,110 @@ function drawTierReward(c) {
 }
 
 // ================================================================== the style menu: boards, pieces, music
-function openStyle() { S.screen = 'style'; S.style = { tab: 'boards', t0: S.now, pop: null }; sfx('click'); }
+function openStyle() { S.screen = 'style'; S.style = { tab: 'boards', t0: S.now, openT0: S.now, pop: null }; sfx('click'); sfx('slash', 0.6); }
 const STYLE_TABS = [['boards', 'BOARDS'], ['pieces', 'PIECES'], ['music', 'MUSIC']];
 function drawStyle(c) {
-  const u = L.u, W = L.W, St = S.style, top = L.safeTop;
-  button(c, 'style_menu', [10 * u, top + 12 * u, 74 * u, 34 * u], '◂ MENU', 13 * u, {}, () => { sfx('click'); toTitle(); });
-  text(c, 'STYLE', W / 2, top + 24 * u, 17 * u, { color: PAL.goldLight, spacing: 4 * u });
-  text(c, 'MAKE THE ACADEMY YOURS', W / 2, top + 42 * u, 9.5 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.65)', spacing: 2 * u });
-  // tabs
-  const tw = Math.min(110 * u, (W - 30 * u) / 3), tx = W / 2 - tw * 1.5, ty = top + 62 * u;
-  STYLE_TABS.forEach(([id, label], i) => button(c, 'tab_' + id, [tx + i * tw + 3 * u, ty, tw - 6 * u, 36 * u], label, 13 * u,
-    { on: St.tab === id, hot: St.tab === id }, () => { if (St.tab !== id) { St.tab = id; St.t0 = S.now; sfx('tick'); } }));
-  const y0 = ty + 52 * u, lessons = SAVE.lessons;
-  const items = COSMETICS[St.tab];
+  const u = L.u, W = L.W, St = S.style, T = uiTheme(), lessons = SAVE.lessons;
+  const top = L.safeTop + Math.max(0, (L.H - L.safeTop - L.safeBottom - 740 * u) / 2);
+  drawThemeBackground(c, T.id);
+  uiHeader(c, 'STYLE', 'MAKE THE ACADEMY YOURS', top + 50 * u, (S.now - St.openT0) / 0.3);
+  uiBack(c, 'style_menu', 'MENU', 12 * u, top + 10 * u, () => { sfx('click'); toTitle(); });
+  // tabs: slanted, the open one white
+  const tw = 104 * u, ty = top + 108 * u;
+  STYLE_TABS.forEach(([id, label], i) => {
+    const x = 20 * u + i * (tw + 6 * u), on = St.tab === id, pr = S.pressed === 'tab_' + id;
+    c.save(); if (pr) c.translate(2 * u, 2 * u);
+    uiCard(c, x, ty, tw, 36 * u, on ? 'on' : 'off', 7 * u);
+    headText(c, label, x + tw / 2, ty + 18 * u, 17 * u, { align: 'center', color: on ? UI_INK : UI_WHITE, spacing: 1.5 * u });
+    c.restore();
+    S.buttons.push({ id: 'tab_' + id, r: [x, ty, tw, 36 * u], fn: () => { if (St.tab !== id) { St.tab = id; St.t0 = S.now; sfx('tick'); } } });
+  });
+  const y0 = ty + 56 * u, items = COSMETICS[St.tab];
+  const appear = i => ease((S.now - St.t0 - i * 0.06) / 0.28);
+  const status = (txt, x, y, state, good) => text(c, txt, x, y, 10 * u, { align: 'left', font: F_UI, weight: 700, color: good ? (state === 'on' ? T.deep : T.main) : uiInk(state)[1], spacing: 1 * u });
   if (St.tab === 'boards') {
-    // 2 x 2 cards, each with a live preview
-    const cw = Math.min(166 * u, (W - 30 * u) / 2), ch = cw + 52 * u, gx = W / 2 - cw - 5 * u;
+    // 2 x 2 cards, each with a live preview, the right column dropped a little (a stagger, not a grid)
+    const cw = Math.min(158 * u, (W - 44 * u) / 2), ch = cw + 50 * u;
     items.forEach((b, i) => {
-      const x = gx + (i % 2) * (cw + 10 * u), y = y0 + Math.floor(i / 2) * (ch + 10 * u), on = BOARD_ID === b.id, open = cosmeticOpen('boards', b.id, lessons);
-      const appear = ease((S.now - St.t0 - i * 0.06) / 0.3);
-      c.save(); c.globalAlpha = appear; c.translate(0, (1 - appear) * 20 * u);
-      woodPanel(c, x, y, cw, ch, 12 * u, { edge: on ? PAL.gold : 'rgba(227,181,90,0.45)', lw: on ? 2.5 : 1.2, top: on ? '#5a2e16' : '#3e2010', bottom: '#1e0e06' });
-      const ps = cw - 20 * u, img = boardPreview(b.id, Math.round(ps));
-      c.save(); if (!open) c.globalAlpha *= 0.35;
-      c.drawImage(img, x + 10 * u, y + 10 * u, ps, ps);
+      const col = i % 2, x = 18 * u + col * (cw + 14 * u), y = y0 + Math.floor(i / 2) * (ch + 14 * u) + col * 18 * u;
+      const on = BOARD_ID === b.id, open = cosmeticOpen('boards', b.id, lessons), state = on ? 'on' : open ? 'off' : 'locked', a = appear(i);
+      c.save(); c.globalAlpha = a; c.translate((1 - a) * 50 * u, 0);
+      uiCard(c, x, y, cw, ch, state, 6 * u);
+      const ps = cw - 22 * u, img = boardPreview(b.id, Math.round(ps));
+      c.save(); if (!open) c.globalAlpha *= 0.3;
+      c.drawImage(img, x + 11 * u, y + 11 * u, ps, ps);
       c.restore();
-      if (!open) { drawLock(c, x + cw / 2, y + 10 * u + ps / 2, 20 * u); }
+      if (!open) uiLock(c, x + cw / 2, y + 11 * u + ps / 2, 16 * u);
       if (on) { // a glint sweeping across the equipped board
-        c.save(); c.beginPath(); c.rect(x + 10 * u, y + 10 * u, ps, ps); c.clip();
+        c.save(); c.beginPath(); c.rect(x + 11 * u, y + 11 * u, ps, ps); c.clip();
         const sx = x + ((S.now * 0.6) % 2.2 - 0.6) * ps, g = c.createLinearGradient(sx - 30 * u, 0, sx + 30 * u, 0);
-        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.22)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-        c.fillStyle = g; c.fillRect(x, y, cw, ps + 20 * u); c.restore();
+        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.25)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = g; c.fillRect(x, y, cw, ps + 22 * u); c.restore();
       }
-      text(c, b.name.toUpperCase(), x + cw / 2, y + ps + 26 * u, (b.name.length > 12 ? 11.5 : 13) * u, { color: open ? PAL.goldLight : 'rgba(246,230,196,0.5)', spacing: 1 * u });
-      const status = on ? 'EQUIPPED ✓' : open ? 'TAP TO USE' : `🔒 BEAT THE TIER ${b.tier + 1} BOSS`;
-      text(c, status, x + cw / 2, y + ps + 46 * u, 10 * u, { font: F_UI, weight: 600, color: on ? '#bfe08a' : open ? PAL.gold : 'rgba(246,230,196,0.45)', spacing: 1 * u });
+      headText(c, b.name.toUpperCase(), x + 12 * u, y + ps + 24 * u, (b.name.length > 12 ? 13 : 15) * u, { color: uiInk(state)[0], spacing: 0.5 * u });
+      status(on ? 'EQUIPPED ✓' : open ? 'TAP TO USE' : `BEAT THE TIER ${b.tier + 1} BOSS`, x + 12 * u, y + ps + 41 * u, state, on || open);
       c.restore();
       S.buttons.push({ id: 'board_' + b.id, r: [x, y, cw, ch], fn: () => {
         if (!open) { St.pop = { text: `Beat the Tier ${b.tier + 1} boss to unlock ${b.name}.`, t0: S.now }; sfx('nope', 0.6); return; }
         if (on) return;
-        setBoard(b.id); sfx('promote', 0.8); buzz(25);
-        burst([x + cw / 2, y + 10 * u + ps / 2], 30, ['#fff0c2', '#e3b55a', '#ffffff'], 1.2);
+        setBoard(b.id); sfx('promote', 0.8); sfx('slash', 0.5); buzz(25);
+        burst([x + cw / 2, y + 11 * u + ps / 2], 30, ['#ffffff', T.main, '#0b0b0d'], 1.2);
         St.pop = { text: `${b.name} equipped!`, t0: S.now, good: true };
       } });
     });
   } else if (St.tab === 'pieces') {
-    // piece sets: each won by beating a computer level once
-    const cw = Math.min(330 * u, W - 24 * u), ch = 84 * u, x = W / 2 - cw / 2;
+    // piece sets: each won by beating a computer level once; a staircase of bars
+    const ch = 82 * u;
     items.forEach((it, i) => {
-      const y = y0 + i * (ch + 8 * u), open = cosmeticOpen('pieces', it.id, lessons), on = PIECES_ID === it.id;
-      const lv = it.level && CFG.aiLevels.find(l => l.id === it.level);
-      const appear = ease((S.now - St.t0 - i * 0.05) / 0.3);
-      c.save(); c.globalAlpha = appear; c.translate(0, (1 - appear) * 20 * u);
-      woodPanel(c, x, y, cw, ch, 12 * u, { edge: on ? PAL.gold : 'rgba(227,181,90,0.4)', lw: on ? 2.5 : 1.2, top: on ? '#5a2e16' : '#3a1e0e', bottom: '#1e0e06' });
+      const x = 14 * u + i * 5 * u, cw = W - x - 26 * u, y = y0 + i * (ch + 9 * u);
+      const open = cosmeticOpen('pieces', it.id, lessons), on = PIECES_ID === it.id, state = on ? 'on' : open ? 'off' : 'locked', a = appear(i);
+      const lv = it.level && CFG.aiLevels.find(l => l.id === it.level), [ink, soft] = uiInk(state);
+      c.save(); c.globalAlpha = a; c.translate((1 - a) * 50 * u, 0);
+      uiCard(c, x, y, cw, ch, state, 7 * u);
       // a little line-up: white king, black queen, white knight
-      const ps = Math.round(52 * u);
+      const ps = Math.round(50 * u);
       c.save(); if (!open) c.globalAlpha *= 0.3;
-      c.drawImage(setSprite(it.id, 'K', ps), x + 4 * u, y + 14 * u, ps, ps);
-      c.drawImage(setSprite(it.id, 'q', ps), x + 34 * u, y + 14 * u, ps, ps);
+      c.drawImage(setSprite(it.id, 'K', ps), x + 8 * u, y + 14 * u, ps, ps);
+      c.drawImage(setSprite(it.id, 'q', ps), x + 36 * u, y + 14 * u, ps, ps);
       c.drawImage(setSprite(it.id, 'N', ps), x + 64 * u, y + 14 * u, ps, ps);
       c.restore();
-      if (!open) drawLock(c, x + 60 * u, y + ch / 2, 14 * u);
-      const tx = x + 124 * u;
-      text(c, it.name.toUpperCase(), tx, y + 24 * u, 14 * u, { align: 'left', color: open ? PAL.goldLight : 'rgba(246,230,196,0.55)', spacing: 1 * u });
-      text(c, it.desc, tx, y + 44 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: open ? 'rgba(246,230,196,0.75)' : 'rgba(246,230,196,0.45)' });
-      const status = on ? 'EQUIPPED ✓' : open ? 'TAP TO USE' : `🔒 BEAT ${lv.name.toUpperCase()} (VS COMPUTER)`;
-      text(c, status, tx, y + 64 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: on ? '#bfe08a' : open ? PAL.gold : 'rgba(227,181,90,0.6)', spacing: 1 * u });
+      if (!open) uiLock(c, x + 62 * u, y + ch / 2, 12 * u);
+      const tx = x + 128 * u;
+      headText(c, it.name.toUpperCase(), tx, y + 22 * u, 18 * u, { color: ink, spacing: 0.5 * u });
+      text(c, it.desc, tx, y + 43 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: soft });
+      status(on ? 'EQUIPPED ✓' : open ? 'TAP TO USE' : `BEAT ${lv.name.toUpperCase()} (VS COMPUTER)`, tx, y + 62 * u, state, on || open);
       c.restore();
       S.buttons.push({ id: 'pieces_' + it.id, r: [x, y, cw, ch], fn: () => {
         if (!open) { St.pop = { text: `Beat ${lv.name} in VS COMPUTER to win these.`, t0: S.now }; sfx('nope', 0.6); return; }
         if (on) return;
-        setPieces(it.id); sfx('promote', 0.8); buzz(25);
-        burst([x + 60 * u, y + ch / 2], 26, ['#fff0c2', '#e3b55a', '#ffffff'], 1.1);
+        setPieces(it.id); sfx('promote', 0.8); sfx('slash', 0.5); buzz(25);
+        burst([x + 60 * u, y + ch / 2], 26, ['#ffffff', T.main, '#0b0b0d'], 1.1);
         St.pop = { text: `${it.name} pieces equipped!`, t0: S.now, good: true };
       } });
     });
-    text(c, 'Each computer level you beat for the first time wins a new set.', W / 2, y0 + items.length * (ch + 8 * u) + 12 * u, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.55)' });
+    uiTag(c, 'BEAT A COMPUTER LEVEL FOR THE FIRST TIME TO WIN ITS SET', 18 * u, y0 + items.length * (ch + 9 * u) + 14 * u, 9.5 * u, { ang: -0.03 });
   } else {
     // music: tap a track to play it; more unlock with stars
-    const cw = Math.min(330 * u, W - 24 * u), ch = 84 * u, x = W / 2 - cw / 2, have = starTotal(lessons);
+    const ch = 84 * u, have = starTotal(lessons);
     items.forEach((it, i) => {
-      const y = y0 + i * (ch + 10 * u), open = cosmeticOpen('music', it.id, lessons), sel = SAVE.track === it.id, playing = sel && SAVE.music && MUSIC.track === it.id;
-      const appear = ease((S.now - St.t0 - i * 0.06) / 0.3);
-      c.save(); c.globalAlpha = appear; c.translate(0, (1 - appear) * 20 * u);
-      woodPanel(c, x, y, cw, ch, 12 * u, { edge: sel ? PAL.gold : 'rgba(227,181,90,0.4)', lw: sel ? 2.5 : 1.2, top: sel ? '#5a2e16' : '#3a1e0e', bottom: '#1e0e06' });
+      const x = 14 * u + i * 8 * u, cw = W - x - 26 * u, y = y0 + i * (ch + 10 * u);
+      const open = cosmeticOpen('music', it.id, lessons), sel = SAVE.track === it.id, playing = sel && SAVE.music && MUSIC.track === it.id;
+      const state = sel ? 'on' : open ? 'off' : 'locked', [ink, soft] = uiInk(state), a = appear(i);
+      c.save(); c.globalAlpha = a; c.translate((1 - a) * 50 * u, 0);
+      uiCard(c, x, y, cw, ch, state, 7 * u);
       const ix = x + 44 * u, iy = y + ch / 2;
-      c.fillStyle = sel ? 'rgba(227,181,90,0.3)' : 'rgba(227,181,90,0.14)'; c.beginPath(); c.arc(ix, iy, 27 * u, 0, Math.PI * 2); c.fill();
+      c.fillStyle = sel ? UI_INK : T.main; slant(c, ix - 26 * u, iy - 26 * u, 52 * u, 52 * u, 5 * u); c.fill();
       if (playing) { // a little dancing equalizer
         for (let k = 0; k < 5; k++) {
-          const h = (8 + 14 * Math.abs(Math.sin(S.now * (3 + k * 1.3) + k * 1.7))) * u;
-          c.fillStyle = k % 2 ? PAL.goldLight : PAL.gold; c.fillRect(ix - 15 * u + k * 6.5 * u, iy + 11 * u - h, 4.5 * u, h);
+          const h = (8 + 16 * Math.abs(Math.sin(S.now * (3 + k * 1.3) + k * 1.7))) * u;
+          c.fillStyle = k % 2 ? UI_WHITE : T.main; c.fillRect(ix - 15 * u + k * 6.5 * u, iy + 13 * u - h, 4.5 * u, h);
         }
-      } else if (open) text(c, '♪', ix, iy + 1 * u, 30 * u, { font: F_UI, color: sel ? PAL.goldLight : 'rgba(227,181,90,0.7)' });
-      else drawLock(c, ix, iy, 13 * u);
-      text(c, it.name.toUpperCase(), x + 88 * u, y + 26 * u, 15 * u, { align: 'left', color: open ? PAL.goldLight : 'rgba(246,230,196,0.5)', spacing: 1 * u });
-      text(c, it.desc, x + 88 * u, y + 46 * u, 11.5 * u, { align: 'left', font: F_UI, weight: 500, color: open ? 'rgba(246,230,196,0.75)' : 'rgba(246,230,196,0.45)' });
-      const status = playing ? 'NOW PLAYING' : sel ? 'SELECTED · MUSIC IS OFF' : open ? 'TAP TO PLAY' : `🔒 ${it.stars} STARS TO UNLOCK · YOU HAVE ${have}`;
-      text(c, status, x + 88 * u, y + 66 * u, 10 * u, { align: 'left', font: F_UI, weight: 600, color: playing ? '#bfe08a' : open ? PAL.gold : 'rgba(227,181,90,0.55)', spacing: 1 * u });
+      } else if (open) headText(c, '♪', ix, iy + 1 * u, 30 * u, { align: 'center', color: sel ? T.main : UI_INK });
+      else uiLock(c, ix, iy, 11 * u);
+      const tx = x + 88 * u;
+      headText(c, it.name.toUpperCase(), tx, y + 24 * u, 19 * u, { color: ink, spacing: 0.5 * u });
+      text(c, it.desc, tx, y + 45 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: soft });
+      status(playing ? 'NOW PLAYING' : sel ? 'SELECTED · MUSIC IS OFF' : open ? 'TAP TO PLAY' : `${it.stars} STARS TO UNLOCK · YOU HAVE ${have}`, tx, y + 65 * u, state, sel || open);
       c.restore();
       S.buttons.push({ id: 'track_' + it.id, r: [x, y, cw, ch], fn: () => {
         if (!open) { St.pop = { text: `Collect ${it.stars} stars to unlock ${it.name}.`, t0: S.now }; sfx('nope', 0.6); return; }
@@ -1222,21 +1229,13 @@ function drawStyle(c) {
         St.pop = { text: `Now playing: ${it.name}`, t0: S.now, good: true };
       } });
     });
-    const by = y0 + items.length * (ch + 10 * u) + 8 * u;
-    button(c, 'music_toggle', [W / 2 - 90 * u, by, 180 * u, 40 * u], SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', 14 * u, { on: SAVE.music }, () => {
+    const by = y0 + items.length * (ch + 10 * u) + 10 * u;
+    uiButton(c, 'music_toggle', [40 * u, by, 190 * u, 44 * u], SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', 19 * u, { hot: SAVE.music, align: 'center' }, () => {
       SAVE.music = !SAVE.music; saveNow(); audioUnlock(); musicApply(); sfx('click');
     });
-    text(c, 'Earn stars in the campaign to unlock more tracks.', W / 2, by + 60 * u, 11 * u, { font: F_UI, weight: 500, color: 'rgba(246,230,196,0.55)' });
+    uiTag(c, 'EARN STARS IN THE CAMPAIGN TO UNLOCK MORE TRACKS', 30 * u, by + 70 * u, 9.5 * u, { ang: -0.03 });
   }
-  // a short message after a tap
-  if (St.pop && S.now - St.pop.t0 < 2.6) {
-    const a = Math.min(1, (2.6 - (S.now - St.pop.t0)) * 3), py = L.H - L.safeBottom - 60 * u;
-    c.globalAlpha = a;
-    c.font = `500 ${13 * u}px ${F_UI}`; const pw = Math.min(W - 20 * u, c.measureText(St.pop.text).width + 40 * u);
-    woodPanel(c, W / 2 - pw / 2, py - 20 * u, pw, 40 * u, 20 * u, { edge: St.pop.good ? '#bfe08a' : 'rgba(227,181,90,0.6)', lw: 1.5 });
-    text(c, St.pop.text, W / 2, py, 13 * u, { font: F_UI, weight: 500, color: PAL.cream });
-    c.globalAlpha = 1;
-  }
+  uiPop(c, St.pop);
 }
 
 // ================================================================== looking back: the move list and review
@@ -1542,55 +1541,59 @@ function drawTitle(c) {
 
 // ------------------------------------------------------------------ vs computer: pick a side and a level
 function drawSetup(c) {
-  const u = L.u, W = L.W, st = S.setup, t = ease((S.now - st.t0) / 0.25);
-  c.fillStyle = `rgba(8,4,2,${0.7 * t})`; c.fillRect(0, 0, W, L.H);
+  const u = L.u, W = L.W, H = L.H, st = S.setup, T = uiTheme(), k = (S.now - st.t0) / 0.32, e = ease(k);
+  const top = L.safeTop + Math.max(0, (H - L.safeTop - L.safeBottom - 740 * u) / 2) + 14 * u;
+  c.fillStyle = `rgba(0,0,0,${0.5 * e})`; c.fillRect(0, 0, W, H);
   // tapping outside the panel closes it (registered first, so the panel's buttons sit on top)
-  S.buttons.push({ id: 'setup_close_bg', r: [0, 0, W, L.H], fn: () => { S.setup = null; sfx('tick'); } });
-  const pw = 336 * u, ph = 584 * u, px = (W - pw) / 2, py = L.safeTop + Math.max(10 * u, (L.H - L.safeTop - L.safeBottom - ph) / 2);
-  c.save(); c.globalAlpha = t; c.translate(0, (1 - t) * 30 * u);
-  woodPanel(c, px, py, pw, ph, 16 * u, { edge: PAL.gold, lw: 2, top: '#4e2814', bottom: '#24100a' });
-  S.buttons.push({ id: 'setup_panel', r: [px, py, pw, ph], fn: null });
-  text(c, 'VS COMPUTER', W / 2, py + 30 * u, 22 * u, { color: PAL.goldLight, spacing: 3 * u, shadow: 'rgba(0,0,0,0.5)' });
-  button(c, 'setup_x', [px + pw - 44 * u, py + 10 * u, 34 * u, 34 * u], '✕', 15 * u, {}, () => { S.setup = null; sfx('tick'); });
+  S.buttons.push({ id: 'setup_close_bg', r: [0, 0, W, H], fn: () => { S.setup = null; sfx('tick'); } });
+  // a black panel slashes in from the right, with a stripe of the game's colour on its edge
+  const sk = -H * 0.03, px = 24 * u + (1 - e) * W;
+  c.fillStyle = T.main; slant(c, px - 10 * u, -10 * u, W * 1.2, H + 20 * u, sk); c.fill();
+  c.fillStyle = UI_WHITE; slant(c, px - 4 * u, -10 * u, W * 1.2, H + 20 * u, sk); c.fill();
+  c.fillStyle = UI_INK; slant(c, px, -10 * u, W * 1.2, H + 20 * u, sk); c.fill();
+  S.buttons.push({ id: 'setup_panel', r: [px, 0, W, H], fn: null });
+  c.save(); c.translate((1 - e) * W, 0);
+  const lx = 32 * u, in_ = t => ease((S.now - st.t0 - 0.12 - t) / 0.25);
+  // the heading: VS in the game's colour, COMPUTER in white
+  headText(c, 'VS', lx, top + 32 * u, 50 * u, { ang: -0.06, color: T.main, shadow: UI_WHITE, sx: 0.04, sy: 0.05 });
+  headText(c, 'COMPUTER', lx + 62 * u, top + 30 * u, 34 * u, { ang: -0.06, color: UI_WHITE, spacing: 1 * u });
+  const xid = 'setup_x', xp = S.pressed === xid, xx = W - 52 * u, xy = top + 10 * u;
+  c.fillStyle = xp ? T.main : UI_WHITE; slant(c, xx, xy, 36 * u, 32 * u, 5 * u); c.fill();
+  headText(c, '✕', xx + 18 * u, xy + 16 * u, 16 * u, { align: 'center', color: UI_INK });
+  S.buttons.push({ id: xid, r: [xx - 6 * u, xy - 6 * u, 48 * u, 44 * u], fn: () => { S.setup = null; sfx('tick'); } });
   // side
-  text(c, 'YOU PLAY', W / 2, py + 64 * u, 11 * u, { font: F_UI, weight: 600, color: 'rgba(227,181,90,0.8)', spacing: 2 * u });
-  const sw = 96 * u, sgap = 10 * u, sx = W / 2 - (sw * 3 + sgap * 2) / 2, sy = py + 76 * u, sh = 92 * u;
+  uiTag(c, 'YOU PLAY', lx, top + 84 * u, 11 * u, { ang: -0.04, bg: T.main, color: T.on });
+  const sw = 92 * u, sgap = 12 * u, sy = top + 102 * u, sh = 88 * u;
   ['WHITE', 'BLACK', 'RANDOM'].forEach((name, i) => {
-    const x = sx + i * (sw + sgap), on = st.side === i, pressed = S.pressed === 'side' + i;
-    c.save();
-    if (pressed) { c.translate(x + sw / 2, sy + sh / 2); c.scale(0.96, 0.96); c.translate(-x - sw / 2, -sy - sh / 2); }
-    c.fillStyle = on ? 'rgba(255,214,120,0.16)' : 'rgba(0,0,0,0.25)';
-    c.beginPath(); c.roundRect(x, sy, sw, sh, 10 * u); c.fill();
-    c.lineWidth = (on ? 2 : 1) * u; c.strokeStyle = on ? PAL.gold : 'rgba(227,181,90,0.3)'; c.stroke();
-    const ks = 54 * u;
-    if (i < 2) c.drawImage(ART.big[i ? 'k' : 'K'], x + (sw - ks) / 2, sy + 6 * u, ks, ks);
-    else { c.drawImage(ART.big.K, x + sw / 2 - ks * 0.78, sy + 8 * u, ks * 0.85, ks * 0.85); c.drawImage(ART.big.k, x + sw / 2 - ks * 0.08, sy + 8 * u, ks * 0.85, ks * 0.85); }
-    text(c, name, x + sw / 2, sy + sh - 16 * u, 12 * u, { color: on ? PAL.goldLight : PAL.cream, spacing: 1 * u });
+    const x = lx + i * (sw + sgap), on = st.side === i, pr = S.pressed === 'side' + i, a = in_(i * 0.04);
+    c.save(); c.globalAlpha = a; c.translate((1 - a) * 40 * u + (pr ? 2 * u : 0), pr ? 2 * u : 0);
+    const state = on ? 'on' : 'off'; uiCard(c, x, sy, sw, sh, state, 8 * u);
+    const ks = 52 * u;
+    if (i < 2) c.drawImage(ART.big[i ? 'k' : 'K'], x + (sw - ks) / 2, sy + 4 * u, ks, ks);
+    else { c.drawImage(ART.big.K, x + sw / 2 - ks * 0.78, sy + 6 * u, ks * 0.85, ks * 0.85); c.drawImage(ART.big.k, x + sw / 2 - ks * 0.08, sy + 6 * u, ks * 0.85, ks * 0.85); }
+    headText(c, name, x + sw / 2, sy + sh - 15 * u, 14 * u, { align: 'center', color: uiInk(state)[0], spacing: 1.5 * u });
     c.restore();
     S.buttons.push({ id: 'side' + i, r: [x, sy, sw, sh], fn: () => { st.side = i; sfx('tick'); } });
   });
-  // level
-  text(c, 'OPPONENT', W / 2, py + 192 * u, 11 * u, { font: F_UI, weight: 600, color: 'rgba(227,181,90,0.8)', spacing: 2 * u });
-  const lw = pw - 36 * u, lx = px + 18 * u, lh = 64 * u;
+  // level: a staircase of bars
+  uiTag(c, 'OPPONENT', lx, top + 222 * u, 11 * u, { ang: -0.04, bg: T.main, color: T.on });
+  const lh = 66 * u;
   CFG.aiLevels.forEach((lv, i) => {
-    const y = py + 204 * u + i * (lh + 8 * u), on = st.level === i, pressed = S.pressed === 'level' + i;
-    c.save();
-    if (pressed) { c.translate(lx + lw / 2, y + lh / 2); c.scale(0.97, 0.97); c.translate(-lx - lw / 2, -y - lh / 2); }
-    c.fillStyle = on ? 'rgba(255,214,120,0.16)' : 'rgba(0,0,0,0.25)';
-    c.beginPath(); c.roundRect(lx, y, lw, lh, 10 * u); c.fill();
-    c.lineWidth = (on ? 2 : 1) * u; c.strokeStyle = on ? PAL.gold : 'rgba(227,181,90,0.3)'; c.stroke();
-    text(c, lv.name.toUpperCase(), lx + 16 * u, y + 20 * u, 16 * u, { align: 'left', color: on ? PAL.goldLight : PAL.cream, spacing: 1 * u });
-    text(c, lv.desc, lx + 16 * u, y + 38 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: 'rgba(246,230,196,0.7)' });
+    const x = lx - 8 * u + i * 6 * u, w = W - x - 30 * u, y = top + 240 * u + i * (lh + 9 * u), on = st.level === i, pr = S.pressed === 'level' + i;
+    const a = in_(0.12 + i * 0.05), state = on ? 'on' : 'off', [ink, soft] = uiInk(state);
+    c.save(); c.globalAlpha = a; c.translate((1 - a) * 60 * u + (pr ? 2 * u : 0), pr ? 2 * u : 0);
+    uiCard(c, x, y, w, lh, state, 8 * u);
+    headText(c, lv.name.toUpperCase(), x + 18 * u, y + 19 * u, 21 * u, { color: ink, spacing: 1 * u });
+    text(c, lv.desc, x + 18 * u, y + 38 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: soft });
     // the boss challenge: beat this level once to win a piece set
     const set = COSMETICS.pieces.find(p => p.level === lv.id), won = SAVE.beaten[lv.id];
-    if (set) text(c, won ? `✓ BEATEN · ${set.name.toUpperCase()} PIECES WON` : `BEAT ${lv.name.toUpperCase()} TO WIN ${set.name.toUpperCase()} PIECES`, lx + 16 * u, y + 53 * u, 9 * u,
-      { align: 'left', font: F_UI, weight: 600, color: won ? '#bfe08a' : 'rgba(227,181,90,0.75)', spacing: 0.8 * u });
-    // strength: a row of little crowns (filled up to this level)
-    for (let k = 0; k < 4; k++) crown(c, lx + lw - 86 * u + k * 19 * u, y + lh / 2, 7 * u, k <= i, on);
+    if (set) text(c, won ? `✓ BEATEN · ${set.name.toUpperCase()} PIECES WON` : `BEAT IT TO WIN ${set.name.toUpperCase()} PIECES`, x + 18 * u, y + 54 * u, 9.5 * u,
+      { align: 'left', font: F_UI, weight: 600, color: on ? T.deep : T.main, spacing: 0.8 * u });
+    uiPips(c, x + w - 66 * u, y + 22 * u, i + 1, 4, on ? UI_INK : T.main, on ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.18)');
     c.restore();
-    S.buttons.push({ id: 'level' + i, r: [lx, y, lw, lh], fn: () => { st.level = i; sfx('tick'); } });
+    S.buttons.push({ id: 'level' + i, r: [x, y, w, lh], fn: () => { st.level = i; sfx('tick'); } });
   });
-  button(c, 'start_ai', [px + 18 * u, py + ph - 72 * u, pw - 36 * u, 54 * u], 'PLAY', 22 * u, { hot: true }, () => {
+  uiButton(c, 'start_ai', [lx + 30 * u, top + 552 * u, W - lx - 70 * u, 58 * u], 'PLAY  ▶', 28 * u, { accent: true, align: 'center', enter: in_(0.35) }, () => {
     SAVE.aiLevel = st.level; SAVE.aiSide = st.side; saveNow();
     startAIGame(st.level, st.side);
   });

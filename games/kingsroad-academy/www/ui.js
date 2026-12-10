@@ -187,11 +187,11 @@ function uiButton(c, id, r, label, size, opts, onTap) {
   c.translate((1 - enter) * -(x + w + 40 * u), 0);
   if (pressed) c.translate(3 * u, 3 * u);
   // hard shadow, then the plate
-  if (!pressed) { c.fillStyle = opts.hot ? UI_INK : rgba('#000000', 0.45); slant(c, x + 5 * u, y + 5 * u, w, h, sk); c.fill(); }
-  const plate = pressed ? T.main : opts.hot ? UI_WHITE : UI_INK;
+  if (!pressed) { c.fillStyle = opts.accent ? UI_WHITE : opts.hot ? UI_INK : rgba('#000000', 0.45); slant(c, x + 5 * u, y + 5 * u, w, h, sk); c.fill(); }
+  const plate = pressed ? (opts.accent ? UI_WHITE : T.main) : opts.accent ? T.main : opts.hot ? UI_WHITE : UI_INK;
   c.fillStyle = plate; slant(c, x, y, w, h, sk); c.fill();
-  if (!opts.hot && !pressed) { c.strokeStyle = off ? 'rgba(255,255,255,0.15)' : rgba(UI_WHITE, 0.9); c.lineWidth = 1.5 * u; slant(c, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, sk * 0.85); c.stroke(); }
-  const ink = pressed ? T.on : opts.hot ? UI_INK : off ? 'rgba(255,255,255,0.3)' : UI_WHITE;
+  if (!opts.hot && !opts.accent && !pressed) { c.strokeStyle = off ? 'rgba(255,255,255,0.15)' : rgba(UI_WHITE, 0.9); c.lineWidth = 1.5 * u; slant(c, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, sk * 0.85); c.stroke(); }
+  const ink = pressed ? (opts.accent ? UI_INK : T.on) : opts.accent ? T.on : opts.hot ? UI_INK : off ? 'rgba(255,255,255,0.3)' : UI_WHITE;
   const lx = opts.align === 'center' ? x + w / 2 : x + 18 * u + sk * 0.3, ly = opts.sub ? y + h * 0.4 : y + h / 2;
   headText(c, label, lx, ly + 1 * u, size, { color: ink, align: opts.align === 'center' ? 'center' : 'left', spacing: size * 0.04 });
   if (opts.sub) text(c, opts.sub, opts.align === 'center' ? x + w / 2 : lx + 1 * u, y + h * 0.78, 10 * u, { font: F_UI, weight: 600, align: opts.align === 'center' ? 'center' : 'left', color: pressed ? T.on : opts.hot ? T.deep : off ? 'rgba(255,255,255,0.3)' : T.main, spacing: 0.6 * u });
@@ -212,4 +212,74 @@ function uiTag(c, s, x, y, size, opts = {}) {
   if ('letterSpacing' in c) c.letterSpacing = '0px';
   c.restore();
   return w;
+}
+
+// ------------------------------------------------------------------ cards, headers and small parts
+/** A slanted card. state: 'on' (white, theme-coloured hard shadow), 'off' (black, white inner line),
+ *  'locked' (black, faded, hatched), 'accent' (theme colour, white shadow). */
+function uiCard(c, x, y, w, h, state, sk) {
+  const u = L.u, T = uiTheme();
+  sk = sk === undefined ? Math.min(h * 0.12, 10 * u) : sk;
+  const shadow = state === 'on' ? T.main : state === 'accent' ? UI_WHITE : 'rgba(0,0,0,0.45)';
+  c.fillStyle = shadow; slant(c, x + 6 * u, y + 6 * u, w, h, sk); c.fill();
+  c.fillStyle = state === 'on' ? UI_WHITE : state === 'accent' ? T.main : state === 'locked' ? '#18181c' : UI_INK;
+  slant(c, x, y, w, h, sk); c.fill();
+  if (state === 'off') { c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 1.5 * u; slant(c, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, sk * 0.8); c.stroke(); }
+  if (state === 'locked') {
+    c.save(); slant(c, x, y, w, h, sk); c.clip();
+    c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineWidth = 6 * u;
+    for (let d = -h; d < w + h; d += 16 * u) { c.beginPath(); c.moveTo(x + d, y + h); c.lineTo(x + d + h, y); c.stroke(); }
+    c.restore();
+  }
+}
+/** Ink for text on a card in that state: [main text, soft text]. */
+function uiInk(state) {
+  return state === 'on' ? [UI_INK, 'rgba(11,11,13,0.7)'] : state === 'accent' ? [uiTheme().on, rgba(uiTheme().on === UI_INK ? '#0b0b0d' : '#ffffff', 0.75)]
+    : state === 'locked' ? ['rgba(255,255,255,0.45)', 'rgba(255,255,255,0.35)'] : [UI_WHITE, 'rgba(255,255,255,0.7)'];
+}
+/** A screen title: huge tilted words on a black slab, top left, with a tag under it. */
+function uiHeader(c, title, sub, y, enterK = 1) {
+  const u = L.u, T = uiTheme(), W = L.W, sz = 44 * u, e = ease(enterK);
+  c.save(); c.translate(-(1 - e) * W * 0.6, 0);
+  c.fillStyle = UI_INK; slant(c, -20 * u, y - sz * 0.62, W * 0.78, sz * 1.22, -sz * 0.16); c.fill();
+  c.fillStyle = T.main; slant(c, -20 * u, y + sz * 0.6, W * 0.62, 4 * u, -2 * u); c.fill();
+  headText(c, title, 96 * u, y, sz, { ang: -0.05, color: UI_WHITE, shadow: T.deep, spacing: 1 * u });
+  if (sub) uiTag(c, sub, 100 * u, y + sz * 0.92, 10 * u, { ang: -0.05, bg: UI_WHITE, color: UI_INK });
+  c.restore();
+}
+/** The ◂ back chip, top left. */
+function uiBack(c, id, label, x, y, onTap) {
+  const u = L.u, w = 70 * u, h = 30 * u, pr = S.pressed === id;
+  c.save(); if (pr) c.translate(2 * u, 2 * u);
+  c.fillStyle = 'rgba(0,0,0,0.45)'; slant(c, x + 3 * u, y + 3 * u, w, h, 5 * u); c.fill();
+  c.fillStyle = pr ? uiTheme().main : UI_WHITE; slant(c, x, y, w, h, 5 * u); c.fill();
+  headText(c, '◂ ' + label, x + w / 2, y + h / 2 + 1 * u, 13 * u, { align: 'center', color: UI_INK, spacing: 1 * u });
+  c.restore();
+  S.buttons.push({ id, r: [x - 6 * u, y - 6 * u, w + 12 * u, h + 12 * u], fn: onTap });
+}
+/** A white padlock with a black outline. */
+function uiLock(c, x, y, s) {
+  c.save(); c.translate(x, y);
+  c.lineWidth = s * 0.32; c.strokeStyle = UI_INK; c.beginPath(); c.arc(0, -s * 0.3, s * 0.48, Math.PI, 0); c.stroke();
+  c.lineWidth = s * 0.18; c.strokeStyle = UI_WHITE; c.beginPath(); c.arc(0, -s * 0.3, s * 0.48, Math.PI, 0); c.stroke();
+  c.fillStyle = UI_INK; c.fillRect(-s * 0.82, -s * 0.38, s * 1.64, s * 1.3);
+  c.fillStyle = UI_WHITE; c.fillRect(-s * 0.7, -s * 0.26, s * 1.4, s * 1.06);
+  c.fillStyle = UI_INK; c.beginPath(); c.arc(0, s * 0.18, s * 0.16, 0, Math.PI * 2); c.fill(); c.fillRect(-s * 0.06, s * 0.2, s * 0.12, s * 0.36);
+  c.restore();
+}
+/** A short message strip near the bottom (after a tap): black, slanted, with a coloured edge when good. */
+function uiPop(c, pop) {
+  if (!pop || S.now - pop.t0 > 2.6) return;
+  const u = L.u, W = L.W, T = uiTheme(), a = Math.min(1, (2.6 - (S.now - pop.t0)) * 3, (S.now - pop.t0) * 8), y = L.H - L.safeBottom - 64 * u;
+  c.save(); c.globalAlpha = a;
+  c.font = `700 ${14 * u}px ${F_HEAD}`; const w = Math.min(W - 24 * u, c.measureText(pop.text).width + 44 * u);
+  c.fillStyle = pop.good ? T.main : UI_WHITE; slant(c, W / 2 - w / 2 + 5 * u, y - 18 * u + 5 * u, w, 36 * u, 7 * u); c.fill();
+  c.fillStyle = UI_INK; slant(c, W / 2 - w / 2, y - 18 * u, w, 36 * u, 7 * u); c.fill();
+  headText(c, pop.text, W / 2, y + 1 * u, 14 * u, { align: 'center', color: UI_WHITE, spacing: 0.5 * u });
+  c.restore();
+}
+/** Strength pips: n of 4 slanted bars filled. */
+function uiPips(c, x, y, n, total, onColor, offColor) {
+  const u = L.u;
+  for (let k = 0; k < total; k++) { c.fillStyle = k < n ? onColor : offColor; slant(c, x + k * 13 * u, y - (5 + k * 2) * u, 9 * u, (10 + k * 4) * u, 2 * u); c.fill(); }
 }

@@ -112,8 +112,15 @@ hexagons). Being rolled out screen by screen:
    The menu is a staircase of slanted bars sliding in one after another: CONTINUE (when a game is saved; the main
    action, in white), CAMPAIGN, VS COMPUTER, PASS & PLAY, STYLE. Unbuilt games show a COMING SOON stamp instead.
    Settings are four slanted chips along the bottom (SOUND, MUSIC, BUZZ, FLIP; white when on).
-2. Next: the VS COMPUTER panel, the campaign map, STYLE, the lesson screens, the in-game buttons and plates, and
-   the win / lose shows.
+2. **VS COMPUTER and STYLE** ✔. VS COMPUTER is a full-height black panel that slashes in from the right over the
+   title, edged with the game's colour and a white stripe: VS (in the game's colour) COMPUTER, slanted side cards
+   (the picked one white with a coloured hard shadow), the four levels as a staircase of bars with strength pips
+   and the piece set each one gives, and a big PLAY ▶ bar in the game's colour. STYLE sits on the game's colour
+   background: a STYLE heading slab, a ◂ MENU chip, slanted tabs, board cards in a staggered 2 x 2, piece sets and
+   tracks as staircases (equipped = white card; locked = hatched dark card with a padlock), and messages as a
+   slanted strip at the bottom. Shared parts in ui.js: `uiCard`, `uiInk`, `uiHeader`, `uiBack`, `uiLock`, `uiPop`,
+   `uiPips`; `uiButton` also has an `accent` look (the game's colour).
+3. Next: the campaign map, the lesson screens, the in-game buttons and plates, and the win / lose shows.
 
 ## How it plays
 - **Music:** three original tracks. **Study Hall** (76 bpm lo-fi: swung soft beat, warm electric-piano chords, a
