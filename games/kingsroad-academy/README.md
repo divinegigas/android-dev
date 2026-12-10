@@ -123,15 +123,20 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   Pupil; win by checkmate. HINT asks a quick 3-move search for a good move and shows it with an arrow; UNDO and
   HINT each cost a slip; losing or drawing offers TRY AGAIN; winning shows FINISH ★, then LESSON COMPLETE with
   "FIRST VICTORY!").
-- **Tier 2 lessons (guided puzzles):** real positions with both kings. Each lesson explains one trick with a
-  diagram (red arrows draw in to show lines of attack), then 2–4 puzzles; the other side answers with scripted
-  replies, and multi-move puzzles continue from the same position. 7 Piece Values (pawn 1, knight 3, bishop 3,
-  rook 5, queen 9; take what's unguarded, trade up) · 8 The Fork · 9 The Pin · 10 The Skewer · 11 Discovered
-  Attack · 12 Mating Patterns (kiss of death, rook + knight corner, long diagonal, smothered mate) · 13 Remove the
-  Guard · 14 Mate in Two (rook ladder, queen sacrifice on the back rank, smothered mate) · 15 **The Review Set**
-  (boss: five puzzles, one of each trick; "TACTICS MASTERED!"; completes Tier 2 and unlocks Neon Arcade). Every
-  puzzle is engine-checked (`tools/test/puzzle-check.js`). A wrong move that happens to give check slides back
-  without the CHECK! fanfare.
+- **Tier 2 lessons (guided puzzles):** every lesson has three parts, named in the header instead of STEP N OF M
+  (the step field `part`): **THE LESSON** (the idea explained on a diagram; red arrows draw in to show lines of
+  attack), a **WARM-UP** (a bare, guided position: the trick with nothing else in the way), then **SITUATIONS**
+  (2–3 positions from real games, full of pieces, where you have to spot the trick yourself; each is announced
+  with a banner, e.g. SITUATION 2). The other side answers with scripted replies; multi-move puzzles continue from
+  the same position. 7 Piece Values (pawn 1, knight 3, bishop 3, rook 5, queen 9; punish a greedy knight, win the
+  exchange) · 8 The Fork (knight fork of queen and rook, pawn fork, queen fork with check) · 9 The Pin (a pinned
+  knight attacked by a pawn, pinning the queen to the king, a pinned "guard") · 10 The Skewer (rook, bishop and
+  queen skewers in endings) · 11 Discovered Attack (a real opening trap, a bishop sacrifice with check) · 12
+  Mating Patterns (back rank, long diagonal, smothered mate) · 13 Remove the Guard (win a piece, then a mate) ·
+  14 Mate in Two (rook ladder, queen sacrifice on the back rank, the smothered-mate combination) · 15 **The Review
+  Set** (boss: five puzzles, one of each trick; "TACTICS MASTERED!"; completes Tier 2 and unlocks Neon Arcade).
+  Every puzzle is engine-checked (`tools/test/puzzle-check.js`). A wrong move that happens to give check slides
+  back without the CHECK! fanfare.
 - **Campaign map:** CAMPAIGN on the title (its line shows your stars and the next lesson) opens a winding path
   through the 20 lessons: three tier banners (Basics, Guided Puzzles, Challenges) with stars per tier, then the
   lessons. Finished lessons are gold with their stars; the next one to play bounces and glows; locked ones show a

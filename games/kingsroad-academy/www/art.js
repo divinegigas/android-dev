@@ -773,6 +773,9 @@ function enterLessonStep(fresh) {
     });
   }
   if (run.kind === 'game') { sfx('castle', 0.8); maybeStartAI(); }
+  // a new real-game situation gets announced
+  const own = run.step.part;
+  if (own && /^SITUATION/.test(own)) { showToast(own.replace(/ OF \d+$/, ''), PAL.goldLight); sfx('tick'); }
 }
 function advanceLesson() {
   const run = S.lesson.run, fresh = run.next();
@@ -1776,7 +1779,7 @@ function drawLessonUI(c) {
   const Ls = S.lesson, run = Ls.run, u = L.u, W = L.W, n = run.def.steps.length;
   // progress: one gem per step
   const py = L.plateTop + 30 * u, gap = Math.min(28 * u, (L.bw - 40 * u) / n), gx = W / 2 - gap * (n - 1) / 2;
-  text(c, `STEP ${Math.min(run.i + 1, n)} OF ${n}`, W / 2, L.plateTop + 10 * u, 10 * u, { font: F_UI, weight: 600, color: 'rgba(227,181,90,0.85)', spacing: 2 * u });
+  text(c, run.part || `STEP ${Math.min(run.i + 1, n)} OF ${n}`, W / 2, L.plateTop + 10 * u, 10 * u, { font: F_UI, weight: 600, color: 'rgba(227,181,90,0.85)', spacing: 2 * u });
   c.strokeStyle = 'rgba(227,181,90,0.35)'; c.lineWidth = 2 * u;
   c.beginPath(); c.moveTo(gx, py); c.lineTo(gx + gap * (n - 1), py); c.stroke();
   for (let k = 0; k < n; k++) {

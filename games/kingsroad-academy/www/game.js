@@ -176,6 +176,8 @@ class LessonRun {
   /** 'read' (tap CONTINUE), 'move' (one right move), 'goal' (play until the goal is met) or 'game' (a real game
    *  against the computer, won by checkmate). */
   get kind() { const st = this.step; return st.game !== undefined ? 'game' : st.expect ? 'move' : st.goal ? 'goal' : 'read'; }
+  /** The header label: the nearest `part` at or before this step (null: show STEP N OF M). */
+  get part() { for (let j = this.i; j >= 0; j--) if (this.def.steps[j].part) return this.def.steps[j].part; return null; }
   get stars() { return this.slips === 0 ? 3 : this.slips <= 2 ? 2 : 1; }
   /** Moves on to the next step (or finishes). Returns true when the position changed to a new one. */
   next() {

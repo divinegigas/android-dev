@@ -43,10 +43,12 @@ const fs = require('fs');
         await K(() => KINGSROAD.button('l_continue')); await wait(0.1); continue;
       }
       if (firstMove) { await wait(1.2); await shot(`u_${st.id}_b_puzzle`); firstMove = false; }
+      const part = await K(() => KINGSROAD.S.lesson.run.step.part || '');
+      if (part.startsWith('SITUATION')) { await wait(0.3); await shot(`u_${st.id}_s${part.split(' ')[1]}`); }
       // lesson 8: a wrong move first (taken back), then a HINT in lesson 9
       if (li === 7 && st.i === 3) {
-        await K(() => KINGSROAD.move('d5f6')); await wait(0.3); await shot('u_c08_wrong');
-        await wait(1); check(await K(() => KINGSROAD.S.session.pos.pieceAt(Chess.grid.cellOf('d5')) === 'N' && KINGSROAD.S.lesson.phase === 'play'), 'wrong move taken back');
+        await K(() => KINGSROAD.move('b5d6')); await wait(0.3); await shot('u_c08_wrong');
+        await wait(1); check(await K(() => KINGSROAD.S.session.pos.pieceAt(Chess.grid.cellOf('b5')) === 'N' && KINGSROAD.S.lesson.phase === 'play'), 'wrong move taken back');
       }
       if (li === 8 && st.i === 3) {
         await K(() => KINGSROAD.lessonHint()); await wait(0.4); await shot('u_c09_hint');

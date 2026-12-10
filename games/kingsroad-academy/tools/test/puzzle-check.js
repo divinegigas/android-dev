@@ -70,7 +70,8 @@ for (const def of LESSONS.chess) {
     }
     // a move step
     const e = st.expect;
-    if (Array.isArray(e)) for (const id of e) if (!s.legal().some(m => s.pos.moveId(m) === id)) err(where, `expected move ${id} is illegal`);
+    // a list may hold answers for several earlier choices (d4e5 or f4e5): at least one must be legal
+    if (Array.isArray(e) && !e.some(id => s.legal().some(m => s.pos.moveId(m) === id))) err(where, `no expected move is legal (${e.join(' ')})`);
     const answers = s.legal().map(m => s.pos.moveId(m)).filter(id => { s.play(id); const y = run.matches(id); s.undo(); return y; });
     if (!answers.length) { err(where, 'no move completes this step'); ok = false; break; }
     if (tactics) {
