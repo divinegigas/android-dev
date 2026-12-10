@@ -645,4 +645,32 @@ test('Mount Olympus twist: Gods\' Favour blesses each regular spin (Zeus: WILD r
   const sv = Game.load(JSON.parse(JSON.stringify(gp.toSave()))); assert.strictEqual(sv.favour, 'athena');
 });
 
+test('Halls of Asgard twist: Frozen Reels hold their symbol, grow a prize, and shatter after 3 touching matches', () => {
+  const { Game, CFG, REEL_CELLS, NREELS } = G;
+  // frost freezes a reel on some regular spins (Asgard only)
+  let froze = 0; for (let seed = 1; seed <= 60; seed++) { const g = new Game(seed, 'asgard'); g.spin(); if (g.board.reels.some(r => r.ice > 0)) froze++; }
+  assert.ok(froze > 10 && froze < 50, 'froze ' + froze + ' of 60');
+  for (let seed = 1; seed <= 20; seed++) { const g = new Game(seed, 'egypt'); g.spin(); assert.ok(!g.board.reels.some(r => r.ice > 0)); }
+  // a frozen reel is held through a spin and its prize doubles
+  const g = new Game(3, 'asgard'), r = g.board.reels[6];
+  Object.assign(r, { ice: CFG.frostStart, iceSpins: 0, cracks: 0, sym: 2 });
+  const sp = g.spin(); assert.strictEqual(r.sym, 2); assert.ok(sp.phases[0].reels[6].held && sp.phases[0].reels[6].frozen);
+  if (!sp.run) assert.strictEqual(r.ice, CFG.frostStart * CFG.frostSpinMult);
+  // each move grows it; a refused swap doesn't
+  const ice0 = r.ice;
+  g.frostMove(); assert.strictEqual(r.ice, ice0 + CFG.frostPerMove);
+  // matches touching it (inside, or a neighbouring cell) crack it; the last crack shatters it: prize, re-spin
+  const inside = REEL_CELLS[6][0], next = G.around(REEL_CELLS[6][1]).find(i => G.reelOf(i) !== 6);
+  let ev = g.afterClear({ groups: [{ t: 0, cells: [next] }], cleared: [], before: g.board.cells.slice() });
+  assert.deepStrictEqual(ev.cracked, [6]); assert.strictEqual(r.cracks, 1); assert.strictEqual(ev.shattered.length, 0);
+  for (let n = 1; n < CFG.frostHits; n++) ev = g.afterClear({ groups: [{ t: 0, cells: [inside] }], cleared: [], before: g.board.cells.slice() });
+  assert.strictEqual(ev.shattered.length, 1); assert.strictEqual(ev.shattered[0].points, ice0 + CFG.frostPerMove);
+  assert.ok(ev.points >= ev.shattered[0].points); assert.ok(!(r.ice > 0)); assert.ok(ev.respins.some(x => x.k === 6));
+  // a match far away doesn't touch it; the save keeps the ice
+  const h = new Game(4, 'asgard'); Object.assign(h.board.reels[14], { ice: 900, cracks: 1 });
+  ev = h.afterClear({ groups: [{ t: 0, cells: [REEL_CELLS[0][0]] }], cleared: [], before: h.board.cells.slice() });
+  assert.strictEqual(ev.cracked.length + ev.shattered.length, 0);
+  const sv = Game.load(JSON.parse(JSON.stringify(h.toSave()))); assert.strictEqual(sv.board.reels[14].ice, 900); assert.strictEqual(sv.board.reels[14].cracks, 1);
+});
+
 console.log(`\n${passed} tests passed`);

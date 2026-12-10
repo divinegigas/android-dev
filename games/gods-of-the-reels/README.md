@@ -34,7 +34,8 @@ synthesized in code.
 7. **Two more tables**: the Palace of Four Kings (unlocked by scoring 40,000 in Asgard) and the Sakura Shrine
    (unlocked by scoring 50,000 at the Palace). Five tables on a compact table screen. ← **done**
 8. **Table twists**, one table at a time (the owner's picks): Temple of Ra = the Cursed Sarcophagus ← **done**;
-   Olympus = Gods' Favour (pick a god's gift before each spin) ← **done (this step)**; Asgard = Frozen Reels; Palace of Four Kings =
+   Olympus = Gods' Favour (pick a god's gift before each spin) ← **done**; Asgard = Frozen Reels ← **done (this
+   step)**; Palace of Four Kings =
    the Four Kings (lock the four corner reels) + Lucky 8s; Sakura Shrine = Blossom Season.
 
 ## How it plays right now (step 1)
@@ -161,6 +162,16 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 - Balance (simulated, random play, Olympus): with no blessing the average game is about 26k; Zeus about 42k,
   Poseidon about 37k, Athena about 37k, so each god is worth roughly the same and the choice is about style. Scoring
   30,000 on Olympus (to open Asgard) goes from about 31% of games to about 50%.
+- **Halls of Asgard: Frozen Reels.** Half of regular spins (`frostChance`) freeze a reel as it lands (one at a time,
+  never a pomegranate-style scatter, a locked or a WILD reel): a sheet of ice, frost in the corners, **FROZEN** tag and
+  an **ICE PRIZE** tag. A frozen reel keeps its symbol through spins and free spin runs (no meter, pips or WILD).
+  The prize starts at 1,000, grows +200 with every move you make, and **doubles** every regular spin it survives (up
+  to 20,000). Each match touching the reel (a matched cell inside it or right next to it) **cracks** the ice (a crack
+  spreads from the middle); the 3rd crack (`frostHits`) **SHATTERS** it: shards, coins, the prize pays, and the reel
+  re-spins. Ice still frozen when the game ends is lost: break it now, or let it grow?
+- Balance (simulated, random play): about 1.5 frozen and 1.3 shattered a game, average prize about 3,800, about 1 game
+  in 5 ends with ice unbroken; the average game rises from about 26k to about 30k. (Shattering on the first touch broke
+  it within a few moves for about 1,100.)
 
 ## Title screen, table select and count-in (step 5)
 - The app opens on the **title screen**: the logo floating over the turning rays of Ra's sun disk, the gods' symbols
@@ -254,6 +265,7 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 | RISING SUN: points for a column of 3 Ra sun disks (`risingSunPoints`) | 1,000 |
 | Temple of Ra twist: seals to break / most sealed at once (`curseSeals`, `curseMax`) | 3 / 1 |
 | Sarcophagus prize odds: points / special / +1 SPIN (`curseGifts`), points (`cursePoints`) | 55 / 33 / 12, 1,000 × opened (max ×5) |
+| Asgard twist: freeze chance / start / per move / per spin / cap / cracks (`frost*`) | 50%, 1,000, +200, ×2, 20,000, 3 |
 | Olympus twist: Zeus's WILD reels (`zeusBolts`), Poseidon's tide odds (`tideOdds`), Athena's moves (`athenaMoves`) | 2, ×3, +2 |
 | Free spin run: multiplier start, step per winning spin (`freeSpinMult`, `runMultStep`); special per line length (`runGifts`) | ×2, +1; 3: POWER, 4: CROSS, 5: WILD ORB |
 | Treasure of Ra: what it creates (`jackpotGives`), points (`jackpotPoints`, × level) | 3 POWER, 2 CROSS, 1 ORB; 1,500 |

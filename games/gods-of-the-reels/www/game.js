@@ -90,6 +90,17 @@ const CFG = {
   zeusBolts: 2,          // Zeus: reels struck
   tideOdds: 3,           // Poseidon: that symbol's odds on the board are multiplied by this until the next spin
   athenaMoves: 2,        // Athena: extra moves
+  // HALLS OF ASGARD, Frozen Reels: frost can freeze a reel as it lands. A frozen reel keeps its symbol (it never
+  // re-spins) and holds an ICE PRIZE that grows with every move you make and doubles every spin it survives.
+  // Each match touching the reel (inside it or right next to it) CRACKS the ice; the last crack SHATTERS it: the prize
+  // pays and the reel re-spins. Ice still frozen when the game ends is lost (the gamble: break it now, or let it grow?)
+  frostChance: 0.5,      // chance a regular spin freezes a reel
+  frostMax: 1,           // most frozen at once
+  frostStart: 1000,      // the prize when it freezes
+  frostPerMove: 200,     // added for every move you make while it's frozen
+  frostSpinMult: 2,      // the prize is multiplied by this each spin it survives ...
+  frostCap: 20000,       // ... up to this
+  frostHits: 3,          // cracks to shatter it (with 1 it broke within a few moves, for tiny prizes)
 
   // ---- REEL FRENZY: one move whose clears re-spin this many reels is a frenzy; each re-spun reel pays a bonus
   frenzyAt: 4,
@@ -610,10 +621,10 @@ class Game {
     this.spinFree = free; this.spins++;
     this.stuck = false;
     const reels = b.reels.map((r, k) => {
-      const from = this.effSym(k), held = r.locked || r.curse > 0;
+      const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0;
       r.wild = false; r.charge = 0; r.locked = false;
       if (!held) r.sym = this.rollReel();
-      return { k, from, to: r.sym, held, sealed: r.curse > 0 };
+      return { k, from, to: r.sym, held, sealed: r.curse > 0, frozen: r.ice > 0 };
     });
     if (favour === 'poseidon') this.tide = b.tide = this.tideSym();
     b.deal(); b.tide = -1; // the tide shapes the fresh board only (refills are normal, or cascades never end)
@@ -628,7 +639,8 @@ class Game {
     const wins = this.payLines(), scatter = this.checkScatter(), sun = this.risingSuns();
     const points = wins.reduce((t, w) => t + w.pay, 0) + sun.points;
     const seals = this.sealSarcophagi(scatter, b.reels.map((_, k) => k));
-    if (wins.length || scatter || sun.cols.length || seals.sealed.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, sealed: seals.sealed, unsealed: seals.unsealed, after: this.reelsSnapshot() });
+    const frost = this.frostSpin(free);
+    if (wins.length || scatter || sun.cols.length || seals.sealed.length || frost.frozen.length || frost.grown.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, sealed: seals.sealed, unsealed: seals.unsealed, frozen: frost.frozen, grown: frost.grown, after: this.reelsSnapshot() });
     this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
     const out = { phases, points, free, total: points };
     if (this.freeSpins > 0) this.addRun(out);
@@ -667,7 +679,7 @@ class Game {
       this.freeSpins--; n++; this.spins++;
       const before = b.cells.slice();
       const reels = b.reels.map((r, k) => {
-        const from = this.effSym(k), held = r.locked || r.curse > 0;
+        const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0;
         r.wild = false; r.charge = 0; r.locked = false; r.meter = 0;
         if (!held) r.sym = this.rollReel();
         return { k, from, to: r.sym, held };
@@ -732,6 +744,30 @@ class Game {
     return ph;
   }
 
+  // ---------------------------------------------------------------- Frozen Reels (Halls of Asgard)
+  /** After a regular spin lands: frozen reels that survived double their prize; frost may freeze a new reel. */
+  frostSpin(free) {
+    const out = { frozen: [], grown: [] }, reels = this.board.reels;
+    if (this.table !== 'asgard' || free) return out;
+    reels.forEach((r, k) => { if (r.ice > 0) { const from = r.ice; r.ice = Math.min(CFG.frostCap, Math.round(r.ice * CFG.frostSpinMult)); r.iceSpins = (r.iceSpins || 0) + 1; out.grown.push({ k, from, to: r.ice }); } });
+    if (reels.filter(r => r.ice > 0).length < CFG.frostMax && this.rng() < CFG.frostChance) {
+      const pool = []; reels.forEach((r, k) => { if (!(r.ice > 0) && !r.locked && !r.wild && !(r.curse > 0) && r.sym < NREG) pool.push(k); });
+      if (pool.length) { const k = pool[(this.rng() * pool.length) | 0], r = reels[k]; r.ice = CFG.frostStart; r.iceSpins = 0; r.cracks = 0; r.meter = 0; r.charge = 0; out.frozen.push(k); }
+    }
+    return out;
+  }
+  /** Each move you make, every frozen reel's prize grows. */
+  frostMove() {
+    for (const r of this.board.reels) if (r.ice > 0) r.ice = Math.min(CFG.frostCap, r.ice + CFG.frostPerMove);
+  }
+  /** Frozen reels a clear touched: a matched cell inside the reel or right next to it. */
+  frostHits(groups) {
+    const hit = new Set(), reels = this.board.reels;
+    for (const g of groups) for (const i of g.cells) for (const j of [i, ...around(i)]) { const k = reelOf(j); if (reels[k].ice > 0) hit.add(k); }
+    this.cracked = [...hit];
+    return this.cracked.filter(k => { const r = reels[k]; r.cracks = (r.cracks || 0) + 1; return r.cracks >= CFG.frostHits; });
+  }
+
   // ---------------------------------------------------------------- the Cursed Sarcophagus (Temple of Ra)
   /** After reels land: free spins open every sealed sarcophagus; otherwise newly landed sarcophagi are sealed. */
   sealSarcophagi(scatter, landed) {
@@ -781,7 +817,7 @@ class Game {
     const ev = { kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins: [], scatter: null, points: 0 };
     for (const g of ph.groups) for (const i of g.cells) {
       const p = ph.before[i];
-      if (p && p.s === WILD && p.sp !== ORB) { const k = reelOf(i), r = b.reels[k]; if (!r.wild && !r.curse) { r.wild = true; r.meter = 0; ev.wilds.push(k); } }
+      if (p && p.s === WILD && p.sp !== ORB) { const k = reelOf(i), r = b.reels[k]; if (!r.wild && !r.curse && !r.ice) { r.wild = true; r.meter = 0; ev.wilds.push(k); } }
     }
     // the Cursed Sarcophagus: each match inside a sealed reel breaks a seal; the last one opens it (prize, then it re-spins)
     ev.seals = []; ev.opened = [];
@@ -792,11 +828,14 @@ class Game {
       if (r.curse === 0) openedNow.push(k);
     }
     for (const k of openedNow) ev.opened.push(this.openSarcophagus(k));
+    // Frozen Reels: a match touching a frozen reel shatters it: its prize pays and the reel re-spins
+    ev.shattered = this.frostHits(ph.groups).map(k => { const r = b.reels[k], o = { k, points: r.ice, spins: r.iceSpins || 0 }; r.ice = 0; r.iceSpins = 0; return o; });
+    const thawed = ev.shattered.map(o => o.k); ev.cracked = this.cracked.filter(k => !thawed.includes(k));
     for (const g of ph.groups) {
       if (g.t === WILD) continue;
       for (const k of new Set(g.cells.map(reelOf))) {
         const r = b.reels[k];
-        if (r.locked || r.wild || r.curse || r.sym !== g.t) continue;
+        if (r.locked || r.wild || r.curse || r.ice || thawed.includes(k) || r.sym !== g.t) continue;
         r.charge++; ev.charges.push(k);
         if (r.charge >= CFG.lockCharge) { r.charge = 0; r.locked = true; r.meter = 0; ev.locks.push(k); }
       }
@@ -805,11 +844,11 @@ class Game {
     for (const c of ph.cleared) count[reelOf(c.i)]++;
     for (let k = 0; k < NREELS; k++) {
       const r = b.reels[k];
-      if (!count[k] || r.locked || r.wild || r.curse || openedNow.includes(k)) continue;
+      if (!count[k] || r.locked || r.wild || r.curse || r.ice || openedNow.includes(k) || thawed.includes(k)) continue;
       r.meter += count[k];
       if (r.meter >= CFG.respinMeter) { r.meter = 0; const from = r.sym; r.sym = this.rollReel(); ev.respins.push({ k, from, to: r.sym }); }
     }
-    for (const o of ev.opened) { const r = b.reels[o.k], from = r.sym; r.sym = this.rollReel(); r.meter = 0; ev.respins.push({ k: o.k, from, to: r.sym }); }
+    for (const o of [...ev.opened, ...ev.shattered]) { const r = b.reels[o.k], from = r.sym; r.sym = this.rollReel(); r.meter = 0; ev.respins.push({ k: o.k, from, to: r.sym }); }
     if (ev.respins.length || ev.wilds.length) {
       ev.wins = this.payLines(); ev.scatter = this.checkScatter();
       const sun = this.risingSuns(); ev.suns = sun.cols; ev.sunPoints = sun.points;
@@ -818,6 +857,7 @@ class Game {
       const seals = this.sealSarcophagi(ev.scatter, ev.respins.map(x => x.k)); ev.sealed = seals.sealed; ev.unsealed = seals.unsealed;
     }
     for (const o of ev.opened) ev.points += o.points;
+    for (const o of ev.shattered) ev.points += o.points;
     ev.after = this.reelsSnapshot();
     return ev;
   }
@@ -830,8 +870,10 @@ class Game {
   move(a, b) {
     if (this.over || this.movesLeft <= 0 || this.stuck) return { ok: false, phases: [], points: 0, chain: 0, refused: true };
     const pa = this.board.cells[a], pb = this.board.cells[b];
+    const ice = this.board.reels.map(x => x.ice);
+    this.frostMove(); // the ice grows with every move you make (before the clears, so a shatter pays the grown prize)
     const r = this.board.swap(a, b);
-    if (!r.ok) return r;
+    if (!r.ok) { this.board.reels.forEach((x, k) => { x.ice = ice[k]; }); return r; } // no move made: no growth
     this.moves++; this.movesLeft--; this.score += r.points;
     if (this.pendingGifts.length) { const gp = this.giftPhase(); if (gp) r.phases.push(gp); }
     this.bestChain = Math.max(this.bestChain, r.chain);

@@ -97,6 +97,12 @@ const THEMES = {
     ],
     symNames: ['Rune Stone', 'Frost Crystal', 'Raven', 'Battle Axe', 'Round Shield', 'Winged Helm', 'Longship', 'Storm Hammer (WILD)', 'Bifrost Gem (SCATTER)'],
     wildWord: 'a storm hammer', scatterWord: 'Bifrost gem', jackpot: 'HOARD OF THE ALLFATHER', column: 'THUNDER ROLLS!',
+    twist: ['TABLE TWIST: FROZEN REELS', 'Frost freezes a reel: its ICE PRIZE grows every move, ×2 every spin.', 'Match touching it 3× to crack the ice and SHATTER it: the prize pays!'],
+    intro: { name: 'FROZEN REELS', art: 'frozen', lines: [
+      'Frost can freeze a reel as it lands. Its ICE PRIZE',
+      'grows with every move and DOUBLES every spin.',
+      'Each match touching it cracks the ice: 3 shatter it.',
+      'Smash it now, or let it grow? Leftover ice melts!'] },
     sky: ['#020812', '#06203a', '#0a4a5a', '#1a6a6a', '#2a3a5a'], hill: '#0e2030', ground: '#081420', scenery: 'mountains',
     dawn: ['#020a1a', '#0a3a5a', '#20a0a0', '#a0ffe0'], burst: '#7affe0',
     board: ['#04141c', '#0e3a4a', '#16506a'], band: ['#1a1a24', '#3a3a4a', '#1a1a24'], gem: '#40d0f0',
@@ -169,7 +175,7 @@ const S = {
   spinA: [],                             // per reel: a spin animation in progress { t0, dur, from, to, mini }
   meterShown: new Array(NREELS).fill(0), // meters fill smoothly
   pipFx: new Array(NREELS).fill(-10), lockFx: new Array(NREELS).fill(-10), sealFx: new Array(NREELS).fill(-10),
-  bolts: [], tideHit: {}, flash: 0, favFx: null, favShow: null, lastGod: null, // Gods' Favour (Mount Olympus)
+  iceFx: new Array(NREELS).fill(-10), iceGrowFx: new Array(NREELS).fill(-10), bolts: [], tideHit: {}, flash: 0, favFx: null, favShow: null, lastGod: null, // Gods' Favour (Mount Olympus)
   winShow: null,                         // payline wins being celebrated { wins, t0, points }
   timers: [],                            // things to do a little later { at, fn }
   overlay: null,                         // null | 'pays' | 'over'
@@ -1167,16 +1173,64 @@ function drawSealed(k, x, y, rw, rh, left) {
   }
   ctx.restore();
 }
+/** A frozen reel (Halls of Asgard): a sheet of ice over it, frost in the corners, cracks, and its growing ICE PRIZE. */
+function drawFrozen(k, x, y, rw, rh, r) {
+  const u = L.u, f = k >= 0 ? S.now - S.iceFx[k] : 9, jig = f >= 0 && f < 0.35 ? Math.sin(f * 70) * 3 * u * (1 - f / 0.35) : 0;
+  ctx.save(); ctx.translate(jig, 0);
+  ctx.fillStyle = lin(ctx, x, y, x + rw, y + rh, ['rgba(200,240,255,0.42)', 'rgba(120,190,240,0.22)', 'rgba(220,250,255,0.4)']); ctx.fillRect(x, y, rw, rh);
+  // a glint sweeping across the ice
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, rw, rh); ctx.clip();
+  const gx = x - rw + ((S.now * 0.35 + k * 0.17) % 1.4) * rw * 2.2;
+  ctx.fillStyle = lin(ctx, gx, y, gx + rw * 0.5, y + rh * 0.3, ['rgba(255,255,255,0)', 'rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']);
+  ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + rw * 0.3, y); ctx.lineTo(gx + rw * 0.3 + rh * 0.5, y + rh); ctx.lineTo(gx + rh * 0.5, y + rh); ctx.fill();
+  // frost crystals growing in from the corners
+  ctx.strokeStyle = 'rgba(240,252,255,0.85)'; ctx.lineWidth = 1.3 * u; ctx.lineCap = 'round';
+  for (const [cx0, cy0, sx, sy] of [[x, y, 1, 1], [x + rw, y, -1, 1], [x, y + rh, 1, -1], [x + rw, y + rh, -1, -1]]) {
+    for (let j = 0; j < 3; j++) { const a = (0.15 + j * 0.6) * Math.PI / 4, len = (14 - j * 2) * u;
+      const ex = cx0 + sx * Math.cos(a) * len, ey = cy0 + sy * Math.sin(a) * len;
+      ctx.beginPath(); ctx.moveTo(cx0, cy0); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx0 + (ex - cx0) * 0.55, cy0 + (ey - cy0) * 0.55); ctx.lineTo(cx0 + (ex - cx0) * 0.55 + sx * 4 * u, cy0 + (ey - cy0) * 0.55 - sy * 2 * u); ctx.stroke(); }
+  }
+  // cracks: one more jagged line for each crack
+  const cracks = r.cracks || 0, ix = x + rw * 0.5, iy = y + rh * 0.42;
+  if (cracks) { // a crack spreading out from one impact point: more rays, longer, with every crack
+    const rays = [];
+    for (let c = 0; c < cracks; c++) for (let j = 0; j < 3; j++) rays.push({ a: (c * 3 + j) * 2.4 + (Math.max(0, k) % 5) * 0.7, len: (0.3 + 0.12 * c) * rh });
+    for (const [wd, col] of [[3.2, 'rgba(10,40,70,0.55)'], [1.5, 'rgba(255,255,255,0.95)']]) {
+      ctx.lineWidth = wd * u; ctx.strokeStyle = col; ctx.lineJoin = 'round';
+      for (const ray of rays) {
+        ctx.beginPath(); ctx.moveTo(ix, iy);
+        for (let j = 1; j <= 3; j++) { const f = j / 3, wob = (j < 3 ? (j % 2 ? 0.25 : -0.25) : 0); ctx.lineTo(ix + Math.cos(ray.a + wob) * ray.len * f, iy + Math.sin(ray.a + wob) * ray.len * f); }
+        ctx.stroke();
+      }
+    }
+    ctx.beginPath(); ctx.arc(ix, iy, (2 + cracks) * u, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+  }
+  ctx.restore();
+  ctx.lineWidth = 3 * u; ctx.strokeStyle = `rgba(170,230,255,${0.7 + 0.3 * Math.sin(S.now * 3 + Math.max(0, k))})`; ctx.strokeRect(x + 2 * u, y + 2 * u, rw - 4 * u, rh - 4 * u);
+  tag('FROZEN', x + rw / 2, y + 8 * u, '#2a8ad0');
+  // the prize, at the bottom, with the cracks left as little ice pips
+  const py = y + rh - 11 * u, label = '❄ ' + Math.round(r.ice).toLocaleString('en-US');
+  const gf = S.now - (S.iceGrowFx[k] || -9), pop = gf >= 0 && gf < 0.35 ? 1 + 0.35 * (1 - gf / 0.35) : 1;
+  ctx.save(); ctx.translate(x + rw / 2, py); ctx.scale(pop, pop);
+  rrect(ctx, -rw / 2 + 5 * u, -8 * u, rw - 10 * u, 16 * u, 8 * u); ctx.fillStyle = 'rgba(6,30,60,0.85)'; ctx.fill(); ctx.lineWidth = 1 * u; ctx.strokeStyle = '#bfe8ff'; ctx.stroke();
+  fitText(ctx, label, 0, 0.5 * u, 10 * u, rw - 16 * u, { font: F_UI, weight: 900, fill: '#e8f8ff' });
+  ctx.restore();
+  for (let j = 0; j < CFG.frostHits; j++) { const on = j >= cracks, px = x + rw / 2 + (j - (CFG.frostHits - 1) / 2) * 9 * u;
+    ctx.beginPath(); ctx.moveTo(px, py - 14 * u); ctx.lineTo(px + 3 * u, py - 11 * u); ctx.lineTo(px, py - 8 * u); ctx.lineTo(px - 3 * u, py - 11 * u); ctx.closePath();
+    ctx.fillStyle = on ? '#bfe8ff' : 'rgba(60,80,100,0.6)'; ctx.fill(); }
+  ctx.restore();
+}
 /** Over the pieces: meters, lock pips, locks, wild tags, the reel being chased, and payline wins. */
 function drawReelOverlays() {
   const u = L.u, rw = REEL_W * L.cs, rh = REEL_H * L.cs, ph = S.ph;
   for (let k = 0; k < NREELS; k++) {
     const x = reelX(k), y = reelY(k), r = S.rv[k];
     // re-spin meter: segments along the bottom edge (the lock pips sit at its right end)
-    const pips = !r.locked && !r.wild && !r.curse && r.sym < NREG, pipW = pips ? 23 * u : 0;
+    const pips = !r.locked && !r.wild && !r.curse && !r.ice && r.sym < NREG, pipW = pips ? 23 * u : 0;
     const segs = CFG.respinMeter, gap = 1.5 * u, sw = (rw - 8 * u - pipW - gap * (segs - 1)) / segs, my = y + rh - 6 * u;
     S.meterShown[k] = lerp(S.meterShown[k], r.meter, 0.25);
-    if (!r.locked && !r.wild && !r.curse) for (let j = 0; j < segs; j++) {
+    if (!r.locked && !r.wild && !r.curse && !r.ice) for (let j = 0; j < segs; j++) {
       const f = clamp(S.meterShown[k] - j, 0, 1), sx = x + 4 * u + j * (sw + gap);
       ctx.fillStyle = 'rgba(0,0,20,0.6)'; ctx.fillRect(sx, my, sw, 3.5 * u);
       if (f > 0) { ctx.fillStyle = r.meter >= segs - 2 ? `rgba(255,${200 + 55 * Math.sin(S.now * 10) | 0},120,1)` : '#ffd34a'; ctx.fillRect(sx, my, sw * f, 3.5 * u); }
@@ -1201,7 +1255,8 @@ function drawReelOverlays() {
       tag('WILD', x + rw / 2, y + 8 * u, '#ff7a1e');
     }
     if (r.curse > 0) drawSealed(k, x, y, rw, rh, r.curse);
-    if (ph && ph.kind === 'spin' && ph.reels[k].held) tag(ph.reels[k].sealed ? 'SEALED' : 'HELD', x + rw / 2, y + rh / 2, ph.reels[k].sealed ? '#c070ff' : '#ffd34a');
+    if (r.ice > 0) drawFrozen(k, x, y, rw, rh, r);
+    if (ph && ph.kind === 'spin' && ph.reels[k].held) { const hr = ph.reels[k]; tag(hr.sealed ? 'SEALED' : hr.frozen ? 'FROZEN' : 'HELD', x + rw / 2, y + rh / 2, hr.sealed ? '#c070ff' : hr.frozen ? '#4ab8f0' : '#ffd34a'); }
   }
   // lines building up as the spin's reels land: each alive line grows across the reels in its colour
   if (ph && ph.kind === 'spin' && S.build && S.build.upto >= 1) {
@@ -1415,6 +1470,26 @@ function beginReels(ph) {
     t = Math.max(t, 0.6); sfx('lock', 0.7, 0.8); buzz([40, 40, 40]);
     ph.sealed.forEach(k => { S.sealFx[k] = S.now; floater('SEALED!', reelCX(k), reelCY(k), '#d090ff', 14, 1.4); sparkle(reelCX(k), reelCY(k), '#a040e0', 24); });
     S.sealTip = S.now;
+  }
+  if (ph.cracked && ph.cracked.length) { sfx('lock', 0.45, 1.9); buzz(15); ph.cracked.forEach(k => { S.iceFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#dff6ff', 12); floater('CRACK!', reelCX(k), reelCY(k) - L.cs * 0.6, '#bfe8ff', 11, 0.9); }); }
+  if (ph.shattered && ph.shattered.length) { // the ice shatters: shards everywhere, the prize pays, then the reel re-spins
+    t = Math.max(t, 1.1);
+    sfx('jackpot', 0.55, 1.25); sfx('lock', 0.7, 2.2); later(0.3, () => sfx('bigwin', 0.5)); buzz([40, 20, 40, 20, 140]); S.shake = Math.max(S.shake, 9 * L.u); MUSIC.duck(1.4);
+    ph.shattered.forEach(o => {
+      const x = reelCX(o.k), y = reelCY(o.k); S.reelFx[o.k] = S.now; S.hitFx[o.k] = S.now;
+      sparkle(x, y, '#dff6ff', 46); sparkle(x, y, '#6ac8ff', 30); sparkle(x, y, '#ffffff', 20); coinShower(30 + Math.min(80, o.points / 200));
+      floater('SHATTERED!', x, y - L.cs * 1.2, '#bfe8ff', 15, 1.6);
+      later(0.3, () => floater('+' + o.points.toLocaleString('en-US'), x, y, '#ffe27a', 22, 1.7));
+    });
+  }
+  if (ph.frozen && ph.frozen.length) {
+    t = Math.max(t, 0.7); sfx('lock', 0.6, 1.5); sfx('chime', 0.5, 0.75); buzz([30, 30, 30]);
+    ph.frozen.forEach(k => { S.iceFx[k] = S.now; floater('FROZEN!', reelCX(k), reelCY(k), '#bfe8ff', 15, 1.4); sparkle(reelCX(k), reelCY(k), '#dff6ff', 30); sparkle(reelCX(k), reelCY(k), '#4ab8f0', 16); });
+    S.frostTip = S.now;
+  }
+  if (ph.grown && ph.grown.length) {
+    t = Math.max(t, 0.8); sfx('charge', 0.6, 1.4); later(0.15, () => sfx('coin', 0.5, 1.3)); buzz([20, 20, 40]);
+    ph.grown.forEach(o => { S.iceGrowFx[o.k] = S.now; sparkle(reelCX(o.k), reelCY(o.k), '#bfe8ff', 24); floater('ICE ×' + CFG.frostSpinMult + '!', reelCX(o.k), reelCY(o.k) - L.cs * 0.5, '#bfe8ff', 16, 1.4); });
   }
   if (ph.unsealed && ph.unsealed.length) ph.unsealed.forEach(k => { floater('UNSEALED!', reelCX(k), reelCY(k) + L.cs, '#e0a0ff', 11, 1.2); sparkle(reelCX(k), reelCY(k), '#c070ff', 20); });
   ph.respins.forEach((r, n) => {
@@ -2078,6 +2153,7 @@ function drawHud() {
     else if (g.stuck) { prompt = 'NO MOVES ON THE BOARD · SPIN!'; loud = true; }
     else if (g.movesLeft === 0) { prompt = 'OUT OF MOVES · SPIN!'; loud = true; }
     else if (g.favour && FAVOURS[g.favour] && !S.ph) { const F = FAVOURS[g.favour]; prompt = F.name + '\'S FAVOUR · ' + (g.favour === 'poseidon' && g.tide >= 0 ? 'A TIDE OF ' + THEME.symNames[g.tide].toUpperCase() : F.short); }
+    else if (g.board.reels.some(r => r.ice > 0)) { const r = g.board.reels.find(r => r.ice > 0), left = CFG.frostHits - (r.cracks || 0); prompt = 'ICE PRIZE ' + Math.round(r.ice).toLocaleString('en-US') + ' · ' + (left > 1 ? left + ' MATCHES TOUCHING IT SHATTER IT' : 'ONE MORE CRACK SHATTERS IT!'); loud = S.now - (S.frostTip || -99) < 10; }
     else if (g.board.reels.some(r => r.curse > 0)) { prompt = 'SEALED! MATCH IN ITS REEL 3× TO OPEN IT'; loud = S.now - (S.sealTip || -99) < 10; }
   }
   const pf = S.now - S.promptFx, wob = pf < 0.4 ? Math.sin(pf * 50) * 4 * u * (1 - pf / 0.4) : 0;
@@ -2105,7 +2181,7 @@ function drawHud() {
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 8 · TABLE TWISTS: GODS\' FAVOUR', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 8 · TABLE TWISTS: FROZEN REELS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -2664,6 +2740,26 @@ function drawIntro() {
 /** A little looping picture of a table's twist, for the welcome screen. */
 function drawTwistArt(kind, x, y, n, a) {
   const u = L.u;
+  if (kind === 'frozen') { // a reel freezes, its prize climbs and doubles, three cracks, then it shatters
+    const cyc = 6, f = a % cyc, s = n, bx = x - s * 0.62, by = y - s * 0.62, bw = s * 1.24;
+    ctx.fillStyle = lin(ctx, 0, by, 0, by + bw, [THEME.tile[0], THEME.tile[1], THEME.tile[0]]); ctx.fillRect(bx, by, bw, bw);
+    ctx.lineWidth = 2 * u; ctx.strokeStyle = '#e8b440'; ctx.strokeRect(bx, by, bw, bw);
+    if (f < 4.6) {
+      ctx.drawImage(SPR.reel[3], bx, by, bw, bw);
+      const steps = [1000, 1200, 1400, 2800, 3000, 3200, 6400], val = steps[Math.min(steps.length - 1, Math.floor(f / 0.55))];
+      const cr = f < 3.3 ? 0 : f < 3.8 ? 1 : f < 4.3 ? 2 : 3;
+      if ([3.3, 3.8, 4.3].some(tt => f > tt && f < tt + 0.03)) sfx('lock', 0.3, 1.9);
+      drawFrozen(-1, bx, by, bw, bw, { ice: val, cracks: Math.min(cr, CFG.frostHits - 1) });
+      S.twistBurst = false;
+    } else {
+      const of = f - 4.6;
+      if (!S.twistBurst) { S.twistBurst = true; sparkle(x, y, '#dff6ff', 34); sparkle(x, y, '#6ac8ff', 20); sfx('bigwin', 0.25); }
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = clamp(1 - of / 1.4, 0, 1); ctx.drawImage(SPR.aura, x - s, y - s, s * 2, s * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.drawImage(SPR.reel[3], bx, by, bw, bw);
+      text(ctx, 'SHATTERED! +6,400', x, y - s * 0.2 - of * 10 * u, 14 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#06203a', strokeW: 3 * u });
+    }
+    return;
+  }
   if (kind === 'favour') { // the three gods, each taking a turn in the spotlight with their blessing
     const ids = CFG.favours, on = Math.floor(a / 1.6) % 3, f = (a % 1.6) / 1.6;
     ids.forEach((god, i) => {
@@ -2869,6 +2965,7 @@ function trySwap(a, b) {
   if (!r.ok) buzz(8);
   else { S.lastMove = r; S.hud.moves = g.movesLeft - r.bonusMoves; S.hud.meter = r.spinsEarned ? 1 : g.meter / g.meterTarget; }
   S.queue = r.phases.slice(1); startPhase(r.phases[0]);
+  if (r.ok) g.board.reels.forEach((x, k) => { if (x.ice > 0) { S.iceGrowFx[k] = S.now; floater('+' + CFG.frostPerMove, reelCX(k) + L.cs * 0.6, reelY(k) + REEL_H * L.cs - 22 * L.u, '#bfe8ff', 9, 0.8); } });
   if (r.chain >= 4) { coinShower(30 + r.chain * 10); }
   return r.ok;
 }
