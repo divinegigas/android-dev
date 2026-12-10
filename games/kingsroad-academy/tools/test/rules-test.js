@@ -419,6 +419,19 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     const restored = Session.restore(s.serialize());
     eq(restored && restored.pos.toString(), s.pos.toString(), 'a saved shogi game comes back');
   }
+  // the shogi Basics: six lessons, Tier 1, each ending in situations, every position loads
+  {
+    Object.assign(globalThis, { Shogi });
+    require(path.resolve(__dirname, '../../www/lessons-shogi.js'));
+    const L6 = LESSONS.shogi;
+    eq(L6.length, 6, 'six shogi lessons');
+    ok(L6.every((d, i) => d.id === 's0' + (i + 1) && d.tier === 1), 'shogi lessons s01-s06, all Tier 1');
+    ok(L6.every(d => d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'every shogi lesson has real-game situations');
+    ok(L6.every(d => d.steps.every(st => !st.fen || new Shogi(st.fen))), 'every shogi lesson position loads');
+    const cs = campaignState('shogi', {});
+    ok(cs.nodes[0].open && !cs.nodes[1].open && cs.nodes[5].skip, 'shogi map: lesson 1 open, the boss can be skipped to');
+    ok(campaignState('shogi', { s06: { stars: 1 } }).tiers[0].complete, 'beating the shogi boss completes its Tier 1');
+  }
   // sennichite: four times the same position is a draw; endless check loses
   {
     const s = new Session('shogi', '4k4/9/9/9/9/9/9/9/R3K4 b - 1', 'pass');

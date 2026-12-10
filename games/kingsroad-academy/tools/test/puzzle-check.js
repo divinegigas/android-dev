@@ -1,4 +1,4 @@
-// The puzzle checker: replays every chess lesson step by step and checks it can be played as written.
+// The puzzle checker: replays every chess and shogi lesson step by step and checks it can be played as written.
 //   - every fen loads; intro, expected, reply and solution moves are legal; goals are met within par
 //   - a move that gives check (and isn't mate) has a scripted reply, so the other side never "passes" in check
 // For tactics lessons (tier 2 and up), and the real-game SITUATIONS of Tier 1, the engine also checks each move
@@ -14,11 +14,13 @@ Object.assign(globalThis, require(path.resolve(__dirname, '../../www/game.js')))
 Object.assign(globalThis, require(path.resolve(__dirname, '../../www/chess.js')));
 const { AISearch } = require(path.resolve(__dirname, '../../www/ai.js'));
 require(path.resolve(__dirname, '../../www/lessons-chess.js'));
+Object.assign(globalThis, require(path.resolve(__dirname, '../../www/shogi.js')));
+require(path.resolve(__dirname, '../../www/lessons-shogi.js'));
 
 const DEPTH = 5;          // plies the engine looks ahead for each root move (plus captures to the end)
 const TOL = 60;           // centipawns: a move within this of the best counts as "as good"
 const REPLY_TOL = 150;    // a reply this much worse than the best defence gets a warning
-const only = process.argv.find(a => /^c\d\d$/.test(a));
+const only = process.argv.find(a => /^[cs]\d\d$/.test(a));
 const verbose = process.argv.includes('-v');
 
 let errors = 0, warnings = 0;
@@ -40,11 +42,45 @@ function scoreMoves(pos, depth) {
   }
   return out.sort((a, b) => b.v - a.v);
 }
+// Shogi has no engine yet: a small search that counts material (pieces on the board and in hand), two full plies
+// (your move, the reply) and then captures until things go quiet. Enough to see a free piece, a recapture or a fork.
+const SG_MATE = AI_MATE;
+function sgEval(pos) {
+  let v = 0;
+  for (let c = 0; c < 81; c++) { const p = pos.board[c]; if (p) v += (sgSide(p) === pos.turn ? 1 : -1) * SG_VALUE[sgKind(p)]; }
+  for (let k = 1; k < 8; k++) v += (pos.hand[pos.turn][k] - pos.hand[1 - pos.turn][k]) * SG_VALUE[k];
+  return v * 100;
+}
+function sgSearch(pos, depth, a, b, ply) {
+  const moves = pos.legalMoves();
+  if (!moves.length) return -SG_MATE + ply;
+  let best = -Infinity;
+  if (depth <= 0) { best = sgEval(pos); if (best >= b) return best; if (best > a) a = best; }
+  for (const m of moves) {
+    if (depth <= 0 && !m.cap) continue;
+    if (depth <= 0 && ply > 6) break;
+    pos._do(m); const v = -sgSearch(pos, depth - 1, -b, -a, ply + 1); pos._undo();
+    if (v > best) best = v;
+    if (v > a) a = v;
+    if (a >= b) break;
+  }
+  return best;
+}
+function scoreShogi(pos) {
+  const out = [];
+  for (const m of pos.legalMoves()) {
+    const id = pos.moveId(m);
+    pos._do(m); const v = -sgSearch(pos, 1, -1e9, 1e9, 1); pos._undo();
+    out.push({ id, v });
+  }
+  return out.sort((x, y) => y.v - x.v);
+}
+
 const fmt = v => Math.abs(v) > AI_MATE - 500 ? (v > 0 ? 'mate' : '-mate') : (v > 0 ? '+' : '') + v;
 
-for (const def of LESSONS.chess) {
+for (const [variant, def] of LESSONS.chess.map(d => ['chess', d]).concat(LESSONS.shogi.map(d => ['shogi', d]))) {
   if (only && def.id !== only) continue;
-  const run = new LessonRun('chess', def);
+  const V = VARIANTS[variant], run = new LessonRun(variant, def);
   let ok = true;
   while (!run.complete) {
     const st = run.step, where = `${def.id} step ${run.i + 1}:`, s = run.session;
@@ -54,8 +90,9 @@ for (const def of LESSONS.chess) {
       if (!s.legal().some(m => s.pos.moveId(m) === st.intro)) { err(where, `intro ${st.intro} is illegal`); ok = false; break; }
       s.play(st.intro); run.introDone();
     }
-    for (const sq of st.show || []) if (Chess.grid.cellOf(sq) < 0) err(where, `bad square ${sq}`);
-    for (const a of st.arrows || []) if (!/^[a-h][1-8][a-h][1-8]$/.test(a)) err(where, `bad arrow ${a}`);
+    for (const sq of st.show || []) if (V.grid.cellOf(sq) < 0) err(where, `bad square ${sq}`);
+    if (st.showMoves && V.grid.cellOf(st.showMoves) < 0) err(where, `bad showMoves ${st.showMoves}`);
+    for (const a of st.arrows || []) if (V.grid.cellOf(a.slice(0, 2)) < 0 || V.grid.cellOf(a.slice(2, 4)) < 0) err(where, `bad arrow ${a}`);
     const tactics = (def.tier >= 2 || /^SITUATION/.test(run.part || '')) && !st.free; // `free`: a teaching move, several would do
     if (run.kind === 'read') { run.next(); continue; }
     if (run.kind === 'goal') {
@@ -76,7 +113,7 @@ for (const def of LESSONS.chess) {
     const answers = s.legal().map(m => s.pos.moveId(m)).filter(id => { s.play(id); const y = run.matches(id); s.undo(); return y; });
     if (!answers.length) { err(where, 'no move completes this step'); ok = false; break; }
     if (tactics) {
-      const scores = scoreMoves(new Chess(s.pos.toString()), DEPTH);
+      const scores = variant === 'shogi' ? scoreShogi(new Shogi(s.pos.toString())) : scoreMoves(new Chess(s.pos.toString()), DEPTH);
       const best = scores[0].v, okSet = new Set(answers);
       const worstAnswer = Math.min(...scores.filter(x => okSet.has(x.id)).map(x => x.v));
       if (verbose) console.log('     ', where, 'accepted:', answers.join(' '), '|', scores.slice(0, 5).map(x => `${x.id} ${fmt(x.v)}`).join(', '));
@@ -108,7 +145,7 @@ for (const def of LESSONS.chess) {
     if (run.played(id) !== 'done') { err(where, `answer ${id} not accepted`); ok = false; break; }
     if (st.reply && !s.result) {
       if (tactics) {
-        const scores = scoreMoves(new Chess(s.pos.toString()), DEPTH - 1);
+        const scores = variant === 'shogi' ? scoreShogi(new Shogi(s.pos.toString())) : scoreMoves(new Chess(s.pos.toString()), DEPTH - 1);
         const mine = scores.find(x => x.id === st.reply);
         if (verbose) console.log('      reply:', scores.slice(0, 4).map(x => `${x.id} ${fmt(x.v)}`).join(', '));
         if (mine && !st.typical && mine.v < scores[0].v - REPLY_TOL) warn(where, `reply ${st.reply} (${fmt(mine.v)}) is weaker than ${scores[0].id} (${fmt(scores[0].v)})`);

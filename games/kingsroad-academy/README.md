@@ -5,7 +5,7 @@ board too) and **Gliński's hex chess**. Each gets a 20-lesson campaign in three
 with four levels. It's built one stage at a time on a shared core that every variant plugs into. Classic Wood is
 the default look; Cartoony and 90s CGI skins unlock through the campaign.
 
-- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` as `index.html` with `files` mapping every script from `www/`: `game.js`, `chess.js`, `shogi.js`, `ai.js`, `lessons-chess.js`, `audio.js`, `music.js`, `ui.js`, `art-shogi.js`, `art.js`; read it first in a new session, then publish with its `url`)
+- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` as `index.html` with `files` mapping every script from `www/`: `game.js`, `chess.js`, `shogi.js`, `ai.js`, `lessons-chess.js`, `lessons-shogi.js`, `audio.js`, `music.js`, `ui.js`, `art-shogi.js`, `art.js`; read it first in a new session, then publish with its `url`)
 - **Phone app:** GitHub → Releases → **Kingsroad Academy (latest build)** → `kingsroad-academy.apk` (built only when asked)
 - App id `com.divinegigas.kingsroad`, save key `kingsroad.v1`.
 
@@ -30,8 +30,9 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    puzzle checker ✔; (5) Tier 3 challenges ✔.
    Inserted: **the STYLE menu** (boards, piece sets, music) — step 1, the menu and the four boards ✔; step 2,
    background music ✔; step 3, four piece sets won by beating each computer level ✔.
-4. Shogi ← *now*, in steps: (1) the rules, board, pieces, hands and drops, pass & play ✔; (2) the computer
-   opponent; (3) the lessons.
+4. Shogi ← *now*, in steps: (1) the rules, board, pieces, hands and drops, pass & play ✔; (2) the Basics
+   (Tier 1, lessons 1–6) ✔ (moved ahead of the computer, so the moves are learned first); (3) the computer
+   opponent; (4) Tiers 2 and 3.
 5. Hnefatafl (+ Brandubh). 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
@@ -47,6 +48,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   promotion (optional in the far three ranks, forced where a piece could never move again), nifu, uchifuzume,
   sennichite and perpetual check, SFEN in and out, Western notation (`P-7f`, `Bx2b+`, `N-7c=`, `S*5e`) and USI
   ids (`7g7f`, `8h2b+`, `P*5e`). Board names use `ShogiGrid`: files 9..1 left to right, ranks a..i top to bottom.
+- `www/lessons-shogi.js`: the shogi lessons as data (`LESSONS.shogi`), the chess format with shogi squares and
+  move ids. Positions are written with `sp('K5i G4i p5c', 'GS')` (pieces on squares, then Sente's hand).
 - `www/art-shogi.js`: how shogi looks: the board (crimson frame, kaya wood, ruled lines, star points) and the
   five-sided pieces in two faces (learner icons: a letter plus a map of where the piece can go, dots for one
   step and arrows for sliding; or kanji), red when promoted.
@@ -75,6 +78,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `tools/test/rules-test.js`: rules tests (perft on five standard positions, every draw rule, special moves, SAN,
   save/restore, hex geometry; shogi perft from the start, promotion, drops, nifu, uchifuzume, sennichite,
   perpetual check, notation).
+- `tools/test/shogi-lessons-smoke.js <folder>`: the shogi Basics played through on the real screen (map, every
+  lesson, a wrong answer and a hint, drops from the hand row, the promote picker, the tier ceremony).
 - `tools/test/shogi-smoke.js <folder>`: shogi pass & play in headless Chromium: the menu, a promotion, captures
   flying into the hand, a drop, kanji and flipped boards, the move list, save and continue, a drop checkmate.
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,
@@ -275,6 +280,26 @@ hexagons). Being rolled out screen by screen:
 - Wins: checkmate, or the other side having no legal move. Same position four times is a draw (sennichite),
   except that the side giving check with every move of the cycle loses. Not yet: impasse (both kings in the
   enemy camp) has no special rule.
+
+### Shogi Basics (Tier 1 of the shogi campaign)
+Six lessons, opened from LESSONS on the shogi menu, on their own crimson map (stars count toward the music
+unlocks too). Each has THE LESSON (meet the pieces with glowing squares and dots), a WARM-UP, then real-game
+SITUATIONS where several moves are possible and only one is right: which capture is the bigger prize, which
+piece is guarded, the knight fork, the one safe square, the pawn that opens the bishop, promote or keep, which
+piece in hand mates. In lessons your hand is a row under the instruction card (YOUR HAND · TAP TO DROP).
+1. **Pawn & Lance**: the forward movers, pawns capture straight ahead. Situations: lance takes a rook or pawn
+   takes a gold; a free pawn or a pawn-for-gold trade.
+2. **Knight & Silver**: the forward-only jump, the five-way general. Situations: the fork; the silver's one
+   safe retreat.
+3. **Gold & King**: the six-way bodyguard, the king. Situations: the unguarded capture; answer a check by
+   taking the checker.
+4. **Rook & Bishop**: the long-range pieces. Situations: P-7f opens the bishop; a pawn takes the attacking bishop.
+5. **Promotion**: the zone, the picker, tokin, dragon and horse, forced promotion. Situations: promote the pawn;
+   promote the bishop.
+6. **Drops & Checkmate** (the boss): captures go to your hand, drops, nifu and dead-end squares, the head-gold
+   mate. Situations: gold or silver; the smothered knight drop; a free rook or checkmate.
+The puzzle checker verifies the shogi situations with a small material search (two plies plus captures), since
+shogi has no engine yet. Shogi tiers have no board reward; their ceremony is saved as `shogi.tier1`.
 
 ### Rules notes
 - Threefold repetition and the fifty-move rule end the game automatically (no claim button). Positions count as

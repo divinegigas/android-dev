@@ -770,9 +770,11 @@ function lessonGameRetry() {
 }
 
 // ================================================================== lessons (the runner's rules are LessonRun in game.js)
-function startLesson(idx) {
-  useVariant('chess');
-  const run = new LessonRun('chess', LESSONS.chess[idx]);
+/** Lessons belong to a game: vid defaults to the lesson or map you came from. */
+function startLesson(idx, vid) {
+  vid = vid || (S.lesson && S.lesson.run.variant) || (S.map && S.map.vid) || 'chess';
+  useVariant(vid);
+  const run = new LessonRun(vid, LESSONS[vid][idx]);
   S.lesson = { run, idx, phase: 'read', msg: null, hint: null, done: null, stepT0: S.now };
   S.screen = 'game'; S.setup = null; S.ai = null; S.review = null; S.list = null; S.over = null; S.promo = null;
   S.fx = []; S.toast = null; S.orient = 0; S.flip = null; S.autoFlipAt = 0;
@@ -817,7 +819,8 @@ function lessonMoved(m, id) {
       if (S.lesson !== Ls || S.session !== s) return;
       const piece = s.pos.pieceAt(m.to);
       s.undo();
-      S.anims = [{ piece, from: m.to, to: m.from, t0: S.now, dur: 0.2 }]; S.fades = [];
+      if (m.drop) { S.anims = []; S.fades = [{ piece, cell: m.to, t0: S.now }]; } // a drop fades back into the hand
+      else { S.anims = [{ piece, from: m.to, to: m.from, t0: S.now, dur: 0.2 }]; S.fades = []; }
       Ls.phase = 'play';
     });
     return;
@@ -861,9 +864,11 @@ function lessonHint() {
   }
   const id = run.hint();
   if (S.session !== run.session) { S.session = run.session; S.anims = []; S.fades = []; select(-1); }
-  const G = Chess.grid, from = G.cellOf(id.slice(0, 2)), to = G.cellOf(id.slice(2, 4));
+  const [from, to] = moveCells(id);
   Ls.hint = { from, to, t0: S.now };
-  Ls.msg = { text: `Hint: move the piece on ${id.slice(0, 2)} to ${id.slice(2, 4)}.`, t0: S.now, hint: true };
+  const text = from < 0 ? `Hint: drop the ${SHOGI_NAMES[id[0]].toLowerCase()} from your hand on ${id.slice(2, 4)}.`
+    : `Hint: move the piece on ${id.slice(0, 2)} to ${id.slice(2, 4)}${id.endsWith('+') ? ', and promote it' : ''}.`;
+  Ls.msg = { text, t0: S.now, hint: true };
   sfx('tick');
 }
 function lessonRestart() {
@@ -888,17 +893,24 @@ function finishLesson() {
 // ================================================================== the campaign map
 // A winding path down through the three tiers. Tap a lesson for its card; the Basics boss can be challenged early.
 const MAP_ROW = 86, MAP_BANNER = 96, MAP_BOSS = 104; // heights in units
-function openMap(focus) {
+/** Campaign rewards are remembered per game (chess keeps its original keys). */
+const rewardKey = (vid, k) => (vid === 'chess' ? '' : vid + '.') + 'tier' + (k + 1);
+/** What beating each tier's boss means, per game. */
+const TIER_BOSS = { shogi: ['Pass the drops and checkmate test', 'Coming soon', 'Coming soon'] };
+const tierBoss = (k, vid) => (TIER_BOSS[vid] || [])[k] || CAMPAIGN.tiers[k].boss;
+function openMap(focus, vid) {
+  vid = vid || (S.lesson && S.lesson.run.variant) || (S.map && S.map.vid) || 'chess';
+  if (THEME_ORDER.indexOf(vid) >= 0) S.car.i = THEME_ORDER.indexOf(vid);
   S.screen = 'map'; S.lesson = null; S.over = null; S.ai = null; S.review = null; S.list = null; S.promo = null; S.setup = null;
   S.toast = null; S.anims = []; S.fades = [];
-  const st = campaignState('chess', SAVE.lessons);
-  S.map = { scroll: 0, drag: null, sel: -1, selT0: 0, reward: null, t0: S.now };
+  const st = campaignState(vid, SAVE.lessons);
+  S.map = { vid, scroll: 0, drag: null, sel: -1, selT0: 0, reward: null, t0: S.now };
   const lay = mapLayout();
   const fi = focus !== undefined ? focus : st.current >= 0 ? st.current : 0;
   S.map.scroll = clamp(lay.nodes[fi].y - lay.viewH * 0.45, 0, lay.maxScroll);
   // a tier finished for the first time: its reward ceremony
   st.tiers.forEach((t, k) => {
-    const key = 'tier' + (k + 1);
+    const key = rewardKey(vid, k);
     if (t.complete && !SAVE.rewards[key] && !S.map.reward) {
       SAVE.rewards[key] = true; saveNow();
       S.map.reward = { tier: k, t0: S.now + 0.3 };
@@ -929,7 +941,7 @@ function mapLayout() {
 function mapStarTotal(st) { return st.nodes.reduce((a, n) => a + n.stars, 0); }
 
 function drawMap(c) {
-  const u = L.u, W = L.W, M = S.map, T = uiTheme(), st = campaignState('chess', SAVE.lessons), lay = mapLayout();
+  const u = L.u, W = L.W, M = S.map, T = uiTheme(), st = campaignState(M.vid, SAVE.lessons), lay = mapLayout();
   M.scroll = clamp(M.scroll, 0, lay.maxScroll);
   const top = lay.top, sy = y => top + y - M.scroll; // content y -> screen y
   drawThemeBackground(c, T.id);
@@ -997,10 +1009,10 @@ function drawMap(c) {
   c.strokeStyle = UI_WHITE; c.lineWidth = 2 * u; c.beginPath(); c.moveTo(0, hb + 3 * u); c.lineTo(W, hb - 9 * u); c.stroke();
   uiBack(c, 'map_menu', 'MENU', 12 * u, L.safeTop + 12 * u, () => { sfx('click'); toTitle(); });
   headText(c, 'CAMPAIGN', 96 * u, L.safeTop + 26 * u, 27 * u, { ang: -0.05, color: UI_WHITE, shadow: T.deep, spacing: 1 * u });
-  uiTag(c, 'CHESS', 100 * u, L.safeTop + 50 * u, 9 * u, { ang: -0.05, bg: T.main, color: T.on });
+  uiTag(c, THEMES[M.vid].name, 100 * u, L.safeTop + 50 * u, 9 * u, { ang: -0.05, bg: T.main, color: T.on });
   drawStar(c, W - 76 * u, L.safeTop + 22 * u, 10 * u, true, true);
   headText(c, `${mapStarTotal(st)}`, W - 60 * u, L.safeTop + 22 * u, 19 * u, { color: UI_WHITE });
-  text(c, `/ ${CAMPAIGN.size * 3}`, W - 60 * u, L.safeTop + 39 * u, 9.5 * u, { align: 'left', font: F_UI, weight: 600, color: T.main });
+  text(c, `/ ${Math.min(CAMPAIGN.size, (LESSONS[M.vid] || []).length) * 3}`, W - 60 * u, L.safeTop + 39 * u, 9.5 * u, { align: 'left', font: F_UI, weight: 600, color: T.main });
   if (M.sel >= 0) drawNodeCard(c, st);
   if (M.reward) drawTierReward(c);
 }
@@ -1018,7 +1030,7 @@ function drawMapNode(c, x, y, r, n, current, sel) {
     c.fillStyle = n.done ? UI_WHITE : open ? UI_INK : '#2a2a30'; c.fillRect(-s, -s, s * 2, s * 2);
     c.strokeStyle = n.done ? UI_INK : open ? UI_WHITE : 'rgba(255,255,255,0.25)'; c.lineWidth = 2 * u; c.strokeRect(-s + 5 * u, -s + 5 * u, s * 2 - 10 * u, s * 2 - 10 * u);
     c.restore();
-    const ks = r * 1.5, img = tintSil('chess:k', ks, n.done ? UI_INK : open ? T.main : '#55555e');
+    const ks = r * 1.5, img = tintSil(S.map.vid === 'shogi' ? 'shogiK' : 'chess:k', ks, n.done ? UI_INK : open ? T.main : '#55555e');
     c.drawImage(img, x - img.width / 2, y - img.height / 2 - 2 * u);
     if (!n.open) uiLock(c, x + r * 0.85, y + r * 0.7, 9 * u);
     if (n.done) { c.fillStyle = T.main; slant(c, x + r * 0.55, y + r * 0.45, 22 * u, 20 * u, 3 * u); c.fill(); headText(c, '✓', x + r * 0.55 + 11 * u, y + r * 0.45 + 11 * u, 14 * u, { align: 'center', color: T.on }); }
@@ -1064,7 +1076,8 @@ function drawNodeCard(c, st) {
   const tsz = Math.min(28 * u, 28 * u * (w - 44 * u) / c.measureText(title).width);
   headText(c, title, x + 22 * u, y + 40 * u, tsz, { ang: -0.03, color: UI_WHITE, shadow: T.deep, spacing: 0.5 * u });
   let line = def ? def.subtitle : 'This lesson is still being written.';
-  if (n.skip) line = `Already know how the pieces move? Skip the Basics: ${t.boss[0].toLowerCase() + t.boss.slice(1)} to complete Tier ${t.n}. The lessons stay open.`;
+  const boss = tierBoss(n.tier, M.vid);
+  if (n.skip) line = `Already know how the pieces move? Skip the Basics: ${boss[0].toLowerCase() + boss.slice(1)} to complete Tier ${t.n}. The lessons stay open.`;
   else if (def && !n.open) {
     const ts = st.tiers[n.tier];
     line = ts.reached ? `Finish lesson ${n.i} to open this one.` : `Complete Tier ${t.n - 1} to open this tier.`;
@@ -1082,7 +1095,9 @@ function drawNodeCard(c, st) {
 }
 /** A tier finished for the first time: big banner, the shield, and what it unlocked. */
 function drawTierReward(c) {
-  const u = L.u, W = L.W, T = uiTheme(), R = S.map.reward, t = S.now - R.t0, tier = CAMPAIGN.tiers[R.tier];
+  const u = L.u, W = L.W, T = uiTheme(), R = S.map.reward, t = S.now - R.t0, tier0 = CAMPAIGN.tiers[R.tier];
+  // board rewards are chess boards; other games' tiers have none yet
+  const tier = S.map.vid === 'chess' ? tier0 : Object.assign({}, tier0, { reward: null });
   if (t < 0) return;
   S.buttons.push({ id: 'reward_bg', r: [0, 0, W, L.H], fn: null });
   const fade = ease(t / 0.3), cy = L.H * 0.42;
@@ -1099,7 +1114,7 @@ function drawTierReward(c) {
     c.fillStyle = UI_WHITE; c.fillRect(-s - 7 * u, -s - 7 * u, s * 2 + 14 * u, s * 2 + 14 * u);
     c.fillStyle = UI_INK; c.fillRect(-s, -s, s * 2, s * 2);
     c.restore();
-    const img = tintSil('chess:k', 96 * u, T.main); c.drawImage(img, -img.width / 2, -img.height / 2 - 2 * u);
+    const img = tintSil(S.map.vid === 'shogi' ? 'shogiK' : 'chess:k', 96 * u, T.main); c.drawImage(img, -img.width / 2, -img.height / 2 - 2 * u);
     c.restore();
   }
   c.globalAlpha = ease((t - 0.5) / 0.3);
@@ -1121,7 +1136,7 @@ function drawTierReward(c) {
       y += 50 * u;
     }
     const next = CAMPAIGN.tiers[R.tier + 1];
-    if (next) headText(c, `TIER ${next.n} · ${next.name.toUpperCase()} IS OPEN`, W / 2, y + 8 * u, 13 * u, { align: 'center', color: UI_WHITE, spacing: 1.5 * u });
+    if (next) headText(c, (LESSONS[S.map.vid] || [])[next.from] ? `TIER ${next.n} · ${next.name.toUpperCase()} IS OPEN` : `TIER ${next.n} LESSONS COMING SOON`, W / 2, y + 8 * u, 13 * u, { align: 'center', color: UI_WHITE, spacing: 1.5 * u });
     c.globalAlpha = 1;
   }
   if (t > 2.2) {
@@ -1524,13 +1539,13 @@ function drawTitle(c) {
       }, true);
     }
     if (T.id === 'shogi') {
-      item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('shogi'), !saved);
+      const sst = campaignState('shogi', SAVE.lessons), scur = sst.current >= 0 ? LESSONS.shogi[sst.current] : null;
+      item('camp', 'LESSONS', `★ ${mapStarTotal(sst)}${scur ? ` · NEXT: ${scur.title.toUpperCase()}` : ' · BASICS DONE'}`, () => openMap(undefined, 'shogi'), !saved);
+      item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('shogi'));
       item('kanji', 'PIECES', SAVE.shogiKanji ? 'KANJI · TAP FOR LEARNER ICONS' : 'LEARNER ICONS · TAP FOR KANJI', toggleKanji);
-      uiButton(c, 'ai_soon', [x0 + i * stepX, y, bw, bh], 'VS COMPUTER', 21 * u, { sub: 'COMING IN THE NEXT STEP', disabled: true, enter: enter(0.05 + i * 0.05) }, null);
-      y += bh + 8 * u; i++;
-      uiButton(c, 'camp_soon', [x0 + i * stepX, y, bw, bh], 'LESSONS', 21 * u, { sub: 'COMING AFTER THAT', disabled: true, enter: enter(0.05 + i * 0.05) }, null);
+      uiButton(c, 'ai_soon', [x0 + i * stepX, y, bw, bh], 'VS COMPUTER', 21 * u, { sub: 'COMING SOON', disabled: true, enter: enter(0.05 + i * 0.05) }, null);
     } else {
-      item('camp', 'CAMPAIGN', `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · NEXT: ${cur.title.toUpperCase()}` : ''}`, () => openMap(), !saved);
+      item('camp', 'CAMPAIGN', `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · NEXT: ${cur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'chess'), !saved);
       item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE SETS', () => { S.setup = { t0: S.now, level: SAVE.aiLevel, side: SAVE.aiSide }; sfx('click'); });
       item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('chess'));
       item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', openStyle);
@@ -1769,7 +1784,7 @@ function drawLessonMarks(c) {
   const Ls = S.lesson, st = Ls.run.step, u = L.u, pulse = 0.5 + 0.5 * Math.sin(S.now * 5);
   // glowing target squares
   if (Ls.phase !== 'done') for (const name of st.show || []) {
-    const r = cellRect(Chess.grid.cellOf(name)), x = r[0] + r[2] / 2, y = r[1] + r[3] / 2;
+    const r = cellRect(L.grid.cellOf(name)), x = r[0] + r[2] / 2, y = r[1] + r[3] / 2;
     const g = c.createRadialGradient(x, y, 0, x, y, L.sq * 0.75);
     g.addColorStop(0, `rgba(255,236,150,${0.75 + 0.2 * pulse})`); g.addColorStop(0.6, `rgba(255,200,70,${0.45 + 0.2 * pulse})`); g.addColorStop(1, 'rgba(255,190,60,0.15)');
     c.fillStyle = g; c.fillRect(r[0], r[1], r[2], r[3]);
@@ -1778,7 +1793,7 @@ function drawLessonMarks(c) {
   }
   // a piece showing off its moves: the dots appear one by one
   if (st.showMoves && Ls.phase === 'read') {
-    const from = Chess.grid.cellOf(st.showMoves), pos = S.session.pos;
+    const from = L.grid.cellOf(st.showMoves), pos = S.session.pos;
     const r = cellRect(from); c.fillStyle = SKIN.select; c.fillRect(r[0], r[1], r[2], r[3]);
     const seen = new Set(); let i = 0;
     for (const m of pos.legalMoves()) {
@@ -1793,13 +1808,13 @@ function drawLessonMarks(c) {
   // explaining arrows (lines of attack): they draw themselves in, one after another
   if (st.arrows && Ls.phase !== 'done') st.arrows.forEach((a, i) => {
     const k = clamp((S.now - Ls.stepT0) * 2.5 - i * 0.5, 0, 1);
-    if (k > 0) drawArrow(c, Chess.grid.cellOf(a.slice(0, 2)), Chess.grid.cellOf(a.slice(2, 4)), `rgba(255,120,90,${0.55 + 0.15 * pulse})`, k);
+    if (k > 0) drawArrow(c, L.grid.cellOf(a.slice(0, 2)), L.grid.cellOf(a.slice(2, 4)), `rgba(255,120,90,${0.55 + 0.15 * pulse})`, k);
   });
   // hint: the piece and its destination glow, with an arrow between them
   if (Ls.hint) {
     const h = Ls.hint;
-    for (const cell of [h.from, h.to]) { const r = cellRect(cell); c.fillStyle = `rgba(255,255,230,${0.2 + 0.25 * pulse})`; c.fillRect(r[0], r[1], r[2], r[3]); }
-    drawArrow(c, h.from, h.to, `rgba(255,236,170,${0.7 + 0.3 * pulse})`, 1);
+    for (const cell of [h.from, h.to]) { if (cell < 0) continue; const r = cellRect(cell); c.fillStyle = `rgba(255,255,230,${0.2 + 0.25 * pulse})`; c.fillRect(r[0], r[1], r[2], r[3]); }
+    if (h.from >= 0) drawArrow(c, h.from, h.to, `rgba(255,236,170,${0.7 + 0.3 * pulse})`, 1);
   }
 }
 /** An arrow from cell to cell; `k` (0..1) draws it partway, for the grow-in. */
@@ -1839,8 +1854,19 @@ function drawLessonUI(c) {
   const lh = size * 1.25, ty = cy + ch / 2 - (lines.length - 1) * lh / 2;
   lines.forEach((ln, i) => text(c, ln, tx, ty + i * lh, size, { align: 'left', font: F_UI, weight: 500, color: ink }));
   c.restore();
+  // shogi: your hand, between the card and the buttons, whenever you hold something
+  const hy = lessonHandY();
+  if (hy !== null) {
+    const x = L.bx + 2 * u, w = L.bw - 8 * u, h = 40 * u;
+    c.fillStyle = 'rgba(0,0,0,0.5)'; slant(c, x + 5 * u, hy + 5 * u, w, h, 6 * u); c.fill();
+    c.fillStyle = UI_INK; slant(c, x, hy, w, h, 6 * u); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1 * u; slant(c, x + 3 * u, hy + 3 * u, w - 6 * u, h - 6 * u, 5 * u); c.stroke();
+    headText(c, 'YOUR HAND', x + 16 * u, hy + 15 * u, 14 * u, { color: UI_WHITE, spacing: 1 * u });
+    text(c, Ls.phase === 'play' ? 'TAP TO DROP' : '', x + 16 * u, hy + 30 * u, 8.5 * u, { align: 'left', font: F_UI, weight: 700, color: T.main, spacing: 1 * u });
+    drawHand(c, run.side, x, hy, w, h, Ls.phase === 'play', UI_WHITE);
+  }
   // buttons
-  const by = L.btnY + 4 * u;
+  const by = L.btnY + 4 * u + (hy !== null ? 46 * u : 0);
   if (Ls.phase === 'read') {
     const ready = S.now - Ls.stepT0 > 0.35; // no accidental double-tap skipping
     button(c, 'l_continue', [W / 2 - 150 * u, by, 300 * u, 46 * u], 'CONTINUE  ▸', 20 * u, { hot: true }, () => { if (!ready) return; sfx('click'); advanceLesson(); });
@@ -1891,7 +1917,7 @@ function drawLessonDone(c) {
   }
   if (t > 2.6) {
     // next: the lesson after this one if it's open, else (a tier just finished, or nothing written yet) the map
-    const by = cy + 178 * u, cst = campaignState('chess', SAVE.lessons), tierDone = cst.tiers.some((t, k) => t.complete && !SAVE.rewards['tier' + (k + 1)]);
+    const vid = Ls.run.variant, by = cy + 178 * u, cst = campaignState(vid, SAVE.lessons), tierDone = cst.tiers.some((t, k) => t.complete && !SAVE.rewards[rewardKey(vid, k)]);
     const nx = cst.nodes[Ls.idx + 1], hasNext = !tierDone && nx && nx.open && !nx.skip;
     if (hasNext) button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], `NEXT: LESSON ${nx.i + 1}  ▸`, 20 * u, { hot: true }, () => startLesson(nx.i));
     else button(c, 'l_next', [W / 2 - 150 * u, by, 300 * u, 52 * u], tierDone ? 'TIER COMPLETE  ▸' : 'TO THE MAP  ▸', 20 * u, { hot: true }, () => { sfx('click'); openMap(Ls.idx); });
@@ -2004,8 +2030,15 @@ const moveCells = id => id[1] === '*' ? [-1, L.grid.cellOf(id.slice(2, 4))] : [L
 
 // ------------------------------------------------------------------ shogi: the hand (pieces you've captured, ready to drop)
 /** Centre of hand slot `idx` on a side's plate. */
+/** Shogi lessons show your hand as a row under the instruction card (null: not now). */
+function lessonHandY() {
+  const Ls = S.lesson;
+  if (!Ls || !isShogi() || Ls.run.kind === 'game' || Ls.phase === 'done') return null;
+  return viewPos().handList(Ls.run.side).length ? L.btnY + 2 * L.u : null;
+}
 function handSlotXY(side, idx) {
-  const u = L.u, y = side === S.orient ? L.plateBot + 8 * u : L.plateTop + 2 * u;
+  const u = L.u, ly = S.lesson && side === S.lesson.run.side ? lessonHandY() : null;
+  const y = ly !== null ? ly : side === S.orient ? L.plateBot + 8 * u : L.plateTop + 2 * u;
   return [L.bx + 2 * u + 132 * u + Math.max(0, idx) * 31 * u, y + 20 * u];
 }
 function drawHand(c, side, x, y, w, h, live, ink) {
