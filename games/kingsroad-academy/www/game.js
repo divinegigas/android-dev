@@ -189,7 +189,8 @@ class LessonRun {
       const game = st.game !== undefined;
       this.session = new Session(this.variant, st.fen, game ? 'ai' : 'lesson');
       // with an intro move the other side moves first, so the player is the side NOT to move
-      this.side = st.intro ? 1 - this.session.turn : this.session.turn;
+      // (a game step may name the player's side: then the computer opens if it's its turn)
+      this.side = st.side !== undefined ? st.side : st.intro ? 1 - this.session.turn : this.session.turn;
       if (game) this.session.meta = { level: st.game, human: this.side, pick: this.side };
       fresh = true;
     }
@@ -354,14 +355,15 @@ function recordWin(levelIdx, vid = 'chess') {
   const key = (vid === 'chess' ? '' : vid + '.') + (lv && lv.id);
   if (!lv || SAVE.beaten[key]) return null;
   SAVE.beaten[key] = true; saveNow();
-  return COSMETICS[vid === 'chess' ? 'pieces' : vid + 'Pieces'].find(p => p.level === lv.id) || null;
+  const sets = COSMETICS[vid === 'chess' ? 'pieces' : vid + 'Pieces']; // (Hnefatafl has no prizes yet)
+  return (sets && sets.find(p => p.level === lv.id)) || null;
 }
 /** Every star earned in every lesson. */
 function starTotal(lessons) { let n = 0; for (const k in lessons) n += lessons[k].stars || 0; return n; }
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0, shogiBoard: 'kaya', shogiPieces: 'boxwood' };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0, shogiBoard: 'kaya', shogiPieces: 'boxwood', taflAiLevel: 0, taflAiSide: 1, taflAiBoard: 'brandubh' };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }

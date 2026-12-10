@@ -163,10 +163,10 @@ LESSONS.tafl = [
     ],
   },
   {
-    id: 't06', tier: 1, title: 'The Review Set', subtitle: 'Everything, one more time', done: 'HNEFATAFL BASICS COMPLETE!',
+    id: 't06', tier: 1, title: 'The Review Set', subtitle: 'Four situations, then a real game', done: 'HNEFATAFL BASICS COMPLETE!',
     steps: [
       { part: 'THE BOSS', fen: TF_START,
-        say: 'The Tier 1 boss: a warm-up and four situations, one for each idea: capture, corners and throne, escaping, and trapping the king. (Later this becomes a real game against Pupil, once the computer learns Hnefatafl.)' },
+        say: 'The Tier 1 boss: a warm-up, four situations (one for each idea), then a real game against Pupil, the academy\'s youngest student. In the game you defend: get the king to a corner. Pupil attacks, and moves first. Tips: open roads for the king early, look for an edge square that sees two corners, and never leave a defender between an attacker and an empty square. HINT and UNDO are there if you need them, but each one costs a star.' },
       { part: 'WARM-UP', fen: tf('Ah2 dh3 Ab4 kj9'), say: 'Capture the defender in one move.', expect: ['b4h4'],
         wrong: 'Trap the h3 defender between two attackers in a line.', good: 'Sandwiched.' },
       { part: 'SITUATION 1 OF 4', fen: tf('kg8 dj11 dc4 Ac2 Ae3 Ak7 Ai5 Aa9 Ad10'),
@@ -185,7 +185,9 @@ LESSONS.tafl = [
       { part: 'SITUATION 4 OF 4', fen: tf('kg4 Af4 Ah4 Ag3 Ak5 Ab9 dd8'),
         say: 'Attackers to move. Capture the king.',
         expect: 'win', wrong: 'The king has one open side left.',
-        good: 'KING TAKEN! Hnefatafl Basics complete!' },
+        good: 'KING TAKEN! Now for the real thing.' },
+      { part: 'THE BATTLE', fen: TF_START, game: 0, side: 1,
+        say: 'Get the king to a corner to win. UNDO and HINT each cost a star.' },
     ],
   },
 ];

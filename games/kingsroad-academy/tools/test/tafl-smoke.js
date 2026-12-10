@@ -26,7 +26,7 @@ const path = require('path');
   await K(() => KINGSROAD.carSwitch(1)); await wait(1);
   await K(() => KINGSROAD.carSwitch(1)); await wait(1.2);
   await pg.waitForTimeout(200); await shot('t01_title');
-  check(await K(() => ['camp', 'pass', 'soon'].every(id => KINGSROAD.S.buttons.some(b => b.id === id))), 'Hnefatafl menu: CAMPAIGN, PASS & PLAY, VS COMPUTER (soon)');
+  check(await K(() => ['camp', 'ai', 'pass'].every(id => KINGSROAD.S.buttons.some(b => b.id === id))), 'Hnefatafl menu: CAMPAIGN, VS COMPUTER, PASS & PLAY');
   check(await K(() => KINGSROAD.button('pass') && !!KINGSROAD.S.pick), 'PASS & PLAY opens the board picker');
   await wait(0.8); await shot('t01b_pick');
   check(await K(() => KINGSROAD.button('pick_tafl') && KINGSROAD.S.session.variant === 'tafl' && !KINGSROAD.S.pick), 'picking 11 x 11 starts Hnefatafl');
@@ -73,6 +73,32 @@ const path = require('path');
   await K(() => { KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 30); KINGSROAD.button('pass'); KINGSROAD.button('pick_tafl'); KINGSROAD.move('d1d3'); KINGSROAD.step(1 / 60, 30); KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 60); });
   await pg.waitForTimeout(100); await shot('t14_continue');
   check(await K(() => KINGSROAD.button('continue') && KINGSROAD.S.session.variant === 'tafl' && KINGSROAD.S.session.moves.length === 1), 'CONTINUE brings the saved game back');
+  // VS COMPUTER: side, board and level, then the computer moves
+  await K(() => { KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 60); });
+  check(await K(() => KINGSROAD.button('ai') && KINGSROAD.S.setup && KINGSROAD.S.setup.vid === 'tafl'), 'VS COMPUTER opens the setup');
+  await wait(1); await shot('t16_vs_setup');
+  check(await K(() => ['side0', 'side1', 'side2', 'board_tafl', 'board_brandubh', 'level0', 'level3', 'start_ai'].every(id => KINGSROAD.S.buttons.some(b => b.id === id))), 'setup: sides, boards, levels, PLAY');
+  await K(() => { KINGSROAD.button('board_tafl'); KINGSROAD.button('side1'); KINGSROAD.button('level2'); });
+  await wait(0.3); await shot('t17_vs_setup_picked');
+  check(await K(() => KINGSROAD.button('start_ai') && KINGSROAD.S.session.mode === 'ai' && KINGSROAD.S.session.variant === 'tafl' && KINGSROAD.S.session.meta.human === 1 && KINGSROAD.S.orient === 0), 'PLAY: 11 x 11, you defend (the board stays the right way up)');
+  await wait(0.3); await shot('t18_vs_thinking');
+  await wait(3);
+  check(await K(() => KINGSROAD.S.session.moves.length === 1 && KINGSROAD.S.session.turn === 1), 'the computer (attackers) opens');
+  await shot('t19_vs_opened');
+  // Brandubh against Pupil, you attack; play the computer to the end with Knight's moves for you
+  await K(() => { KINGSROAD.toTitle(); KINGSROAD.step(1 / 60, 60); KINGSROAD.button('ai'); KINGSROAD.button('board_brandubh'); KINGSROAD.button('side0'); KINGSROAD.button('level0'); KINGSROAD.button('start_ai'); });
+  check(await K(() => KINGSROAD.S.session.variant === 'brandubh' && KINGSROAD.S.session.meta.human === 0 && JSON.parse(localStorage.getItem('kingsroad.v1')).taflAiBoard === 'brandubh'), 'Brandubh vs Pupil, and the choice is remembered');
+  for (let n = 0; n < 120; n++) {
+    const st = await K(() => { const s = KINGSROAD.S.session; return { over: !!s.result, mine: s.turn === s.meta.human && !KINGSROAD.S.ai && !KINGSROAD.S.anims.length }; });
+    if (st.over) break;
+    if (!st.mine) { await wait(0.3); continue; }
+    await K(() => { const s = KINGSROAD.S.session, b = aiThinkNow(new VARIANTS[s.variant](s.pos.toString()), CFG.aiLevels[2], s.pos.historyHashes()).best; KINGSROAD.commitMove(s.legal().find(x => s.pos.sameMove(x, b))); });
+    if (n === 4) { await wait(0.5); await shot('t20_brandubh_vs'); }
+    await wait(0.4);
+  }
+  const r3 = await K(() => KINGSROAD.S.session.result);
+  check(r3 && r3.winner === 0, 'you (with Knight\'s moves) beat Pupil at Brandubh ' + JSON.stringify(r3));
+  await wait(2.5); await shot('t21_vs_win');
   // chess is still chess
   await K(() => { KINGSROAD.toTitle(); KINGSROAD.carSwitch(-1); KINGSROAD.step(1 / 60, 60); KINGSROAD.carSwitch(-1); KINGSROAD.step(1 / 60, 60); });
   await pg.waitForTimeout(200); await shot('t15_chess_title');

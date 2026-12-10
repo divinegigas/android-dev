@@ -608,6 +608,43 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
   // 'win' steps: the king escaping counts for the defenders, a captured king for the attackers
   const esc = new LessonRun('tafl', TL[3]); esc.next();
   ok(esc.kind === 'move' && esc.side === 1 && esc.answer() && /^a5a(1|11)$/.test(esc.answer()), 'an escape step: the king runs to a corner');
+
+  // the boss ends with a real game against Pupil: you defend, the computer attacks and opens
+  const boss = new LessonRun('tafl', TL[5]);
+  while (boss.kind !== 'game') boss.next();
+  ok(boss.side === 1 && boss.session.mode === 'ai' && boss.session.meta.level === 0 && boss.session.meta.human === 1 && boss.session.turn === 0, 'the Hnefatafl boss game: you defend against Pupil, who moves first');
+  ok(boss.i === TL[5].steps.length - 1, 'the game is the last step of the boss');
+
+  // ------------------------------------------------ the computer player
+  const lvT = i => CFG.aiLevels[i];
+  const think = (p, i, hist = [], rnd = () => 0.5) => { const before = p.toString(), hh = p.hash(); const s = aiThinkNow(p, lvT(i), hist, rnd); eq(p.toString(), before, 'tafl search leaves the position unchanged'); eq(p.hash(), hh, 'and its hash'); return s.best ? p.moveId(s.best) : null; };
+  // hashes: the same position the same way round gives the same number; the side to move matters
+  { const a = new Hnefatafl(), b = new Hnefatafl(); mv(a, 'd11d9'); mv(a, 'f8d8'); mv(b, 'd11d9'); mv(b, 'f8d8');
+    eq(a.hash(), b.hash(), 'tafl hash: same position, same hash'); const c = new Hnefatafl(); ok(c.hash() !== new Hnefatafl(c.toString().replace(/ a$/, ' d')).hash(), 'tafl hash: side to move counts');
+    eq(a.historyHashes().length, 2, 'tafl history hashes'); eq(a.historyHashes()[1], new Hnefatafl().hash(), 'the first history hash is the start'); }
+  // over: no moves for the AI after an escape
+  { const p = tp(Hnefatafl, 'k a11, A f5', 'a'); eq(p.aiMoves().length, 0, 'the king is home: the attackers have no moves to search'); }
+  // Knight and Master take a one-move escape; Knight blocks a single road
+  for (const i of [2, 3]) eq(think(tp(Hnefatafl, 'k a6, A a9, A c6, A f6, d e8', 'd'), i), 'a6a1', CFG.aiLevels[i].name + ' escapes with the king');
+  { const p = tp(Hnefatafl, 'k a6, A a9, A c6, A b4, d e8, A f9', 'a'); mv(p, think(p, 2));
+    ok(!p.legalMoves().some(m => m.p === 'k' && Hnefatafl.special[m.to] === 2), 'Knight blocks the king\'s last road'); }
+  // the attackers take the king when they can
+  eq(think(tp(Hnefatafl, 'k g4, A f4, A h4, A g3, A k5, A b9, d d8', 'a'), 2), 'k5g5', 'Knight takes the king');
+  eq(think(tp(Brandubh, 'k c3, A b3, A e3, d g7', 'a'), 2), 'e3d3', 'Brandubh: Knight takes the king with two');
+  // a whole Brandubh game, Knight against Pupil on both sides: Knight wins
+  for (const kside of [0, 1]) {
+    const g = new Session('brandubh', null, 'ai'); let r = 7, n = 0;
+    while (!g.result && n++ < 200) {
+      const L = g.turn === kside ? 2 : 0, st = aiThinkNow(new Brandubh(g.pos.toString()), lvT(L), g.pos.historyHashes(), () => ((r = (r * 9301 + 49297) % 233280) / 233280));
+      ok(g.play(g.pos.moveId(st.best)), 'AI move is legal');
+    }
+    ok(g.result && g.result.winner === kside, `Brandubh: Knight (${kside ? 'defending' : 'attacking'}) beats Pupil (${g.result && g.result.reason})`);
+  }
+  // 11 x 11: Knight thinks in a sensible time from the start
+  { const t0 = Date.now(); think(new Hnefatafl(), 2); ok(Date.now() - t0 < 3000, 'Knight answers on 11 x 11 within 3 s (' + (Date.now() - t0) + ' ms)'); }
+  // wins against the computer: Hnefatafl has no prizes yet, and that's safe
+  { const keep = JSON.stringify(SAVE.beaten); eq(recordWin(0, 'tafl'), null, 'a Hnefatafl win needs no prize'); eq(recordWin(1, 'brandubh'), null, 'nor a Brandubh one');
+    ok(SAVE.beaten['tafl.beginner'] && SAVE.beaten['brandubh.casual'], 'but it is remembered'); SAVE.beaten = JSON.parse(keep); }
 }
 
 console.log(`${pass} passed, ${fail} failed`);

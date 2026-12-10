@@ -26,6 +26,10 @@ function makeTaflClass(id, title, size, start, kingRule) {
   const nbr = []; // nbr[cell][d] = neighbouring cell or -1
   for (let c = 0; c < G.size; c++) nbr[c] = TAFL_DIRS.map(d => G.step(c, d));
   const sideOfCh = ch => (ch === 'A' ? 0 : 1);
+  // the cells a knight's move from each corner: attackers there guard the corner (an AI hint)
+  const GUARDS = [];
+  for (const [cx, cy] of [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1]])
+    for (const [dx, dy] of [[1, 2], [2, 1]]) GUARDS.push(G.at(cx ? cx - dx : dx, cy ? cy - dy : dy));
 
   class Tafl {
     constructor(str) { this.load(str || Tafl.START); }
@@ -166,6 +170,86 @@ function makeTaflClass(id, title, size, start, kingRule) {
     passTurn() { this.turn = 1 - this.turn; this.keys.push(this.key()); }
     /** How many pieces of each side are on the board: [attackers, defenders (with the king)]. */
     counts() { let a = 0, d = 0; for (const ch of this.board) if (ch === 'A') a++; else if (ch) d++; return [a, d]; }
+
+    // ------------------------------------------------------------ what the AI player needs (see ai.js)
+    /** Over (king taken or home in a corner): no moves, so the side to move has lost. */
+    aiMoves() {
+      if (this.kings[1] >= 0 && special[this.kings[1]] === 2) return [];
+      const ms = this.legalMoves();
+      for (const m of ms) m.cap = m.kingCap || m.caps.length > 0 || (m.p === 'k' && special[m.to] === 2);
+      return ms;
+    }
+    /** Captures and escapes, for the "quiet down" search at the end of each line. */
+    aiCaptures() { return this.aiMoves().filter(m => m.cap); }
+    aiDo(m) { this._do(m); }
+    aiUndo() { this._undo(); }
+    aiNull() { this.turn = 1 - this.turn; }
+    aiUnnull() { this.turn = 1 - this.turn; }
+    aiNullOk() { return true; }
+    aiDrawn() { return false; }
+    noMovesScore(ply) { return -AI_MATE + ply; }
+    /** A repeated position counts against the defenders (three times and they lose). */
+    repeatScore() { return this.turn === 1 ? -1500 : 1500; }
+    moveOrder(m) {
+      if (m.kingCap || (m.p === 'k' && special[m.to] === 2)) return 100000;
+      return m.caps.length * 1000;
+    }
+    moveKey(m) { return m.from * G.size + m.to; }
+    hash() {
+      let h1 = this.turn ? 0x2545f491 : 0, h2 = this.turn ? 0x1b873593 : 0;
+      if (this.kingTaken) { h1 ^= 0x5bd1e995; h2 ^= 0x27d4eb2f; }
+      const b = this.board;
+      for (let c = 0; c < G.size; c++) {
+        const p = b[c]; if (!p) continue;
+        const i = (p === 'A' ? 0 : p === 'd' ? 1 : 2) * 121 + c; h1 ^= TFZ1[i]; h2 ^= TFZ2[i];
+      }
+      return (h1 >>> 0) + (h2 & 0x1fffff) * 4294967296;
+    }
+    historyHashes() {
+      const moves = this.stack.slice(), out = [];
+      for (let i = moves.length - 1; i >= 0; i--) { this._undo(); out.push(this.hash()); }
+      for (const e of moves) this._do(e.m);
+      return out;
+    }
+    /** How good the position is for the side to move (an attacker is worth about 100, a defender 200).
+     *  Material; the king's open roads to the corners (now, and in two moves); attackers round the king;
+     *  attackers guarding the corners; the king's distance from the nearest corner. */
+    evaluate() {
+      const b = this.board, k = this.kings[1];
+      let a = 0, d = 0;
+      for (let c = 0; c < G.size; c++) { const p = b[c]; if (p === 'A') a++; else if (p === 'd') d++; }
+      let D = d * 200 - a * 100;
+      if (k >= 0 && !this.kingTaken) {
+        // where the king can go, and which corners it could reach from there
+        let direct = 0, mob = 0;
+        const corners2 = new Set();
+        for (let dir = 0; dir < 4; dir++) {
+          for (let t = nbr[k][dir]; t >= 0 && !b[t]; t = nbr[t][dir]) {
+            mob++;
+            if (special[t] === 2) { direct++; break; }
+            for (let d2 = 0; d2 < 4; d2++) {
+              if ((d2 >> 1) === (dir >> 1)) continue; // only turn the corner
+              let u = nbr[t][d2];
+              while (u >= 0 && !b[u] && special[u] !== 2) u = nbr[u][d2];
+              if (u >= 0 && !b[u] && special[u] === 2) corners2.add(u);
+            }
+          }
+        }
+        if (direct) D += this.turn === 1 ? 5000 : (direct >= 2 ? 3000 : 300);
+        D += Math.min(corners2.size, 4) * 70 + mob * 3;
+        let adj = 0;
+        for (let dir = 0; dir < 4; dir++) {
+          const n = nbr[k][dir];
+          if (n >= 0 && (b[n] === 'A' || (special[n] === 1 && !b[n]))) adj++;
+        }
+        D -= kingRule === 'four' ? [0, 15, 50, 160, 400][adj] : adj * 60;
+        const kx = k % size, ky = (k / size) | 0;
+        const dist = Math.min(kx, size - 1 - kx) + Math.min(ky, size - 1 - ky);
+        D -= dist * 6;
+      }
+      for (const c of GUARDS) if (b[c] === 'A') D -= 25;
+      return this.turn === 1 ? D : -D;
+    }
   }
   Tafl.id = id; Tafl.title = title; Tafl.grid = G; Tafl.START = start;
   Tafl.THRONE = THRONE; Tafl.CORNERS = CORNERS; Tafl.special = special;
@@ -178,6 +262,9 @@ const Brandubh = makeTaflClass('brandubh', 'Brandubh', 7,
   '3A3/3A3/3d3/AAdkdAA/3d3/3A3/3A3 a', 'brandubh');
 VARIANTS.tafl = Hnefatafl;
 VARIANTS.brandubh = Brandubh;
+// random numbers for hash(): piece type * 121 + cell
+const TFZ1 = new Int32Array(3 * 121), TFZ2 = new Int32Array(3 * 121);
+(() => { let x = 0x7f4a7c15 | 0; const r = () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return x; }; for (let i = 0; i < TFZ1.length; i++) { TFZ1[i] = r(); TFZ2[i] = r(); } })();
 const isTaflId = v => v === 'tafl' || v === 'brandubh';
 
 if (typeof module !== 'undefined') module.exports = { Hnefatafl, Brandubh, isTaflId };

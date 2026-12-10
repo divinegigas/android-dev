@@ -5,7 +5,7 @@ board too) and **Gliński's hex chess**. Each gets a 20-lesson campaign in three
 with four levels. It's built one stage at a time on a shared core that every variant plugs into. Classic Wood is
 the default look; Cartoony and 90s CGI skins unlock through the campaign.
 
-- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` as `index.html` with `files` mapping every script from `www/`: `game.js`, `chess.js`, `shogi.js`, `ai.js`, `lessons-chess.js`, `lessons-shogi.js`, `audio.js`, `music.js`, `ui.js`, `art-shogi.js`, `art.js`; read it first in a new session, then publish with its `url`)
+- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` as `index.html` with `files` mapping every script from `www/`: `game.js`, `chess.js`, `shogi.js`, `ai.js`, `lessons-chess.js`, `lessons-shogi.js`, `audio.js`, `music.js`, `ui.js`, `art-shogi.js`, `art.js`, plus `tafl.js`, `lessons-tafl.js`, `art-tafl.js`; read it first in a new session, then publish with its `url`)
 - **Phone app:** GitHub → Releases → **Kingsroad Academy (latest build)** → `kingsroad-academy.apk` (built only when asked)
 - App id `com.divinegigas.kingsroad`, save key `kingsroad.v1`.
 
@@ -41,7 +41,8 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    lessons 7–10 ✔; (5) Tier 2, part 2: lessons 11–15 and the boss ✔; (6) the same menu as chess (CAMPAIGN, STYLE),
    placeholder prizes, and a first draft of Tier 3 ✔. Balancing and a Tier 3 rework after playtesting.
 5. Hnefatafl (+ Brandubh) ← *now*, in steps: (1) the rules, board, pieces and pass & play for both sizes ✔;
-   (2) PASS & PLAY picks the board size; the Basics (Tier 1, lessons 1–6) ✔. Next: the computer, then lesson 6 as a real game. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
+   (2) PASS & PLAY picks the board size; the Basics (Tier 1, lessons 1–6) ✔; (3) the computer opponent (VS COMPUTER,
+   both sizes) and lesson 6 ending in a real game against Pupil ✔. Next: prizes, the missing Copenhagen rules, Tiers 2–3. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
 Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo, `F` flip the board, `Esc` menu.
@@ -69,7 +70,8 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   11 x 11) and `Brandubh` (`'brandubh'`, 7 x 7). Same interface as `Chess`. Positions are FEN-like rows
   (`A` attacker, `d` defender, `k` king) then `a` or `d` for the side to move; moves are ids like `d1d4`
   (`a4a11` on the big board) and read `d1-d4xd5` (`#` when the king is taken). A move object lists every
-  piece it captures (`caps`), so the screen can show double and triple captures.
+  piece it captures (`caps`), so the screen can show double and triple captures. It also gives the shared AI
+  what it needs: a hash, captures and escapes for the quiet-down search, and its own evaluation (below).
 - `www/lessons-tafl.js`: the Hnefatafl lessons as data (`LESSONS.tafl`), on the 11 x 11 board. Positions are written
   with `tf('kf6 de5 Ad3', 'd')` (pieces on squares, then whose move). Answers may be `expect: 'win'` (the king
   escapes, or is taken).
@@ -108,9 +110,11 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   flying into the hand, a drop, kanji and flipped boards, the move list, save and continue, a drop checkmate,
   VS COMPUTER (the setup with Sente / Gote, the computer moving first, saving, wins remembered as `shogi.<level>`).
 - `tools/test/tafl-smoke.js <folder>`: Hnefatafl in headless Chromium: the menu, 11 x 11 pass & play, a double
-  capture, the king surrounded and falling over, Brandubh and a king escape, save and continue, chess after.
+  capture, the king surrounded and falling over, Brandubh and a king escape, save and continue, VS COMPUTER (the
+  setup with sides, boards and levels; the computer opening as attackers; a whole Brandubh game against Pupil),
+  chess after.
 - `tools/test/tafl-lessons-smoke.js <folder>`: the Hnefatafl Basics played through in headless Chromium, with the
-  Tier 1 ceremony.
+  boss game against Pupil won by following HINT, and the Tier 1 ceremony.
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,
   Scholar's mate and the show, undo, castling, check, flip, promotion, stalemate, save and continue) with screenshots.
 - `tools/test/ai-smoke.js <folder>`: a game against the computer in headless Chromium: setup panel, frame gaps
@@ -372,10 +376,10 @@ apart from chess (`shogiAiLevel`, `shogiAiSide`), the game under `shogi.ai`. Bea
 is remembered as `beaten['shogi.<level>']` (shown as ✓ BEATEN); it wins that level's shogi piece style, not a chess set. In self-play tests Master beat
 Knight, Knight beat Squire and Pupil, and Squire beat Pupil, every game.
 
-### Hnefatafl (pass & play)
-HNEFATAFL on the title screen: CAMPAIGN (the Basics, below), PASS & PLAY (a panel to choose the board: the full
-11 x 11 Copenhagen game or the quick 7 x 7 Brandubh; `BOARD_PICKS` in art.js, ready for other games' variants),
-and VS COMPUTER (coming soon).
+### Hnefatafl (pass & play and vs computer)
+HNEFATAFL on the title screen: CAMPAIGN (the Basics, below), VS COMPUTER (below), and PASS & PLAY (a panel to
+choose the board: the full 11 x 11 Copenhagen game or the quick 7 x 7 Brandubh; `BOARD_PICKS` in art.js, ready
+for other games' variants).
 - **Attackers** (24 blue glass pieces; 8 in Brandubh) move first. **Defenders** (12 bone pieces and the king; 4
   and the king in Brandubh) start in the middle. Every piece moves like a chess rook.
 - The **throne** (centre) and the four **corners** are for the king only; others may cross the empty throne.
@@ -402,10 +406,28 @@ All on the 11 x 11 board, on a blue map. You play whichever side is to move: att
    Situations: make a double threat; make one and then escape.
 5. **Trap the King**: four sides, three plus the empty throne, safe on the edge. Situations: block his road to a
    corner; close the fourth side.
-6. **The Review Set** (the boss, "HNEFATAFL BASICS COMPLETE!"): one situation per idea. It becomes a real game
-   against Pupil once the computer plays Hnefatafl. No board prize yet; the ceremony is saved as `tafl.tier1`.
+6. **The Review Set** (the boss, "HNEFATAFL BASICS COMPLETE!"): a warm-up, one situation per idea, then a real
+   game against Pupil on 11 x 11: you defend, Pupil attacks and moves first (a lesson step can name your side with
+   `side`). HINT and UNDO cost a star each. No board prize yet; the ceremony is saved as `tafl.tier1`.
 The puzzle checker has no Hnefatafl engine yet; it checks that no other move also wins (or captures) where the
 answer does, so a right idea is never called wrong.
+
+### Hnefatafl vs computer
+VS COMPUTER on the Hnefatafl menu: the same panel as chess and shogi with ATTACK / DEFEND / RANDOM, a BOARD row
+(11 x 11 long game, 7 x 7 quick game) and the four levels. Saved as `taflAiLevel`, `taflAiSide` (defend by
+default), `taflAiBoard` (Brandubh by default); games under `tafl.ai` / `brandubh.ai`. The board never flips
+(it looks the same from both sides). Wins are remembered as `beaten['tafl.<level>']` / `beaten['brandubh.<level>']`;
+there are no Hnefatafl prizes yet. Same search as the other games (`ai.js`); Hnefatafl's own evaluation, in
+"points" for the side to move:
+- material: an attacker is worth 100, a defender 200 (so both starts are level);
+- the king's roads: a straight open line to a corner is +300 when the attackers must block it, +3000 for two
+  (they can only block one), +5000 when the defenders are to move; +70 for each corner he could reach in two
+  moves, +3 per square he can move to;
+- attackers round the king: -15 / -50 / -160 / -400 for 1 to 4 sides (Brandubh: -60 each);
+- -6 per step from the king to the nearest corner; -25 per attacker guarding a corner (a knight's move from it);
+- a repeated position counts against the defenders (-1500 for them; three times and they lose), not as a draw.
+In self-play tests Master beat Knight and Knight beat Pupil, attacking and defending, on both boards. Knight
+answers in under 0.2 s on 11 x 11; Master uses its 4 s.
 
 ### Rules notes
 - Threefold repetition and the fifty-move rule end the game automatically (no claim button). Positions count as

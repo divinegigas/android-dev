@@ -36,7 +36,7 @@ const path = require('path');
     await K(i => KINGSROAD.startLesson(i, 'tafl'), li);
     for (let guard = 0; guard < 40; guard++) {
       const st = await K(() => { const l = KINGSROAD.S.lesson, r = l.run; return { i: r.i, kind: r.kind, phase: l.phase }; });
-      if (st.phase === 'done') break;
+      if (st.phase === 'done' || st.kind === 'game') break;
       if (st.phase === 'reply' || st.phase === 'good') { await wait(0.5); continue; }
       const name = SHOTS[li] && SHOTS[li][st.i];
       if (name) { await wait(0.6); await shot(name); }
@@ -47,8 +47,29 @@ const path = require('path');
       if (li === 4 && st.i === 1) { await wait(0.1); await shot('tl18_t05_king_taken'); }
       await wait(1.6);
     }
+    if (li === 5) {
+      // the boss ends with a real game against Pupil: you defend; won here with the HINT button
+      check(await K(() => { const s = KINGSROAD.S.session; return KINGSROAD.S.lesson.run.kind === 'game' && s.meta.human === 1 && s.meta.level === 0; }), 'the boss reaches the game: you defend against Pupil');
+      await wait(0.2); await shot('tl22_t06_game_start');
+      await wait(1.5); await shot('tl23_t06_pupil_opened');
+      check(await K(() => KINGSROAD.S.session.moves.length >= 1), 'Pupil makes the first move');
+      for (let moves = 0; moves < 150; moves++) {
+        const st = await K(() => { const s = KINGSROAD.S.session; return { over: !!s.result, mine: s.turn === s.meta.human && !KINGSROAD.S.ai && !KINGSROAD.S.anims.length }; });
+        if (st.over) break;
+        if (!st.mine) { await wait(0.3); continue; }
+        await K(() => KINGSROAD.lessonHint());
+        if (moves === 0) { await wait(0.3); await shot('tl24_t06_hint'); }
+        await K(() => { const h = KINGSROAD.S.lesson.hint, s = KINGSROAD.S.session; const m = s.legal().find(x => x.from === h.from && x.to === h.to); KINGSROAD.S.lesson.hint = null; KINGSROAD.commitMove(m); });
+        await wait(0.4);
+      }
+      const res = await K(() => KINGSROAD.S.session.result);
+      check(res && res.winner === 1, `beat Pupil (${JSON.stringify(res)}, ${await K(() => KINGSROAD.S.session.moves.length)} plies)`);
+      await wait(2.5); await shot('tl25_t06_win');
+      check(await K(() => KINGSROAD.button('l_collect')), 'FINISH button after the win');
+      await wait(1);
+    }
     const r = await K(() => { const l = KINGSROAD.S.lesson; return { phase: l.phase, stars: l.done && l.done.stars }; });
-    check(r.phase === 'done' && r.stars === 3, `Hnefatafl lesson ${li + 1} complete (${JSON.stringify(r)})`);
+    check(r.phase === 'done' && r.stars === (li === 5 ? 1 : 3), `Hnefatafl lesson ${li + 1} complete (${JSON.stringify(r)})`);
   }
   await wait(3); await shot('tl19_complete');
   check(await K(() => ['t01', 't02', 't03', 't04', 't05', 't06'].every(id => { const l = JSON.parse(localStorage.getItem('kingsroad.v1')).lessons; return l[id] && l[id].stars > 0; })), 'all six lessons saved');

@@ -8,7 +8,7 @@
 // tree is a generator that pauses between slices; the last few plies of each line run as plain fast code.
 //
 // A variant supplies (see chess.js): aiMoves() aiCaptures() aiDo(m) aiUndo() aiNull() aiUnnull() aiNullOk()
-// aiDrawn() noMovesScore(ply) evaluate() inCheck() hash() historyHashes() moveOrder(m) moveKey(m) sameMove(a, b)
+// aiDrawn() noMovesScore(ply) [repeatScore()] evaluate() inCheck() hash() historyHashes() moveOrder(m) moveKey(m) sameMove(a, b)
 
 const AI_INF = 1e9;
 const AI_SYNC_DEPTH = 2;    // subtrees this shallow run without pausing (they take a few milliseconds)
@@ -103,8 +103,8 @@ class AISearch {
     if (this.stopped) return { cut: 0 };
     if (pos.aiDrawn()) return { cut: 0 };
     const h = pos.hash();
-    // a position seen before in the game or in this line: treat as a draw
-    if (this.history.has(h) || this.path.indexOf(h) < this.path.length - 1) return { cut: 0 };
+    // a position seen before in the game or in this line: a draw (or whatever the variant says repeating means)
+    if (this.history.has(h) || this.path.indexOf(h) < this.path.length - 1) return { cut: pos.repeatScore ? pos.repeatScore() : 0 };
     const e = this.tt.get(h);
     if (e && e.depth >= depth) {
       let s = e.score;
