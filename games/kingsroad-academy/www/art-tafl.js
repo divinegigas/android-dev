@@ -84,7 +84,7 @@ function drawTaflBoard(V, orient, bw, fr, sq, dpr, style = TAFL_BOARD_ID) {
 /** One domed piece, `size` px square. */
 function makeTaflSprite(ch, size, style = TAFL_PIECES_ID) {
   const c = canvas(size, size), x = c.getContext('2d'), s = size, cx = s / 2;
-  const king = ch === 'k', dark = ch === 'A', Q = TAFL_PIECE_STYLES[style] || TAFL_PIECE_STYLES.glass, P = dark ? Q.A : Q.d;
+  const king = ch === 'k', dark = ch === 'A', Q = taflLook(style), P = dark ? Q.A : Q.d;
   const rad = s * (king ? 0.36 : 0.34), cy = s * (king ? 0.56 : 0.55);
   // the base: a flat ring under the dome
   x.fillStyle = P.base;

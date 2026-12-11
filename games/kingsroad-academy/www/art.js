@@ -221,6 +221,73 @@ const PIECE_STYLES = {
 
 SKIN.pieces = PIECE_STYLES.wood;
 
+// ------------------------------------------------------------------ every piece style in every game's shapes
+// Each style is designed for one game (PIECE_STYLES here, SHOGI_PIECE_STYLES, TAFL_PIECE_STYLES). To use it in the
+// other games, its colours are read into a palette (a light side, a dark side, an ink) and re-cut for each game.
+function toRgb(c) {
+  if (c[0] === '#') { let h = c.slice(1); if (h.length === 3) h = h.split('').map(d => d + d).join(''); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  return c.match(/[\d.]+/g).slice(0, 3).map(Number); // 'r,g,b', rgb() or rgba()
+}
+const rgbHex = a => '#' + a.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+const mixC = (a, b, t) => { const A = toRgb(a), B = toRgb(b); return rgbHex(A.map((v, i) => v + (B[i] - v) * t)); };
+const lumC = c => { const [r, g, b] = toRgb(c); return 0.299 * r + 0.587 * g + 0.114 * b; };
+const rgbaC = (c, a) => `rgba(${toRgb(c).map(Math.round).join(',')},${a})`;
+const rgbList = c => toRgb(c).map(Math.round).join(',');
+/** A style's colours as { light, dark, ink }: each side { hi, mid, deep, rim, line, feature }. */
+function lookPalette(id) {
+  const C = PIECE_STYLES[id], Sg = SHOGI_PIECE_STYLES[id], Tf = TAFL_PIECE_STYLES[id];
+  if (C) {
+    const side = q => {
+      const cols = q.stops.map(v => Array.isArray(v) ? v[1] : v).sort((a, b) => lumC(b) - lumC(a)), n = cols.length;
+      return { hi: cols[0], mid: cols[Math.floor(n / 3)], deep: cols[Math.floor(2 * n / 3)], rim: cols[n - 1], line: q.line, feature: q.feature };
+    };
+    return { light: side(C.white), dark: side(C.black), ink: C.white.feature };
+  }
+  if (Sg) {
+    // shogi pieces are one colour; the other side is made from the ink (or the wood, if the ink is the light one)
+    const face = { hi: Sg.face[0], mid: Sg.face[1], deep: Sg.face[2], rim: Sg.edge, line: Sg.line, feature: Sg.ink };
+    const ramp = (b, feature) => ({ hi: mixC(b, '#ffffff', 0.22), mid: b, deep: mixC(b, '#000000', 0.35), rim: mixC(b, '#000000', 0.65), line: lumC(b) > 128 ? mixC(b, '#000000', 0.7) : '#000000', feature });
+    if (lumC(Sg.face[1]) >= lumC(Sg.ink)) return { light: face, dark: ramp(mixC(Sg.ink, Sg.face[1], 0.22), Sg.face[0]), ink: Sg.ink, promo: Sg.promo };
+    return { light: ramp(Sg.ink, Sg.face[2]), dark: face, ink: Sg.ink, promo: Sg.promo };
+  }
+  if (Tf) {
+    const side = q => ({ hi: q.dome[0], mid: q.dome[1], deep: q.dome[2], rim: q.dome[3], line: rgbHex(toRgb(q.line)), feature: rgbHex(toRgb(q.mark)) });
+    return { light: side(Tf.d), dark: side(Tf.A), ink: Tf.A.dome[2], helm: Tf.helm };
+  }
+  return null;
+}
+const LOOKS = { chess: {}, shogi: {}, tafl: {} };
+/** A style as chess (and hex chess) pieces. */
+function chessLook(id) {
+  if (PIECE_STYLES[id]) return PIECE_STYLES[id];
+  if (LOOKS.chess[id]) return LOOKS.chess[id];
+  const P = lookPalette(id);
+  if (!P) return PIECE_STYLES.wood;
+  const side = (q, dark) => ({ stops: [q.rim, q.mid, q.hi, q.mid, q.deep, q.rim], line: q.line, groove: rgbaC(dark ? '#000000' : q.rim, 0.5),
+    shine: dark ? rgbaC(q.hi, 0.45) : 'rgba(255,255,255,0.6)', rim: dark ? rgbaC(mixC(q.hi, '#ffffff', 0.4), 0.5) : undefined, feature: q.feature });
+  return (LOOKS.chess[id] = { white: side(P.light, false), black: side(P.dark, true) });
+}
+/** A style as shogi pieces. */
+function shogiLook(id) {
+  if (SHOGI_PIECE_STYLES[id]) return SHOGI_PIECE_STYLES[id];
+  if (LOOKS.shogi[id]) return LOOKS.shogi[id];
+  const P = lookPalette(id);
+  if (!P) return SHOGI_PIECE_STYLES.boxwood;
+  const q = P.light;
+  return (LOOKS.shogi[id] = { face: [q.hi, q.mid, q.deep], edge: q.rim, line: mixC(q.rim, '#000000', 0.4), ink: P.ink, promo: P.promo || '#c8102e' });
+}
+/** A style as Hnefatafl pieces: the dark side are the raiders, the light side the defenders. */
+function taflLook(id) {
+  if (TAFL_PIECE_STYLES[id]) return TAFL_PIECE_STYLES[id];
+  if (LOOKS.tafl[id]) return LOOKS.tafl[id];
+  const P = lookPalette(id);
+  if (!P) return TAFL_PIECE_STYLES.glass;
+  const side = q => ({ dome: [q.hi, q.mid, q.deep, q.rim], base: mixC(q.rim, '#000000', 0.4), line: rgbList(mixC(q.line, '#000000', 0.3)), mark: rgbList(q.feature) });
+  return (LOOKS.tafl[id] = { A: side(P.dark), d: side(P.light), helm: P.helm || ['#fff3b0', '#f0b429', '#a86a00'] });
+}
+/** Any piece style id, or the game's free one. */
+const pieceSetId = (id, vid) => (PIECE_SETS.some(p => p.id === id) ? id : PIECE_DEFAULT[vid] || 'wood');
+
 const KNIGHT_PATH = 'M73 79 C76 62 72 46 63 37 C69 30 66 17 57 11 L55 3 L49 11 C38 12 26 22 18 37 C15 43 18 49 26 48 C33 47 38 45 45 44 C38 53 30 64 28 79 Z';
 
 function drawPiece(x, type, side, style = SKIN.pieces) {
@@ -345,15 +412,15 @@ function makePieceSprite(letter, size, styleId) {
   const c = canvas(size, size), x = c.getContext('2d');
   x.scale(size / 100, size / 100);
   x.translate(2.5, 2); x.scale(0.95, 0.95); // a little breathing room in the square
-  drawPiece(x, type, side, styleId ? PIECE_STYLES[styleId] : SKIN.pieces);
+  drawPiece(x, type, side, chessLook(styleId || (L.vid === 'glinski' ? HEX_PIECES_ID : PIECES_ID)));
   return c;
 }
-let PIECES_ID = 'wood';
-/** Puts a piece set on and redraws every piece sprite. */
+let PIECES_ID = 'wood', HEX_PIECES_ID = 'wood';
+/** Puts a piece style on for chess and redraws every piece sprite. */
 function setPieces(id) {
-  if (!PIECE_STYLES[id]) id = 'wood';
+  id = pieceSetId(id, 'chess');
   PIECES_ID = id; SAVE.pieces = id; saveNow();
-  SKIN.pieces = PIECE_STYLES[id];
+  SKIN.pieces = chessLook(id);
   for (const k in PREVIEWS) delete PREVIEWS[k];
   for (const k in BIGCACHE) delete BIGCACHE[k];
   if (ART) ART = makeArt();
@@ -554,7 +621,7 @@ function boardPreview(style, size) {
   if (PREVIEWS[key]) return PREVIEWS[key];
   const fr = Math.round(size * 0.045), sq = Math.floor((size - fr * 2) / 8), bw = sq * 8 + fr * 2;
   const c = drawBoardImage(style, 0, bw, fr, sq, L.dpr, false), x = c.getContext('2d');
-  const put = (ch, name) => { const file = name.charCodeAt(0) - 97, rank = +name[1]; x.drawImage(makePieceSprite(ch, sq), fr + file * sq, fr + (8 - rank) * sq); };
+  const put = (ch, name) => { const file = name.charCodeAt(0) - 97, rank = +name[1]; x.drawImage(makePieceSprite(ch, sq, PIECES_ID), fr + file * sq, fr + (8 - rank) * sq); };
   [['r', 'a8'], ['k', 'e8'], ['p', 'd6'], ['n', 'f6'], ['P', 'e4'], ['N', 'c3'], ['Q', 'd1'], ['K', 'g1'], ['R', 'f1']].forEach(([ch, n]) => put(ch, n));
   return (PREVIEWS[key] = c);
 }
@@ -573,7 +640,7 @@ function setShogiBoard(id) {
   if (ART && isShogi()) ART.board = [makeBoard(0), makeBoard(1)];
 }
 function setShogiPieces(id) {
-  if (!SHOGI_PIECE_STYLES[id]) id = 'boxwood';
+  id = pieceSetId(id, 'shogi');
   SHOGI_PIECES_ID = id; SAVE.shogiPieces = id; saveNow();
   for (const k in BIGCACHE) delete BIGCACHE[k];
   for (const k in PREVIEWS) delete PREVIEWS[k];
@@ -587,7 +654,7 @@ function setTaflBoard(id) {
   if (ART && isTafl()) ART.board = [makeBoard(0), makeBoard(1)];
 }
 function setTaflPieces(id) {
-  if (!TAFL_PIECE_STYLES[id]) id = 'glass';
+  id = pieceSetId(id, 'tafl');
   TAFL_PIECES_ID = id; SAVE.taflPieces = id; saveNow();
   for (const k in BIGCACHE) delete BIGCACHE[k];
   for (const k in PREVIEWS) delete PREVIEWS[k];
@@ -598,7 +665,15 @@ function setHexBoard(id) {
   HEX_BOARD_ID = id; SAVE.glinskiBoard = id; saveNow();
   if (ART && L.vid === 'glinski') ART.board = [makeBoard(0), makeBoard(1)];
 }
-function hxPreview(style, size) { const k = 'hx' + style + size + PIECES_ID; return PREVIEWS[k] || (PREVIEWS[k] = hexBoardPreview(style, size)); }
+/** Hex chess pieces: any style, kept apart from the chess one. */
+function setHexPieces(id) {
+  id = pieceSetId(id, 'glinski');
+  HEX_PIECES_ID = id; SAVE.glinskiPieces = id; saveNow();
+  for (const k in BIGCACHE) delete BIGCACHE[k];
+  for (const k in PREVIEWS) delete PREVIEWS[k];
+  if (ART) ART = makeArt();
+}
+function hxPreview(style, size) { const k = 'hx' + style + size + HEX_PIECES_ID; return PREVIEWS[k] || (PREVIEWS[k] = hexBoardPreview(style, size)); }
 function tfPreview(style, size) { const k = 'tf' + style + size + TAFL_PIECES_ID; return PREVIEWS[k] || (PREVIEWS[k] = taflBoardPreview(style, size)); }
 function tfSprite(style, ch, size) { const k = 'tfp' + style + ch + size; return PREVIEWS[k] || (PREVIEWS[k] = makeTaflSprite(ch, size, style)); }
 /** Each game's prizes in one place: which COSMETICS lists, what's equipped, how to equip, and the menu pictures.
@@ -610,8 +685,7 @@ const PRIZES = {
     boardImg: (id, s) => sgPreview(id, s), lineup: (id, ps) => ['K', 'G', '+R'].map(ch => sgSprite(id, ch, ps)) },
   tafl: { boards: 'taflBoards', pieces: 'taflPieces', board: () => TAFL_BOARD_ID, piece: () => TAFL_PIECES_ID, setBoard: id => setTaflBoard(id), setPieces: id => setTaflPieces(id),
     boardImg: (id, s) => tfPreview(id, s), lineup: (id, ps) => ['k', 'd', 'A'].map(ch => tfSprite(id, ch, ps)) },
-  // hex chess has its own boards and shares chess's piece sets (a win at either game wins the set)
-  glinski: { boards: 'glinskiBoards', pieces: 'pieces', board: () => HEX_BOARD_ID, piece: () => PIECES_ID, setBoard: id => setHexBoard(id), setPieces: id => setPieces(id),
+  glinski: { boards: 'glinskiBoards', pieces: 'glinskiPieces', board: () => HEX_BOARD_ID, piece: () => HEX_PIECES_ID, setBoard: id => setHexBoard(id), setPieces: id => setHexPieces(id),
     boardImg: (id, s) => hxPreview(id, s), lineup: (id, ps) => [setSprite(id, 'K', ps), setSprite(id, 'q', ps), setSprite(id, 'N', ps)] },
 };
 const prizeOf = vid => PRIZES[prizeVariant(vid)] || PRIZES.chess;
@@ -1309,38 +1383,46 @@ function drawStyle(c) {
       } });
     });
   } else if (St.tab === 'pieces') {
-    // piece sets: each won by beating a computer level once; a staircase of bars
-    const ch = 82 * u;
-    items.forEach((it, i) => {
-      const x = 14 * u + i * 5 * u, cw = W - x - 26 * u, y = y0 + i * (ch + 9 * u);
-      const open = cosmeticOpen(kind, it.id, lessons), on = PZ.piece() === it.id, state = on ? 'on' : open ? 'off' : 'locked', a = appear(i);
-      const lv = it.level && CFG.aiLevels.find(l => l.id === it.level), [ink, soft] = uiInk(state);
-      c.save(); c.globalAlpha = a; c.translate((1 - a) * 50 * u, 0);
-      uiCard(c, x, y, cw, ch, state, 7 * u);
-      // a little line-up: white king, black queen, white knight
-      const ps = Math.round(50 * u);
-      c.save(); if (!open) c.globalAlpha *= 0.3;
-      PZ.lineup(it.id, ps).forEach((img, j) => c.drawImage(img, x + 8 * u + j * (sg ? 30 : 28) * u, y + 14 * u, ps, ps));
-      c.restore();
-      if (!open) uiLock(c, x + 62 * u, y + ch / 2, 12 * u);
-      const tx = x + 128 * u;
-      headText(c, it.name.toUpperCase(), tx, y + 22 * u, 18 * u, { color: ink, spacing: 0.5 * u });
-      text(c, it.desc, tx, y + 43 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: soft });
-      status(on ? 'EQUIPPED ✓' : open ? 'TAP TO USE' : `BEAT ${lv.name.toUpperCase()} (VS COMPUTER)`, tx, y + 62 * u, state, on || open);
-      c.restore();
-      S.buttons.push({ id: 'pieces_' + it.id, r: [x, y, cw, ch], fn: () => {
-        if (!open) { St.pop = { text: `Beat ${lv.name} in VS COMPUTER to win these.`, t0: S.now }; sfx('nope', 0.6); return; }
-        if (on) return;
-        PZ.setPieces(it.id);
-        sfx('promote', 0.8); sfx('slash', 0.5); buzz(25);
-        burst([x + 60 * u, y + ch / 2], 26, ['#ffffff', T.main, '#0b0b0d'], 1.1);
-        St.pop = { text: `${it.name} pieces equipped!`, t0: S.now, good: true };
-      } });
+    // every style works in every game: one row per game it's won at (this game first), each card drawn in this game's shapes
+    const games = ['chess', 'shogi', 'tafl', 'glinski'], here = prizeVariant(St.vid);
+    games.sort((g1, g2) => (g1 === here ? -1 : g2 === here ? 1 : 0));
+    const GAME_NAME = { chess: 'CHESS', shogi: 'SHOGI', tafl: 'HNEFATAFL', glinski: 'HEX CHESS' };
+    const gap = 7 * u, cw = (W - 28 * u - 3 * gap) / 4, ch = 96 * u, rowH = ch + 24 * u;
+    let n = 0;
+    games.forEach((g, row) => {
+      const ry = y0 + row * rowH;
+      const list = PIECE_SETS.filter(p => (p.game ? p.game === g : p.home === g && g !== 'glinski'));
+      headText(c, g === here ? `WON AT ${GAME_NAME[g]} · THIS GAME` : `WON AT ${GAME_NAME[g]}`, 16 * u, ry + 7 * u, 11 * u, { color: g === here ? T.main : UI_WHITE, spacing: 1.2 * u });
+      list.forEach((it, j) => {
+        const x = 14 * u + j * (cw + gap), y = ry + 18 * u, i = n++;
+        const open = cosmeticOpen(kind, it.id, lessons), on = PZ.piece() === it.id, state = on ? 'on' : open ? 'off' : 'locked', a = appear(i);
+        const lv = it.level && CFG.aiLevels.find(l => l.id === it.level), [ink] = uiInk(state);
+        c.save(); c.globalAlpha = a; c.translate(0, (1 - a) * 30 * u);
+        uiCard(c, x, y, cw, ch, state, 6 * u);
+        // a little line-up in this game's shapes
+        const ps = Math.round(cw * 0.46), step = (cw - 8 * u - ps) / 2;
+        c.save(); if (!open) c.globalAlpha *= 0.3;
+        PZ.lineup(it.id, ps).forEach((img, k) => c.drawImage(img, x + 4 * u + k * step, y + 6 * u, ps, ps));
+        c.restore();
+        if (!open) uiLock(c, x + cw / 2, y + 6 * u + ps / 2, 10 * u);
+        const nm = it.name.toUpperCase(), fs = Math.min(11.5 * u, (cw - 10 * u) / (nm.length * 0.6));
+        headText(c, nm, x + 6 * u, y + ps + 18 * u, fs, { color: ink, spacing: 0.3 * u });
+        status(on ? 'ON ✓' : open ? 'TAP TO USE' : `BEAT ${lv.name.toUpperCase()}`, x + 6 * u, y + ps + 34 * u, state, on || open);
+        c.restore();
+        S.buttons.push({ id: 'pieces_' + it.id, r: [x, y, cw, ch], fn: () => {
+          if (!open) { St.pop = { text: `Beat ${lv.name} at ${GAME_NAME[it.game][0] + GAME_NAME[it.game].slice(1).toLowerCase()} (VS COMPUTER) to win ${it.name}.`, t0: S.now }; sfx('nope', 0.6); return; }
+          if (on) return;
+          PZ.setPieces(it.id);
+          sfx('promote', 0.8); sfx('slash', 0.5); buzz(25);
+          burst([x + cw / 2, y + ch / 2], 26, ['#ffffff', T.main, '#0b0b0d'], 1.1);
+          St.pop = { text: `${it.name} pieces equipped!`, t0: S.now, good: true };
+        } });
+      });
     });
-    const ty2 = y0 + items.length * (ch + 9 * u);
+    const ty2 = y0 + games.length * rowH;
     if (sg) {
-      uiButton(c, 'kanji', [30 * u, ty2 + 4 * u, 250 * u, 40 * u], SAVE.shogiKanji ? 'FACES: KANJI' : 'FACES: LEARNER ICONS', 16 * u, { align: 'center', sub: 'TAP TO SWITCH' }, toggleKanji);
-    } else uiTag(c, 'BEAT A COMPUTER LEVEL FOR THE FIRST TIME TO WIN ITS SET', 18 * u, ty2 + 14 * u, 9.5 * u, { ang: -0.03 });
+      uiButton(c, 'kanji', [30 * u, ty2 + 2 * u, 250 * u, 40 * u], SAVE.shogiKanji ? 'FACES: KANJI' : 'FACES: LEARNER ICONS', 16 * u, { align: 'center', sub: 'TAP TO SWITCH' }, toggleKanji);
+    } else uiTag(c, 'BEAT SQUIRE, KNIGHT AND MASTER IN EACH GAME TO WIN ITS STYLES', 18 * u, ty2 + 10 * u, 9 * u, { ang: -0.03 });
   } else {
     // music: tap a track to play it; more unlock with stars
     const ch = 84 * u, have = starTotal(lessons);
@@ -1773,7 +1855,7 @@ function drawSetup(c) {
     headText(c, lv.name.toUpperCase(), x + 18 * u, y + 19 * u, 21 * u, { color: ink, spacing: 1 * u });
     text(c, lv.desc, x + 18 * u, y + 38 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: soft });
     // the boss challenge: beat this level once to win a piece set
-    const pzv = prizeVariant(st.vid || 'chess'), set = COSMETICS[prizeOf(pzv).pieces].find(p => p.level === lv.id), won = SAVE.beaten[beatenKey(pzv, lv.id)];
+    const pzv = prizeVariant(st.vid || 'chess'), set = PIECE_SETS.find(p => p.game === pzv && p.level === lv.id), won = SAVE.beaten[beatenKey(pzv, lv.id)];
     if (set) text(c, won ? `✓ BEATEN · ${set.name.toUpperCase()} PIECES WON` : `BEAT IT TO WIN ${set.name.toUpperCase()} PIECES`, x + 18 * u, y + (tfS ? 52 : 54) * u, 9.5 * u,
       { align: 'left', font: F_UI, weight: 600, color: on ? T.deep : T.main, spacing: 0.8 * u });
     uiPips(c, x + w - 66 * u, y + 22 * u, i + 1, 4, on ? UI_INK : T.main, on ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.18)');
@@ -2488,8 +2570,8 @@ function drawUnlock(c, o, y, t) {
   c.save(); c.globalAlpha = a; c.translate(W / 2, y + ph / 2); c.scale(pop, pop); c.translate(-W / 2, -y - ph / 2);
   uiCard(c, x, y, pw, ph, 'on', 8 * u);
   const ps = 58 * u;
-  const PZ = PRIZES[SHOGI_PIECE_STYLES[set.id] ? 'shogi' : TAFL_PIECE_STYLES[set.id] ? 'tafl' : 'chess'];
-  const two = PZ === PRIZES.chess ? [setSprite(set.id, 'Q', Math.round(ps)), setSprite(set.id, 'k', Math.round(ps))] : PZ.lineup(set.id, Math.round(ps)).slice(0, 2);
+  const PZ = prizeOf(set.game);
+  const two = set.game === 'chess' || set.game === 'glinski' ? [setSprite(set.id, 'Q', Math.round(ps)), setSprite(set.id, 'k', Math.round(ps))] : PZ.lineup(set.id, Math.round(ps)).slice(0, 2);
   c.drawImage(two[0], x + 10 * u, y + 8 * u, ps, ps);
   c.drawImage(two[1], x + 42 * u, y + 8 * u, ps, ps);
   uiTag(c, 'NEW PIECES WON', x + 112 * u, y + 16 * u, 9.5 * u, { ang: -0.04, bg: UI_INK, color: T.main });
@@ -2663,7 +2745,8 @@ window.addEventListener('resize', resize);
 }
 { // the saved piece set, if it's still unlocked
   const p = cosmeticOpen('pieces', SAVE.pieces, SAVE.lessons) ? SAVE.pieces : 'wood';
-  PIECES_ID = p; SKIN.pieces = PIECE_STYLES[p];
+  PIECES_ID = p; SKIN.pieces = chessLook(p);
+  HEX_PIECES_ID = cosmeticOpen('glinskiPieces', SAVE.glinskiPieces, SAVE.lessons) ? SAVE.glinskiPieces : 'wood';
 }
 { // the saved shogi board and piece style, if still unlocked
   SHOGI_BOARD_ID = cosmeticOpen('shogiBoards', SAVE.shogiBoard, SAVE.lessons) ? SAVE.shogiBoard : 'kaya';
@@ -2698,5 +2781,5 @@ window.KINGSROAD = {
   },
   startPass, toggleKanji,
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, isTafl, openPick, setShogiBoard, setShogiPieces, setTaflBoard, setTaflPieces, setHexBoard, toggleKanji, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
+  startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, setHexPieces, isTafl, openPick, setShogiBoard, setShogiPieces, setTaflBoard, setTaflPieces, setHexBoard, toggleKanji, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
 };

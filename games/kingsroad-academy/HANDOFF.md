@@ -14,8 +14,8 @@ Read `/CLAUDE.md` (the rules for every step), then `README.md` here (design, fil
   art-tafl.js, art-hex.js, art.js.
 
 ## Status by game
-- **Chess**: done. Campaign Tiers 1–3 (c01–c20), VS COMPUTER (Pupil, Squire, Knight, Master; wins give piece
-  sets), STYLE (boards, pieces, music).
+- **Chess**: done. Campaign Tiers 1–3 (c01–c20), VS COMPUTER (Pupil, Squire, Knight, Master; Squire, Knight
+  and Master each win a piece style), STYLE (boards, pieces, music).
 - **Shogi**: done, awaiting balancing. Campaign s01–s20 (Tier 3 is a first draft), VS COMPUTER, STYLE with
   placeholder prizes.
 - **Hnefatafl** (`tafl` 11×11 Copenhagen, `brandubh` 7×7):
@@ -28,7 +28,7 @@ Read `/CLAUDE.md` (the rules for every step), then `README.md` here (design, fil
   - STYLE with boards (Classic Ash, Frost Birch, Ember Hall, Northern Lights from the three tiers) and piece
     styles won from each computer level (`taflPieces`).
 - **Gliński hex chess** (`glinski`): done. Rules (perft-checked), hex board, PASS & PLAY, VS COMPUTER (wins
-  count for the chess piece sets), STYLE with four boards (Emerald Hall, Grey Marble, Honeycomb, Neon Hive).
+  give its three piece styles), STYLE with four boards (Emerald Hall, Grey Marble, Honeycomb, Neon Hive).
   Campaign g01–g20: Basics (g06 ends in a game vs Pupil), Tier 2 tactics found by a themed search, Tier 3 endings
   and games vs Knight (g16, g17, g18, g20). Every puzzle passes `puzzle-check.js`.
 - **Stage 7** (skins and unlocks): done; `rules-test.js` audits every prize list.
@@ -40,13 +40,15 @@ Read `/CLAUDE.md` (the rules for every step), then `README.md` here (design, fil
   Atomic. The owner hasn't picked yet. `BOARD_PICKS` in art.js is ready to take a chess entry, and PASS & PLAY can
   open the picker.
 - Lessons are the priority for games the owner doesn't know (they're a chess beginner).
-- Hex chess shares the chess piece sets (a win at either game wins the set for both). Assumed, not asked.
-- Android's back button closes the app (no back handling without the `@capacitor/app` plugin).
+- Piece styles (owner's call, Dec 11): 15 in one shared list, 3 free, 3 to win in each game, each usable in every
+  game; each game keeps its own pick. Pupil wins nothing.
+- Android's back button (owner's yes, Dec 11): `@capacitor/app` plus `goBack()` in art.js; back closes a panel or
+  goes up a screen, and leaves the app only from the bare title. Esc does the same on a computer.
 
 ## Testing (from this folder)
 - `node tools/test/rules-test.js` (about 1400 checks), `node tools/test/puzzle-check.js` (lesson answers unique).
 - Smoke suites: `node tools/test/<name>.js <screenshot folder>`, one at a time (they flake under parallel load).
-  The suites are flow, ai, lesson, map, moves, music, pieces, shogi, shogi-lessons, style, tafl, tafl-lessons,
+  The suites are back, flow, ai, lesson, map, moves, music, pieces, shogi, shogi-lessons, style, tafl, tafl-lessons,
   tafl-style, tafl-tiers, hex, hex-lessons, hex-tiers, tier1, tier2, tier3 and title. music-smoke needs its folder to exist already.
 - Look at the screenshots (393×852, deviceScaleFactor 2) before calling a step done.
 

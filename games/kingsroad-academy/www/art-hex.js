@@ -85,7 +85,7 @@ function hexBoardPreview(style, size) {
   const c = drawHexBoard(V, 0, size, 0, sq, L.dpr, style, false), x = c.getContext('2d');
   for (const [ch, n] of [['k', 'g10'], ['q', 'e10'], ['b', 'f9'], ['p', 'e7'], ['n', 'h9'], ['P', 'f5'], ['B', 'f2'], ['Q', 'e1'], ['K', 'g1'], ['N', 'd1']]) {
     const [cx, cy] = hexCellXY(V.grid, V.grid.cellOf(n), size, sq, 0);
-    x.drawImage(makePieceSprite(ch, sq), cx - sq / 2, cy - sq / 2);
+    x.drawImage(makePieceSprite(ch, sq, HEX_PIECES_ID), cx - sq / 2, cy - sq / 2);
   }
   return c;
 }

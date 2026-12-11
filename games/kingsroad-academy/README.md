@@ -17,22 +17,26 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 - **Hnefatafl:** Copenhagen 11×11, plus a 7×7 Brandubh board for quick games.
 - **Cosmetics** unlock through campaign progress only, chosen separately in the STYLE menu (mix and match):
   **boards** unlock by completing a tier (Tier 1 Cartoony Candy, Tier 2 Neon Arcade, Tier 3 90s CGI Chrome; Classic
-  Wood is the default), **piece sets** by beating each computer level for the first time (Pupil → Cartoony, Squire → Ivory & Onyx, Knight → Royal Gold, Master → 90s CGI), **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
+  Wood is the default), **piece styles** by beating a computer level for the first time (see Piece styles below), **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
 - **Shogi pieces:** a toggle between kanji and learner icons, icons by default (assumed, not yet asked). The
   toggle is FACES on the shogi STYLE → PIECES tab and the KANJI / ICONS chip in a game (saved as `shogiKanji`).
+- **Piece styles (owner's call, Dec 11):** every style works in every game, and each game has three to win. One
+  shared list, `PIECE_SETS` in game.js (the old `pieces`, `shogiPieces`, `taflPieces` and `glinskiPieces` lists are
+  aliases of it). Free: **Classic Wood**, **Boxwood**, **Glass & Bone**. Won by beating Squire / Knight / Master
+  at: chess → **Cartoony**, **Royal Gold**, **90s CGI**; shogi → **Cherry Wood**, **Ebony**, **Gilded**;
+  Hnefatafl (either board) → **Amber & Jet**, **Iron & Silver**, **Dragon Gold**; hex chess → **Ivory & Onyx**,
+  **Jade**, **Runestones**. Pupil is the warm-up and wins nothing. Wins are kept per game in `SAVE.beaten`
+  (`club`, `shogi.club`, `tafl.club`, `glinski.club`). Each game keeps its own pick (`pieces`, `shogiPieces`,
+  `taflPieces`, `glinskiPieces`). A style designed for one game is drawn in another by reading its colours into a
+  palette (light side, dark side, ink) and re-cutting it: `lookPalette`, `chessLook`, `shogiLook`, `taflLook` in
+  art.js. The PIECES tab shows all 15 in one row per game, this game first, each drawn in this game's shapes.
 - **Shogi prizes (placeholders, to be reworked):** shogi has its own STYLE menu, like chess. Boards: **Classic
-  Kaya** (default), Tier 1 **Cherry Blossom**, Tier 2 **Ink & Steel**, Tier 3 **Gold Leaf**. Piece styles, won by
-  beating each computer level at shogi: **Boxwood** (default), Pupil → **Cherry Wood**, Squire → **Ebony**,
-  Knight → **Jade**, Master → **Gilded**. They are recolourings of the one board and piece drawing in
+  Kaya** (default), Tier 1 **Cherry Blossom**, Tier 2 **Ink & Steel**, Tier 3 **Gold Leaf**. Piece styles: see above. They are recolourings of the one board and piece drawing in
   `art-shogi.js` (`SHOGI_BOARDS`, `SHOGI_PIECE_STYLES`); saved as `shogiBoard` / `shogiPieces`.
 - **Hex chess prizes:** hex chess has its own boards: **Emerald Hall** (default), Tier 1 **Grey Marble**, Tier 2
-  **Honeycomb**, Tier 3 **Neon Hive** (`HEX_BOARDS` in art-hex.js, saved as `glinskiBoard`). Its pieces are the
-  chess piece sets, and a win over a computer level at either chess or hex chess wins that level's set for both
-  (assumed, not yet asked).
+  **Honeycomb**, Tier 3 **Neon Hive** (`HEX_BOARDS` in art-hex.js, saved as `glinskiBoard`). Pieces: see Piece styles; hex chess keeps its own pick (`glinskiPieces`).
 - **Hnefatafl prizes:** Hnefatafl has its own STYLE menu too, shared by both board sizes. Boards: **Classic Ash**
-  (default), Tier 1 **Frost Birch**, Tier 2 **Ember Hall**, Tier 3 **Northern Lights**. Piece styles, won by beating
-  each computer level at Hnefatafl on either board: **Glass & Bone** (default), Pupil → **Amber & Jet**, Squire →
-  **Iron & Silver**, Knight → **Runestones**, Master → **Dragon Gold**. Colourings of the one board and piece
+  (default), Tier 1 **Frost Birch**, Tier 2 **Ember Hall**, Tier 3 **Northern Lights**. Piece styles: see above. Colourings of the one board and piece
   drawing in `art-tafl.js` (`TAFL_BOARDS`, `TAFL_PIECE_STYLES`); saved as `taflBoard` / `taflPieces`. In art.js,
   `PRIZES` holds each game's prize lists, what's equipped and how to draw them, so the STYLE menu, the tier
   ceremony, the setup panel and NEW PIECES WON work the same for every game.
@@ -59,7 +63,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 6. Gliński hex chess ✔, in steps: (1) the rules, hex board, menus, pass & play and VS COMPUTER ✔; (2) STYLE and
    prizes ✔; (3) the Basics (lessons 1–6, ending in a game against Pupil) ✔; (4) Tier 2 tactics (lessons 7–15)
    and Tier 3 (lessons 16–20), every puzzle checked by the engine ✔.
-7. Skins and unlocks ✔: every game has its boards (one per tier), piece sets (one per computer level) and the
+7. Skins and unlocks ✔: every game has its boards (one per tier), three piece styles to win (usable in every game) and the
    shared music; `rules-test.js` checks that every prize in every game can be won and every campaign is full.
 8. The first APK ← *now*: ready to build (the build runs the rules tests and the puzzle checker first). **LAN
    multiplayer** is not started: a browser page can't open network sockets, so it needs a Capacitor plugin for
@@ -147,7 +151,7 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   puzzle with the right answers, a wrong move taken back, a HINT, HINT off in Tier 3, both games won (a strong
   computer plays our side), both ceremonies (Ember Hall, Northern Lights).
 - `tools/test/tafl-style-smoke.js <folder>`: Hnefatafl's STYLE menu and prizes: locked boards, the Tier 1 ceremony
-  equipping Frost Birch, a first win over Pupil on 7 x 7 winning Amber & Jet (and not a chess set), every board and
+  equipping Frost Birch, a first win over Squire on 7 x 7 winning Amber & Jet (and not a chess style), every board and
   piece style drawn in a game, choices kept after a reload and a locked one falling back.
 - `tools/test/hex-smoke.js <folder>`: hex chess on the real screen: the menu, a pass & play game by tapping
   hexagons, a double step and en passant, a promotion, a checkmate, a stalemate win with its explanation, save and
@@ -196,8 +200,13 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   (VS COMPUTER, CAMPAIGN, PASS & PLAY, CONTINUE, the settings chips).
 - `tools/test/style-smoke.js <folder>`: the STYLE menu: tabs, a locked board, unlocking Candy, the choice saved,
   every board in a real game, USE IT NOW in the ceremony.
-- `tools/test/pieces-smoke.js <folder>`: a close-up sheet of every piece set, the PIECES tab locked and won, a first
-  win over Squire winning Ivory & Onyx (USE IT NOW), no second unlock, the setup panel lines, each set on a board.
+- `tools/test/pieces-smoke.js <folder>`: a close-up sheet of every piece style, all 15 drawn in all three shapes with
+  the sides kept apart, the PIECES tab locked and won, Pupil winning nothing, a first win over Squire winning
+  Cartoony (USE IT NOW), no second unlock, the setup panel lines, each style on a chess board, a shogi style used
+  in chess and a Hnefatafl style in hex chess (each game keeping its own pick).
+- `tools/test/back-smoke.js <folder>`: Android's back button (a stand-in for `@capacitor/app`) and Esc: back on the
+  bare title leaves the app; elsewhere it closes a panel or goes up a screen (style, map card, move list, a game
+  saved on the way out, a lesson back to its map).
 - `tools/test/music-smoke.js <folder>`: renders each track offline for a full cycle (loudness per section, peaks,
   no clipping, writes WAVs), then live: starts on the first tap, the toggles, locked tracks, ducking.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two

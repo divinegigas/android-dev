@@ -90,7 +90,7 @@ function drawShogiBoard(orient, bw, fr, sq, dpr, style = SHOGI_BOARD_ID) {
 
 /** One shogi piece, pointing up, filling a `size` square. `ch` is the SFEN letter ('P', '+r', 'k'...). */
 function makeShogiSprite(ch, size, kanji = SAVE.shogiKanji, style = SHOGI_PIECES_ID) {
-  const c = canvas(size, size), x = c.getContext('2d'), Q = SHOGI_PIECE_STYLES[style] || SHOGI_PIECE_STYLES.boxwood;
+  const c = canvas(size, size), x = c.getContext('2d'), Q = shogiLook(style);
   const gote = ch !== ch.toUpperCase(), key = ch.toUpperCase(), base = key.replace('+', ''), promoted = key[0] === '+';
   x.scale(size / 100, size / 100);
   const s = SHOGI_SCALE[base], w = 78 * s, h = 92 * s, cx = 50, top = 50 - h / 2 + 1, bot = 50 + h / 2 - 2;

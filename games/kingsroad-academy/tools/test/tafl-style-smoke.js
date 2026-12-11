@@ -32,8 +32,8 @@ const path = require('path');
   check(await K(() => { KINGSROAD.button('board_frost'); return KINGSROAD.S.style.pop && /Tier 1/.test(KINGSROAD.S.style.pop.text) && JSON.parse(localStorage.getItem('kingsroad.v1') || '{}').taflBoard !== 'frost'; }), 'Frost Birch is locked until the Tier 1 boss');
   check(await K(() => KINGSROAD.button('tab_pieces')), 'PIECES tab'); await wait(0.8); await shot('ts02_pieces');
   const pieces = await K(() => KINGSROAD.S.buttons.filter(b => b.id.startsWith('pieces_')).map(b => b.id));
-  check(pieces.length === 5 && pieces[0] === 'pieces_glass', 'five piece styles, Glass & Bone first ' + JSON.stringify(pieces));
-  check(await K(() => { KINGSROAD.button('pieces_amber'); return /Pupil/.test(KINGSROAD.S.style.pop.text); }), 'Amber & Jet: beat Pupil to win it');
+  check(pieces.length === 15 && pieces[0] === 'pieces_glass' && pieces[1] === 'pieces_amber', 'all 15 piece styles, the Hnefatafl ones first ' + JSON.stringify(pieces));
+  check(await K(() => { KINGSROAD.button('pieces_amber'); return /Squire at Hnefatafl/.test(KINGSROAD.S.style.pop.text); }), 'Amber & Jet: beat Squire at Hnefatafl to win it');
   check(await K(() => KINGSROAD.button('tab_music')), 'MUSIC tab works here too'); await wait(0.5);
 
   // finish the Hnefatafl Basics (as if every lesson was played): the map shows the ceremony with Frost Birch
@@ -47,16 +47,16 @@ const path = require('path');
   // chess's board is untouched
   check(await K(() => JSON.parse(localStorage.getItem('kingsroad.v1')).board === 'wood'), "chess keeps its own board");
 
-  // a first win against Pupil on the small board wins Amber & Jet (Hnefatafl prizes, not chess ones)
+  // a first win against Squire on the small board wins Amber & Jet (Hnefatafl prizes, not chess ones)
   await K(() => KINGSROAD.toTitle()); await wait(0.5);
-  await K(() => { KINGSROAD.startAIGame(0, 0, 'brandubh'); });
+  await K(() => { KINGSROAD.startAIGame(1, 0, 'brandubh'); });
   await wait(0.5);
-  await K(() => { const S = KINGSROAD.S; S.ai = null; S.session = new Session('brandubh', '3A3/7/7/2AkA2/3A3/7/7 a', 'ai', { level: 0, human: 0 }); KINGSROAD.startGame(S.session); });
+  await K(() => { const S = KINGSROAD.S; S.ai = null; S.session = new Session('brandubh', '3A3/7/7/2AkA2/3A3/7/7 a', 'ai', { level: 1, human: 0 }); KINGSROAD.startGame(S.session); });
   await wait(0.4);
   await K(() => KINGSROAD.move('d7d5')); await wait(5);
   const ov = await K(() => ({ r: KINGSROAD.S.session.result, unlock: KINGSROAD.S.over && KINGSROAD.S.over.unlock && KINGSROAD.S.over.unlock.id, beaten: JSON.parse(localStorage.getItem('kingsroad.v1')).beaten }));
   check(ov.r && ov.r.winner === 0, 'the king is captured: you win ' + JSON.stringify(ov.r));
-  check(ov.unlock === 'amber' && ov.beaten['tafl.beginner'] && !ov.beaten.beginner, 'Amber & Jet won, remembered as tafl.beginner ' + JSON.stringify(ov));
+  check(ov.unlock === 'amber' && ov.beaten['tafl.casual'] && !ov.beaten.casual, 'Amber & Jet won, remembered as tafl.casual ' + JSON.stringify(ov));
   await shot('ts04_won_pieces');
   check(await K(() => KINGSROAD.button('unlock_use') && JSON.parse(localStorage.getItem('kingsroad.v1')).taflPieces === 'amber'), 'USE IT NOW equips Amber & Jet');
   // every board and piece style in a real 11 x 11 game
