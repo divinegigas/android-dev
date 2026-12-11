@@ -563,6 +563,33 @@ function setShogiPieces(id) {
   for (const k in PREVIEWS) delete PREVIEWS[k];
   if (ART) ART = makeArt();
 }
+/** Hnefatafl prizes: put a board or a piece style on and redraw (both board sizes share them). */
+function setTaflBoard(id) {
+  if (!TAFL_BOARDS[id]) id = 'ash';
+  TAFL_BOARD_ID = id; SAVE.taflBoard = id; saveNow();
+  for (const k in PREVIEWS) if (k.startsWith('tf')) delete PREVIEWS[k];
+  if (ART && isTafl()) ART.board = [makeBoard(0), makeBoard(1)];
+}
+function setTaflPieces(id) {
+  if (!TAFL_PIECE_STYLES[id]) id = 'glass';
+  TAFL_PIECES_ID = id; SAVE.taflPieces = id; saveNow();
+  for (const k in BIGCACHE) delete BIGCACHE[k];
+  for (const k in PREVIEWS) delete PREVIEWS[k];
+  if (ART) ART = makeArt();
+}
+function tfPreview(style, size) { const k = 'tf' + style + size + TAFL_PIECES_ID; return PREVIEWS[k] || (PREVIEWS[k] = taflBoardPreview(style, size)); }
+function tfSprite(style, ch, size) { const k = 'tfp' + style + ch + size; return PREVIEWS[k] || (PREVIEWS[k] = makeTaflSprite(ch, size, style)); }
+/** Each game's prizes in one place: which COSMETICS lists, what's equipped, how to equip, and the menu pictures.
+ *  (Brandubh uses Hnefatafl's.) */
+const PRIZES = {
+  chess: { boards: 'boards', pieces: 'pieces', board: () => BOARD_ID, piece: () => PIECES_ID, setBoard: id => setBoard(id), setPieces: id => setPieces(id),
+    boardImg: (id, s) => boardPreview(id, s), lineup: (id, ps) => [setSprite(id, 'K', ps), setSprite(id, 'q', ps), setSprite(id, 'N', ps)] },
+  shogi: { boards: 'shogiBoards', pieces: 'shogiPieces', board: () => SHOGI_BOARD_ID, piece: () => SHOGI_PIECES_ID, setBoard: id => setShogiBoard(id), setPieces: id => setShogiPieces(id),
+    boardImg: (id, s) => sgPreview(id, s), lineup: (id, ps) => ['K', 'G', '+R'].map(ch => sgSprite(id, ch, ps)) },
+  tafl: { boards: 'taflBoards', pieces: 'taflPieces', board: () => TAFL_BOARD_ID, piece: () => TAFL_PIECES_ID, setBoard: id => setTaflBoard(id), setPieces: id => setTaflPieces(id),
+    boardImg: (id, s) => tfPreview(id, s), lineup: (id, ps) => ['k', 'd', 'A'].map(ch => tfSprite(id, ch, ps)) },
+};
+const prizeOf = vid => PRIZES[prizeVariant(vid)] || PRIZES.chess;
 /** Cached shogi pictures for menus: a board preview, or one piece in a given style. */
 function sgPreview(style, size) { const k = 'sg' + style + size + SHOGI_PIECES_ID; return PREVIEWS[k] || (PREVIEWS[k] = shogiBoardPreview(style, size)); }
 function sgSprite(style, ch, size) { const k = 'sgp' + style + ch + size + (SAVE.shogiKanji ? 'k' : ''); return PREVIEWS[k] || (PREVIEWS[k] = makeShogiSprite(ch, size, SAVE.shogiKanji, style)); }
@@ -1150,9 +1177,8 @@ const mapSil = vid => vid === 'shogi' ? 'shogiK' : vid === 'tafl' ? 'taflK' : 'c
 function drawTierReward(c) {
   const u = L.u, W = L.W, T = uiTheme(), R = S.map.reward, t = S.now - R.t0, tier0 = CAMPAIGN.tiers[R.tier];
   // each game's tiers unlock its own boards
-  const sgR = S.map.vid === 'shogi', boards = COSMETICS[sgR ? 'shogiBoards' : 'boards'];
-  const tier = sgR ? Object.assign({}, tier0, { reward: (boards.find(b => b.tier === R.tier) || {}).id || null })
-    : S.map.vid === 'chess' ? tier0 : Object.assign({}, tier0, { reward: null }); // Hnefatafl has no prize boards yet
+  const PZ = PRIZES[prizeVariant(S.map.vid)], boards = PZ ? COSMETICS[PZ.boards] : [];
+  const tier = S.map.vid === 'chess' ? tier0 : Object.assign({}, tier0, { reward: (boards.find(b => b.tier === R.tier) || {}).id || null });
   if (t < 0) return;
   S.buttons.push({ id: 'reward_bg', r: [0, 0, W, L.H], fn: null });
   const fade = ease(t / 0.3), cy = L.H * 0.42;
@@ -1185,7 +1211,7 @@ function drawTierReward(c) {
       const bw = 290 * u, bx = W / 2 - bw / 2;
       uiCard(c, bx, y - 26 * u, bw, 58 * u, 'on', 8 * u);
       const bd = boards.find(b => b.id === tier.reward), ps = 46 * u;
-      c.drawImage(sgR ? sgPreview(bd.id, Math.round(ps)) : boardPreview(bd.id, Math.round(ps)), bx + 12 * u, y - 20 * u, ps, ps);
+      c.drawImage(PZ.boardImg(bd.id, Math.round(ps)), bx + 12 * u, y - 20 * u, ps, ps);
       uiTag(c, 'NEW BOARD UNLOCKED', bx + 70 * u, y - 10 * u, 9 * u, { ang: -0.04, bg: UI_INK, color: T.main });
       headText(c, bd.name.toUpperCase(), bx + 72 * u, y + 14 * u, 18 * u, { color: UI_INK, spacing: 0.5 * u });
       y += 50 * u;
@@ -1197,7 +1223,7 @@ function drawTierReward(c) {
   if (t > 2.2) {
     const bd = tier.reward && boards.find(b => b.id === tier.reward);
     if (bd) {
-      button(c, 'reward_use', [W / 2 - 150 * u, cy + 196 * u, 300 * u, 50 * u], 'USE IT NOW', 20 * u, { hot: true }, () => { if (sgR) setShogiBoard(bd.id); else setBoard(bd.id); S.map.reward = null; sfx('promote'); });
+      button(c, 'reward_use', [W / 2 - 150 * u, cy + 196 * u, 300 * u, 50 * u], 'USE IT NOW', 20 * u, { hot: true }, () => { PZ.setBoard(bd.id); S.map.reward = null; sfx('promote'); });
       button(c, 'reward_ok', [W / 2 - 100 * u, cy + 258 * u, 200 * u, 38 * u], 'MAYBE LATER', 14 * u, {}, () => { S.map.reward = null; sfx('click'); });
     } else button(c, 'reward_ok', [W / 2 - 120 * u, cy + 190 * u, 240 * u, 50 * u], 'ONWARD  ▸', 20 * u, { hot: true }, () => { S.map.reward = null; sfx('click'); });
   }
@@ -1222,7 +1248,7 @@ function drawStyle(c) {
     c.restore();
     S.buttons.push({ id: 'tab_' + id, r: [x, ty, tw, 36 * u], fn: () => { if (St.tab !== id) { St.tab = id; St.t0 = S.now; sfx('tick'); } } });
   });
-  const sg = St.vid === 'shogi', kind = sg && St.tab !== 'music' ? 'shogi' + St.tab[0].toUpperCase() + St.tab.slice(1) : St.tab;
+  const PZ = prizeOf(St.vid), sg = St.vid === 'shogi', kind = St.tab === 'music' ? 'music' : PZ[St.tab];
   const y0 = ty + 56 * u, items = COSMETICS[kind];
   const appear = i => ease((S.now - St.t0 - i * 0.06) / 0.28);
   const status = (txt, x, y, state, good) => text(c, txt, x, y, 10 * u, { align: 'left', font: F_UI, weight: 700, color: good ? (state === 'on' ? T.deep : T.main) : uiInk(state)[1], spacing: 1 * u });
@@ -1231,10 +1257,10 @@ function drawStyle(c) {
     const cw = Math.min(158 * u, (W - 44 * u) / 2), ch = cw + 50 * u;
     items.forEach((b, i) => {
       const col = i % 2, x = 18 * u + col * (cw + 14 * u), y = y0 + Math.floor(i / 2) * (ch + 14 * u) + col * 18 * u;
-      const on = (sg ? SHOGI_BOARD_ID : BOARD_ID) === b.id, open = cosmeticOpen(kind, b.id, lessons), state = on ? 'on' : open ? 'off' : 'locked', a = appear(i);
+      const on = PZ.board() === b.id, open = cosmeticOpen(kind, b.id, lessons), state = on ? 'on' : open ? 'off' : 'locked', a = appear(i);
       c.save(); c.globalAlpha = a; c.translate((1 - a) * 50 * u, 0);
       uiCard(c, x, y, cw, ch, state, 6 * u);
-      const ps = cw - 22 * u, img = sg ? sgPreview(b.id, Math.round(ps)) : boardPreview(b.id, Math.round(ps));
+      const ps = cw - 22 * u, img = PZ.boardImg(b.id, Math.round(ps));
       c.save(); if (!open) c.globalAlpha *= 0.3;
       c.drawImage(img, x + 11 * u, y + 11 * u, ps, ps);
       c.restore();
@@ -1251,7 +1277,7 @@ function drawStyle(c) {
       S.buttons.push({ id: 'board_' + b.id, r: [x, y, cw, ch], fn: () => {
         if (!open) { St.pop = { text: `Beat the Tier ${b.tier + 1} boss to unlock ${b.name}.`, t0: S.now }; sfx('nope', 0.6); return; }
         if (on) return;
-        if (sg) setShogiBoard(b.id); else setBoard(b.id);
+        PZ.setBoard(b.id);
         sfx('promote', 0.8); sfx('slash', 0.5); buzz(25);
         burst([x + cw / 2, y + 11 * u + ps / 2], 30, ['#ffffff', T.main, '#0b0b0d'], 1.2);
         St.pop = { text: `${b.name} equipped!`, t0: S.now, good: true };
@@ -1262,19 +1288,14 @@ function drawStyle(c) {
     const ch = 82 * u;
     items.forEach((it, i) => {
       const x = 14 * u + i * 5 * u, cw = W - x - 26 * u, y = y0 + i * (ch + 9 * u);
-      const open = cosmeticOpen(kind, it.id, lessons), on = (sg ? SHOGI_PIECES_ID : PIECES_ID) === it.id, state = on ? 'on' : open ? 'off' : 'locked', a = appear(i);
+      const open = cosmeticOpen(kind, it.id, lessons), on = PZ.piece() === it.id, state = on ? 'on' : open ? 'off' : 'locked', a = appear(i);
       const lv = it.level && CFG.aiLevels.find(l => l.id === it.level), [ink, soft] = uiInk(state);
       c.save(); c.globalAlpha = a; c.translate((1 - a) * 50 * u, 0);
       uiCard(c, x, y, cw, ch, state, 7 * u);
       // a little line-up: white king, black queen, white knight
       const ps = Math.round(50 * u);
       c.save(); if (!open) c.globalAlpha *= 0.3;
-      if (sg) ['K', 'G', '+R'].forEach((ch, j) => c.drawImage(sgSprite(it.id, ch, ps), x + 8 * u + j * 30 * u, y + 14 * u, ps, ps));
-      else {
-        c.drawImage(setSprite(it.id, 'K', ps), x + 8 * u, y + 14 * u, ps, ps);
-        c.drawImage(setSprite(it.id, 'q', ps), x + 36 * u, y + 14 * u, ps, ps);
-        c.drawImage(setSprite(it.id, 'N', ps), x + 64 * u, y + 14 * u, ps, ps);
-      }
+      PZ.lineup(it.id, ps).forEach((img, j) => c.drawImage(img, x + 8 * u + j * (sg ? 30 : 28) * u, y + 14 * u, ps, ps));
       c.restore();
       if (!open) uiLock(c, x + 62 * u, y + ch / 2, 12 * u);
       const tx = x + 128 * u;
@@ -1285,7 +1306,7 @@ function drawStyle(c) {
       S.buttons.push({ id: 'pieces_' + it.id, r: [x, y, cw, ch], fn: () => {
         if (!open) { St.pop = { text: `Beat ${lv.name} in VS COMPUTER to win these.`, t0: S.now }; sfx('nope', 0.6); return; }
         if (on) return;
-        if (sg) setShogiPieces(it.id); else setPieces(it.id);
+        PZ.setPieces(it.id);
         sfx('promote', 0.8); sfx('slash', 0.5); buzz(25);
         burst([x + 60 * u, y + ch / 2], 26, ['#ffffff', T.main, '#0b0b0d'], 1.1);
         St.pop = { text: `${it.name} pieces equipped!`, t0: S.now, good: true };
@@ -1606,8 +1627,9 @@ function drawTitle(c) {
     if (T.id === 'tafl') {
       const tst = campaignState('tafl', SAVE.lessons), tcur = tst.current >= 0 ? LESSONS.tafl[tst.current] : null;
       item('camp', 'CAMPAIGN', `★ ${mapStarTotal(tst)} / ${CAMPAIGN.size * 3}${tcur ? ` · NEXT: ${tcur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'tafl'), !saved);
-      item('ai', 'VS COMPUTER', 'FOUR LEVELS · 11 × 11 OR 7 × 7', () => { S.setup = { t0: S.now, level: SAVE.taflAiLevel, side: SAVE.taflAiSide, board: SAVE.taflAiBoard, vid: 'tafl' }; sfx('click'); });
+      item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE STYLES', () => { S.setup = { t0: S.now, level: SAVE.taflAiLevel, side: SAVE.taflAiSide, board: SAVE.taflAiBoard, vid: 'tafl' }; sfx('click'); });
       item('pass', 'PASS & PLAY', 'TWO PLAYERS · CHOOSE 11 × 11 OR 7 × 7', () => openPick('tafl'));
+      item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', () => openStyle('tafl'));
     } else if (T.id === 'shogi') {
       const sst = campaignState('shogi', SAVE.lessons), scur = sst.current >= 0 ? LESSONS.shogi[sst.current] : null;
       item('camp', 'CAMPAIGN', `★ ${mapStarTotal(sst)} / ${CAMPAIGN.size * 3}${scur ? ` · NEXT: ${scur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'shogi'), !saved);
@@ -1709,9 +1731,9 @@ function drawSetup(c) {
     });
   }
   // level: a staircase of bars
-  const lvTop = top + (tfS ? 318 : 240) * u, lstep = (tfS ? 62 : 75) * u;
+  const lvTop = top + (tfS ? 318 : 240) * u, lstep = (tfS ? 66 : 75) * u;
   uiTag(c, 'OPPONENT', lx, lvTop - 18 * u, 11 * u, { ang: -0.04, bg: T.main, color: T.on });
-  const lh = (tfS ? 56 : 66) * u;
+  const lh = (tfS ? 62 : 66) * u;
   CFG.aiLevels.forEach((lv, i) => {
     const x = lx - 8 * u + i * 6 * u, w = W - x - 30 * u, y = lvTop + i * lstep, on = st.level === i, pr = S.pressed === 'level' + i;
     const a = in_(0.12 + i * 0.05), state = on ? 'on' : 'off', [ink, soft] = uiInk(state);
@@ -1720,14 +1742,14 @@ function drawSetup(c) {
     headText(c, lv.name.toUpperCase(), x + 18 * u, y + 19 * u, 21 * u, { color: ink, spacing: 1 * u });
     text(c, lv.desc, x + 18 * u, y + 38 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: soft });
     // the boss challenge: beat this level once to win a piece set
-    const set = !tfS && COSMETICS[sgS ? 'shogiPieces' : 'pieces'].find(p => p.level === lv.id), won = SAVE.beaten[(sgS ? 'shogi.' : '') + lv.id];
-    if (set) text(c, won ? `✓ BEATEN · ${set.name.toUpperCase()} PIECES WON` : `BEAT IT TO WIN ${set.name.toUpperCase()} PIECES`, x + 18 * u, y + 54 * u, 9.5 * u,
+    const pzv = prizeVariant(st.vid || 'chess'), set = COSMETICS[prizeOf(pzv).pieces].find(p => p.level === lv.id), won = SAVE.beaten[(pzv === 'chess' ? '' : pzv + '.') + lv.id];
+    if (set) text(c, won ? `✓ BEATEN · ${set.name.toUpperCase()} PIECES WON` : `BEAT IT TO WIN ${set.name.toUpperCase()} PIECES`, x + 18 * u, y + (tfS ? 52 : 54) * u, 9.5 * u,
       { align: 'left', font: F_UI, weight: 600, color: on ? T.deep : T.main, spacing: 0.8 * u });
     uiPips(c, x + w - 66 * u, y + 22 * u, i + 1, 4, on ? UI_INK : T.main, on ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.18)');
     c.restore();
     S.buttons.push({ id: 'level' + i, r: [x, y, w, lh], fn: () => { st.level = i; sfx('tick'); } });
   });
-  uiButton(c, 'start_ai', [lx + 30 * u, top + (tfS ? 578 : 552) * u, W - lx - 70 * u, 58 * u], 'PLAY  ▶', 28 * u, { accent: true, align: 'center', enter: in_(0.35) }, () => {
+  uiButton(c, 'start_ai', [lx + 30 * u, top + (tfS ? 592 : 552) * u, W - lx - 70 * u, 58 * u], 'PLAY  ▶', 28 * u, { accent: true, align: 'center', enter: in_(0.35) }, () => {
     if (sgS) { SAVE.shogiAiLevel = st.level; SAVE.shogiAiSide = st.side; }
     else if (tfS) { SAVE.taflAiLevel = st.level; SAVE.taflAiSide = st.side; SAVE.taflAiBoard = st.board; }
     else { SAVE.aiLevel = st.level; SAVE.aiSide = st.side; }
@@ -2432,16 +2454,17 @@ function drawUnlock(c, o, y, t) {
   c.save(); c.globalAlpha = a; c.translate(W / 2, y + ph / 2); c.scale(pop, pop); c.translate(-W / 2, -y - ph / 2);
   uiCard(c, x, y, pw, ph, 'on', 8 * u);
   const ps = 58 * u;
-  const sgU = !!SHOGI_PIECE_STYLES[set.id];
-  c.drawImage(sgU ? sgSprite(set.id, 'K', Math.round(ps)) : setSprite(set.id, 'Q', Math.round(ps)), x + 10 * u, y + 8 * u, ps, ps);
-  c.drawImage(sgU ? sgSprite(set.id, '+R', Math.round(ps)) : setSprite(set.id, 'k', Math.round(ps)), x + 42 * u, y + 8 * u, ps, ps);
+  const PZ = PRIZES[SHOGI_PIECE_STYLES[set.id] ? 'shogi' : TAFL_PIECE_STYLES[set.id] ? 'tafl' : 'chess'];
+  const two = PZ === PRIZES.chess ? [setSprite(set.id, 'Q', Math.round(ps)), setSprite(set.id, 'k', Math.round(ps))] : PZ.lineup(set.id, Math.round(ps)).slice(0, 2);
+  c.drawImage(two[0], x + 10 * u, y + 8 * u, ps, ps);
+  c.drawImage(two[1], x + 42 * u, y + 8 * u, ps, ps);
   uiTag(c, 'NEW PIECES WON', x + 112 * u, y + 16 * u, 9.5 * u, { ang: -0.04, bg: UI_INK, color: T.main });
   headText(c, set.name.toUpperCase(), x + 114 * u, y + 40 * u, 19 * u, { color: UI_INK, spacing: 0.5 * u });
   c.restore();
   uiTag(c, 'NEW!', x - 4 * u, y - 2 * u, 11 * u, { ang: -0.2, bg: T.main, color: T.on });
   if (t > 0.3) {
-    if ((sgU ? SHOGI_PIECES_ID : PIECES_ID) === set.id) headText(c, 'EQUIPPED ✓', x + 114 * u, y + 72 * u, 13 * u, { color: UI_INK, spacing: 1 * u });
-    else button(c, 'unlock_use', [x + 112 * u, y + 56 * u, pw - 128 * u, 32 * u], 'USE IT NOW', 14 * u, { hot: true }, () => { if (sgU) setShogiPieces(set.id); else setPieces(set.id); sfx('promote'); burst([W / 2, y + ph / 2], 30, [T.main, '#ffffff', UI_INK], 1.3); });
+    if (PZ.piece() === set.id) headText(c, 'EQUIPPED ✓', x + 114 * u, y + 72 * u, 13 * u, { color: UI_INK, spacing: 1 * u });
+    else button(c, 'unlock_use', [x + 112 * u, y + 56 * u, pw - 128 * u, 32 * u], 'USE IT NOW', 14 * u, { hot: true }, () => { PZ.setPieces(set.id); sfx('promote'); burst([W / 2, y + ph / 2], 30, [T.main, '#ffffff', UI_INK], 1.3); });
   }
 }
 const BIGCACHE = {};
@@ -2592,6 +2615,10 @@ window.addEventListener('resize', resize);
   SHOGI_BOARD_ID = cosmeticOpen('shogiBoards', SAVE.shogiBoard, SAVE.lessons) ? SAVE.shogiBoard : 'kaya';
   SHOGI_PIECES_ID = cosmeticOpen('shogiPieces', SAVE.shogiPieces, SAVE.lessons) ? SAVE.shogiPieces : 'boxwood';
 }
+{ // the saved Hnefatafl board and piece style, if still unlocked
+  TAFL_BOARD_ID = cosmeticOpen('taflBoards', SAVE.taflBoard, SAVE.lessons) ? SAVE.taflBoard : 'ash';
+  TAFL_PIECES_ID = cosmeticOpen('taflPieces', SAVE.taflPieces, SAVE.lessons) ? SAVE.taflPieces : 'glass';
+}
 resize();
 // the board coordinates use the display font: redraw once the fonts arrive
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ART = makeArt(); });
@@ -2614,5 +2641,5 @@ window.KINGSROAD = {
   },
   startPass, toggleKanji,
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, isTafl, openPick, setShogiBoard, setShogiPieces, toggleKanji, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
+  startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, isTafl, openPick, setShogiBoard, setShogiPieces, setTaflBoard, setTaflPieces, toggleKanji, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
 };

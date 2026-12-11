@@ -332,30 +332,50 @@ const COSMETICS = {
     { id: 'jade', name: 'Jade', desc: 'Carved green stone', level: 'club' },
     { id: 'gilded', name: 'Gilded', desc: 'Solid gold, for a master', level: 'expert' },
   ],
+  // Hnefatafl prizes (both board sizes share them): boards for each tier, piece styles for each computer level
+  taflBoards: [
+    { id: 'ash', name: 'Classic Ash', desc: 'Pale ash squares, an iron-bound frame' },
+    { id: 'frost', name: 'Frost Birch', desc: 'White birch and ice from the far north', tier: 0 },
+    { id: 'ember', name: 'Ember Hall', desc: 'Charred oak lit by the hearth fire', tier: 1 },
+    { id: 'aurora', name: 'Northern Lights', desc: 'A night-sky board under the aurora', tier: 2 },
+  ],
+  taflPieces: [
+    { id: 'glass', name: 'Glass & Bone', desc: 'Blue glass raiders, bone defenders' },
+    { id: 'amber', name: 'Amber & Jet', desc: 'Black jet raiders, honey amber defenders', level: 'beginner' },
+    { id: 'iron', name: 'Iron & Silver', desc: 'Rusted iron raiders, polished silver defenders', level: 'casual' },
+    { id: 'rune', name: 'Runestones', desc: 'Carved stones with glowing red runes', level: 'club' },
+    { id: 'dragon', name: 'Dragon Gold', desc: 'Emerald raiders against a hoard of gold', level: 'expert' },
+  ],
   music: [
     { id: 'hall', name: 'Study Hall', desc: 'Lo-fi beats, warm keys and harp', stars: 0 },
     { id: 'tourney', name: 'Grand Tourney', desc: 'A swaggering march of brass and drums', stars: 8 },
     { id: 'arcade', name: 'Night Arcade', desc: 'Synthwave: pulsing bass, neon arpeggios', stars: 16 },
   ],
 };
+/** Which game's campaign and wins a list of cosmetics belongs to ('shogiBoards' -> 'shogi'). */
+const cosmeticVariant = kind => (/^(shogi|tafl|glinski)/.exec(kind) || [null, 'chess'])[1];
+/** The game whose prizes a variant wins: both Hnefatafl boards share the tafl prizes. */
+const prizeVariant = vid => (vid === 'brandubh' ? 'tafl' : vid);
 /** Is a cosmetic available? lessons = SAVE.lessons, beaten = SAVE.beaten ({ levelId: true }). */
 function cosmeticOpen(kind, id, lessons, beaten = SAVE.beaten) {
   const item = COSMETICS[kind].find(x => x.id === id);
   if (!item || item.soon) return false;
-  const vid = kind.startsWith('shogi') ? 'shogi' : 'chess';
+  const vid = cosmeticVariant(kind);
   if (item.level) return !!(beaten && beaten[(vid === 'chess' ? '' : vid + '.') + item.level]);
   if (item.stars !== undefined) return starTotal(lessons) >= item.stars;
   if (item.tier === undefined) return true;
   return campaignState(vid, lessons).tiers[item.tier].complete;
 }
 /** Records a win against a computer level. Returns the piece set it unlocks if this is the first win, else null.
- *  Chess wins chess piece sets; shogi wins shogi piece styles (remembered as 'shogi.<level>'). */
+ *  Chess wins chess piece sets; shogi wins shogi piece styles (remembered as 'shogi.<level>'); Hnefatafl on either
+ *  board wins Hnefatafl piece styles (remembered as 'tafl.<level>'). */
 function recordWin(levelIdx, vid = 'chess') {
+  vid = prizeVariant(vid);
   const lv = CFG.aiLevels[levelIdx];
   const key = (vid === 'chess' ? '' : vid + '.') + (lv && lv.id);
   if (!lv || SAVE.beaten[key]) return null;
   SAVE.beaten[key] = true; saveNow();
-  const sets = COSMETICS[vid === 'chess' ? 'pieces' : vid + 'Pieces']; // (Hnefatafl has no prizes yet)
+  const sets = COSMETICS[vid === 'chess' ? 'pieces' : vid + 'Pieces'];
   return (sets && sets.find(p => p.level === lv.id)) || null;
 }
 /** Every star earned in every lesson. */
@@ -363,7 +383,7 @@ function starTotal(lessons) { let n = 0; for (const k in lessons) n += lessons[k
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0, shogiBoard: 'kaya', shogiPieces: 'boxwood', taflAiLevel: 0, taflAiSide: 1, taflAiBoard: 'brandubh' };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0, shogiBoard: 'kaya', shogiPieces: 'boxwood', taflBoard: 'ash', taflPieces: 'glass', taflAiLevel: 0, taflAiSide: 1, taflAiBoard: 'brandubh' };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
@@ -381,5 +401,5 @@ function storeGame(slot, session) {
 const loadGame = slot => Session.restore(SAVE.games[slot]);
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, cosmeticOpen, starTotal, recordWin, Session, SAVE, saveNow, storeGame, loadGame };
+  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, cosmeticOpen, cosmeticVariant, prizeVariant, starTotal, recordWin, Session, SAVE, saveNow, storeGame, loadGame };
 }

@@ -24,6 +24,13 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
   beating each computer level at shogi: **Boxwood** (default), Pupil → **Cherry Wood**, Squire → **Ebony**,
   Knight → **Jade**, Master → **Gilded**. They are recolourings of the one board and piece drawing in
   `art-shogi.js` (`SHOGI_BOARDS`, `SHOGI_PIECE_STYLES`); saved as `shogiBoard` / `shogiPieces`.
+- **Hnefatafl prizes:** Hnefatafl has its own STYLE menu too, shared by both board sizes. Boards: **Classic Ash**
+  (default), Tier 1 **Frost Birch**, Tier 2 **Ember Hall**, Tier 3 **Northern Lights**. Piece styles, won by beating
+  each computer level at Hnefatafl on either board: **Glass & Bone** (default), Pupil → **Amber & Jet**, Squire →
+  **Iron & Silver**, Knight → **Runestones**, Master → **Dragon Gold**. Colourings of the one board and piece
+  drawing in `art-tafl.js` (`TAFL_BOARDS`, `TAFL_PIECE_STYLES`); saved as `taflBoard` / `taflPieces`. In art.js,
+  `PRIZES` holds each game's prize lists, what's equipped and how to draw them, so the STYLE menu, the tier
+  ceremony, the setup panel and NEW PIECES WON work the same for every game.
 
 ## Build stages
 1. **Core and chess rules** ✔: board geometry (square and hex), full chess rules, pass-and-play, Classic
@@ -116,6 +123,18 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   a shieldwall, the four explained endings (edge fort, encircled, no moves, repeated), chess after.
 - `tools/test/tafl-lessons-smoke.js <folder>`: the Hnefatafl Basics played through in headless Chromium, with the
   boss game against Pupil won by following HINT, and the Tier 1 ceremony.
+- `tools/test/tafl-style-smoke.js <folder>`: Hnefatafl's STYLE menu and prizes: locked boards, the Tier 1 ceremony
+  equipping Frost Birch, a first win over Pupil on 7 x 7 winning Amber & Jet (and not a chess set), every board and
+  piece style drawn in a game, choices kept after a reload and a locked one falling back.
+- `tools/test/selfplay.js [random games] [computer games] [variants]`: the self-play playtest. Hundreds of random
+  games per variant through the real rules (every position's text form loads back the same, make + undo restores
+  it, the game is over exactly when it should be, every ending has words on the screen, finished games restore
+  from a save), then computer-vs-computer games (Pupil, Squire, Knight) checking the computer always answers
+  with a legal move and games finish.
+- `tools/test/nodom.js`, `tools/test/use-nodom.js`: a stand-in for the headless browser when none can be installed.
+  `node -r ./tools/test/use-nodom.js tools/test/<name>-smoke.js <folder>` runs any smoke test with the real game
+  scripts in Node and a canvas that draws nothing: every flow, check and draw call runs, only the screenshots are
+  missing (so look at them in a real browser before trusting a new screen's looks).
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,
   Scholar's mate and the show, undo, castling, check, flip, promotion, stalemate, save and continue) with screenshots.
 - `tools/test/ai-smoke.js <folder>`: a game against the computer in headless Chromium: setup panel, frame gaps
@@ -378,9 +397,9 @@ is remembered as `beaten['shogi.<level>']` (shown as ✓ BEATEN); it wins that l
 Knight, Knight beat Squire and Pupil, and Squire beat Pupil, every game.
 
 ### Hnefatafl (pass & play and vs computer)
-HNEFATAFL on the title screen: CAMPAIGN (the Basics, below), VS COMPUTER (below), and PASS & PLAY (a panel to
+HNEFATAFL on the title screen: CAMPAIGN (the Basics, below), VS COMPUTER (below), PASS & PLAY (a panel to
 choose the board: the full 11 x 11 Copenhagen game or the quick 7 x 7 Brandubh; `BOARD_PICKS` in art.js, ready
-for other games' variants).
+for other games' variants), and STYLE (boards, pieces, music; see the prizes above).
 - **Attackers** (24 blue glass pieces; 8 in Brandubh) move first. **Defenders** (12 bone pieces and the king; 4
   and the king in Brandubh) start in the middle. Every piece moves like a chess rook.
 - The **throne** (centre) and the four **corners** are for the king only; others may cross the empty throne.
@@ -419,7 +438,7 @@ All on the 11 x 11 board, on a blue map. You play whichever side is to move: att
    corner; close the fourth side.
 6. **The Review Set** (the boss, "HNEFATAFL BASICS COMPLETE!"): a warm-up, one situation per idea, then a real
    game against Pupil on 11 x 11: you defend, Pupil attacks and moves first (a lesson step can name your side with
-   `side`). HINT and UNDO cost a star each. No board prize yet; the ceremony is saved as `tafl.tier1`.
+   `side`). HINT and UNDO cost a star each. Beating it wins the Frost Birch board; the ceremony is saved as `tafl.tier1`.
 The puzzle checker has no Hnefatafl engine yet; it checks that no other move also wins (or captures) where the
 answer does, so a right idea is never called wrong.
 
@@ -427,8 +446,8 @@ answer does, so a right idea is never called wrong.
 VS COMPUTER on the Hnefatafl menu: the same panel as chess and shogi with ATTACK / DEFEND / RANDOM, a BOARD row
 (11 x 11 long game, 7 x 7 quick game) and the four levels. Saved as `taflAiLevel`, `taflAiSide` (defend by
 default), `taflAiBoard` (Brandubh by default); games under `tafl.ai` / `brandubh.ai`. The board never flips
-(it looks the same from both sides). Wins are remembered as `beaten['tafl.<level>']` / `beaten['brandubh.<level>']`;
-there are no Hnefatafl prizes yet. Same search as the other games (`ai.js`); Hnefatafl's own evaluation, in
+(it looks the same from both sides). Wins on either board are remembered as `beaten['tafl.<level>']` and win
+that level's Hnefatafl piece style (NEW PIECES WON). Same search as the other games (`ai.js`); Hnefatafl's own evaluation, in
 "points" for the side to move:
 - material: an attacker is worth 100, a defender 200 (so both starts are level);
 - the king's roads: a straight open line to a corner is +300 when the attackers must block it, +3000 for two
