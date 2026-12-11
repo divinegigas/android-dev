@@ -34,9 +34,9 @@ synthesized in code.
 7. **Two more tables**: the Palace of Four Kings (unlocked by scoring 40,000 in Asgard) and the Sakura Shrine
    (unlocked by scoring 50,000 at the Palace). Five tables on a compact table screen. ← **done**
 8. **Table twists**, one table at a time (the owner's picks): Temple of Ra = the Cursed Sarcophagus ← **done**;
-   Olympus = Gods' Favour (pick a god's gift before each spin) ← **done**; Asgard = Frozen Reels ← **done (this
-   step)**; Palace of Four Kings =
-   the Four Kings (lock the four corner reels) + Lucky 8s; Sakura Shrine = Blossom Season.
+   Olympus = Gods' Favour (pick a god's gift before each spin) ← **done**; Asgard = Frozen Reels ← **done**; Palace of Four Kings =
+   the Four Kings (a King locks each corner reel) ← **done (this step)** (Lucky 8s dropped by the owner); Sakura Shrine =
+   a blossom tree that grows with your matches and blooms into a petal storm.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -172,6 +172,17 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 - Balance (simulated, random play): about 1.5 frozen and 1.3 shattered a game, average prize about 3,800, about 1 game
   in 5 ends with ice unbroken; the average game rises from about 26k to about 30k. (Shattering on the first touch broke
   it within a few moves for about 1,100.)
+- **Palace of Four Kings: the Four Kings.** A Heavenly King guards each corner reel (`kingReels`: the NORTH, EAST, WEST
+  and SOUTH KING). An empty throne shows a faint crown in the reel's outer corner and lands its King 3× as often as a
+  normal reel would (`kingOdds`). When a spin (regular or free) lands the Heavenly King on a corner, he takes his
+  **THRONE**: a red-and-gold imperial frame, his crown and his name. The reel keeps its King through spins and free spin
+  runs (no meter, lock pips or WILD), so he keeps paying on the lines that start or end there. When all four thrones are
+  taken the **FOUR KINGS AWAKEN**: beams of gold race from the corners to a huge crown, +8,888 (`kingsPoints`) and
+  2 free spins (`kingsFreeSpins`) that play straight away, then the thrones empty and the corners spin again. A King
+  landing from a mini re-spin doesn't take a throne (only full spins). The prompt under the board counts the thrones.
+- Balance (simulated, random play, 1,000 games): the Four Kings awaken about 0.5 times a game and in about 38% of games;
+  the average game rises from about 26k to about 34k (median 17.5k to 23k), so the Sakura Shrine (50,000 here) opens a
+  little sooner.
 
 ## Title screen, table select and count-in (step 5)
 - The app opens on the **title screen**: the logo floating over the turning rays of Ra's sun disk, the gods' symbols
@@ -266,6 +277,7 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 | Temple of Ra twist: seals to break / most sealed at once (`curseSeals`, `curseMax`) | 3 / 1 |
 | Sarcophagus prize odds: points / special / +1 SPIN (`curseGifts`), points (`cursePoints`) | 55 / 33 / 12, 1,000 × opened (max ×5) |
 | Asgard twist: freeze chance / start / per move / per spin / cap / cracks (`frost*`) | 50%, 1,000, +200, ×2, 20,000, 3 |
+| Palace twist: corner reels, King's odds on an empty throne, prize, free spins (`kingReels`, `kingOdds`, `kingsPoints`, `kingsFreeSpins`) | 0, 4, 10, 14; ×3; 8,888; 2 |
 | Olympus twist: Zeus's WILD reels (`zeusBolts`), Poseidon's tide odds (`tideOdds`), Athena's moves (`athenaMoves`) | 2, ×3, +2 |
 | Free spin run: multiplier start, step per winning spin (`freeSpinMult`, `runMultStep`); special per line length (`runGifts`) | ×2, +1; 3: POWER, 4: CROSS, 5: WILD ORB |
 | Treasure of Ra: what it creates (`jackpotGives`), points (`jackpotPoints`, × level) | 3 POWER, 2 CROSS, 1 ORB; 1,500 |
