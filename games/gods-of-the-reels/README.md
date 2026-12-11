@@ -35,8 +35,8 @@ synthesized in code.
    (unlocked by scoring 50,000 at the Palace). Five tables on a compact table screen. ← **done**
 8. **Table twists**, one table at a time (the owner's picks): Temple of Ra = the Cursed Sarcophagus ← **done**;
    Olympus = Gods' Favour (pick a god's gift before each spin) ← **done**; Asgard = Frozen Reels ← **done**; Palace of Four Kings =
-   the Four Kings (a King locks each corner reel) ← **done (this step)** (Lucky 8s dropped by the owner); Sakura Shrine =
-   a blossom tree that grows with your matches and blooms into a petal storm.
+   the Four Kings (a King locks each corner reel) ← **done** (Lucky 8s dropped by the owner); Sakura Shrine =
+   the Blossom Tree (grows with your matches, blooms into a petal storm) ← **done (this step)**.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -183,6 +183,14 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 - Balance (simulated, random play, 1,000 games): the Four Kings awaken about 0.5 times a game and in about 38% of games;
   the average game rises from about 26k to about 34k (median 17.5k to 23k), so the Sakura Shrine (50,000 here) opens a
   little sooner.
+- **Sakura Shrine: the Blossom Tree.** A sakura tree stands left of the SPIN button with a count under it (blossoms so
+  far / needed). Every sakura blossom piece you clear (`bloomSym`) makes it grow: branches reach out, then blossoms open at
+  the tips one by one, and it glows when nearly full. At **FULL BLOOM** (20 blossoms, `bloomNeed`) a **PETAL STORM**
+  blows across the machine: 2,500 points × the number of blooms this game (up to ×4, `bloomPoints`) and 3 specials
+  (2 POWER, 1 CROSS, `bloomGifts`) dropped on blossom pieces when the move ends. Then it starts again as a sapling,
+  needing 1.5× as many (`bloomGrow`: 20, 30, 45 ...). Only moves feed it (free spin runs clear nothing).
+- Balance (simulated, random play, 1,000 games): about 0.9 blooms a game, at least one in about 69% of games; the
+  average game rises from about 26k to about 32k (median 17k to 21k).
 
 ## Title screen, table select and count-in (step 5)
 - The app opens on the **title screen**: the logo floating over the turning rays of Ra's sun disk, the gods' symbols
@@ -277,6 +285,7 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 | Temple of Ra twist: seals to break / most sealed at once (`curseSeals`, `curseMax`) | 3 / 1 |
 | Sarcophagus prize odds: points / special / +1 SPIN (`curseGifts`), points (`cursePoints`) | 55 / 33 / 12, 1,000 × opened (max ×5) |
 | Asgard twist: freeze chance / start / per move / per spin / cap / cracks (`frost*`) | 50%, 1,000, +200, ×2, 20,000, 3 |
+| Shrine twist: blossoms for the first bloom, growth, prize, specials (`bloomNeed`, `bloomGrow`, `bloomPoints`, `bloomGifts`) | 20, ×1.5, 2,500 × bloom (max ×4), 2 POWER + 1 CROSS |
 | Palace twist: corner reels, King's odds on an empty throne, prize, free spins (`kingReels`, `kingOdds`, `kingsPoints`, `kingsFreeSpins`) | 0, 4, 10, 14; ×3; 8,888; 2 |
 | Olympus twist: Zeus's WILD reels (`zeusBolts`), Poseidon's tide odds (`tideOdds`), Athena's moves (`athenaMoves`) | 2, ×3, +2 |
 | Free spin run: multiplier start, step per winning spin (`freeSpinMult`, `runMultStep`); special per line length (`runGifts`) | ×2, +1; 3: POWER, 4: CROSS, 5: WILD ORB |

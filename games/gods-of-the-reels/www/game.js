@@ -109,6 +109,14 @@ const CFG = {
   kingOdds: 3,           // an empty throne lands its King this many times as often as a normal reel would
   kingsPoints: 8888,     // the prize when all four awaken (lucky eights)
   kingsFreeSpins: 2,     // ... and the free spins that come with it
+  // SAKURA SHRINE, the Blossom Tree: a sakura tree beside the machine grows with every sakura blossom you clear. When it
+  // is in FULL BLOOM a PETAL STORM sweeps the board: a prize, and specials dropped on blossoms. Then it starts again,
+  // a little hungrier each time.
+  bloomSym: 6,           // the sakura blossom
+  bloomNeed: 20,         // blossoms cleared for the first full bloom ...
+  bloomGrow: 1.5,        // ... and each next one needs this many times more
+  bloomPoints: 2500,     // the PETAL STORM prize, x the number of blooms this game (up to x4)
+  bloomGifts: [1, 1, 3], // the specials it drops on blossoms: 2 POWER, 1 CROSS
 
   // ---- REEL FRENZY: one move whose clears re-spin this many reels is a frenzy; each re-spun reel pays a bonus
   frenzyAt: 4,
@@ -523,6 +531,7 @@ class Game {
     this.favour = null;    // the god blessing this spin (Mount Olympus)
     this.tide = -1;        // Poseidon's tide: the symbol the board is full of until the next spin
     this.kingsAwoken = 0;  // times the Four Kings awoke this game (Palace of Four Kings)
+    this.bloom = 0; this.bloomTarget = CFG.bloomNeed; this.blooms = 0; // the Blossom Tree (Sakura Shrine)
     this.rng = mulberry32(seed);
     this.board = new Board(this.rng);
     this.board.onClear = ph => this.afterClear(ph);
@@ -836,7 +845,9 @@ class Game {
   giftPhase() {
     const b = this.board, pre = b.cells.slice(), transforms = [];
     for (const gft of this.pendingGifts) {
-      const pool = REEL_CELLS[gft.k].filter(i => b.cells[i] && !b.cells[i].sp && b.cells[i].s !== WILD && !transforms.some(t => t.i === i));
+      const free = i => b.cells[i] && !b.cells[i].sp && b.cells[i].s !== WILD && !transforms.some(t => t.i === i);
+      let pool = (gft.k >= 0 ? REEL_CELLS[gft.k] : [...Array(N).keys()]).filter(free);
+      if (gft.k < 0 && gft.sym >= 0) { const pref = pool.filter(i => b.cells[i].s === gft.sym); if (pref.length) pool = pref; }
       if (!pool.length) continue;
       const i = pool[(this.rng() * pool.length) | 0], p = b.piece(b.cells[i].s, gft.sp);
       b.cells[i] = p; transforms.push({ i, p, from: pre[i] }); this.specialsMade++;
@@ -898,8 +909,24 @@ class Game {
     }
     for (const o of ev.opened) ev.points += o.points;
     for (const o of ev.shattered) ev.points += o.points;
+    ev.bloom = this.growTree(ph); if (ev.bloom.full) ev.points += ev.bloom.full.points;
     ev.after = this.reelsSnapshot();
     return ev;
+  }
+  /** The Blossom Tree (Sakura Shrine): cleared blossoms make it grow; a full tree blooms into a PETAL STORM. */
+  growTree(ph) {
+    const out = { added: 0, full: null };
+    if (this.table !== 'japan') return out;
+    for (const c of ph.cleared) { const p = ph.before[c.i]; if (p && p.s === CFG.bloomSym) out.added++; }
+    this.bloom += out.added;
+    out.value = Math.min(this.bloom, this.bloomTarget); out.target = this.bloomTarget; // what the tree shows now
+    if (this.bloom >= this.bloomTarget) {
+      this.blooms++;
+      this.bloom = 0; this.bloomTarget = Math.round(CFG.bloomNeed * Math.pow(CFG.bloomGrow, this.blooms));
+      out.full = { n: this.blooms, points: CFG.bloomPoints * Math.min(4, this.blooms), gifts: CFG.bloomGifts.slice(), next: this.bloomTarget };
+      for (const sp of CFG.bloomGifts) this.pendingGifts.push({ k: -1, sp, sym: CFG.bloomSym });
+    }
+    return out;
   }
 
   /**
@@ -981,7 +1008,7 @@ class Game {
   toSave() {
     const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
       'paid', 'sunPaid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
-      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'table', 'opened', 'favour', 'tide', 'kingsAwoken'];
+      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'table', 'opened', 'favour', 'tide', 'kingsAwoken', 'bloom', 'bloomTarget', 'blooms'];
     const o = {}; for (const k of keys) o[k] = this[k];
     o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);
     o.reels = this.reelsSnapshot();

@@ -154,6 +154,12 @@ const THEMES = {
     ],
     symNames: ['Bamboo', 'Paper Crane', 'Folding Fan', 'Kitsune Mask', 'Koi', 'Oni Mask', 'Sakura Blossom', 'Torii Gate (WILD)', 'Shrine Bell (SCATTER)'],
     wildWord: 'a torii gate', scatterWord: 'shrine bell', jackpot: 'BLESSING OF THE KAMI', column: 'SAKURA STORM!',
+    twist: ['TABLE TWIST: THE BLOSSOM TREE', 'Every sakura blossom you clear makes the tree beside the SPIN button grow.', 'FULL BLOOM: a PETAL STORM pays 2,500 (more each bloom) and drops 3 specials on blossoms!'],
+    intro: { name: 'THE BLOSSOM TREE', art: 'tree', lines: [
+      'A sakura tree grows beside the machine.',
+      'Every sakura blossom you clear feeds it.',
+      'In FULL BLOOM a PETAL STORM sweeps the board:',
+      'points, and specials dropped on blossoms!'] },
     sky: ['#140a24', '#3a1a4a', '#8a3a6a', '#e07a9a', '#ffc8c0'], hill: '#2a1430', ground: '#160a1c', scenery: 'shrine',
     dawn: ['#2a0a30', '#a03a7a', '#ff8ab0', '#fff0f4'], burst: '#ffb8d8',
     board: ['#14061a', '#3a1440', '#4e1c54'], band: ['#1a0a0a', '#a02010', '#1a0a0a'], gem: '#ffb8d0',
@@ -184,7 +190,7 @@ const S = {
   spinA: [],                             // per reel: a spin animation in progress { t0, dur, from, to, mini }
   meterShown: new Array(NREELS).fill(0), // meters fill smoothly
   pipFx: new Array(NREELS).fill(-10), lockFx: new Array(NREELS).fill(-10), sealFx: new Array(NREELS).fill(-10),
-  iceFx: new Array(NREELS).fill(-10), iceGrowFx: new Array(NREELS).fill(-10), throneFx: new Array(NREELS).fill(-10), kingsWake: null, bolts: [], tideHit: {}, flash: 0, favFx: null, favShow: null, lastGod: null, // Gods' Favour (Mount Olympus)
+  iceFx: new Array(NREELS).fill(-10), iceGrowFx: new Array(NREELS).fill(-10), throneFx: new Array(NREELS).fill(-10), kingsWake: null, tree: null, treeFx: -10, storm: null, bolts: [], tideHit: {}, flash: 0, favFx: null, favShow: null, lastGod: null, // Gods' Favour (Mount Olympus)
   winShow: null,                         // payline wins being celebrated { wins, t0, points }
   timers: [],                            // things to do a little later { at, fn }
   overlay: null,                         // null | 'pays' | 'over'
@@ -1357,6 +1363,85 @@ function drawFrozen(k, x, y, rw, rh, r) {
     ctx.fillStyle = on ? '#bfe8ff' : 'rgba(60,80,100,0.6)'; ctx.fill(); }
   ctx.restore();
 }
+// ---- the Blossom Tree (Sakura Shrine)
+/** The tree's shape: branches from a fixed seed, so it grows the same way every game. */
+const TREE = (() => {
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const branches = [], tips = [];
+  (function grow(x, y, a, len, depth, from) {
+    const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len, id = branches.length;
+    branches.push({ x, y, ex, ey, depth, w: Math.max(0.6, 4.2 - depth * 0.9) });
+    if (depth >= 4) { tips.push({ x: ex, y: ey, b: id, r: rnd() }); return; }
+    const n = depth === 0 ? 3 : 2;
+    for (let k = 0; k < n; k++) grow(ex, ey, a + (k - (n - 1) / 2) * (0.55 + rnd() * 0.3) + (rnd() - 0.5) * 0.2, len * (0.68 + rnd() * 0.12), depth + 1, id);
+  })(0, 0, -Math.PI / 2, 1, 0, -1);
+  tips.sort((p, q) => p.r - q.r); // blossoms open in a scattered order
+  return { branches, tips };
+})();
+/** Draws the tree, its base at (x, y), h tall; f = how grown (0 a sapling, 1 full bloom). */
+function blossomTree(x, y, h, f, glow) {
+  const u = L.u, sc = h * 0.32 * (0.55 + 0.45 * Math.min(1, f * 1.6)), depthShown = Math.min(4, 1 + f * 5), sway = Math.sin(S.now * 1.3) * 0.015;
+  ctx.save();
+  // the mound, and a little stone lantern-coloured glow when it's close
+  if (glow > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = glow * 0.55; ctx.drawImage(SPR.aura, x - h * 0.7, y - h * 1.15, h * 1.4, h * 1.4); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+  ctx.beginPath(); ctx.ellipse(x, y, h * 0.34, h * 0.07, 0, 0, TAU); ctx.fillStyle = lin(ctx, 0, y - h * 0.07, 0, y + h * 0.07, ['#5a8a3a', '#2a4a1a']); ctx.fill();
+  ctx.lineCap = 'round';
+  for (const br of TREE.branches) {
+    const vis = clamp(depthShown - br.depth, 0, 1); if (vis <= 0) continue;
+    const k = 1 + sway * br.depth * 3, x0 = x + br.x * sc * k, y0 = y + br.y * sc, x1 = x0 + (br.ex - br.x) * sc * vis * k, y1 = y0 + (br.ey - br.y) * sc * vis;
+    ctx.lineWidth = br.w * u * (0.6 + 0.4 * Math.min(1, f * 2)); ctx.strokeStyle = br.depth < 2 ? '#4a2a1a' : '#6a3a24';
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  // blossoms open at the tips, one by one as it grows
+  const open = f * TREE.tips.length, bs = 10 * u;
+  TREE.tips.forEach((tp, n) => {
+    const v = clamp(open - n, 0, 1); if (v <= 0) return;
+    const k = 1 + sway * 12, px = x + tp.x * sc * k, py = y + tp.y * sc, s2 = bs * (0.5 + 0.5 * v) * (f >= 1 ? 1.15 + 0.08 * Math.sin(S.now * 5 + n) : 1);
+    ctx.globalAlpha = v; ctx.drawImage(SPR.plain[CFG.bloomSym], px - s2 / 2, py - s2 / 2, s2, s2);
+  });
+  ctx.restore();
+}
+/** The tree beside the SPIN button (Sakura Shrine), with how many blossoms it still needs. */
+function drawTreeHud() {
+  const u = L.u, g = S.game; if (!g || g.table !== 'japan') return;
+  if (!S.tree || S.tree.g !== g) S.tree = { g, v: g.bloom, t: g.bloomTarget, shown: g.bloom };
+  const T = S.tree; T.shown = lerp(T.shown, T.v, 0.12);
+  const x = 40 * u, y = L.by + L.bh + 122 * u, h = 80 * u, f = clamp(T.shown / T.t, 0, 1);
+  const pf = S.now - S.treeFx, pop = pf >= 0 && pf < 0.4 ? 1 + 0.12 * Math.sin(pf / 0.4 * Math.PI) : 1;
+  ctx.save(); ctx.translate(x, y); ctx.scale(pop, pop); ctx.translate(-x, -y);
+  blossomTree(x, y, h, f, f > 0.75 ? 0.4 + 0.3 * Math.sin(S.now * 5) : 0);
+  ctx.restore();
+  text(ctx, Math.min(T.v, T.t) + ' / ' + T.t, x, y + 9 * u, 8.5 * u, { weight: 900, fill: '#ffd0e4', stroke: '#3a0a20', strokeW: 2.5 * u });
+}
+const STORM_DUR = 2.8;
+/** FULL BLOOM: the tree flares, and a storm of petals sweeps across the machine. */
+function showBloom(o) {
+  S.storm = { t0: S.now, points: o.points, n: o.n };
+  banner('FULL BLOOM!', 'PETAL STORM · +' + o.points.toLocaleString('en-US') + ' · ' + o.gifts.length + ' SPECIALS');
+  sfx('jackpot', 0.7, 1.15); later(0.4, () => sfx('bigwin', 0.55)); later(1.0, () => sfx('chime', 0.6)); buzz([40, 30, 40, 30, 160]); MUSIC.duck(STORM_DUR);
+  S.hype = Math.max(S.hype, S.now + STORM_DUR); S.shake = Math.max(S.shake, 7 * L.u);
+  const tx = 40 * L.u, ty = L.by + L.bh + 90 * L.u;
+  sparkle(tx, ty, '#ffb8d0', 50); sparkle(tx, ty, '#ffffff', 24); later(0.6, () => coinShower(70));
+}
+function drawStorm() {
+  const Z = S.storm; if (!Z) return;
+  const u = L.u, a = S.now - Z.t0; if (a > STORM_DUR) { S.storm = null; return; }
+  const fade = a > STORM_DUR - 0.5 ? (STORM_DUR - a) / 0.5 : clamp(a / 0.2, 0, 1);
+  ctx.save(); ctx.globalAlpha = fade * 0.35; ctx.fillStyle = '#ff9ac8'; ctx.globalCompositeOperation = 'lighter'; ctx.fillRect(0, 0, L.W, L.H); ctx.restore();
+  ctx.save(); ctx.globalAlpha = fade;
+  for (let k = 0; k < 70; k++) { // petals blowing from the tree, up and across the machine
+    const sp = 0.6 + ((k * 0.618) % 1) * 0.6, t = a * sp - (k % 10) * 0.05; if (t <= 0) continue;
+    const px = -20 * u + ((t * 0.55 + k * 0.137) % 1.2) * (L.W + 40 * u), py = L.H * (0.78 - ((k * 0.377) % 1) * 0.7) - t * 60 * u + Math.sin(t * 4 + k) * 18 * u, n = (8 + (k % 4) * 4) * u;
+    ctx.save(); ctx.translate(px, py); ctx.rotate(t * 3 + k); ctx.drawImage(SPR.plain[CFG.bloomSym], -n / 2, -n / 2, n, n); ctx.restore();
+  }
+  ctx.restore();
+  const ta = clamp((a - 0.3) / 0.35, 0, 1); if (ta <= 0) return;
+  ctx.save(); ctx.globalAlpha = fade; ctx.translate(L.W / 2, L.by + 34 * u); const kk = easeBack(ta) * (1 + 0.04 * Math.sin(S.now * 8)); ctx.scale(kk, kk);
+  fitText(ctx, 'FULL BLOOM!', 0, 0, 34 * u, L.W - 24 * u, { font: F_TITLE, fill: lin(ctx, 0, -18 * u, 0, 18 * u, ['#ffffff', '#ffb8d0', '#e0407a']), stroke: '#3a0a20', strokeW: 5 * u });
+  text(ctx, 'PETAL STORM  +' + Z.points.toLocaleString('en-US'), 0, 30 * u, 16 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#3a0a20', strokeW: 4 * u });
+  ctx.restore();
+}
+
 // ---- the Four Kings (Palace of Four Kings)
 const KING_NAMES = { 0: 'NORTH', 4: 'EAST', 10: 'WEST', 14: 'SOUTH' };
 /** A little golden crown (three points, a jewel on each). */
@@ -1735,8 +1820,14 @@ function beginReels(ph) {
   if (ph.respins.length) t += MINI_DUR + (ph.respins.length - 1) * MINI_GAP + 0.15;
   S.rv = ph.after;
   if (ph.suns && ph.suns.length) { const sp = ph.sunPoints; later(t, () => showSun(ph.suns, sp)); t += SUN_DUR; }
-  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points - (ph.sunPoints || 0) - (ph.kingsPoints || 0))); t += 3.1; }
+  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points - (ph.sunPoints || 0) - (ph.kingsPoints || 0) - (ph.bloom && ph.bloom.full ? ph.bloom.full.points : 0))); t += 3.1; }
   if (ph.awoken) { const o = ph.awoken; later(t, () => showKingsWake(o)); t += KINGS_DUR; }
+  if (ph.bloom && ph.bloom.added && S.tree) { // cleared blossoms feed the tree beside the SPIN button
+    const B = ph.bloom; S.tree.v = B.value; S.tree.t = B.target; S.treeFx = S.now; S.treeTip = S.now;
+    sfx('chime', 0.35, 1.4 + Math.min(0.5, B.added * 0.05)); sparkle(40 * L.u, L.by + L.bh + 80 * L.u, '#ffb8d0', 6 + B.added * 2);
+    floater('+' + B.added, 60 * L.u, L.by + L.bh + 56 * L.u, '#ffd0e4', 10, 0.8);
+    if (B.full) { const o = B.full; later(t, () => showBloom(o)); later(t + STORM_DUR - 0.3, () => { if (S.tree) { S.tree.v = 0; S.tree.t = o.next; S.tree.shown = 0; } }); t += STORM_DUR; }
+  }
   if (ph.scatter) { const sc = ph.scatter; later(t, () => showScatter(sc)); t += 1.9; }
   ph.dur = t;
 }
@@ -2390,6 +2481,7 @@ function drawHud() {
     candy(ctx, L.W / 2 - w / 2, ry - 10 * u, w, 20 * u, 10 * u, CANDY.pink, false);
     text(ctx, label, L.W / 2, ry + 1 * u, 10 * u, { weight: 900, fill: '#fff0f8' });
   }
+  drawTreeHud();
   // the SPIN button
   const sy2 = L.by + L.bh + 64 * u, sw = 190 * u, sh = 56 * u, sx2 = L.W / 2 - sw / 2, can = !busy() && g.canSpin();
   const pressed = S.pressed === 'spin', needed = can && !g.canMove(), asking = S.confirm && S.confirm.id === 'spin';
@@ -2424,6 +2516,7 @@ function drawHud() {
     else if (g.favour && FAVOURS[g.favour] && !S.ph) { const F = FAVOURS[g.favour]; prompt = F.name + '\'S FAVOUR · ' + (g.favour === 'poseidon' && g.tide >= 0 ? 'A TIDE OF ' + THEME.symNames[g.tide].toUpperCase() : F.short); }
     else if (g.board.reels.some(r => r.ice > 0)) { const r = g.board.reels.find(r => r.ice > 0), left = CFG.frostHits - (r.cracks || 0); prompt = 'ICE PRIZE ' + Math.round(r.ice).toLocaleString('en-US') + ' · ' + (left > 1 ? left + ' MATCHES TOUCHING IT SHATTER IT' : 'ONE MORE CRACK SHATTERS IT!'); loud = S.now - (S.frostTip || -99) < 10; }
     else if (g.board.reels.some(r => r.curse > 0)) { prompt = 'SEALED! MATCH IN ITS REEL 3× TO OPEN IT'; loud = S.now - (S.sealTip || -99) < 10; }
+    else if (g.table === 'japan' && (g.spins <= 2 || S.now - (S.treeTip || -99) < 6)) { prompt = 'CLEAR SAKURA BLOSSOMS TO GROW THE TREE · ' + Math.min(g.bloom, g.bloomTarget) + '/' + g.bloomTarget; loud = S.now - (S.treeTip || -99) < 1.5; }
     else if (g.table === 'china' && (g.thrones() > 0 || g.spins <= 2)) { const n = g.thrones(); prompt = n ? 'THRONES ' + n + '/4 · A KING ON ALL 4 CORNERS WAKES THEM' : 'A KING ON A CORNER REEL TAKES HIS THRONE'; loud = S.now - (S.kingTip || -99) < 8; }
   }
   const pf = S.now - S.promptFx, wob = pf < 0.4 ? Math.sin(pf * 50) * 4 * u * (1 - pf / 0.4) : 0;
@@ -2451,7 +2544,7 @@ function drawHud() {
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 8 · TABLE TWISTS: THE FOUR KINGS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 8 · TABLE TWISTS: THE BLOSSOM TREE', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -2626,6 +2719,7 @@ function draw() {
   drawSplash();
   drawSun();
   drawKingsWake();
+  drawStorm();
   drawText();
   drawFlyers();
   if (S.overlay === 'bigwin') { S.buttons = [{ id: 'skipbig', r: [0, 0, L.W, L.H] }]; drawBigWin(); drawFx(); }
@@ -3041,6 +3135,18 @@ function drawTwistArt(kind, x, y, n, a) {
       ctx.drawImage(SPR.reel[3], bx, by, bw, bw);
       text(ctx, 'SHATTERED! +6,400', x, y - s * 0.2 - of * 10 * u, 14 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#06203a', strokeW: 3 * u });
     }
+    return;
+  }
+  if (kind === 'tree') { // the tree grows as blossoms are cleared, blooms, and a storm of petals blows away
+    const cyc = 6, f = a % cyc, grow = clamp(f / 3.6, 0, 1), storm = f > 3.6;
+    if ([0.9, 1.8, 2.7, 3.6].some(tt => f > tt && f < tt + 0.03)) sfx('chime', 0.25, 1.5);
+    blossomTree(x, y + n * 0.55, n * 1.15, storm ? 1 : grow, storm ? 0.6 + 0.3 * Math.sin(a * 6) : 0);
+    if (storm) {
+      if (!S.twistBurst) { S.twistBurst = true; sparkle(x, y, '#ffb8d0', 34); sparkle(x, y, '#ffffff', 16); sfx('bigwin', 0.25); }
+      const sf = f - 3.6;
+      for (let k = 0; k < 14; k++) { const px = x + (k - 7) * 9 * u + sf * 40 * u, py = y - n * 0.2 + Math.sin(sf * 4 + k) * 14 * u - sf * 10 * u, m = 9 * u; ctx.save(); ctx.translate(px, py); ctx.rotate(sf * 3 + k); ctx.globalAlpha = clamp(1 - sf / 2.4, 0, 1); ctx.drawImage(SPR.plain[CFG.bloomSym], -m / 2, -m / 2, m, m); ctx.restore(); }
+      text(ctx, 'FULL BLOOM! PETAL STORM', x, y - n * 0.58, 12 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#3a0a20', strokeW: 3 * u });
+    } else S.twistBurst = false;
     return;
   }
   if (kind === 'kings') { // four corner reels: a King lands on each in turn, then the Four Kings awaken
