@@ -2611,20 +2611,40 @@ cv.addEventListener('pointerdown', e => { cv.setPointerCapture && cv.setPointerC
 cv.addEventListener('pointermove', e => { onMove(...pt(e)); e.preventDefault(); });
 cv.addEventListener('pointerup', e => { onUp(...pt(e)); e.preventDefault(); });
 cv.addEventListener('pointercancel', () => { S.touch.down = false; S.drag = null; S.pressed = null; });
+/** Back (Android's back button, and Esc on a keyboard): closes the top layer, or goes up one screen. Returns false
+ *  only on the bare title screen, where Android then leaves the app. */
+function goBack() {
+  if (S.screen === 'title') {
+    if (S.pick) { S.pick = null; sfx('tick'); return true; }
+    if (S.setup) { S.setup = null; sfx('tick'); return true; }
+    return false;
+  }
+  if (S.screen === 'style') { if (S.style && S.style.pop) S.style.pop = null; else toTitle(); sfx('tick'); return true; }
+  if (S.screen === 'map') { if (S.map.reward) S.map.reward = null; else if (S.map.sel >= 0) S.map.sel = -1; else toTitle(); sfx('tick'); return true; }
+  if (S.screen === 'game') {
+    if (S.list) { S.list = null; sfx('tick'); return true; }
+    if (S.review) { closeReview(); return true; }
+    if (S.promo) { S.promo = null; select(-1); sfx('tick'); return true; }
+    sfx('click');
+    if (S.lesson) openMap(S.lesson.idx); else toTitle();
+    return true;
+  }
+  toTitle(); return true;
+}
+{ // Android's back button (the @capacitor/app plugin; absent in a browser)
+  const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (capApp && capApp.addListener) capApp.addListener('backButton', () => { if (!goBack()) capApp.exitApp(); });
+}
 window.addEventListener('keydown', e => {
   if (S.screen === 'title' && !S.setup && !S.pick && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { carSwitch(e.key === 'ArrowLeft' ? -1 : 1); return; }
-  if (S.screen === 'style' && e.key === 'Escape') toTitle();
-  if (S.screen === 'map' && e.key === 'Escape') { if (S.map.reward) S.map.reward = null; else if (S.map.sel >= 0) S.map.sel = -1; else toTitle(); }
+  if (e.key === 'Escape') { goBack(); return; }
   if (S.screen !== 'game') return;
   if (e.key === 'ArrowLeft') stepReview(-1);
   else if (e.key === 'ArrowRight') { if (S.review && S.review.ply === S.session.moves.length) closeReview(); else stepReview(1); }
   else if (e.key === 'm') { if (S.list) S.list = null; else openMoveList(); }
-  else if (S.review && e.key === 'Escape') closeReview();
-  else if (S.list && e.key === 'Escape') S.list = null;
   else if (S.review) return;
   else if (e.key === 'z' || e.key === 'Backspace') undoMove();
   else if (e.key === 'f') flipBoard();
-  else if (e.key === 'Escape') { if (S.promo) { S.promo = null; select(-1); } else toTitle(); }
 });
 
 // ================================================================== main loop
@@ -2662,6 +2682,7 @@ requestAnimationFrame(frame);
 
 // Test hook for headless runs: step the game without real time passing.
 window.KINGSROAD = {
+  back: goBack,
   S, L, CFG,
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },

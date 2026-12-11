@@ -126,6 +126,7 @@ function makePage({ width, height, deviceScaleFactor }) {
       devicePixelRatio: deviceScaleFactor, innerWidth: width, innerHeight: height,
       addEventListener(k, f) { (listeners[k] = listeners[k] || []).push(f); },
       removeEventListener() {},
+      dispatchEvent(e) { (listeners[e.type] || []).forEach(f => f(e)); return true; },
       AudioContext: function () { return anything('AudioContext'); },
       location,
     };
