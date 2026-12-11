@@ -2536,15 +2536,14 @@ function drawHud() {
     text(ctx, s2, ix + 18 * u, y + 0.5 * u, 9.5 * u, { weight: 600, fill: '#e8dcc0', align: 'left' });
   });
   // small buttons
-  const by = Y(652), bh = 32 * u, bw = 46 * u, gap = 4 * u, x0 = L.W / 2 - (bw * 7 + gap * 6) / 2;
-  button('tables', '‹ TABLES', x0 + (bw + gap) * 6, by, bw, bh);
+  const by = Y(652), bh = 32 * u, bw = 54 * u, gap = 4 * u, x0 = L.W / 2 - (bw * 6 + gap * 5) / 2;
   button('new', 'NEW GAME', x0, by, bw, bh);
-  button('gift', 'SPECIALS', x0 + (bw + gap), by, bw, bh);
-  button('pays', 'PAYS', x0 + (bw + gap) * 2, by, bw, bh);
-  button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
-  button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
-  button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 8 · TABLE TWISTS: THE BLOSSOM TREE', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  button('pays', 'PAYS', x0 + (bw + gap), by, bw, bh);
+  button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 2, by, bw, bh, SAVE.music);
+  button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.sound);
+  button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.vibe);
+  button('tables', '‹ TABLES', x0 + (bw + gap) * 5, by, bw, bh);
+  text(ctx, 'STEP 9 · CLEANUP' + (TEST_ALL_TABLES ? ' · TEST MODE: ALL TABLES OPEN' : ''), L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -2913,6 +2912,7 @@ function drawTablesScreen() {
   titleRays(L.W / 2, Y(300), 400 * u, 20, 0.04, t * 0.08);
   button('back', '‹ BACK', 14 * u, Y(18), 74 * u, 30 * u);
   text(ctx, 'CHOOSE YOUR TABLE', L.W / 2, Y(82), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(70), Y(94)), stroke: '#3a1400', strokeW: 4 * u });
+  if (TEST_ALL_TABLES) text(ctx, 'TEST MODE · ALL TABLES OPEN', L.W - 16 * u, Y(33), 8 * u, { weight: 900, fill: `rgba(255,140,90,${0.7 + 0.3 * Math.sin(t * 4)})`, align: 'right' });
   TABLE_ORDER.forEach((id, i) => drawTableCard(id, i, Y(106 + i * 124), 116 * u));
   drawFx();
 }
@@ -3393,19 +3393,6 @@ function doSpin(force, god) {
   saveGame();
   return true;
 }
-/** Test helper: scatter some special symbols on the board so they can be tried right away. */
-function giftSpecials() {
-  if (busy()) return;
-  const b = S.game.board, free = [];
-  for (let i = 0; i < N; i++) if (b.cells[i] && !b.cells[i].sp) free.push(i);
-  const kinds = [POWER, POWER, CROSS, CROSS, ORB, ORB];
-  for (const sp of kinds) {
-    const i = free.splice((Math.random() * free.length) | 0, 1)[0];
-    b.cells[i] = sp === ORB ? b.piece(-1, ORB) : b.piece(b.cells[i].s === WILD ? 0 : b.cells[i].s, sp);
-    burst(cellX(i), cellY(i), b.cells[i]);
-  }
-  sfx('special', 0.6); buzz(20);
-}
 
 // ================================================================== input
 function pt(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * L.dpr, (e.clientY - r.top) * L.dpr]; }
@@ -3465,7 +3452,6 @@ function pressButton(id) {
     if (started && !(S.confirm && S.confirm.id === 'new')) { S.confirm = { id: 'new', t0: S.now }; sfx('tease', 0.3); return; }
     S.confirm = null; if (started) recordBest(); newGame(); showIntro();
   }
-  else if (id === 'gift') giftSpecials();
   else if (id === 'music') { SAVE.music = !SAVE.music; saveNow(); MUSIC.sync(); }
   else if (id === 'sound') { SAVE.sound = !SAVE.sound; saveNow(); if (SAVE.sound) sfx('pop', 0.5); }
   else if (id === 'vibe') { SAVE.vibe = !SAVE.vibe; saveNow(); buzz(30); }
@@ -3505,7 +3491,7 @@ window.GODS = {
   cellCenter(i) { return { x: cellX(i), y: cellY(i) }; },
   tapButton(id) { const b = S.buttons.find(b => b.id === id); if (!b) return false; onDown(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); onUp(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); return true; },
   newGame(seed, test) { S.screen = 'game'; S.count = null; newGame(seed, test); },
-  startCount, setTheme, busy, trySwap, giftSpecials, doSpin, showGameOver, saveGame, SAVE,
+  startCount, setTheme, busy, trySwap, doSpin, showGameOver, saveGame, SAVE,
   /** Set the reels by hand (rows of 5 symbols, top to bottom) for tests. */
   setReels(rows) { rows.flat().forEach((sym, k) => Object.assign(S.game.board.reels[k], { sym, meter: 0, charge: 0, locked: false, wild: false })); S.game.paid = {}; S.game.lastScatter = 0; S.rv = S.game.reelsSnapshot(); },
   frozen: false,

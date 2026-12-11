@@ -378,7 +378,7 @@ test('RISING SUN: a whole reel column of Ra sun disks pays once, and again only 
 });
 
 test('tables unlock: Olympus 20,000 in Egypt, Asgard 30,000 on Olympus, China 40,000 in Asgard, Japan 50,000 in China', () => {
-  const { tableUnlocked: open, newlyUnlocked: fresh } = G;
+  const { newlyUnlocked: fresh } = G, open = (id, bests) => G.tableUnlocked(id, bests, false);   // the real locks, test switch off
   assert.ok(open('egypt', {}));
   assert.ok(!open('olympus', { egypt: 19999 })); assert.ok(open('olympus', { egypt: 20000 }));
   assert.ok(!open('asgard', { egypt: 99999, olympus: 29999 })); assert.ok(open('asgard', { olympus: 30000 }));
@@ -390,6 +390,13 @@ test('tables unlock: Olympus 20,000 in Egypt, Asgard 30,000 on Olympus, China 40
   assert.ok(!open('japan', { asgard: 99999, china: 49999 })); assert.ok(open('japan', { china: 50000 }));
   assert.deepStrictEqual(fresh('china', 10000, 50000), ['japan']);
   assert.deepStrictEqual(fresh('japan', 0, 999999), []);
+});
+
+test('test switch: TEST_ALL_TABLES opens every table, and turning it off puts the normal locks back', () => {
+  assert.strictEqual(typeof G.TEST_ALL_TABLES, 'boolean');
+  for (const id of G.TABLE_IDS) assert.ok(G.tableUnlocked(id, {}, true), id + ' open in test mode');
+  assert.ok(!G.tableUnlocked('japan', {}, false), 'locked again with the switch off');
+  assert.strictEqual(G.tableUnlocked('japan', {}), G.TEST_ALL_TABLES || false, 'the default follows the switch');
 });
 
 test('FREE SPIN RUN: won free spins play back to back, keep the board, drop specials and grow the multiplier', () => {

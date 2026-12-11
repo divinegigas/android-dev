@@ -65,8 +65,8 @@ const path = require('path');
   });
   await step(20); await shot('06_orb');
   await E(() => { while (GODS.busy()) GODS.step(1 / 60, 1); });
-  // the TRY SPECIALS button, then specials on the board
-  await E(() => { GODS.tapButton('gift'); GODS.step(1 / 60, 40); });
+  // specials on the board (placed by the test; the old SPECIALS debug button is gone)
+  await E(() => { const b = GODS.game.board; [[2, 2, POWER], [7, 2, POWER], [3, 7, CROSS], [6, 7, CROSS], [1, 5, ORB]].forEach(([x, y, sp]) => { const i = at(x, y); b.cells[i] = sp === ORB ? b.piece(-1, ORB) : b.piece(b.cells[i].s === WILD ? 0 : b.cells[i].s, sp); }); GODS.step(1 / 60, 40); });
   await shot('07_specials_on_board');
   // power + cross combo
   await setup(() => {
@@ -333,8 +333,8 @@ const path = require('path');
   const tables3 = await E(() => {
     const r = {};
     GODS.tapButton('table:olympus'); GODS.step(1 / 60, 10); r.intro = GODS.S.screen; GODS.tapButton('introgo'); GODS.step(1 / 60, 200); r.picker = GODS.S.overlay; GODS.tapButton('god:zeus'); GODS.step(1 / 60, 20); r.favour = GODS.game.favour; r.theme = GODS.SAVE.table; r.screen = GODS.S.screen; r.seen = !!GODS.SAVE.seen.olympus; r.spun = GODS.game.spins;
-    r.asgardOpen = tableUnlocked('asgard', GODS.SAVE.bests);
-    GODS.SAVE.bests.olympus = 30500; r.asgardAfter = tableUnlocked('asgard', GODS.SAVE.bests);
+    r.asgardOpen = tableUnlocked('asgard', GODS.SAVE.bests, false);
+    GODS.SAVE.bests.olympus = 30500; r.asgardAfter = tableUnlocked('asgard', GODS.SAVE.bests, false);
     return r;
   });
   for (let k = 0; k < 40; k++) await E(() => GODS.step(1 / 60, 10));
@@ -342,7 +342,7 @@ const path = require('path');
   await E(() => { GODS.setTheme('asgard'); GODS.newGame(12); GODS.step(1 / 60, 30); });
   await shot('54_asgard_game');
   for (const id of ['china', 'japan']) { await E(id => { GODS.setTheme(id); GODS.newGame(13); GODS.step(1 / 60, 30); }, id); await shot('55_' + id + '_game'); }
-  const higher = await E(() => ({ china: tableUnlocked('china', { asgard: 40000 }), noChina: tableUnlocked('china', { asgard: 39999 }), japan: tableUnlocked('japan', { china: 50000 }), fresh: newlyUnlocked('asgard', 0, 45000).join(',') }));
+  const higher = await E(() => ({ china: tableUnlocked('china', { asgard: 40000 }, false), noChina: tableUnlocked('china', { asgard: 39999 }, false), japan: tableUnlocked('japan', { china: 50000 }, false), fresh: newlyUnlocked('asgard', 0, 45000).join(',') }));
   await E(() => { GODS.SAVE.bests = { egypt: 25000, olympus: 35000, asgard: 41000 }; GODS.S.screen = 'tables'; GODS.step(1 / 60, 10); });
   await shot('56_five_tables');
   await E(() => { GODS.setTheme('egypt'); GODS.step(1 / 60, 5); });
