@@ -1128,14 +1128,11 @@ function boardBg() {
 /** Over the reel pictures: keeps the thin gaps between the rounded reel panels clean (frames are only looks). */
 function reelFrames() {
   const cs = L.cs, c = canvas(L.bw, L.bh), x = c.getContext('2d'), gap = Math.max(1, Math.round(cs * 0.05)), col = shade(THEME.board[0], 0.7);
-  x.fillStyle = col;
-  for (let k = 1; k < REELS_X; k++) x.fillRect(k * REEL_W * cs - gap, 0, gap * 2, L.bh);
-  for (let k = 1; k < REELS_Y; k++) x.fillRect(0, k * REEL_H * cs - gap, L.bw, gap * 2);
-  // the rounded corners of each panel stay clean too
+  // everything dark first, then each reel panel cut out: the reel pictures and spinning reels must show through
+  x.fillStyle = col; x.fillRect(0, 0, L.bw, L.bh);
   x.globalCompositeOperation = 'destination-out';
   for (let k = 0; k < NREELS; k++) { const ox = (k % REELS_X) * REEL_W * cs, oy = ((k / REELS_X) | 0) * REEL_H * cs; rrect(x, ox + gap, oy + gap, REEL_W * cs - gap * 2, REEL_H * cs - gap * 2, cs * 0.3); x.fill(); }
-  x.globalCompositeOperation = 'destination-over';
-  x.fillStyle = col; x.fillRect(0, 0, L.bw, L.bh);
+  x.globalCompositeOperation = 'source-over';
   return c;
 }
 /** A round polished jewel (cabinet corners, frame crossings). */
