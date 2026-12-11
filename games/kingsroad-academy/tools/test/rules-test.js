@@ -771,6 +771,20 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     eq((recordWin(0, 'glinski') || {}).id, 'cartoony', 'a first hex chess win over Pupil wins the Cartoony pieces (shared with chess)');
     eq(recordWin(0, 'chess'), null, 'then a chess win over Pupil wins nothing new');
     SAVE.beaten = JSON.parse(keep); }
+  // Tiers 2 and 3
+  eq(GLL.length, 20, 'hex chess has 20 lessons');
+  ok(GLL.slice(6, 15).every(d => d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'every hex chess Tier 2 lesson has real-game situations');
+  ok(GLL.slice(15).every(d => d.noHints), 'hex chess Tier 3 gives no hints');
+  ok(['g16', 'g17', 'g18', 'g20'].every(id => GLL.find(d => d.id === id).steps.some(st => st.game === 2 && st.par)), 'the hex chess Tier 3 games are against Knight, with a par');
+  eq(GLL[14].done, 'TACTICS MASTERED!', 'the hex chess Tier 2 boss has its banner');
+  eq(GLL[19].done, 'ACADEMY GRADUATE!', 'the last hex chess lesson has the graduation banner');
+  { const all = {}; GLL.forEach(d => all[d.id] = { stars: 1 }); const st = campaignState('glinski', all);
+    ok(st.tiers.every(t => t.complete), 'all 20 hex chess lessons complete all three tiers');
+    ok(['marble', 'honey', 'neon'].every(id => cosmeticOpen('glinskiBoards', id, all)), 'every hex chess board opens with the campaign');
+    const t1 = {}; GLL.slice(0, 6).forEach(d => t1[d.id] = { stars: 1 });
+    ok(!cosmeticOpen('glinskiBoards', 'honey', t1) && !cosmeticOpen('glinskiBoards', 'neon', t1), 'Honeycomb and Neon Hive wait for Tiers 2 and 3'); }
+  { const g = new LessonRun('glinski', GLL[19]); while (g.kind !== 'game') g.next();
+    ok(g.side === 0 && g.session.meta.level === 2, 'the hex chess final game is against Knight'); }
 }
 
 console.log(`${pass} passed, ${fail} failed`);
