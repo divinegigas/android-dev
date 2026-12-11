@@ -16,10 +16,11 @@ const THEMES = {
     sub: '9 × 9 · CAPTURED PIECES COME BACK', blurb: 'Japanese chess. Take a piece, then drop it back in as your own.' },
   tafl: { id: 'tafl', name: 'HNEFATAFL', main: '#1e8cff', deep: '#0a4596', on: UI_WHITE, ready: true,
     sub: '11 × 11 · ESCAPE WITH THE KING', blurb: 'The Viking board game. One side protects the king, the other hunts him.' },
-  hex: { id: 'hex', name: 'HEX CHESS', main: '#16cf7f', deep: '#05794a', on: UI_INK,
+  hex: { id: 'hex', name: 'HEX CHESS', main: '#16cf7f', deep: '#05794a', on: UI_INK, ready: true,
     sub: '91 HEXES · SIX DIRECTIONS', blurb: 'Chess on a board of hexagons. Bishops come in three colours.' },
 };
 THEMES.brandubh = THEMES.tafl; // the 7 x 7 game wears Hnefatafl's colours
+THEMES.glinski = THEMES.hex;   // the hex chess rules module is called glinski
 const THEME_ORDER = ['chess', 'shogi', 'tafl', 'hex'];
 /** The colour every menu uses right now: the game on the board, else the game picked on the title screen. */
 const uiTheme = () => (S.screen === 'game' && S.session && THEMES[S.session.variant]) || THEMES[(S.car && THEME_ORDER[S.car.i]) || 'chess'];

@@ -5,25 +5,41 @@ board too) and **Gliński's hex chess**. Each gets a 20-lesson campaign in three
 with four levels. It's built one stage at a time on a shared core that every variant plugs into. Classic Wood is
 the default look; Cartoony and 90s CGI skins unlock through the campaign.
 
-- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` as `index.html` with `files` mapping every script from `www/`: `game.js`, `chess.js`, `shogi.js`, `ai.js`, `lessons-chess.js`, `lessons-shogi.js`, `audio.js`, `music.js`, `ui.js`, `art-shogi.js`, `art.js`, plus `tafl.js`, `lessons-tafl.js`, `art-tafl.js`; read it first in a new session, then publish with its `url`)
+- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` as `index.html` with `files` mapping every script from `www/`: `game.js`, `chess.js`, `shogi.js`, `ai.js`, `lessons-chess.js`, `lessons-shogi.js`, `audio.js`, `music.js`, `ui.js`, `art-shogi.js`, `art.js`, plus `tafl.js`, `lessons-tafl.js`, `art-tafl.js`, `glinski.js`, `lessons-glinski.js`, `art-hex.js`; read it first in a new session, then publish with its `url`)
 - **Phone app:** GitHub → Releases → **Kingsroad Academy (latest build)** → `kingsroad-academy.apk` (built only when asked)
 - App id `com.divinegigas.kingsroad`, save key `kingsroad.v1`.
 
 ## Decisions (from the build brief's open questions)
 - **Engine:** the repo's recipe (plain JavaScript on a canvas, wrapped by Capacitor), not Godot. Same playtest link
-  and APK workflow as the other games. LAN play (Stage 8) will need a small native plugin for the local network.
+  and APK workflow as the other games. LAN play (Stage 8) needs a small native plugin for the local network, so it
+  waits until the plugin is chosen (see Build stages).
 - **Lessons:** the Tier 1 basics count inside the 20 lessons (6 basics + 9 guided puzzles + 5 challenges).
 - **Hnefatafl:** Copenhagen 11×11, plus a 7×7 Brandubh board for quick games.
 - **Cosmetics** unlock through campaign progress only, chosen separately in the STYLE menu (mix and match):
   **boards** unlock by completing a tier (Tier 1 Cartoony Candy, Tier 2 Neon Arcade, Tier 3 90s CGI Chrome; Classic
-  Wood is the default), **piece sets** by beating each computer level for the first time (Pupil → Cartoony, Squire → Ivory & Onyx, Knight → Royal Gold, Master → 90s CGI), **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
+  Wood is the default), **piece styles** by beating a computer level for the first time (see Piece styles below), **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
 - **Shogi pieces:** a toggle between kanji and learner icons, icons by default (assumed, not yet asked). The
   toggle is FACES on the shogi STYLE → PIECES tab and the KANJI / ICONS chip in a game (saved as `shogiKanji`).
+- **Piece styles (owner's call, Dec 11):** every style works in every game, and each game has three to win. One
+  shared list, `PIECE_SETS` in game.js (the old `pieces`, `shogiPieces`, `taflPieces` and `glinskiPieces` lists are
+  aliases of it). Free: **Classic Wood**, **Boxwood**, **Glass & Bone**. Won by beating Squire / Knight / Master
+  at: chess → **Cartoony**, **Royal Gold**, **90s CGI**; shogi → **Cherry Wood**, **Ebony**, **Gilded**;
+  Hnefatafl (either board) → **Amber & Jet**, **Iron & Silver**, **Dragon Gold**; hex chess → **Ivory & Onyx**,
+  **Jade**, **Runestones**. Pupil is the warm-up and wins nothing. Wins are kept per game in `SAVE.beaten`
+  (`club`, `shogi.club`, `tafl.club`, `glinski.club`). Each game keeps its own pick (`pieces`, `shogiPieces`,
+  `taflPieces`, `glinskiPieces`). A style designed for one game is drawn in another by reading its colours into a
+  palette (light side, dark side, ink) and re-cutting it: `lookPalette`, `chessLook`, `shogiLook`, `taflLook` in
+  art.js. The PIECES tab shows all 15 in one row per game, this game first, each drawn in this game's shapes.
 - **Shogi prizes (placeholders, to be reworked):** shogi has its own STYLE menu, like chess. Boards: **Classic
-  Kaya** (default), Tier 1 **Cherry Blossom**, Tier 2 **Ink & Steel**, Tier 3 **Gold Leaf**. Piece styles, won by
-  beating each computer level at shogi: **Boxwood** (default), Pupil → **Cherry Wood**, Squire → **Ebony**,
-  Knight → **Jade**, Master → **Gilded**. They are recolourings of the one board and piece drawing in
+  Kaya** (default), Tier 1 **Cherry Blossom**, Tier 2 **Ink & Steel**, Tier 3 **Gold Leaf**. Piece styles: see above. They are recolourings of the one board and piece drawing in
   `art-shogi.js` (`SHOGI_BOARDS`, `SHOGI_PIECE_STYLES`); saved as `shogiBoard` / `shogiPieces`.
+- **Hex chess prizes:** hex chess has its own boards: **Emerald Hall** (default), Tier 1 **Grey Marble**, Tier 2
+  **Honeycomb**, Tier 3 **Neon Hive** (`HEX_BOARDS` in art-hex.js, saved as `glinskiBoard`). Pieces: see Piece styles; hex chess keeps its own pick (`glinskiPieces`).
+- **Hnefatafl prizes:** Hnefatafl has its own STYLE menu too, shared by both board sizes. Boards: **Classic Ash**
+  (default), Tier 1 **Frost Birch**, Tier 2 **Ember Hall**, Tier 3 **Northern Lights**. Piece styles: see above. Colourings of the one board and piece
+  drawing in `art-tafl.js` (`TAFL_BOARDS`, `TAFL_PIECE_STYLES`); saved as `taflBoard` / `taflPieces`. In art.js,
+  `PRIZES` holds each game's prize lists, what's equipped and how to draw them, so the STYLE menu, the tier
+  ceremony, the setup panel and NEW PIECES WON work the same for every game.
 
 ## Build stages
 1. **Core and chess rules** ✔: board geometry (square and hex), full chess rules, pass-and-play, Classic
@@ -43,7 +59,15 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 5. Hnefatafl (+ Brandubh) ← *now*, in steps: (1) the rules, board, pieces and pass & play for both sizes ✔;
    (2) PASS & PLAY picks the board size; the Basics (Tier 1, lessons 1–6) ✔; (3) the computer opponent (VS COMPUTER,
    both sizes) and lesson 6 ending in a real game against Pupil ✔; (4) the full Copenhagen rules (shieldwall, edge
-   fort, encirclement) and an explanation for every ending ✔. Next: prizes and STYLE, Tiers 2–3. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
+   fort, encirclement) and an explanation for every ending ✔; (5) prizes and STYLE ✔; (6) Tier 2 (lessons 7–15) and Tier 3 (lessons 16–20), every puzzle checked by a small Hnefatafl solver ✔.
+6. Gliński hex chess ✔, in steps: (1) the rules, hex board, menus, pass & play and VS COMPUTER ✔; (2) STYLE and
+   prizes ✔; (3) the Basics (lessons 1–6, ending in a game against Pupil) ✔; (4) Tier 2 tactics (lessons 7–15)
+   and Tier 3 (lessons 16–20), every puzzle checked by the engine ✔.
+7. Skins and unlocks ✔: every game has its boards (one per tier), three piece styles to win (usable in every game) and the
+   shared music; `rules-test.js` checks that every prize in every game can be won and every campaign is full.
+8. The first APK ← *now*: ready to build (the build runs the rules tests and the puzzle checker first). **LAN
+   multiplayer** is not started: a browser page can't open network sockets, so it needs a Capacitor plugin for
+   local-network play (choosing and adding one is the next decision).
 
 ## Try it on a computer
 Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo, `F` flip the board, `Esc` menu.
@@ -79,6 +103,13 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `www/art-tafl.js`: how Hnefatafl looks: pale ash squares in a dark frame with a blue inlay, the throne and
   corners in Viking blue with carved knots, and round domed pieces (blue glass attackers, bone defenders, a
   king in a golden horned helmet).
+- `www/glinski.js`: the hex chess rules (`Glinski`, the same interface as `Chess`): the 91-cell board, all six
+  pieces with their twelve-direction moves, pawn double steps from any starting cell, en passant, promotion on the
+  last cell of each file, stalemate as a win, every draw rule. `glp('Kg1 Qe1 kf7', 'w')` writes a position from a
+  list of pieces (used by the lessons and tests). Its own evaluation for the shared AI.
+- `www/lessons-glinski.js`: the hex chess lessons as data (`LESSONS.glinski`), the chess format with hex cells.
+- `www/art-hex.js`: how hex chess looks: 91 hexagons in three shades in a six-sided frame with an emerald inlay,
+  the four board colourings (`HEX_BOARDS`). The pieces are the chess sets.
 - `www/ai.js`: the AI player (`AISearch`), one engine for every variant: alpha-beta with iterative deepening
   and a time limit, a transposition table, killer/history move ordering, null-move pruning, check extension and
   a captures-only "quiet down" search. It thinks in slices of `CFG.aiSliceMs` per frame (a generator that pauses),
@@ -116,6 +147,30 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   a shieldwall, the four explained endings (edge fort, encircled, no moves, repeated), chess after.
 - `tools/test/tafl-lessons-smoke.js <folder>`: the Hnefatafl Basics played through in headless Chromium, with the
   boss game against Pupil won by following HINT, and the Tier 1 ceremony.
+- `tools/test/tafl-tiers-smoke.js <folder>`: Hnefatafl Tiers 2 and 3 played through on the real screen: every
+  puzzle with the right answers, a wrong move taken back, a HINT, HINT off in Tier 3, both games won (a strong
+  computer plays our side), both ceremonies (Ember Hall, Northern Lights).
+- `tools/test/tafl-style-smoke.js <folder>`: Hnefatafl's STYLE menu and prizes: locked boards, the Tier 1 ceremony
+  equipping Frost Birch, a first win over Squire on 7 x 7 winning Amber & Jet (and not a chess style), every board and
+  piece style drawn in a game, choices kept after a reload and a locked one falling back.
+- `tools/test/hex-smoke.js <folder>`: hex chess on the real screen: the menu, a pass & play game by tapping
+  hexagons, a double step and en passant, a promotion, a checkmate, a stalemate win with its explanation, save and
+  continue, VS COMPUTER (the computer moving first when you take Black), STYLE (hex boards locked until their
+  tier), and chess still on squares afterwards.
+- `tools/test/hex-lessons-smoke.js <folder>`: the hex chess Basics played through, with the boss game against Pupil
+  won by following HINT, the Tier 1 ceremony and the reward saved apart from chess.
+- `tools/test/hex-tiers-smoke.js <folder>`: hex chess Tiers 2 and 3 played through: every puzzle with the right
+  answers, a wrong move taken back, a HINT, HINT off in Tier 3, the four games against Knight won (a strong
+  computer plays our side), both ceremonies (Honeycomb, Neon Hive).
+- `tools/test/selfplay.js [random games] [computer games] [variants]`: the self-play playtest. Hundreds of random
+  games per variant through the real rules (every position's text form loads back the same, make + undo restores
+  it, the game is over exactly when it should be, every ending has words on the screen, finished games restore
+  from a save), then computer-vs-computer games (Pupil, Squire, Knight) checking the computer always answers
+  with a legal move and games finish.
+- `tools/test/nodom.js`, `tools/test/use-nodom.js`: a stand-in for the headless browser when none can be installed.
+  `node -r ./tools/test/use-nodom.js tools/test/<name>-smoke.js <folder>` runs any smoke test with the real game
+  scripts in Node and a canvas that draws nothing: every flow, check and draw call runs, only the screenshots are
+  missing (so look at them in a real browser before trusting a new screen's looks).
 - `tools/test/flow-smoke.js <folder>`: plays the real game in headless Chromium (title, tap and drag moves,
   Scholar's mate and the show, undo, castling, check, flip, promotion, stalemate, save and continue) with screenshots.
 - `tools/test/ai-smoke.js <folder>`: a game against the computer in headless Chromium: setup panel, frame gaps
@@ -134,7 +189,7 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   taken back, a HINT), the review set completing the tier, the map ceremony and USE IT NOW for Neon Arcade.
 - `tools/test/puzzle-check.js [lessonId] [-v]`: the puzzle checker (also run by the APK build). Replays every
   lesson: fens, intro / expected / reply / solution moves all legal, goals met within par, a reply scripted after
-  every check. For Tier 2 and up, and Tier 1's SITUATION steps, the engine (5 plies + captures; 4 for shogi) scores every move of every puzzle: the answer
+  every check. For Tier 2 and up, and Tier 1's SITUATION steps, the engine (5 plies + captures; 4 for shogi and hex chess) scores every move of every puzzle: the answer
   must be the best move, and no move left out of `expect` may be just as good (unless the step's glowing squares
   point elsewhere; a mate only counts if it's as fast). A scripted reply much weaker than the best defence is a
   warning, unless the step says `typical: true`. `-v` prints the top moves of each step.
@@ -145,8 +200,13 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   (VS COMPUTER, CAMPAIGN, PASS & PLAY, CONTINUE, the settings chips).
 - `tools/test/style-smoke.js <folder>`: the STYLE menu: tabs, a locked board, unlocking Candy, the choice saved,
   every board in a real game, USE IT NOW in the ceremony.
-- `tools/test/pieces-smoke.js <folder>`: a close-up sheet of every piece set, the PIECES tab locked and won, a first
-  win over Squire winning Ivory & Onyx (USE IT NOW), no second unlock, the setup panel lines, each set on a board.
+- `tools/test/pieces-smoke.js <folder>`: a close-up sheet of every piece style, all 15 drawn in all three shapes with
+  the sides kept apart, the PIECES tab locked and won, Pupil winning nothing, a first win over Squire winning
+  Cartoony (USE IT NOW), no second unlock, the setup panel lines, each style on a chess board, a shogi style used
+  in chess and a Hnefatafl style in hex chess (each game keeping its own pick).
+- `tools/test/back-smoke.js <folder>`: Android's back button (a stand-in for `@capacitor/app`) and Esc: back on the
+  bare title leaves the app; elsewhere it closes a panel or goes up a screen (style, map card, move list, a game
+  saved on the way out, a lesson back to its map).
 - `tools/test/music-smoke.js <folder>`: renders each track offline for a full cycle (loudness per section, peaks,
   no clipping, writes WAVs), then live: starts on the first tap, the toggles, locked tracks, ducking.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
@@ -270,7 +330,7 @@ hexagons). Being rolled out screen by screen:
   challenged as soon as the tier is reached ("SKIP AHEAD?" tag, CHALLENGE THE BOSS). Beating the boss completes
   the tier, opens the next one, and leaves every lesson in the tier open to play for stars. **Tier reward:** the
   first time a tier is complete, the map plays a ceremony (TIER 1 COMPLETE, BASICS MASTERED, "UNLOCKED: THE
-  CARTOONY SKIN", TIER 2 IS OPEN, fanfare, confetti, ONWARD). The skins themselves come in Stage 7. In a lesson,
+  CARTOONY SKIN", TIER 2 IS OPEN, fanfare, confetti, ONWARD). In a lesson,
   ◂ MAP goes back to the map; the complete screen offers NEXT (or TO THE MAP / TIER COMPLETE), REPLAY and MAP.
   The tiers (which lessons, the boss, the reward) are `CAMPAIGN` in game.js; `campaignState()` works out what's
   open. Rewards given are remembered in the save (`rewards`).
@@ -378,9 +438,9 @@ is remembered as `beaten['shogi.<level>']` (shown as ✓ BEATEN); it wins that l
 Knight, Knight beat Squire and Pupil, and Squire beat Pupil, every game.
 
 ### Hnefatafl (pass & play and vs computer)
-HNEFATAFL on the title screen: CAMPAIGN (the Basics, below), VS COMPUTER (below), and PASS & PLAY (a panel to
+HNEFATAFL on the title screen: CAMPAIGN (the Basics, below), VS COMPUTER (below), PASS & PLAY (a panel to
 choose the board: the full 11 x 11 Copenhagen game or the quick 7 x 7 Brandubh; `BOARD_PICKS` in art.js, ready
-for other games' variants).
+for other games' variants), and STYLE (boards, pieces, music; see the prizes above).
 - **Attackers** (24 blue glass pieces; 8 in Brandubh) move first. **Defenders** (12 bone pieces and the king; 4
   and the king in Brandubh) start in the middle. Every piece moves like a chess rook.
 - The **throne** (centre) and the four **corners** are for the king only; others may cross the empty throne.
@@ -419,16 +479,34 @@ All on the 11 x 11 board, on a blue map. You play whichever side is to move: att
    corner; close the fourth side.
 6. **The Review Set** (the boss, "HNEFATAFL BASICS COMPLETE!"): a warm-up, one situation per idea, then a real
    game against Pupil on 11 x 11: you defend, Pupil attacks and moves first (a lesson step can name your side with
-   `side`). HINT and UNDO cost a star each. No board prize yet; the ceremony is saved as `tafl.tier1`.
-The puzzle checker has no Hnefatafl engine yet; it checks that no other move also wins (or captures) where the
-answer does, so a right idea is never called wrong.
+   `side`). HINT and UNDO cost a star each. Beating it wins the Frost Birch board; the ceremony is saved as `tafl.tier1`.
+
+### Hnefatafl Tactics (Tier 2, lessons 7–15)
+Guided puzzles, each with a lesson, (mostly) a warm-up and two situations; HINT and UNDO cost a star.
+7. **Double Capture**: one move, two pieces taken. 8. **Two Threats**: threaten two captures (or a capture and an
+escape) at once. 9. **Shieldwall**: take a whole row on the edge. 10. **Block the Road**: as the attackers, see the
+king's double threat coming and stop it instead of grabbing a piece (`guard` steps). 11. **Escape in Two**: a quiet
+king move that wins next turn whatever they do. 12. **Edge Fort**: build an unbreakable fort on the edge.
+13. **Encircled!**: close the ring around every defender. 14. **King Hunt**: close one side so the king has to run into a trap, then take him.
+15. **The Review Set** (the boss, "HNEFATAFL TACTICS MASTERED!"). Beating it wins the Ember Hall board (`tafl.tier2`).
+
+### Hnefatafl Mastery (Tier 3, lessons 16–20, no hints)
+16. **Escape Artist**: three harder escapes (an empty corner beside the king, an edge square with two open roads). 17. **Beat Squire**: a whole 11 x 11 game, you defend, Squire attacks.
+18. **The Squeeze**: a king (or a side) with no moves is in danger, even on the edge. 19. **The Gauntlet**:
+three positions from real games, from both sides. 20. **The Final Position** (the boss, "HNEFATAFL GRADUATE!"): one strike, then play a won middlegame
+out against Knight as the defenders. Beating it wins the Northern Lights board (`tafl.tier3`).
+
+Every Hnefatafl puzzle is checked by `tools/test/tafl-solver.js` (exact search, a few plies deep): no other move
+also wins, captures as much, forces the same win after the scripted reply, or stops the same threat in a `guard`
+step, so a right idea is never called wrong. It can also be run on one position:
+`node tools/test/tafl-solver.js "kf6 de5 Ad3" a|d [-g]` (wins now, captures, forced win in 2, guards).
 
 ### Hnefatafl vs computer
 VS COMPUTER on the Hnefatafl menu: the same panel as chess and shogi with ATTACK / DEFEND / RANDOM, a BOARD row
 (11 x 11 long game, 7 x 7 quick game) and the four levels. Saved as `taflAiLevel`, `taflAiSide` (defend by
 default), `taflAiBoard` (Brandubh by default); games under `tafl.ai` / `brandubh.ai`. The board never flips
-(it looks the same from both sides). Wins are remembered as `beaten['tafl.<level>']` / `beaten['brandubh.<level>']`;
-there are no Hnefatafl prizes yet. Same search as the other games (`ai.js`); Hnefatafl's own evaluation, in
+(it looks the same from both sides). Wins on either board are remembered as `beaten['tafl.<level>']` and win
+that level's Hnefatafl piece style (NEW PIECES WON). Same search as the other games (`ai.js`); Hnefatafl's own evaluation, in
 "points" for the side to move:
 - material: an attacker is worth 100, a defender 200 (so both starts are level);
 - the king's roads: a straight open line to a corner is +300 when the attackers must block it, +3000 for two
@@ -439,6 +517,31 @@ there are no Hnefatafl prizes yet. Same search as the other games (`ai.js`); Hne
 - a repeated position counts against the defenders (-1500 for them; three times and they lose), not as a draw.
 In self-play tests Master beat Knight and Knight beat Pupil, attacking and defending, on both boards. Knight
 answers in under 0.2 s on 11 x 11; Master uses its 4 s.
+
+### Hex chess (Gliński)
+HEX CHESS on the title screen: CAMPAIGN, VS COMPUTER (the same panel as chess; wins count for the chess piece
+sets), PASS & PLAY and STYLE. The rules are at the top of `glinski.js`. The differences a chess player notices:
+three bishops each (one per shade of cell), pawns that capture at 60 degrees, no castling, promotion on the last cell
+of each file, and **stalemate is a win** for the side that gives it.
+
+### Hex chess Basics (Tier 1, lessons 1–6)
+1. **The Rook**: six straight lines. 2. **Bishop & Queen**: the sideways bishop line and the three shades.
+3. **Knight & King**: twelve jumps, twelve neighbours. 4. **The Pawn**: double steps, 60-degree captures, en passant,
+promotion. 5. **Check, Mate & Stalemate**: no castling; a stalemate wins. 6. **First Game** (the boss, "FIRST
+VICTORY!"): a full game as White against Pupil. Beating it wins the Grey Marble board (`glinski.tier1`).
+
+### Hex chess Tactics (Tier 2, lessons 7–15)
+7. **Piece Values**. 8. **The Fork**. 9. **The Pin**. 10. **The Skewer**. 11. **Discovered Attack**.
+12. **Mating Patterns**. 13. **Remove the Guard**. 14. **Mate in Two**. 15. **The Review Set** (the boss, "TACTICS
+MASTERED!"): one position for each trick, no labels. Each has a lesson, a warm-up and two real-game situations
+(found by a themed search, then checked move by move). Beating the boss wins Honeycomb (`glinski.tier2`).
+
+### Hex chess Mastery (Tier 3, lessons 16–20, no hints)
+16. **Queen Mate** and 17. **Rook Mate**: lone-king endings, using the edge (and stalemate), then a game against
+Knight (par 20 and 30). 18. **Pawn to Queen**: the king walks in front; promote by capturing onto the edge; a game
+against Knight (par 40). 19. **The Gauntlet**: three hard puzzles. 20. **The Final Position** (the boss, "ACADEMY
+GRADUATE!"): a knight fork, then win the game a queen up against Knight (par 40). Wins Neon Hive (`glinski.tier3`).
+Every hex chess puzzle passes `puzzle-check.js` (the engine searches 4 plies plus captures on the hex board).
 
 ### Rules notes
 - Threefold repetition and the fifty-move rule end the game automatically (no claim button). Positions count as

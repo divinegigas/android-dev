@@ -335,8 +335,21 @@ ok(!cosmeticOpen('boards', 'candy', {}), 'Candy is locked at the start');
 ok(cosmeticOpen('boards', 'candy', { c06: { stars: 1 } }), 'beating the Basics boss opens Candy');
 ok(!cosmeticOpen('boards', 'neon', { c06: { stars: 1 } }), 'Neon waits for Tier 2');
 ok(cosmeticOpen('pieces', 'wood', {}, {}) && !cosmeticOpen('pieces', 'cartoony', {}, {}), 'only wooden pieces at the start');
-ok(cosmeticOpen('pieces', 'cartoony', {}, { beginner: true }) && !cosmeticOpen('pieces', 'cgi', {}, { beginner: true }), 'beating Pupil opens Cartoony');
-CFG.aiLevels.forEach(lv => ok(COSMETICS.pieces.find(p => p.level === lv.id), `beating ${lv.name} unlocks a piece set`));
+ok(!cosmeticOpen('pieces', 'cartoony', {}, { beginner: true }), 'beating Pupil wins no piece style (it is the warm-up)');
+ok(cosmeticOpen('pieces', 'cartoony', {}, { casual: true }) && !cosmeticOpen('pieces', 'cgi', {}, { casual: true }), 'beating Squire at chess opens Cartoony');
+// piece styles: one shared list; three free, and three to win in each game (Squire, Knight, Master)
+ok(COSMETICS.pieces === COSMETICS.shogiPieces && COSMETICS.pieces === COSMETICS.taflPieces && COSMETICS.pieces === COSMETICS.glinskiPieces, 'every game lists the same piece styles');
+eq(PIECE_SETS.length, 15, '15 piece styles in all');
+eq(PIECE_SETS.filter(p => !p.level).map(p => p.id).join(), 'wood,boxwood,glass', 'three free styles: one from each look');
+for (const g of ['chess', 'shogi', 'tafl', 'glinski'])
+  eq(PIECE_SETS.filter(p => p.game === g).map(p => p.level).join(), 'casual,club,expert', `${g}: Squire, Knight and Master each win a style`);
+ok(PIECE_SETS.every(p => !p.level || p.game), 'every style to win says which game wins it');
+{ const keep = SAVE.beaten; SAVE.beaten = {};
+  eq(recordWin(0, 'chess'), null, 'a first win over Pupil wins nothing');
+  eq((recordWin(1, 'shogi') || {}).id, 'cherry', 'a first shogi win over Squire wins Cherry Wood');
+  ok(cosmeticOpen('pieces', 'cherry', {}) && cosmeticOpen('taflPieces', 'cherry', {}) && cosmeticOpen('glinskiPieces', 'cherry', {}), 'a style won at shogi can be used in every game');
+  ok(!cosmeticOpen('pieces', 'cartoony', {}), 'the shogi win does not open the chess Squire style');
+  SAVE.beaten = keep; }
 {
   const keep = SAVE.beaten; SAVE.beaten = {};
   eq(recordWin(1) && recordWin.length >= 0 ? SAVE.beaten.casual : null, true, 'a win is recorded');
@@ -446,13 +459,13 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     while (run20.kind !== 'game') run20.next();
     ok(run20.side === 0 && run20.session.meta.level === 2 && run20.session.pos.turn === 0, 'the shogi final game: Sente to move against Knight');
     // shogi prizes: boards from the tiers, piece styles from the computer levels
-    ok(['kaya', 'sakura', 'ink', 'lacquer'].every(id => COSMETICS.shogiBoards.some(b => b.id === id)) && COSMETICS.shogiPieces.length === 5, 'four shogi boards and five piece styles');
+    ok(['kaya', 'sakura', 'ink', 'lacquer'].every(id => COSMETICS.shogiBoards.some(b => b.id === id)) && COSMETICS.shogiPieces.length === 15, 'four shogi boards, and all 15 piece styles to pick from');
     ok(cosmeticOpen('shogiBoards', 'kaya', {}) && !cosmeticOpen('shogiBoards', 'sakura', {}) && cosmeticOpen('shogiBoards', 'sakura', { s06: { stars: 1 } }), 'the first shogi prize board opens with the shogi Basics');
     ok(!cosmeticOpen('shogiBoards', 'sakura', { c06: { stars: 1 } }), 'chess lessons do not open shogi boards');
-    const svB = SAVE.beaten; SAVE.beaten = { beginner: true };
-    ok(!cosmeticOpen('shogiPieces', 'cherry', {}), 'beating Pupil at chess does not open shogi pieces');
-    SAVE.beaten = { 'shogi.beginner': true };
-    ok(cosmeticOpen('shogiPieces', 'cherry', {}) && !cosmeticOpen('pieces', COSMETICS.pieces[1].id, {}), 'beating Pupil at shogi opens Cherry pieces, not a chess set');
+    const svB = SAVE.beaten; SAVE.beaten = { casual: true };
+    ok(!cosmeticOpen('shogiPieces', 'cherry', {}), 'beating Squire at chess does not open the shogi Squire style');
+    SAVE.beaten = { 'shogi.casual': true };
+    ok(cosmeticOpen('shogiPieces', 'cherry', {}) && !cosmeticOpen('pieces', 'cartoony', {}), 'beating Squire at shogi opens Cherry Wood, not the chess Squire style');
     SAVE.beaten = svB;
     const cs = campaignState('shogi', {});
     ok(cs.nodes[0].open && !cs.nodes[1].open && cs.nodes[5].skip, 'shogi map: lesson 1 open, the boss can be skipped to');
@@ -599,9 +612,14 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
   // the Hnefatafl Basics: six Tier 1 lessons on the 11 x 11 board, every position loads
   require(path.resolve(__dirname, '../../www/lessons-tafl.js'));
   const TL = LESSONS.tafl;
-  ok(TL.length === 6 && TL.every((d, i) => d.id === 't0' + (i + 1) && d.tier === 1), 'six Hnefatafl lessons, Tier 1');
+  ok(TL.length === 20 && TL.every((d, i) => d.id === 't' + String(i + 1).padStart(2, '0') && d.tier === (i < 6 ? 1 : i < 15 ? 2 : 3)), 'twenty Hnefatafl lessons: 6 in Tier 1, 9 in Tier 2, 5 in Tier 3');
   ok(TL.every(d => d.steps.every(st => !st.fen || new Hnefatafl(st.fen))), 'every Hnefatafl lesson position loads');
-  ok(TL.every(d => d.steps.some(st => st.part === 'WARM-UP') && d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'each Hnefatafl lesson has a warm-up and situations');
+  ok(TL.slice(0, 6).every(d => d.steps.some(st => st.part === 'WARM-UP') && d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'each Hnefatafl Basics lesson has a warm-up and situations');
+  ok(TL.slice(6, 15).every(d => d.steps.some(st => /^SITUATION/.test(st.part || ''))) && TL[14].done, 'every Hnefatafl Tier 2 lesson has situations; the review set ends the tier');
+  ok(TL.slice(15).every(d => d.noHints) && TL[19].done && TL[16].steps.some(st => st.game === 1 && st.side === 1) && TL[19].steps.some(st => st.game === 2 && st.par), 'Hnefatafl Tier 3: no hints, a game against Squire, a final boss against Knight');
+  ok(campaignState('tafl', { t06: { stars: 1 } }).nodes[6].open && campaignState('tafl', { t06: { stars: 1 } }).nodes[14].skip, 'Hnefatafl Tier 2 opens after the Basics; its boss can be skipped to');
+  ok(campaignState('tafl', { t06: { stars: 1 }, t15: { stars: 2 } }).tiers[1].complete && campaignState('tafl', { t06: { stars: 1 }, t15: { stars: 2 } }).nodes[15].open, 'beating the Hnefatafl Tier 2 boss completes Tier 2 and opens Tier 3');
+  ok(campaignState('tafl', { t06: { stars: 1 }, t15: { stars: 1 }, t20: { stars: 1 } }).tiers[2].complete, 'beating the final boss completes Hnefatafl');
   const tc = campaignState('tafl', {});
   ok(tc.nodes[0].open && !tc.nodes[1].open && tc.nodes[5].skip, 'Hnefatafl map: lesson 1 open, the boss can be skipped to');
   ok(campaignState('tafl', { t06: { stars: 1 } }).tiers[0].complete, 'beating the Hnefatafl boss completes Tier 1');
@@ -681,10 +699,123 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
   }
   // 11 x 11: Knight thinks in a sensible time from the start
   { const t0 = Date.now(); think(new Hnefatafl(), 2); ok(Date.now() - t0 < 3000, 'Knight answers on 11 x 11 within 3 s (' + (Date.now() - t0) + ' ms)'); }
-  // wins against the computer: Hnefatafl has no prizes yet, and that's safe
-  { const keep = JSON.stringify(SAVE.beaten); eq(recordWin(0, 'tafl'), null, 'a Hnefatafl win needs no prize'); eq(recordWin(1, 'brandubh'), null, 'nor a Brandubh one');
-    ok(SAVE.beaten['tafl.beginner'] && SAVE.beaten['brandubh.casual'], 'but it is remembered'); SAVE.beaten = JSON.parse(keep); }
+  // wins against the computer: Hnefatafl piece styles, shared by both board sizes
+  { const keep = JSON.stringify(SAVE.beaten); SAVE.beaten = {};
+    eq((recordWin(1, 'tafl') || {}).id, 'amber', 'a first Hnefatafl win over Squire wins Amber & Jet');
+    eq(recordWin(1, 'brandubh'), null, 'a Brandubh win over Squire after that wins nothing new');
+    eq((recordWin(2, 'brandubh') || {}).id, 'iron', 'a first Brandubh win over Knight wins Iron & Silver');
+    ok(SAVE.beaten['tafl.casual'] && SAVE.beaten['tafl.club'] && !SAVE.beaten.casual && !SAVE.beaten['brandubh.club'], 'remembered as tafl.<level>, not as a chess win');
+    ok(cosmeticOpen('taflPieces', 'iron', {}) && !cosmeticOpen('taflPieces', 'dragon', {}) && !cosmeticOpen('pieces', 'cartoony', {}), 'Hnefatafl wins open the Hnefatafl styles only');
+    ok(!cosmeticOpen('taflBoards', 'frost', {}) && cosmeticOpen('taflBoards', 'frost', { t01: { stars: 1 }, t02: { stars: 1 }, t03: { stars: 1 }, t04: { stars: 1 }, t05: { stars: 1 }, t06: { stars: 1 } }), 'Frost Birch opens with the Hnefatafl Basics');
+    SAVE.beaten = JSON.parse(keep); }
 }
 
+// ---------------------------------------------------------------- Gliński's hex chess
+{
+  Object.assign(globalThis, require(path.resolve(__dirname, '../../www/glinski.js'))); // Glinski, glp (the lessons use glp)
+  const GH = Glinski.grid, cell = n => GH.cellOf(n);
+  const hx = (list, turn = 'w', ep = '-') => new Glinski(glp(list, turn, ep));
+  const from = (p, n) => p.legalMoves().filter(m => m.from === cell(n)).map(m => p.moveId(m));
+  const mvh = (p, id) => { const m = p.parseMove(id); if (m) p.make(m); return m; };
+  // the start: 51 moves for White (the published count); deeper counts guard against changes
+  const st = new Glinski();
+  eq(st.toString(), Glinski.START, 'hex chess start round trip');
+  eq(glp('Kg1 Qe1 Rc1 Ri1 Nd1 Nh1 Bf1 Bf2 Bf3 Pb1 Pc2 Pd3 Pe4 Pf5 Pg4 Ph3 Pi2 Pk1 kg10 qe10 rc8 ri8 nd9 nh9 bf9 bf10 bf11 pb7 pc7 pd7 pe7 pf7 pg7 ph7 pi7 pk7'), Glinski.START,
+    'the start: Gliński\'s layout, three bishops on f1 f2 f3, nine pawns in a chevron');
+  eq(perft(st, 1), 51, 'hex chess start: 51 moves');
+  eq(perft(st, 2), 2586, 'hex chess start, two plies: 2586');
+  // how each piece moves, from the centre of an empty board
+  eq(from(hx('Rf6'), 'f6').length, 30, 'rook in the centre: 30 cells along six lines');
+  eq(from(hx('Bf6'), 'f6').length, 12, 'bishop in the centre: 12 cells along six diagonals');
+  ok(from(hx('Bf6'), 'f6').every(id => GH.colorOf(cell(id.slice(2))) === GH.colorOf(cell('f6'))), 'a bishop keeps its shade');
+  eq(from(hx('Qf6'), 'f6').length, 42, 'queen in the centre: 42 cells');
+  eq(from(hx('Nf6'), 'f6').length, 12, 'knight in the centre: 12 jumps');
+  eq(from(hx('Nf6 Pf7 Pg6 Pg5 Pf5 Pe5 Pe6'), 'f6').length, 12, 'a knight jumps over its own pawns');
+  eq(from(hx('Kf6'), 'f6').length, 12, 'king in the centre: 12 neighbours');
+  eq(from(hx('Kd5 rf9'), 'd5').length, 10, 'a king never steps onto a guarded cell');
+  // pawns
+  eq(from(hx('Pf5'), 'f5').sort().join(' '), 'f5f6 f5f7', 'a pawn on a starting cell may step one or two');
+  eq(from(hx('Pf6'), 'f6').join(' '), 'f6f7', 'elsewhere it steps one');
+  eq(from(hx('Pf5 pf6'), 'f5').length, 0, 'a pawn is blocked by a piece in front');
+  eq(from(hx('Pe4 pf5 pd4'), 'e4').sort().join(' '), 'e4d4 e4e5 e4e6 e4f5', 'a pawn captures forward to the side, on the two cells touching its front');
+  eq(from(hx('pf7 Pe6 Pg6', 'b'), 'f7').sort().join(' '), 'f7e6 f7f5 f7f6 f7g6', 'Black\'s pawns mirror White\'s');
+  { const p = hx('Pd5 pe7', 'b'); mvh(p, 'e7e5'); eq(GH.name(p.ep), 'e6', 'a double step leaves an en passant cell');
+    const m = mvh(p, 'd5e6'); ok(m && m.kind === GL_EP && !p.pieceAt(cell('e5')), 'en passant takes the pawn that passed'); }
+  { const p = hx('Pd5 pe7 kg10 Kg1', 'b'); mvh(p, 'e7e5'); mvh(p, 'g1g2'); mvh(p, 'g10g9'); ok(!from(p, 'd5').includes('d5e6'), 'en passant only straight away'); }
+  eq(from(hx('Pc7'), 'c7').sort().join(' '), 'c7c8b c7c8n c7c8q c7c8r', 'a pawn promotes on the last cell of its file (c8 on file c)');
+  eq(from(hx('Pf10'), 'f10').length, 4, 'and f11 on the long middle file');
+  // endings
+  { const p = hx('Ka2 Qe7 ka4'); mvh(p, 'e7c7'); const r = p.result(); ok(r && r.winner === 0 && r.reason === 'stalemate', 'stalemate is a win for the side that gives it'); }
+  { const p = hx('Ke3 Ra2 ke1'); mvh(p, 'a2f2'); const r = p.result(); ok(r && r.winner === 0 && r.reason === 'checkmate', 'checkmate on the edge'); }
+  ok(hx('Kg1 Nd4 kg10').result() && hx('Kg1 Nd4 kg10').result().reason === 'material', 'king and knight against a king: a draw');
+  ok(!hx('Kg1 Bd4 kg10 bf9').result(), 'a bishop each: play on (a draw only with one minor piece in all)');
+  ok(!hx('Kg1 Rd4 kg10').result(), 'king and rook against a king: play on');
+  { const p = hx('Kg1 Rd4 kg10'); for (let i = 0; i < 2; i++) { mvh(p, 'd4d5'); mvh(p, 'g10g9'); mvh(p, 'd5d4'); mvh(p, 'g9g10'); }
+    const r = p.result(); ok(r && r.reason === 'repetition', 'threefold repetition is a draw'); }
+  { const p = new Glinski(glp('Kg1 Rd4 kg10').replace(' 0 1', ' 99 60')); mvh(p, 'd4d5'); const r = p.result(); ok(r && r.reason === 'fifty', 'the fifty-move rule'); }
+  // a session: play, save, restore; and the computer answers
+  { const s = new Session('glinski');
+    for (const id of ['e4e5', 'e7e6', 'f5f6', 'f7f5']) s.play(id);
+    const back = Session.restore(s.serialize());
+    eq(back.pos.toString(), s.pos.toString(), 'a hex chess game saves and restores');
+    const p = new Glinski(), h = p.hash(), m = p.aiMoves()[7]; p.aiDo(m); p.aiUndo();
+    ok(p.hash() === h && p.toString() === Glinski.START, 'the computer\'s make and unmake leave the position as it was');
+    const t0 = Date.now(), r = aiThinkNow(new Glinski(), CFG.aiLevels[3], []);
+    ok(r.best && Date.now() - t0 < 4600, 'Master answers the hex chess opening within its 4 s budget (' + (Date.now() - t0) + ' ms)');
+    const mate = aiThinkNow(hx('Ke3 Ra2 ke1'), CFG.aiLevels[0], [], () => 0.5);
+    eq(new Glinski(glp('Ke3 Ra2 ke1')).moveId(mate.best), 'a2f2', 'even Pupil sees a mate in one'); }
+  // the campaign
+  require(path.resolve(__dirname, '../../www/lessons-glinski.js'));
+  const GLL = LESSONS.glinski;
+  ok(GLL.length >= 6 && GLL.every((d, i) => d.id === 'g' + String(i + 1).padStart(2, '0') && d.tier === (i < 6 ? 1 : i < 15 ? 2 : 3)), 'hex chess lessons are g01, g02 ... in their tiers');
+  ok(GLL.every(d => d.steps.every(st => !st.fen || new Glinski(st.fen))), 'every hex chess lesson position loads');
+  ok(GLL.slice(0, 6).every(d => d.steps.some(st => /^SITUATION/.test(st.part || '')) || d.steps.some(st => st.game !== undefined)), 'each hex chess Basics lesson ends in real-game situations or a game');
+  { const boss = new LessonRun('glinski', GLL[5]); while (boss.kind !== 'game') boss.next();
+    ok(boss.side === 0 && boss.session.meta.level === 0 && boss.session.pos.toString() === Glinski.START, 'the hex chess boss: a full game as White against Pupil'); }
+  { const sm = new LessonRun('glinski', GLL[4]); while (sm.step.expect !== 'win') sm.next();
+    sm.session.play('a5e9'); ok(sm.matches('a5e9') && sm.session.result.reason === 'stalemate', 'a lesson step can be won by stalemate'); }
+  const hc = campaignState('glinski', {});
+  ok(hc.nodes[0].open && !hc.nodes[1].open && hc.nodes[5].skip, 'hex chess map: lesson 1 open, the boss can be skipped to');
+  ok(campaignState('glinski', { g06: { stars: 1 } }).tiers[0].complete, 'beating the hex chess boss completes Tier 1');
+  // prizes: boards with the tiers; piece styles from beating the computer at hex chess
+  ok(cosmeticOpen('glinskiBoards', 'emerald', {}) && !cosmeticOpen('glinskiBoards', 'marble', {}) && cosmeticOpen('glinskiBoards', 'marble', { g01: { stars: 1 }, g02: { stars: 1 }, g03: { stars: 1 }, g04: { stars: 1 }, g05: { stars: 1 }, g06: { stars: 1 } }), 'Grey Marble opens with the hex chess Basics');
+  ok(!cosmeticOpen('glinskiBoards', 'marble', { c01: { stars: 1 }, c02: { stars: 1 }, c03: { stars: 1 }, c04: { stars: 1 }, c05: { stars: 1 }, c06: { stars: 1 } }), 'the chess Basics do not open hex boards');
+  { const keep = JSON.stringify(SAVE.beaten); SAVE.beaten = {};
+    eq((recordWin(1, 'glinski') || {}).id, 'marble', 'a first hex chess win over Squire wins Ivory & Onyx');
+    eq((recordWin(1, 'chess') || {}).id, 'cartoony', 'a chess win over Squire still wins its own style (the games keep their wins apart)');
+    ok(SAVE.beaten['glinski.casual'] && SAVE.beaten.casual, 'remembered as glinski.<level> and <level>');
+    SAVE.beaten = JSON.parse(keep); }
+  // Tiers 2 and 3
+  eq(GLL.length, 20, 'hex chess has 20 lessons');
+  ok(GLL.slice(6, 15).every(d => d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'every hex chess Tier 2 lesson has real-game situations');
+  ok(GLL.slice(15).every(d => d.noHints), 'hex chess Tier 3 gives no hints');
+  ok(['g16', 'g17', 'g18', 'g20'].every(id => GLL.find(d => d.id === id).steps.some(st => st.game === 2 && st.par)), 'the hex chess Tier 3 games are against Knight, with a par');
+  eq(GLL[14].done, 'TACTICS MASTERED!', 'the hex chess Tier 2 boss has its banner');
+  eq(GLL[19].done, 'ACADEMY GRADUATE!', 'the last hex chess lesson has the graduation banner');
+  { const all = {}; GLL.forEach(d => all[d.id] = { stars: 1 }); const st = campaignState('glinski', all);
+    ok(st.tiers.every(t => t.complete), 'all 20 hex chess lessons complete all three tiers');
+    ok(['marble', 'honey', 'neon'].every(id => cosmeticOpen('glinskiBoards', id, all)), 'every hex chess board opens with the campaign');
+    const t1 = {}; GLL.slice(0, 6).forEach(d => t1[d.id] = { stars: 1 });
+    ok(!cosmeticOpen('glinskiBoards', 'honey', t1) && !cosmeticOpen('glinskiBoards', 'neon', t1), 'Honeycomb and Neon Hive wait for Tiers 2 and 3'); }
+  { const g = new LessonRun('glinski', GLL[19]); while (g.kind !== 'game') g.next();
+    ok(g.side === 0 && g.session.meta.level === 2, 'the hex chess final game is against Knight'); }
+}
+
+// Stage 7 audit: every prize in every game can be won, and every game's campaign is full
+for (const [list, items] of Object.entries(COSMETICS)) {
+  ok(new Set(items.map(x => x.id)).size === items.length, `${list}: prize ids are unique`);
+  ok(items.filter(x => x.tier === undefined && x.level === undefined && !x.stars).length === (items === PIECE_SETS ? 3 : 1), `${list}: ${items === PIECE_SETS ? 'three styles are' : 'exactly one prize is'} free from the start`);
+  items.forEach(x => {
+    if (x.tier !== undefined) ok(x.tier >= 0 && x.tier < CAMPAIGN.tiers.length, `${list}/${x.id}: its tier exists`);
+    if (x.level !== undefined) ok(CFG.aiLevels.some(l => l.id === x.level), `${list}/${x.id}: its computer level exists`);
+    if (x.stars) ok(x.stars <= 3 * CAMPAIGN.size, `${list}/${x.id}: its stars can be earned in one game's campaign`);
+  });
+}
+for (const v of ['chess', 'shogi', 'tafl', 'glinski']) {
+  const L = LESSONS[v];
+  ok(L && L.length === CAMPAIGN.size && new Set(L.map(d => d.id)).size === CAMPAIGN.size, `${v}: a full campaign of ${CAMPAIGN.size} lessons`);
+  const all = {}; L.forEach(d => all[d.id] = { stars: 3 });
+  ok(campaignState(v, all).tiers.every(t => t.complete), `${v}: finishing every lesson completes every tier`);
+}
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

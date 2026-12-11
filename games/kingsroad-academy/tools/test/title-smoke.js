@@ -1,5 +1,5 @@
 // The title screen carousel in headless Chromium: each game in its colour, the slash wipe mid-way, swiping
-// left and right, the arrows, COMING SOON for games not built yet, and the menu buttons still working.
+// left and right, the arrows, every game's menu, and the menu buttons still working.
 // Run from the game folder: node tools/test/title-smoke.js <folder for screenshots>
 'use strict';
 const { chromium } = require('playwright');
@@ -36,7 +36,7 @@ const fs = require('fs');
   await K(() => KINGSROAD.button('car_prev')); await wait(0.7);
   await K(() => KINGSROAD.button('car_prev')); await wait(1); await shot('h04_hex');
   check(await idx() === 3, 'the carousel wraps round');
-  check(await K(() => !KINGSROAD.S.buttons.some(b => b.id === 'ai')), 'no play buttons for a game that is not built');
+  check(await K(() => ['camp', 'ai', 'pass', 'style'].every(id => KINGSROAD.S.buttons.some(b => b.id === id))), 'hex chess, the last game, has its menu too');
   await K(() => KINGSROAD.button('car_next')); await wait(1);
   check(await idx() === 0, 'back to chess');
   check(await K(() => KINGSROAD.button('ai') && !!KINGSROAD.S.setup), 'VS COMPUTER opens the setup');

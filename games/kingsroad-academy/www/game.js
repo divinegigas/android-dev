@@ -81,6 +81,7 @@ class HexGrid {
       }
     }
     this.size = this.q.length;
+    this.files = this.ranks = 2 * radius + 1; // cells across, for the screen layout
     this.dirs = {
       orth: [[0, 1], [1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1]],
       diag: [[1, 1], [2, -1], [1, -2], [-1, -1], [-2, 1], [-1, 2]],
@@ -303,7 +304,7 @@ function campaignState(variant, lessons) {
 
 // ================================================================== cosmetics: boards, piece sets, music
 // Boards unlock by completing a tier (beating its boss), music tracks with stars (all lessons, all variants),
-// piece sets by beating each computer level once (vs computer, or the Lesson 6 game for Pupil).
+// piece styles by beating a game's Squire, Knight and Master computer levels once (PIECE_SETS).
 const COSMETICS = {
   boards: [
     { id: 'wood', name: 'Classic Wood', desc: 'Polished academy oak' },
@@ -311,13 +312,8 @@ const COSMETICS = {
     { id: 'neon', name: 'Neon Arcade', desc: 'Glowing tubes in the dark', tier: 1 },
     { id: 'chrome', name: '90s CGI Chrome', desc: 'Shiny, ray-traced, totally radical', tier: 2 },
   ],
-  pieces: [
-    { id: 'wood', name: 'Classic Wood', desc: 'Hand-turned on the lathe' },
-    { id: 'cartoony', name: 'Cartoony', desc: 'Big eyes, bouncy shapes', level: 'beginner' },
-    { id: 'marble', name: 'Ivory & Onyx', desc: 'Polished marble and black stone', level: 'casual' },
-    { id: 'royal', name: 'Royal Gold', desc: 'Gold against royal purple', level: 'club' },
-    { id: 'cgi', name: '90s CGI', desc: 'Mirror chrome against candy-red glass', level: 'expert' },
-  ],
+  // piece styles: one shared list for every game (see PIECE_SETS below); each list name is an alias of it
+  pieces: null,
   // shogi prizes (placeholders: the same board and pieces in new colours, to be redesigned)
   shogiBoards: [
     { id: 'kaya', name: 'Classic Kaya', desc: 'Golden kaya wood in a crimson frame' },
@@ -325,45 +321,84 @@ const COSMETICS = {
     { id: 'ink', name: 'Ink & Steel', desc: 'Cool grey wood, black frame, red inlay', tier: 1 },
     { id: 'lacquer', name: 'Gold Leaf', desc: 'Gold leaf on black lacquer', tier: 2 },
   ],
-  shogiPieces: [
-    { id: 'boxwood', name: 'Boxwood', desc: 'Classic pale yellow boxwood' },
-    { id: 'cherry', name: 'Cherry Wood', desc: 'Rosy pink pieces', level: 'beginner' },
-    { id: 'ebony', name: 'Ebony', desc: 'Black pieces, white ink', level: 'casual' },
-    { id: 'jade', name: 'Jade', desc: 'Carved green stone', level: 'club' },
-    { id: 'gilded', name: 'Gilded', desc: 'Solid gold, for a master', level: 'expert' },
+  shogiPieces: null,
+  // Hnefatafl prizes (both board sizes share them): boards for each tier, piece styles for each computer level
+  taflBoards: [
+    { id: 'ash', name: 'Classic Ash', desc: 'Pale ash squares, an iron-bound frame' },
+    { id: 'frost', name: 'Frost Birch', desc: 'White birch and ice from the far north', tier: 0 },
+    { id: 'ember', name: 'Ember Hall', desc: 'Charred oak lit by the hearth fire', tier: 1 },
+    { id: 'aurora', name: 'Northern Lights', desc: 'A night-sky board under the aurora', tier: 2 },
   ],
+  taflPieces: null,
+  // hex chess prizes: boards for each tier
+  glinskiBoards: [
+    { id: 'emerald', name: 'Emerald Hall', desc: 'Cream, sage and green hexagons, an emerald inlay' },
+    { id: 'marble', name: 'Grey Marble', desc: 'White, grey and slate stone', tier: 0 },
+    { id: 'honey', name: 'Honeycomb', desc: 'Three shades of honey in a dark hive', tier: 1 },
+    { id: 'neon', name: 'Neon Hive', desc: 'Night-blue cells with glowing edges', tier: 2 },
+  ],
+  glinskiPieces: null,
   music: [
     { id: 'hall', name: 'Study Hall', desc: 'Lo-fi beats, warm keys and harp', stars: 0 },
     { id: 'tourney', name: 'Grand Tourney', desc: 'A swaggering march of brass and drums', stars: 8 },
     { id: 'arcade', name: 'Night Arcade', desc: 'Synthwave: pulsing bass, neon arpeggios', stars: 16 },
   ],
 };
+// Piece styles: every style works in every game (art.js draws each one in each game's shapes). Three are free;
+// each game has three more to win, one for each of its Squire, Knight and Master computer levels.
+// `game` + `level` say where a style is won; `home` is the game whose look it was designed for.
+const PIECE_SETS = [
+  { id: 'wood', name: 'Classic Wood', desc: 'Hand-turned on the lathe', home: 'chess' },
+  { id: 'boxwood', name: 'Boxwood', desc: 'Classic pale yellow boxwood', home: 'shogi' },
+  { id: 'glass', name: 'Glass & Bone', desc: 'Blue glass raiders, bone defenders', home: 'tafl' },
+  { id: 'cartoony', name: 'Cartoony', desc: 'Big eyes, bouncy shapes', home: 'chess', game: 'chess', level: 'casual' },
+  { id: 'royal', name: 'Royal Gold', desc: 'Gold against royal purple', home: 'chess', game: 'chess', level: 'club' },
+  { id: 'cgi', name: '90s CGI', desc: 'Mirror chrome against candy-red glass', home: 'chess', game: 'chess', level: 'expert' },
+  { id: 'cherry', name: 'Cherry Wood', desc: 'Rosy pink wood', home: 'shogi', game: 'shogi', level: 'casual' },
+  { id: 'ebony', name: 'Ebony', desc: 'Black wood with white ink', home: 'shogi', game: 'shogi', level: 'club' },
+  { id: 'gilded', name: 'Gilded', desc: 'Solid gold, for a master', home: 'shogi', game: 'shogi', level: 'expert' },
+  { id: 'amber', name: 'Amber & Jet', desc: 'Black jet against honey amber', home: 'tafl', game: 'tafl', level: 'casual' },
+  { id: 'iron', name: 'Iron & Silver', desc: 'Rusted iron against polished silver', home: 'tafl', game: 'tafl', level: 'club' },
+  { id: 'dragon', name: 'Dragon Gold', desc: 'Emerald against a hoard of gold', home: 'tafl', game: 'tafl', level: 'expert' },
+  { id: 'marble', name: 'Ivory & Onyx', desc: 'Polished marble and black stone', home: 'chess', game: 'glinski', level: 'casual' },
+  { id: 'jade', name: 'Jade', desc: 'Carved green stone', home: 'shogi', game: 'glinski', level: 'club' },
+  { id: 'rune', name: 'Runestones', desc: 'Carved stones with glowing red runes', home: 'tafl', game: 'glinski', level: 'expert' },
+];
+COSMETICS.pieces = COSMETICS.shogiPieces = COSMETICS.taflPieces = COSMETICS.glinskiPieces = PIECE_SETS;
+/** The free style each game starts with. */
+const PIECE_DEFAULT = { chess: 'wood', shogi: 'boxwood', tafl: 'glass', glinski: 'wood' };
+/** Which game's campaign and wins a list of cosmetics belongs to ('shogiBoards' -> 'shogi'). */
+const cosmeticVariant = kind => (/^(shogi|tafl|glinski)/.exec(kind) || [null, 'chess'])[1];
+/** The game whose prizes a variant wins: both Hnefatafl boards share the tafl prizes. */
+const prizeVariant = vid => (vid === 'brandubh' ? 'tafl' : vid);
+/** The SAVE.beaten key for a win at a level: 'club' for chess, 'shogi.club', 'tafl.club', 'glinski.club'. */
+const beatenKey = (vid, levelId) => (vid === 'chess' ? '' : vid + '.') + levelId;
 /** Is a cosmetic available? lessons = SAVE.lessons, beaten = SAVE.beaten ({ levelId: true }). */
 function cosmeticOpen(kind, id, lessons, beaten = SAVE.beaten) {
   const item = COSMETICS[kind].find(x => x.id === id);
   if (!item || item.soon) return false;
-  const vid = kind.startsWith('shogi') ? 'shogi' : 'chess';
-  if (item.level) return !!(beaten && beaten[(vid === 'chess' ? '' : vid + '.') + item.level]);
+  const vid = item.game || cosmeticVariant(kind);
+  if (item.level) return !!(beaten && beaten[beatenKey(vid, item.level)]);
   if (item.stars !== undefined) return starTotal(lessons) >= item.stars;
   if (item.tier === undefined) return true;
   return campaignState(vid, lessons).tiers[item.tier].complete;
 }
-/** Records a win against a computer level. Returns the piece set it unlocks if this is the first win, else null.
- *  Chess wins chess piece sets; shogi wins shogi piece styles (remembered as 'shogi.<level>'). */
+/** Records a win against a computer level. Returns the piece style it unlocks if this is the first win, else null.
+ *  Each game has its own styles to win (PIECE_SETS); Hnefatafl on either board counts as Hnefatafl. */
 function recordWin(levelIdx, vid = 'chess') {
+  vid = prizeVariant(vid);
   const lv = CFG.aiLevels[levelIdx];
-  const key = (vid === 'chess' ? '' : vid + '.') + (lv && lv.id);
+  const key = beatenKey(vid, lv && lv.id);
   if (!lv || SAVE.beaten[key]) return null;
   SAVE.beaten[key] = true; saveNow();
-  const sets = COSMETICS[vid === 'chess' ? 'pieces' : vid + 'Pieces']; // (Hnefatafl has no prizes yet)
-  return (sets && sets.find(p => p.level === lv.id)) || null;
+  return PIECE_SETS.find(p => p.game === vid && p.level === lv.id) || null;
 }
 /** Every star earned in every lesson. */
 function starTotal(lessons) { let n = 0; for (const k in lessons) n += lessons[k].stars || 0; return n; }
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0, shogiBoard: 'kaya', shogiPieces: 'boxwood', taflAiLevel: 0, taflAiSide: 1, taflAiBoard: 'brandubh' };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0, shogiBoard: 'kaya', shogiPieces: 'boxwood', taflBoard: 'ash', taflPieces: 'glass', taflAiLevel: 0, taflAiSide: 1, taflAiBoard: 'brandubh', glinskiBoard: 'emerald', glinskiPieces: 'wood', glinskiAiLevel: 0, glinskiAiSide: 0 };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }
@@ -381,5 +416,5 @@ function storeGame(slot, session) {
 const loadGame = slot => Session.restore(SAVE.games[slot]);
 
 if (typeof module !== 'undefined') {
-  module.exports = { CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, cosmeticOpen, starTotal, recordWin, Session, SAVE, saveNow, storeGame, loadGame };
+  module.exports = { beatenKey, CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, PIECE_SETS, PIECE_DEFAULT, cosmeticOpen, cosmeticVariant, prizeVariant, starTotal, recordWin, Session, SAVE, saveNow, storeGame, loadGame };
 }
