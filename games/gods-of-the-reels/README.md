@@ -275,6 +275,29 @@ Every table keeps the same rules; each adds its own twist (`Game.table` says whi
 
 SCATTER (the sarcophagus) doesn't appear on match-3 cells (odds 0): it only lands on reels.
 
+## The look (early-2020s video slot)
+The art was restyled from a late-90s look (flat shapes with thick cartoon outlines, banded chrome gold, chase bulbs,
+serif text) to an early-2020s video slot with Bejeweled-style 3D pieces inside it. Layout, hit areas and rules did
+not change.
+- **Symbols are 3D pieces:** each is drawn on its own layer, lit with soft round shading, a gloss band and a hot
+  specular spot, then given a strong bevel (a lit rim top-left, a shaded rim bottom-right), a solid body under the
+  face so you see its thickness, a thin dark edge, a coloured glow and a contact shadow (`symbolSprite`,
+  `glossLayer`, `dilate`, `tinted`).
+- **Board:** 15 rounded dark-glass reel panels with thin gaps, a soft checker of sunken sockets under the pieces
+  and a faint rim in the table's colour (`boardBg`, `reelFrames`).
+- **Cabinet:** dark gunmetal with a brushed sheen and polished gold bevels, and an LED strip in a groove round the
+  frame: always softly lit in the table's colour with bright pulses running round it, racing (plus chase lights)
+  when something big happens (`cabinet`, `drawCabinet`).
+- **Backdrop:** a rich sky in the table's colours with big soft rays fanning out from behind the machine, a glow,
+  light shafts, a few stars, bokeh and the scenery in two hazy layers (`backdrop`). A glass bar sits behind the
+  score at the top.
+- **UI kit:** glossy *candy* buttons that sit on a darker lip and press down onto it (`candy`, `CANDY` colours),
+  dark *glass panels* with a lit top edge (`panel`).
+- **Text:** big words, numbers and the logo use **Lilita One** (chunky display face) with a solid extruded shadow
+  under a rounded outline; everything else uses **Nunito**. Fonts are SIL OFL, bundled in `www/fonts`.
+- **Effects:** round glowing sparks with the odd four-point twinkle, a soft ring of light where each symbol pops,
+  and coins with a rim and a glint.
+
 ## Design notes
 - The slot layer lives in `Game` (`game.js`): after every clear, `Board.swap` calls `Game.afterClear`, which updates
   pips, wild reels, locks and meters, re-spins full reels and pays new lines; it returns a `reels` phase that
