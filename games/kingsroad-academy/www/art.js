@@ -121,13 +121,28 @@ function useVariant(id) { if (L.vid !== id) { L.vid = id; resize(); } }
 
 // board cell <-> screen. The squares start at (bx + frame, by + frame).
 function cellRect(c, orient = S.orient) {
+  if (L.grid.kind === 'hex') { // hex chess: a square of side sq around the hexagon's centre
+    const [x, y] = hexCellXY(L.grid, c, L.bw, L.sq, orient);
+    return [L.bx + x - L.sq / 2, L.by + y - L.sq / 2, L.sq, L.sq];
+  }
   const F = L.grid.files, R = L.grid.ranks;
   let x = c % F, y = Math.floor(c / F);
   if (orient) { x = F - 1 - x; y = R - 1 - y; }
   return [L.bx + L.frame + x * L.sq, L.by + L.frame + (R - 1 - y) * L.sq, L.sq, L.sq];
 }
 function cellCenter(c) { const r = cellRect(c); return [r[0] + r[2] / 2, r[1] + r[3] / 2]; }
+/** Fills one cell with a colour: the square, or the hexagon on the hex board. */
+function fillCell(c, cell, style) {
+  const r = cellRect(cell); c.fillStyle = style;
+  if (L.grid.kind === 'hex') { hexPath(c, r[0] + r[2] / 2, r[1] + r[3] / 2, L.sq / Math.sqrt(3)); c.fill(); }
+  else c.fillRect(r[0], r[1], r[2], r[3]);
+}
 function cellAt(px, py) {
+  if (L.grid.kind === 'hex') { // the nearest hexagon centre, if the point is inside that hexagon
+    let best = -1, bd = Infinity;
+    for (let c = 0; c < L.grid.size; c++) { const [x, y] = cellCenter(c), d = (x - px) ** 2 + (y - py) ** 2; if (d < bd) { bd = d; best = c; } }
+    return bd <= (L.sq * 0.58) ** 2 ? best : -1;
+  }
   const x = Math.floor((px - L.bx - L.frame) / L.sq), yy = Math.floor((py - L.by - L.frame) / L.sq);
   const F = L.grid.files, R = L.grid.ranks;
   if (x < 0 || x >= F || yy < 0 || yy >= R) return -1;
@@ -528,6 +543,7 @@ function drawBoardImage(style, orient, bw, fr, sq, dpr, coords) {
   return c;
 }
 function makeBoard(orient) {
+  if (L.vid === 'glinski') return drawHexBoard(VARIANTS.glinski, orient, L.bw, L.frame, L.sq, L.dpr);
   if (isTafl()) return drawTaflBoard(VARIANTS[L.vid], orient, L.bw, L.frame, L.sq, L.dpr);
   return L.vid === 'shogi' ? drawShogiBoard(orient, L.bw, L.frame, L.sq, L.dpr) : drawBoardImage(BOARD_ID, orient, L.bw, L.frame, L.sq, L.dpr, true);
 }
@@ -577,6 +593,12 @@ function setTaflPieces(id) {
   for (const k in PREVIEWS) delete PREVIEWS[k];
   if (ART) ART = makeArt();
 }
+function setHexBoard(id) {
+  if (!HEX_BOARDS[id]) id = 'emerald';
+  HEX_BOARD_ID = id; SAVE.glinskiBoard = id; saveNow();
+  if (ART && L.vid === 'glinski') ART.board = [makeBoard(0), makeBoard(1)];
+}
+function hxPreview(style, size) { const k = 'hx' + style + size + PIECES_ID; return PREVIEWS[k] || (PREVIEWS[k] = hexBoardPreview(style, size)); }
 function tfPreview(style, size) { const k = 'tf' + style + size + TAFL_PIECES_ID; return PREVIEWS[k] || (PREVIEWS[k] = taflBoardPreview(style, size)); }
 function tfSprite(style, ch, size) { const k = 'tfp' + style + ch + size; return PREVIEWS[k] || (PREVIEWS[k] = makeTaflSprite(ch, size, style)); }
 /** Each game's prizes in one place: which COSMETICS lists, what's equipped, how to equip, and the menu pictures.
@@ -588,6 +610,9 @@ const PRIZES = {
     boardImg: (id, s) => sgPreview(id, s), lineup: (id, ps) => ['K', 'G', '+R'].map(ch => sgSprite(id, ch, ps)) },
   tafl: { boards: 'taflBoards', pieces: 'taflPieces', board: () => TAFL_BOARD_ID, piece: () => TAFL_PIECES_ID, setBoard: id => setTaflBoard(id), setPieces: id => setTaflPieces(id),
     boardImg: (id, s) => tfPreview(id, s), lineup: (id, ps) => ['k', 'd', 'A'].map(ch => tfSprite(id, ch, ps)) },
+  // hex chess has its own boards and shares chess's piece sets (a win at either game wins the set)
+  glinski: { boards: 'glinskiBoards', pieces: 'pieces', board: () => HEX_BOARD_ID, piece: () => PIECES_ID, setBoard: id => setHexBoard(id), setPieces: id => setPieces(id),
+    boardImg: (id, s) => hxPreview(id, s), lineup: (id, ps) => [setSprite(id, 'K', ps), setSprite(id, 'q', ps), setSprite(id, 'N', ps)] },
 };
 const prizeOf = vid => PRIZES[prizeVariant(vid)] || PRIZES.chess;
 /** Cached shogi pictures for menus: a board preview, or one piece in a given style. */
@@ -1611,7 +1636,7 @@ function drawTitle(c) {
   };
   if (T.ready) {
     // the saved game of THIS game (chess or shogi), the last one played first
-    const fam = k2 => (k2.split('.')[0] === 'brandubh' ? 'tafl' : k2.split('.')[0]);
+    const fam = k2 => ({ brandubh: 'tafl', glinski: 'hex' }[k2.split('.')[0]] || k2.split('.')[0]);
     const mine = Object.keys(SAVE.games).filter(k2 => SAVE.games[k2] && fam(k2) === T.id);
     const slot = mine.includes(SAVE.lastSlot) ? SAVE.lastSlot : mine[0];
     const saved = slot && SAVE.games[slot];
@@ -1630,6 +1655,12 @@ function drawTitle(c) {
       item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE STYLES', () => { S.setup = { t0: S.now, level: SAVE.taflAiLevel, side: SAVE.taflAiSide, board: SAVE.taflAiBoard, vid: 'tafl' }; sfx('click'); });
       item('pass', 'PASS & PLAY', 'TWO PLAYERS · CHOOSE 11 × 11 OR 7 × 7', () => openPick('tafl'));
       item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', () => openStyle('tafl'));
+    } else if (T.id === 'hex') {
+      const hst = campaignState('glinski', SAVE.lessons), hcur = hst.current >= 0 ? LESSONS.glinski[hst.current] : null;
+      item('camp', 'CAMPAIGN', `★ ${mapStarTotal(hst)} / ${CAMPAIGN.size * 3}${hcur ? ` · NEXT: ${hcur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'glinski'), !saved);
+      item('ai', 'VS COMPUTER', 'FOUR LEVELS · WINS COUNT FOR CHESS SETS', () => { S.setup = { t0: S.now, level: SAVE.glinskiAiLevel, side: SAVE.glinskiAiSide, vid: 'glinski' }; sfx('click'); });
+      item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('glinski'));
+      item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', () => openStyle('glinski'));
     } else if (T.id === 'shogi') {
       const sst = campaignState('shogi', SAVE.lessons), scur = sst.current >= 0 ? LESSONS.shogi[sst.current] : null;
       item('camp', 'CAMPAIGN', `★ ${mapStarTotal(sst)} / ${CAMPAIGN.size * 3}${scur ? ` · NEXT: ${scur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'shogi'), !saved);
@@ -1742,7 +1773,7 @@ function drawSetup(c) {
     headText(c, lv.name.toUpperCase(), x + 18 * u, y + 19 * u, 21 * u, { color: ink, spacing: 1 * u });
     text(c, lv.desc, x + 18 * u, y + 38 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: soft });
     // the boss challenge: beat this level once to win a piece set
-    const pzv = prizeVariant(st.vid || 'chess'), set = COSMETICS[prizeOf(pzv).pieces].find(p => p.level === lv.id), won = SAVE.beaten[(pzv === 'chess' ? '' : pzv + '.') + lv.id];
+    const pzv = prizeVariant(st.vid || 'chess'), set = COSMETICS[prizeOf(pzv).pieces].find(p => p.level === lv.id), won = SAVE.beaten[beatenKey(pzv, lv.id)];
     if (set) text(c, won ? `✓ BEATEN · ${set.name.toUpperCase()} PIECES WON` : `BEAT IT TO WIN ${set.name.toUpperCase()} PIECES`, x + 18 * u, y + (tfS ? 52 : 54) * u, 9.5 * u,
       { align: 'left', font: F_UI, weight: 600, color: on ? T.deep : T.main, spacing: 0.8 * u });
     uiPips(c, x + w - 66 * u, y + 22 * u, i + 1, 4, on ? UI_INK : T.main, on ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.18)');
@@ -1752,6 +1783,7 @@ function drawSetup(c) {
   uiButton(c, 'start_ai', [lx + 30 * u, top + (tfS ? 592 : 552) * u, W - lx - 70 * u, 58 * u], 'PLAY  ▶', 28 * u, { accent: true, align: 'center', enter: in_(0.35) }, () => {
     if (sgS) { SAVE.shogiAiLevel = st.level; SAVE.shogiAiSide = st.side; }
     else if (tfS) { SAVE.taflAiLevel = st.level; SAVE.taflAiSide = st.side; SAVE.taflAiBoard = st.board; }
+    else if (st.vid === 'glinski') { SAVE.glinskiAiLevel = st.level; SAVE.glinskiAiSide = st.side; }
     else { SAVE.aiLevel = st.level; SAVE.aiSide = st.side; }
     saveNow();
     startAIGame(st.level, st.side, tfS ? st.board : st.vid || 'chess');
@@ -1983,7 +2015,7 @@ function drawLessonMarks(c) {
   // a piece showing off its moves: the dots appear one by one
   if (st.showMoves && Ls.phase === 'read') {
     const from = L.grid.cellOf(st.showMoves), pos = S.session.pos;
-    const r = cellRect(from); c.fillStyle = SKIN.select; c.fillRect(r[0], r[1], r[2], r[3]);
+    fillCell(c, from, SKIN.select);
     const seen = new Set(); let i = 0;
     for (const m of pos.legalMoves()) {
       if (m.from !== from || seen.has(m.to)) continue; seen.add(m.to);
@@ -2003,7 +2035,7 @@ function drawLessonMarks(c) {
   // hint: the piece and its destination glow, with an arrow between them
   if (Ls.hint) {
     const h = Ls.hint;
-    for (const cell of [h.from, h.to]) { if (cell < 0) continue; const r = cellRect(cell); c.fillStyle = `rgba(255,255,230,${0.2 + 0.25 * pulse})`; c.fillRect(r[0], r[1], r[2], r[3]); }
+    for (const cell of [h.from, h.to]) { if (cell < 0) continue; fillCell(c, cell, `rgba(255,255,230,${0.2 + 0.25 * pulse})`); }
     if (h.from >= 0) drawArrow(c, h.from, h.to, `rgba(255,236,170,${0.7 + 0.3 * pulse})`, 1);
   }
 }
@@ -2122,7 +2154,7 @@ function drawBoardMarks(c) {
   if (moves.length) {
     for (const cell of moveCells(moves[moves.length - 1])) {
       if (cell < 0) continue;
-      const r = cellRect(cell); c.fillStyle = SKIN.last; c.fillRect(r[0], r[1], r[2], r[3]);
+      fillCell(c, cell, SKIN.last);
     }
   }
   // king in check: a red glow under it
@@ -2137,13 +2169,13 @@ function drawBoardMarks(c) {
   if (S.lesson) drawLessonMarks(c);
   // selection and where it can go
   if (S.sel >= 0 || S.sel <= -100) {
-    if (S.sel >= 0) { const r = cellRect(S.sel); c.fillStyle = SKIN.select; c.fillRect(r[0], r[1], r[2], r[3]); }
+    if (S.sel >= 0) fillCell(c, S.sel, SKIN.select);
     const seen = new Set();
     for (const m of S.targets) {
       if (seen.has(m.to)) continue; seen.add(m.to);
       const [x, y] = cellCenter(m.to);
       const hover = S.drag && S.drag.moved && cellAt(S.drag.x, S.drag.y) === m.to;
-      if (hover) { const rr = cellRect(m.to); c.fillStyle = 'rgba(255,240,200,0.35)'; c.fillRect(rr[0], rr[1], rr[2], rr[3]); }
+      if (hover) fillCell(c, m.to, 'rgba(255,240,200,0.35)');
       if (m.cap) {
         c.strokeStyle = SKIN.dot; c.lineWidth = L.sq * 0.09;
         c.beginPath(); c.arc(x, y, L.sq * 0.44, 0, Math.PI * 2); c.stroke();
@@ -2417,7 +2449,8 @@ function drawOver(c) {
     c.drawImage(makeBigCached(ch), W / 2 - ks / 2, cy - 166 * u + (1 - kt) * 30 * u, ks, ks);
     c.globalAlpha = 1;
   }
-  const why = isTafl() ? taflWhy(o.r) : null;
+  const why = isTafl() ? taflWhy(o.r) : L.vid === 'glinski' && o.r.reason === 'stalemate'
+    ? `${SIDE_NAMES[1 - o.r.winner][0] + SIDE_NAMES[1 - o.r.winner].slice(1).toLowerCase()} has no legal move but isn't in check. In hex chess that's stalemate, and it's a win for the side that gave it.` : null;
   // banner word: letters slam in one by one
   const word = { checkmate: 'CHECKMATE', stalemate: 'STALEMATE', nomoves: 'NO MOVES', perpetual: 'PERPETUAL', kingCaptured: 'KING TAKEN', escape: 'ESCAPED!', taflRepeat: 'REPEATED', fort: 'EDGE FORT', encircled: 'ENCIRCLED' }[o.r.reason] || 'DRAW';
   slamWord(c, word, W / 2, cy - 4 * u, (word.length > 6 ? 54 : 68) * u, t, { delay: 0.25, ang: -0.1, shadow: UI_INK, color: win ? UI_WHITE : '#e4e4ea' });
@@ -2618,6 +2651,7 @@ window.addEventListener('resize', resize);
 }
 { // the saved Hnefatafl board and piece style, if still unlocked
   TAFL_BOARD_ID = cosmeticOpen('taflBoards', SAVE.taflBoard, SAVE.lessons) ? SAVE.taflBoard : 'ash';
+  HEX_BOARD_ID = cosmeticOpen('glinskiBoards', SAVE.glinskiBoard, SAVE.lessons) ? SAVE.glinskiBoard : 'emerald';
   TAFL_PIECES_ID = cosmeticOpen('taflPieces', SAVE.taflPieces, SAVE.lessons) ? SAVE.taflPieces : 'glass';
 }
 resize();
@@ -2632,7 +2666,7 @@ window.KINGSROAD = {
   step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); draw(); },
   tap(x, y) { onDown(x, y); onUp(x, y); },
   drag(x0, y0, x1, y1) { onDown(x0, y0); onMove((x0 + x1) / 2, (y0 + y1) / 2); onMove(x1, y1); onUp(x1, y1); },
-  cellCenter: name => cellCenter(L.grid.cellOf(name)),
+  cellCenter: name => cellCenter(L.grid.cellOf(name)), cellAt: (x, y) => cellAt(x, y),
   tapCell(name) { const [x, y] = cellCenter(L.grid.cellOf(name)); this.tap(x, y); },
   /** 'e2e4' / '7g7f' / '8h2b+' (taps PROMOTE or KEEP when asked) / 'P*5e' (taps the hand piece, then the square). */
   move(id) {
@@ -2642,5 +2676,5 @@ window.KINGSROAD = {
   },
   startPass, toggleKanji,
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
-  startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, isTafl, openPick, setShogiBoard, setShogiPieces, setTaflBoard, setTaflPieces, toggleKanji, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
+  startGame, newGame, toTitle, carSwitch, openMap, mapLayout, openStyle, setBoard, setPieces, isTafl, openPick, setShogiBoard, setShogiPieces, setTaflBoard, setTaflPieces, setHexBoard, toggleKanji, flipBoard, undoMove, startAIGame, startLesson, advanceLesson, lessonHint, lessonRestart, commitMove, beginOver, openReview, closeReview, stepReview, openMoveList, listRect,
 };
