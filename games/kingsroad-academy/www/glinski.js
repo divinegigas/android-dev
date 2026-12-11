@@ -332,6 +332,19 @@ Glinski.title = 'Hex Chess';
 Glinski.grid = GH;
 Glinski.START = '6/P5p/RP4pr/N1P3p1n/Q2P2p2q/BBB1P1p1bbb/K2P2p2k/N1P3p1n/RP4pr/P5p/6 w - 0 1';
 Glinski.SIDES = ['White', 'Black'];
+/** A position from a list of pieces, for lessons: glp('Kg1 Qe1 kg10 pf7') (capital = White, small = Black), then
+ *  the side to move ('w' or 'b') and the en passant cell. Lesson diagrams may leave out the kings. */
+function glp(list, turn = 'w', ep = '-') {
+  const files = [];
+  for (let fi = 0; fi < 11; fi++) files.push(new Array(11 - Math.abs(fi - 5)).fill(''));
+  for (const t of list.split(/\s+/).filter(Boolean)) {
+    const fi = GL_FILES.indexOf(t[1]), k = +t.slice(2) - 1;
+    if (!GL_PIECES.includes(t[0].toLowerCase()) || fi < 0 || !(k >= 0 && k < files[fi].length)) throw new Error('bad piece ' + t);
+    files[fi][k] = t[0];
+  }
+  const cols = files.map(f => f.map(x => x || '.').join('').replace(/\.+/g, m => m.length));
+  return `${cols.join('/')} ${turn} ${ep} 0 1`;
+}
 VARIANTS.glinski = Glinski;
 
-if (typeof module !== 'undefined') module.exports = { Glinski, GL_EP, GL_DOUBLE };
+if (typeof module !== 'undefined') module.exports = { Glinski, GL_EP, GL_DOUBLE, glp };

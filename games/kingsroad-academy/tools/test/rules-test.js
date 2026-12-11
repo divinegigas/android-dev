@@ -697,5 +697,81 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     SAVE.beaten = JSON.parse(keep); }
 }
 
+// ---------------------------------------------------------------- Gliński's hex chess
+{
+  Object.assign(globalThis, require(path.resolve(__dirname, '../../www/glinski.js'))); // Glinski, glp (the lessons use glp)
+  const GH = Glinski.grid, cell = n => GH.cellOf(n);
+  const hx = (list, turn = 'w', ep = '-') => new Glinski(glp(list, turn, ep));
+  const from = (p, n) => p.legalMoves().filter(m => m.from === cell(n)).map(m => p.moveId(m));
+  const mvh = (p, id) => { const m = p.parseMove(id); if (m) p.make(m); return m; };
+  // the start: 51 moves for White (the published count); deeper counts guard against changes
+  const st = new Glinski();
+  eq(st.toString(), Glinski.START, 'hex chess start round trip');
+  eq(glp('Kg1 Qe1 Rc1 Ri1 Nd1 Nh1 Bf1 Bf2 Bf3 Pb1 Pc2 Pd3 Pe4 Pf5 Pg4 Ph3 Pi2 Pk1 kg10 qe10 rc8 ri8 nd9 nh9 bf9 bf10 bf11 pb7 pc7 pd7 pe7 pf7 pg7 ph7 pi7 pk7'), Glinski.START,
+    'the start: Gliński\'s layout, three bishops on f1 f2 f3, nine pawns in a chevron');
+  eq(perft(st, 1), 51, 'hex chess start: 51 moves');
+  eq(perft(st, 2), 2586, 'hex chess start, two plies: 2586');
+  // how each piece moves, from the centre of an empty board
+  eq(from(hx('Rf6'), 'f6').length, 30, 'rook in the centre: 30 cells along six lines');
+  eq(from(hx('Bf6'), 'f6').length, 12, 'bishop in the centre: 12 cells along six diagonals');
+  ok(from(hx('Bf6'), 'f6').every(id => GH.colorOf(cell(id.slice(2))) === GH.colorOf(cell('f6'))), 'a bishop keeps its shade');
+  eq(from(hx('Qf6'), 'f6').length, 42, 'queen in the centre: 42 cells');
+  eq(from(hx('Nf6'), 'f6').length, 12, 'knight in the centre: 12 jumps');
+  eq(from(hx('Nf6 Pf7 Pg6 Pg5 Pf5 Pe5 Pe6'), 'f6').length, 12, 'a knight jumps over its own pawns');
+  eq(from(hx('Kf6'), 'f6').length, 12, 'king in the centre: 12 neighbours');
+  eq(from(hx('Kd5 rf9'), 'd5').length, 10, 'a king never steps onto a guarded cell');
+  // pawns
+  eq(from(hx('Pf5'), 'f5').sort().join(' '), 'f5f6 f5f7', 'a pawn on a starting cell may step one or two');
+  eq(from(hx('Pf6'), 'f6').join(' '), 'f6f7', 'elsewhere it steps one');
+  eq(from(hx('Pf5 pf6'), 'f5').length, 0, 'a pawn is blocked by a piece in front');
+  eq(from(hx('Pe4 pf5 pd4'), 'e4').sort().join(' '), 'e4d4 e4e5 e4e6 e4f5', 'a pawn captures forward to the side, on the two cells touching its front');
+  eq(from(hx('pf7 Pe6 Pg6', 'b'), 'f7').sort().join(' '), 'f7e6 f7f5 f7f6 f7g6', 'Black\'s pawns mirror White\'s');
+  { const p = hx('Pd5 pe7', 'b'); mvh(p, 'e7e5'); eq(GH.name(p.ep), 'e6', 'a double step leaves an en passant cell');
+    const m = mvh(p, 'd5e6'); ok(m && m.kind === GL_EP && !p.pieceAt(cell('e5')), 'en passant takes the pawn that passed'); }
+  { const p = hx('Pd5 pe7 kg10 Kg1', 'b'); mvh(p, 'e7e5'); mvh(p, 'g1g2'); mvh(p, 'g10g9'); ok(!from(p, 'd5').includes('d5e6'), 'en passant only straight away'); }
+  eq(from(hx('Pc7'), 'c7').sort().join(' '), 'c7c8b c7c8n c7c8q c7c8r', 'a pawn promotes on the last cell of its file (c8 on file c)');
+  eq(from(hx('Pf10'), 'f10').length, 4, 'and f11 on the long middle file');
+  // endings
+  { const p = hx('Ka2 Qe7 ka4'); mvh(p, 'e7c7'); const r = p.result(); ok(r && r.winner === 0 && r.reason === 'stalemate', 'stalemate is a win for the side that gives it'); }
+  { const p = hx('Ke3 Ra2 ke1'); mvh(p, 'a2f2'); const r = p.result(); ok(r && r.winner === 0 && r.reason === 'checkmate', 'checkmate on the edge'); }
+  ok(hx('Kg1 Nd4 kg10').result() && hx('Kg1 Nd4 kg10').result().reason === 'material', 'king and knight against a king: a draw');
+  ok(!hx('Kg1 Bd4 kg10 bf9').result(), 'a bishop each: play on (a draw only with one minor piece in all)');
+  ok(!hx('Kg1 Rd4 kg10').result(), 'king and rook against a king: play on');
+  { const p = hx('Kg1 Rd4 kg10'); for (let i = 0; i < 2; i++) { mvh(p, 'd4d5'); mvh(p, 'g10g9'); mvh(p, 'd5d4'); mvh(p, 'g9g10'); }
+    const r = p.result(); ok(r && r.reason === 'repetition', 'threefold repetition is a draw'); }
+  { const p = new Glinski(glp('Kg1 Rd4 kg10').replace(' 0 1', ' 99 60')); mvh(p, 'd4d5'); const r = p.result(); ok(r && r.reason === 'fifty', 'the fifty-move rule'); }
+  // a session: play, save, restore; and the computer answers
+  { const s = new Session('glinski');
+    for (const id of ['e4e5', 'e7e6', 'f5f6', 'f7f5']) s.play(id);
+    const back = Session.restore(s.serialize());
+    eq(back.pos.toString(), s.pos.toString(), 'a hex chess game saves and restores');
+    const p = new Glinski(), h = p.hash(), m = p.aiMoves()[7]; p.aiDo(m); p.aiUndo();
+    ok(p.hash() === h && p.toString() === Glinski.START, 'the computer\'s make and unmake leave the position as it was');
+    const t0 = Date.now(), r = aiThinkNow(new Glinski(), CFG.aiLevels[3], []);
+    ok(r.best && Date.now() - t0 < 4600, 'Master answers the hex chess opening within its 4 s budget (' + (Date.now() - t0) + ' ms)');
+    const mate = aiThinkNow(hx('Ke3 Ra2 ke1'), CFG.aiLevels[0], [], () => 0.5);
+    eq(new Glinski(glp('Ke3 Ra2 ke1')).moveId(mate.best), 'a2f2', 'even Pupil sees a mate in one'); }
+  // the campaign
+  require(path.resolve(__dirname, '../../www/lessons-glinski.js'));
+  const GLL = LESSONS.glinski;
+  ok(GLL.length >= 6 && GLL.every((d, i) => d.id === 'g' + String(i + 1).padStart(2, '0') && d.tier === (i < 6 ? 1 : i < 15 ? 2 : 3)), 'hex chess lessons are g01, g02 ... in their tiers');
+  ok(GLL.every(d => d.steps.every(st => !st.fen || new Glinski(st.fen))), 'every hex chess lesson position loads');
+  ok(GLL.slice(0, 6).every(d => d.steps.some(st => /^SITUATION/.test(st.part || '')) || d.steps.some(st => st.game !== undefined)), 'each hex chess Basics lesson ends in real-game situations or a game');
+  { const boss = new LessonRun('glinski', GLL[5]); while (boss.kind !== 'game') boss.next();
+    ok(boss.side === 0 && boss.session.meta.level === 0 && boss.session.pos.toString() === Glinski.START, 'the hex chess boss: a full game as White against Pupil'); }
+  { const sm = new LessonRun('glinski', GLL[4]); while (sm.step.expect !== 'win') sm.next();
+    sm.session.play('a5e9'); ok(sm.matches('a5e9') && sm.session.result.reason === 'stalemate', 'a lesson step can be won by stalemate'); }
+  const hc = campaignState('glinski', {});
+  ok(hc.nodes[0].open && !hc.nodes[1].open && hc.nodes[5].skip, 'hex chess map: lesson 1 open, the boss can be skipped to');
+  ok(campaignState('glinski', { g06: { stars: 1 } }).tiers[0].complete, 'beating the hex chess boss completes Tier 1');
+  // prizes: boards with the tiers; piece sets are the chess sets, won by beating the computer at either game
+  ok(cosmeticOpen('glinskiBoards', 'emerald', {}) && !cosmeticOpen('glinskiBoards', 'marble', {}) && cosmeticOpen('glinskiBoards', 'marble', { g01: { stars: 1 }, g02: { stars: 1 }, g03: { stars: 1 }, g04: { stars: 1 }, g05: { stars: 1 }, g06: { stars: 1 } }), 'Grey Marble opens with the hex chess Basics');
+  ok(!cosmeticOpen('glinskiBoards', 'marble', { c01: { stars: 1 }, c02: { stars: 1 }, c03: { stars: 1 }, c04: { stars: 1 }, c05: { stars: 1 }, c06: { stars: 1 } }), 'the chess Basics do not open hex boards');
+  { const keep = JSON.stringify(SAVE.beaten); SAVE.beaten = {};
+    eq((recordWin(0, 'glinski') || {}).id, 'cartoony', 'a first hex chess win over Pupil wins the Cartoony pieces (shared with chess)');
+    eq(recordWin(0, 'chess'), null, 'then a chess win over Pupil wins nothing new');
+    SAVE.beaten = JSON.parse(keep); }
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -2673,6 +2673,7 @@ window.KINGSROAD = {
     if (id[1] === '*') { draw(); this.button('hand' + S.session.turn + ' PLNSGBR'.indexOf(id[0])); this.tapCell(id.slice(2, 4)); return; }
     const [f, t] = moveCells(id); this.tapCell(L.grid.name(f)); this.tapCell(L.grid.name(t));
     if (S.promo && isShogi()) { draw(); this.button(id.endsWith('+') ? 'promo_yes' : 'promo_no'); }
+    else if (S.promo && /[qrbn]$/.test(id)) { draw(); this.button('promo_' + id.slice(-1)); } // chess and hex chess: pick the piece
   },
   startPass, toggleKanji,
   button(id) { draw(); const b = S.buttons.find(b => b.id === id); if (!b) return false; this.tap(b.r[0] + b.r[2] / 2, b.r[1] + b.r[3] / 2); draw(); return true; },
