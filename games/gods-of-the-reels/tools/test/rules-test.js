@@ -714,4 +714,31 @@ test('Palace of Four Kings twist: a King on a corner takes his throne; four thro
   assert.ok(w.score - before >= CFG.kingsPoints);
 });
 
+test('Sakura Shrine twist: cleared blossoms grow the tree; a full tree blooms into a PETAL STORM', () => {
+  const { Game, CFG, REEL_CELLS, POWER, CROSS } = G;
+  const B = CFG.bloomSym, cells = [0, 1, 2];
+  const clearOf = (g, sym, n) => { const before = g.board.cells.slice(); for (let j = 0; j < n; j++) before[j] = g.board.piece(sym); return { groups: [], cleared: [...Array(n).keys()].map(i => ({ i })), before }; };
+  // blossoms feed the tree (Shrine only), other symbols don't
+  const g = new Game(3, 'japan');
+  let ev = g.afterClear(clearOf(g, B, 3)); assert.strictEqual(ev.bloom.added, 3); assert.strictEqual(g.bloom, 3); assert.strictEqual(ev.bloom.target, CFG.bloomNeed);
+  ev = g.afterClear(clearOf(g, 0, 3)); assert.strictEqual(ev.bloom.added, 0); assert.strictEqual(g.bloom, 3);
+  const e = new Game(3, 'egypt'); e.afterClear(clearOf(e, B, 3)); assert.strictEqual(e.bloom, 0);
+  // reaching the target: FULL BLOOM pays, queues 3 specials on blossoms, and the next tree needs more
+  g.bloom = CFG.bloomNeed - 2;
+  const pts = g.score; ev = g.afterClear(clearOf(g, B, 3));
+  assert.ok(ev.bloom.full); assert.strictEqual(ev.bloom.full.points, CFG.bloomPoints); assert.ok(ev.points >= CFG.bloomPoints);
+  assert.strictEqual(g.blooms, 1); assert.strictEqual(g.bloom, 0); assert.strictEqual(g.bloomTarget, Math.round(CFG.bloomNeed * CFG.bloomGrow));
+  assert.strictEqual(ev.bloom.full.next, g.bloomTarget);
+  assert.strictEqual(g.pendingGifts.length, CFG.bloomGifts.length);
+  // the specials land on blossoms when there are some
+  for (let i = 0; i < 6; i++) g.board.cells[i] = g.board.piece(B);
+  const gp = g.giftPhase(); assert.strictEqual(gp.transforms.length, CFG.bloomGifts.length);
+  for (const tr of gp.transforms) { assert.strictEqual(g.board.cells[tr.i].s, B); assert.ok([POWER, CROSS].includes(tr.p.sp)); }
+  // the prize grows with each bloom, up to x4
+  g.blooms = 5; g.bloom = g.bloomTarget - 1; ev = g.afterClear(clearOf(g, B, 1)); assert.strictEqual(ev.bloom.full.points, CFG.bloomPoints * 4);
+  // the save keeps the tree
+  const s = new Game(4, 'japan'); s.bloom = 7; s.blooms = 1; s.bloomTarget = 30;
+  const sv = Game.load(JSON.parse(JSON.stringify(s.toSave()))); assert.strictEqual(sv.bloom, 7); assert.strictEqual(sv.blooms, 1); assert.strictEqual(sv.bloomTarget, 30);
+});
+
 console.log(`\n${passed} tests passed`);
