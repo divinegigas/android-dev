@@ -787,5 +787,21 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
     ok(g.side === 0 && g.session.meta.level === 2, 'the hex chess final game is against Knight'); }
 }
 
+// Stage 7 audit: every prize in every game can be won, and every game's campaign is full
+for (const [list, items] of Object.entries(COSMETICS)) {
+  ok(new Set(items.map(x => x.id)).size === items.length, `${list}: prize ids are unique`);
+  ok(items.filter(x => x.tier === undefined && x.level === undefined && !x.stars).length === 1, `${list}: exactly one prize is free from the start`);
+  items.forEach(x => {
+    if (x.tier !== undefined) ok(x.tier >= 0 && x.tier < CAMPAIGN.tiers.length, `${list}/${x.id}: its tier exists`);
+    if (x.level !== undefined) ok(CFG.aiLevels.some(l => l.id === x.level), `${list}/${x.id}: its computer level exists`);
+    if (x.stars) ok(x.stars <= 3 * CAMPAIGN.size, `${list}/${x.id}: its stars can be earned in one game's campaign`);
+  });
+}
+for (const v of ['chess', 'shogi', 'tafl', 'glinski']) {
+  const L = LESSONS[v];
+  ok(L && L.length === CAMPAIGN.size && new Set(L.map(d => d.id)).size === CAMPAIGN.size, `${v}: a full campaign of ${CAMPAIGN.size} lessons`);
+  const all = {}; L.forEach(d => all[d.id] = { stars: 3 });
+  ok(campaignState(v, all).tiers.every(t => t.complete), `${v}: finishing every lesson completes every tier`);
+}
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
