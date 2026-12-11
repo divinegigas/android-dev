@@ -944,8 +944,8 @@ function lessonHint() {
   if (S.session !== run.session) { S.session = run.session; S.anims = []; S.fades = []; select(-1); }
   const [from, to] = moveCells(id);
   Ls.hint = { from, to, t0: S.now };
-  const text = from < 0 ? `Hint: drop the ${SHOGI_NAMES[id[0]].toLowerCase()} from your hand on ${id.slice(2, 4)}.`
-    : `Hint: move the piece on ${id.slice(0, 2)} to ${id.slice(2, 4)}${id.endsWith('+') ? ', and promote it' : ''}.`;
+  const text = from < 0 ? `Hint: drop the ${SHOGI_NAMES[id[0]].toLowerCase()} from your hand on ${L.grid.name(to)}.`
+    : `Hint: move the piece on ${L.grid.name(from)} to ${L.grid.name(to)}${id.endsWith('+') ? ', and promote it' : ''}.`;
   Ls.msg = { text, t0: S.now, hint: true };
   sfx('tick');
 }
@@ -1997,7 +1997,8 @@ function drawLessonMarks(c) {
   // explaining arrows (lines of attack): they draw themselves in, one after another
   if (st.arrows && Ls.phase !== 'done') st.arrows.forEach((a, i) => {
     const k = clamp((S.now - Ls.stepT0) * 2.5 - i * 0.5, 0, 1);
-    if (k > 0) drawArrow(c, L.grid.cellOf(a.slice(0, 2)), L.grid.cellOf(a.slice(2, 4)), `rgba(255,120,90,${0.55 + 0.15 * pulse})`, k);
+    const [f, t] = a.match(/[a-z]\d+/g) || []; // squares like 'c11' have two digits
+    if (k > 0) drawArrow(c, L.grid.cellOf(f), L.grid.cellOf(t), `rgba(255,120,90,${0.55 + 0.15 * pulse})`, k);
   });
   // hint: the piece and its destination glow, with an arrow between them
   if (Ls.hint) {
