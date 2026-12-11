@@ -357,7 +357,12 @@ ok(PIECE_SETS.every(p => !p.level || p.game), 'every style to win says which gam
   SAVE.beaten = keep;
 }
 ok(cosmeticOpen('music', 'hall', {}), 'Study Hall plays from the start');
-ok(!cosmeticOpen('music', 'tourney', { c01: { stars: 3 }, c02: { stars: 3 } }) && cosmeticOpen('music', 'tourney', { c01: { stars: 3 }, c02: { stars: 3 }, c03: { stars: 2 } }), 'Grand Tourney opens at 8 stars');
+{
+  const st = n => { const o = {}; for (let i = 1; i <= 20 && n > 0; i++) { o['c' + String(i).padStart(2, '0')] = { stars: Math.min(3, n) }; n -= 3; } return o; };
+  ok(!cosmeticOpen('music', 'cafe', st(5)) && cosmeticOpen('music', 'cafe', st(6)), 'Café Gambit (chess, jazzy) opens at 6 chess stars');
+  ok(!cosmeticOpen('music', 'arcade', st(17)) && cosmeticOpen('music', 'arcade', st(18)), 'Night Arcade (chess, upbeat) opens at 18');
+  ok(!cosmeticOpen('music', 'tourney', st(29)) && cosmeticOpen('music', 'tourney', st(30)), 'Grand Tourney (chess, culture) opens at 30');
+}
 eq(starTotal({ a: { stars: 3 }, b: { stars: 1 } }), 4, 'star total');
 CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b.tier === t.n - 1), `tier ${t.n} rewards its board`));
 
@@ -810,6 +815,25 @@ for (const [list, items] of Object.entries(COSMETICS)) {
     if (x.level !== undefined) ok(CFG.aiLevels.some(l => l.id === x.level), `${list}/${x.id}: its computer level exists`);
     if (x.stars) ok(x.stars <= 3 * CAMPAIGN.size, `${list}/${x.id}: its stars can be earned in one game's campaign`);
   });
+}
+// music: three tracks for each game, won with that game's own stars, and every one has a tune to play
+{
+  const MU = COSMETICS.music;
+  for (const v of ['chess', 'shogi', 'tafl', 'glinski']) {
+    const mine = MU.filter(m => m.game === v);
+    ok(mine.map(m => m.mood).sort().join() === 'culture,jazzy,upbeat', `${v}: a jazzy, an upbeat and a culture track`);
+    const pre = { chess: 'c', shogi: 's', tafl: 't', glinski: 'g' }[v], other = v === 'chess' ? 's' : 'c', all = {}, rival = {};
+    LESSONS[v].forEach(d => all[d.id] = { stars: 3 });
+    for (let i = 1; i <= 20; i++) rival[other + String(i).padStart(2, '0')] = { stars: 3 };
+    ok(LESSONS[v].every(d => d.id[0] === pre) && gameStars(v, all) === 60, `${v}: its lessons hold 60 stars`);
+    ok(mine.every(m => cosmeticOpen('music', m.id, all)), `${v}: all its tracks open with its own stars`);
+    ok(mine.every(m => !cosmeticOpen('music', m.id, rival)), `${v}: another game's stars open none of its tracks`);
+  }
+  ok(gameStars('brandubh', { t01: { stars: 2 } }) === 2, 'Hnefatafl stars count on either board');
+  ok(MU.length === 13 && MU.filter(m => !m.game).length === 1, '13 tracks: Study Hall free plus 12 to win');
+  const TR = require(path.resolve(__dirname, '../../www/music.js')).TRACKS;
+  ok(MU.every(m => TR[m.id] && typeof TR[m.id].play === 'function' && TR[m.id].chords.length === 4), 'every track in the list has a tune');
+  ok(Object.keys(TR).every(id => MU.some(m => m.id === id)), 'every tune is in the list');
 }
 for (const v of ['chess', 'shogi', 'tafl', 'glinski']) {
   const L = LESSONS[v];

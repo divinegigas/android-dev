@@ -338,10 +338,22 @@ const COSMETICS = {
     { id: 'neon', name: 'Neon Hive', desc: 'Night-blue cells with glowing edges', tier: 2 },
   ],
   glinskiPieces: null,
+  // music: Study Hall is free; each game has three tracks to win with stars from its own lessons (MUSIC_STARS),
+  // a jazzy one, an upbeat one and one from the game's culture. Every track plays everywhere (SAVE.track is global).
   music: [
     { id: 'hall', name: 'Study Hall', desc: 'Lo-fi beats, warm keys and harp', stars: 0 },
-    { id: 'tourney', name: 'Grand Tourney', desc: 'A swaggering march of brass and drums', stars: 8 },
-    { id: 'arcade', name: 'Night Arcade', desc: 'Synthwave: pulsing bass, neon arpeggios', stars: 16 },
+    { id: 'cafe', name: 'Café Gambit', desc: 'A piano trio in a smoky chess café', game: 'chess', mood: 'jazzy' },
+    { id: 'arcade', name: 'Night Arcade', desc: 'Synthwave: pulsing bass, neon arpeggios', game: 'chess', mood: 'upbeat' },
+    { id: 'tourney', name: 'Grand Tourney', desc: 'A knightly march of brass and drums', game: 'chess', mood: 'culture' },
+    { id: 'kissa', name: 'Kissa After Hours', desc: 'A Tokyo jazz café late at night', game: 'shogi', mood: 'jazzy' },
+    { id: 'citypop', name: 'Shibuya Drive', desc: '80s city-pop: slap bass, a night drive', game: 'shogi', mood: 'upbeat' },
+    { id: 'shrine', name: 'Shrine Garden', desc: 'Koto and shakuhachi over taiko drums', game: 'shogi', mood: 'culture' },
+    { id: 'fjord', name: 'Fjord Night', desc: 'Nordic jazz: piano, flugelhorn, wide open space', game: 'tafl', mood: 'jazzy' },
+    { id: 'reel', name: 'Longship Reel', desc: 'A folk-rock reel of fiddle and bodhrán', game: 'tafl', mood: 'upbeat' },
+    { id: 'skald', name: "Skald's Hall", desc: 'Drone, frame drum, lyre, voices and the lur', game: 'tafl', mood: 'culture' },
+    { id: 'warsaw', name: 'Warsaw Nocturne', desc: 'Polish cool jazz: a dark tenor sax ballad', game: 'glinski', mood: 'jazzy' },
+    { id: 'hive', name: 'Hive Swing', desc: 'Electro-swing: a 1930s band on a club beat', game: 'glinski', mood: 'upbeat' },
+    { id: 'mazurka', name: 'Village Mazurka', desc: 'A Polish folk dance in 3/4, fiddle and accordion', game: 'glinski', mood: 'culture' },
   ],
 };
 // Piece styles: every style works in every game (art.js draws each one in each game's shapes). Three are free;
@@ -365,6 +377,9 @@ const PIECE_SETS = [
   { id: 'rune', name: 'Runestones', desc: 'Carved stones with glowing red runes', home: 'tafl', game: 'glinski', level: 'expert' },
 ];
 COSMETICS.pieces = COSMETICS.shogiPieces = COSMETICS.taflPieces = COSMETICS.glinskiPieces = PIECE_SETS;
+/** Stars a game's track needs, out of the 60 its 20 lessons hold. */
+const MUSIC_STARS = { jazzy: 6, upbeat: 18, culture: 30 };
+COSMETICS.music.forEach(m => { if (m.game) m.stars = MUSIC_STARS[m.mood]; });
 /** The free style each game starts with. */
 const PIECE_DEFAULT = { chess: 'wood', shogi: 'boxwood', tafl: 'glass', glinski: 'wood' };
 /** Which game's campaign and wins a list of cosmetics belongs to ('shogiBoards' -> 'shogi'). */
@@ -379,7 +394,7 @@ function cosmeticOpen(kind, id, lessons, beaten = SAVE.beaten) {
   if (!item || item.soon) return false;
   const vid = item.game || cosmeticVariant(kind);
   if (item.level) return !!(beaten && beaten[beatenKey(vid, item.level)]);
-  if (item.stars !== undefined) return starTotal(lessons) >= item.stars;
+  if (item.stars !== undefined) return (item.game ? gameStars(item.game, lessons) : starTotal(lessons)) >= item.stars;
   if (item.tier === undefined) return true;
   return campaignState(vid, lessons).tiers[item.tier].complete;
 }
@@ -395,6 +410,8 @@ function recordWin(levelIdx, vid = 'chess') {
 }
 /** Every star earned in every lesson. */
 function starTotal(lessons) { let n = 0; for (const k in lessons) n += lessons[k].stars || 0; return n; }
+/** The stars earned in one game's lessons (Hnefatafl's cover both boards). */
+function gameStars(vid, lessons) { let n = 0; for (const d of LESSONS[prizeVariant(vid)] || []) n += (lessons[d.id] && lessons[d.id].stars) || 0; return n; }
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
@@ -416,5 +433,5 @@ function storeGame(slot, session) {
 const loadGame = slot => Session.restore(SAVE.games[slot]);
 
 if (typeof module !== 'undefined') {
-  module.exports = { beatenKey, CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, PIECE_SETS, PIECE_DEFAULT, cosmeticOpen, cosmeticVariant, prizeVariant, starTotal, recordWin, Session, SAVE, saveNow, storeGame, loadGame };
+  module.exports = { beatenKey, CFG, SquareGrid, HexGrid, VARIANTS, LESSONS, LessonRun, CAMPAIGN, campaignState, COSMETICS, PIECE_SETS, PIECE_DEFAULT, cosmeticOpen, cosmeticVariant, prizeVariant, starTotal, gameStars, MUSIC_STARS, recordWin, Session, SAVE, saveNow, storeGame, loadGame };
 }

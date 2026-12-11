@@ -22,7 +22,10 @@ const fs = require('fs');
   const wait = s => K(s => KINGSROAD.step(1 / 60, Math.round(s * 60)), s);
 
   // ---- each track, rendered offline
-  for (const id of ['hall', 'tourney', 'arcade']) {
+  const ids = await K(() => COSMETICS.music.map(m => m.id));
+  const only = process.env.TRACKS ? process.env.TRACKS.split(',') : ids;
+  check(ids.length === 13, `13 tracks (${ids.join(', ')})`);
+  for (const id of only) {
     const r = await K(async id => {
       const { data, notes, rate } = await musicRenderOffline(id, 16);
       const secs = data.length / rate, quarter = Math.floor(data.length / 4), rms = [];
@@ -32,16 +35,24 @@ const fs = require('fs');
         for (let i = q * quarter; i < (q + 1) * quarter; i++) { const v = data[i]; if (!isFinite(v)) bad++; s += v * v; peak = Math.max(peak, Math.abs(v)); }
         rms.push(Math.sqrt(s / quarter));
       }
+      // how the energy splits across low, middle and high (one-pole filters at 250 Hz and 2.5 kHz)
+      const k1 = 1 - Math.exp(-2 * Math.PI * 250 / rate), k2 = 1 - Math.exp(-2 * Math.PI * 2500 / rate);
+      let l1 = 0, l2 = 0; const band = [0, 0, 0];
+      for (let i = 0; i < data.length; i++) { const v = data[i]; l1 += k1 * (v - l1); l2 += k2 * (v - l2); band[0] += l1 * l1; band[1] += (l2 - l1) ** 2; band[2] += (v - l2) ** 2; }
+      const bt = band[0] + band[1] + band[2] || 1;
       // 16-bit WAV for listening
       const pcm = new Int16Array(data.length); for (let i = 0; i < data.length; i++) pcm[i] = Math.max(-1, Math.min(1, data[i])) * 32767;
-      return { notes, secs, peak, rms, bad, wav: Array.from(new Uint8Array(pcm.buffer)), rate };
+      return { notes, secs, peak, rms, bad, bands: band.map(x => Math.round(100 * x / bt)), wav: Array.from(new Uint8Array(pcm.buffer)), rate };
     }, id);
     const db = x => (20 * Math.log10(x)).toFixed(1);
-    console.log(`${id}: ${r.secs.toFixed(1)} s, ${r.notes} notes, peak ${db(r.peak)} dB, section loudness ${r.rms.map(db).join(' / ')} dB`);
+    console.log(`${id}: ${r.secs.toFixed(1)} s, ${r.notes} notes, peak ${db(r.peak)} dB, section loudness ${r.rms.map(db).join(' / ')} dB, energy low/mid/high ${r.bands.join('/')}%`);
+    check(r.bands[0] < 80 && r.bands[1] > 10, `${id}: not all bass, with a real middle`);
     check(r.bad === 0, `${id}: no broken samples`);
     check(r.peak < 0.98, `${id}: no clipping`);
     check(r.rms.every(x => x > 0.008), `${id}: every section is audible`);
     check(r.rms.every(x => x < 0.3), `${id}: never too loud`);
+    const avg = Math.sqrt(r.rms.reduce((a, x) => a + x * x, 0) / 4);
+    check(avg > 0.035 && avg < 0.09, `${id}: about as loud as the others (${db(avg)} dB, aim -21 to -29)`);
     // write a WAV
     const pcm = Buffer.from(r.wav), hdr = Buffer.alloc(44);
     hdr.write('RIFF', 0); hdr.writeUInt32LE(36 + pcm.length, 4); hdr.write('WAVEfmt ', 8); hdr.writeUInt32LE(16, 16); hdr.writeUInt16LE(1, 20); hdr.writeUInt16LE(1, 22);
@@ -60,11 +71,21 @@ const fs = require('fs');
   // style tab
   await K(() => { KINGSROAD.button('style'); KINGSROAD.button('tab_music'); }); await wait(0.6);
   await shot('mu02_tab_locked');
-  check(await K(() => KINGSROAD.button('track_tourney') && MUSIC.track === 'hall'), 'a locked track does not play');
-  await K(() => { Object.assign(SAVE.lessons, { c01: { stars: 3 }, c02: { stars: 3 }, c03: { stars: 3 }, c04: { stars: 3 }, c05: { stars: 3 }, c06: { stars: 1 } }); });
-  check(await K(() => KINGSROAD.button('track_tourney') && MUSIC.track === 'tourney' && SAVE.track === 'tourney'), 'Grand Tourney plays once unlocked');
+  check(await K(() => KINGSROAD.button('track_cafe') && MUSIC.track === 'hall'), 'a locked track does not play');
+  check(await K(() => S.style.pop && /6 stars in the Chess lessons/.test(S.style.pop.text)), 'and says how many stars, in which game');
+  await K(() => { for (let i = 1; i <= 10; i++) SAVE.lessons['c' + String(i).padStart(2, '0')] = { stars: 3 }; }); // 30 chess stars
+  check(await K(() => KINGSROAD.button('track_tourney') && MUSIC.track === 'tourney' && SAVE.track === 'tourney'), 'Grand Tourney plays once chess has 30 stars');
+  check(await K(() => KINGSROAD.button('track_kissa') && MUSIC.track === 'tourney'), 'chess stars do not open a shogi track');
+  await K(() => { SAVE.lessons.s01 = { stars: 3 }; SAVE.lessons.s02 = { stars: 3 }; });
+  check(await K(() => KINGSROAD.button('track_kissa') && MUSIC.track === 'kissa'), 'Kissa After Hours plays with 6 shogi stars');
   await pg.waitForTimeout(500); await wait(0.6); await shot('mu03_tab_playing');
   check(await K(() => KINGSROAD.button('track_arcade') && MUSIC.track === 'arcade'), 'Night Arcade plays');
+  // a game's own tab lists that game first
+  await K(() => { KINGSROAD.button('style_menu'); openStyle('glinski'); KINGSROAD.button('tab_music'); }); await wait(0.6);
+  await shot('mu05_tab_hex');
+  check(await K(() => { const b = S.buttons.find(x => x.id === 'track_warsaw'), c = S.buttons.find(x => x.id === 'track_cafe'); return b && c && b.r[1] < c.r[1]; }), 'from hex chess, its tracks come first');
+  check(await K(() => S.buttons.filter(x => x.id.startsWith('track_')).every(x => x.r[1] + x.r[3] < L.H - L.safeBottom)), 'every track card fits on the screen');
+  await K(() => { KINGSROAD.button('style_menu'); KINGSROAD.button('style'); KINGSROAD.button('tab_music'); KINGSROAD.button('track_arcade'); }); await wait(0.6);
   // ducking
   await pg.waitForTimeout(1800); // past the fade-in
   const g0 = await K(() => MUSIC.out.gain.value);
@@ -73,6 +94,14 @@ const fs = require('fs');
   check(g1 < g0 * 0.5, `music dips under the fanfare (${g0.toFixed(2)} -> ${g1.toFixed(2)})`);
   check(await K(() => KINGSROAD.button('music_toggle') && !MUSIC.track), 'MUSIC OFF in the tab');
   await wait(0.2); await shot('mu04_tab_off');
+  // finishing a lesson that crosses a track's star count says so
+  await K(() => { SAVE.lessons = { t02: { stars: 3 }, t03: { stars: 2 } }; KINGSROAD.startLesson(0, 'tafl'); });
+  await wait(0.5);
+  const won = await K(() => { S.lesson.run.stars = 3; finishLesson(); return S.lesson.done.track && S.lesson.done.track.id; });
+  check(won === 'fjord', `a lesson that reaches 6 Hnefatafl stars wins Fjord Night (${won})`);
+  await wait(4); await shot('mu06_new_track');
+  const again = await K(() => { S.lesson.run.stars = 3; finishLesson(); return S.lesson.done.track; });
+  check(again === null, 'replaying it wins nothing new');
 
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no errors');
   await b.close();

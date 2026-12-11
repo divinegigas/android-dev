@@ -17,7 +17,14 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 - **Hnefatafl:** Copenhagen 11×11, plus a 7×7 Brandubh board for quick games.
 - **Cosmetics** unlock through campaign progress only, chosen separately in the STYLE menu (mix and match):
   **boards** unlock by completing a tier (Tier 1 Cartoony Candy, Tier 2 Neon Arcade, Tier 3 90s CGI Chrome; Classic
-  Wood is the default), **piece styles** by beating a computer level for the first time (see Piece styles below), **music** with stars (Study Hall free, Grand Tourney 8, Night Arcade 16).
+  Wood is the default), **piece styles** by beating a computer level for the first time (see Piece styles below), **music** with each game's own lesson stars (see Music below).
+- **Music (owner's call, Dec 11):** each game has three tracks to win, a jazzy one, an upbeat one and one
+  inspired by the game and its culture, unlocked with stars from that game's own 20 lessons (60 stars):
+  jazzy at 6, upbeat at 18, culture at 30 (`MUSIC_STARS`, `gameStars()` in game.js). Every track plays
+  everywhere; the pick is one global `track`. Study Hall stays free. Chess: **Café Gambit** / **Night Arcade** /
+  **Grand Tourney**; shogi: **Kissa After Hours** / **Shibuya Drive** / **Shrine Garden**; Hnefatafl (either
+  board): **Fjord Night** / **Longship Reel** / **Skald's Hall**; hex chess: **Warsaw Nocturne** / **Hive Swing**
+  / **Village Mazurka**. A track saved before this change that is now locked falls back to Study Hall.
 - **Shogi pieces:** a toggle between kanji and learner icons, icons by default (assumed, not yet asked). The
   toggle is FACES on the shogi STYLE → PIECES tab and the KANJI / ICONS chip in a game (saved as `shogiKanji`).
 - **Piece styles (owner's call, Dec 11):** every style works in every game, and each game has three to win. One
@@ -128,8 +135,11 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   them; art.js only draws it.
 - `www/music.js`: background music, played live by a small Web Audio synth (no files). Each track (`TRACKS`) is a
   4-chord progression with patterns for drums, bass, chords and a melody, arranged over a 16-bar cycle (intro,
-  full section with the melody, breakdown) with swing, a shared reverb and per-track tone. Notes are scheduled
-  0.3 s ahead. `musicRenderOffline()` renders a track for the tests.
+  full section with the melody, breakdown) with swing (`swing` on 16ths, `swing8` on 8ths for jazz), a shared
+  reverb and per-track tone; `steps` sets a bar's length (12 for the 3/4 mazurka). Instruments include drums,
+  brushes, ride, upright and bowed bass, piano, electric piano, vibes, sax, muted trumpet, flugelhorn, clarinet,
+  shakuhachi and tin whistle, koto, taiko, frame drum, fiddle, accordion, guitar, slap bass, choir and lur. Notes
+  are scheduled 0.3 s ahead. `musicRenderOffline()` renders a track for the tests.
 - `www/audio.js`: sounds, synthesized: wooden knocks for moves, captures and castling, a bell for check, a sparkle
   for promotion, a big original victory fanfare for checkmate (a march-tempo brass call: a triplet run up into a stab, again a step higher, then a long high note over the full band with a snare roll, cymbal crash and timpani; rendered just after the first tap so that tap stays instant), a soft chord for draws.
 - `tools/test/rules-test.js`: rules tests (perft on five standard positions, every draw rule, special moves, SAN,
@@ -208,7 +218,10 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   bare title leaves the app; elsewhere it closes a panel or goes up a screen (style, map card, move list, a game
   saved on the way out, a lesson back to its map).
 - `tools/test/music-smoke.js <folder>`: renders each track offline for a full cycle (loudness per section, peaks,
-  no clipping, writes WAVs), then live: starts on the first tap, the toggles, locked tracks, ducking.
+  no clipping, energy in low/mid/high, writes WAVs), then live: starts on the first tap, the toggles, locked tracks
+  and their message, each game's stars opening only its own tracks, the row order and fit, ducking. Set
+  `TRACKS=cafe,kissa` to render just some. Runs without a browser under `use-nodom.js`, whose Web Audio
+  (`tools/test/webaudio-lite.js`) really renders the oscillators, filters, delays and reverb.
 - `tools/test/ai-tournament.js [games] [speed] [pairings]`: measures the levels against each other and two
   stand-in players (results above). `LEVELS='{"casual":{"margin":100}}'` tries settings without editing the game.
 - `tools/make-icon.js`: draws the launcher icons from the game's own king.
@@ -258,15 +271,34 @@ hexagons). Being rolled out screen by screen:
      `uiStepPips`, `tintSil`. art.js's `button()` now draws ui.js's slanted button, so every button matches.
 
 ## How it plays
-- **Music:** three original tracks. **Study Hall** (76 bpm lo-fi: swung soft beat, warm electric-piano chords, a
-  music-box melody, harp arpeggios in the breakdown, faint vinyl crackle) plays from the start; **Grand Tourney**
-  (88 bpm march: boom-bap drums with tom fills, brass stabs, strings, a horn melody with vibrato) unlocks at 8
-  stars; **Night Arcade** (104 bpm synthwave: four-on-the-floor, pulsing saw bass, a square-wave arpeggio with
-  echoes, a lead in the full section) at 16 stars. Music starts on the first tap (browsers require one), dips
+- **Music:** thirteen original tracks, all synthesised live. **Study Hall** (76 bpm lo-fi: swung soft beat, warm
+  electric-piano chords, a music-box melody, harp arpeggios in the breakdown, faint vinyl crackle) plays from the
+  start. Each game's three (6 / 18 / 30 of its stars, see Decisions):
+  - Chess: **Café Gambit** (128 bpm swing piano trio: ride and brushes, walking bass, rootless voicings with the
+    Charleston push, vibraphone tune); **Night Arcade** (104 bpm synthwave: four-on-the-floor, pulsing saw bass,
+    a square-wave arpeggio with echoes); **Grand Tourney** (88 bpm knightly march: boom-bap drums with tom fills,
+    brass stabs, strings, a horn tune).
+  - Shogi: **Kissa After Hours** (80 bpm Tokyo jazz-café ballad: electric piano, upright bass in two, brushes,
+    muted trumpet, vinyl crackle); **Shibuya Drive** (112 bpm 80s city-pop: slap bass, chopped chorus guitar,
+    synth brass, a bright lead with echoes); **Shrine Garden** (70 bpm: koto patterns and a shakuhachi tune with
+    breath and pitch scoops in the miyako-bushi scale, taiko with rolls, wooden clappers).
+  - Hnefatafl: **Fjord Night** (66 bpm Nordic jazz: open piano chords, bowed bass, cymbal swells, flugelhorn);
+    **Longship Reel** (118 bpm folk-rock reel: fiddle in 16ths, bodhrán, strummed guitar, rock kit, tin whistle in
+    the breakdown); **Skald's Hall** (68 bpm: open-fifth drone, frame-drum heartbeat, lyre, a sung "ah" choir and
+    chant, a bronze lur horn calling at the start of each cycle).
+  - Hex chess (Glinski's game is Polish): **Warsaw Nocturne** (92 bpm Polish cool jazz in the 60s Warsaw style:
+    a dark tenor sax ballad over a minor modal trio); **Hive Swing** (124 bpm electro-swing: four-on-the-floor,
+    oom-pah bass, muted brass on the off-beats, clarinet, crackle); **Village Mazurka** (138 bpm in 3/4: bass on
+    one, accordion on two and three with the accent jumping between them, a dotted fiddle tune, pizzicato in the
+    breakdown).
+  Music starts on the first tap (browsers require one), dips
   under fanfares and draw chords, and pauses with the app in the background. MUSIC on/off is on the title screen
-  and in STYLE → MUSIC, where tapping a track plays it (a little equalizer dances on the one playing); locked
-  tracks say how many stars they need. Saved as `music` and `track`. Measured: every track sits around -25 dB
-  RMS with peaks below -3 dB (`tools/test/music-smoke.js`, which also writes a WAV of each).
+  and in STYLE → MUSIC: Study Hall on top, then a row of three cards per game (the game you came from first, each
+  card marked JAZZY, UPBEAT or FROM ITS WORLD with your stars against the need); tapping a track plays it (a little
+  equalizer dances on the one playing); a locked one says how many stars, in which game's lessons. Saved as
+  `music` and `track`. Measured offline: every track sits between -24 and -28 dB RMS with peaks below -4 dB, none
+  is mostly bass (`tools/test/music-smoke.js`, which also writes a WAV of each). Nobody has listened to the new
+  nine yet; they were written and balanced by measurement only.
 - **STYLE menu** (title screen, next to CAMPAIGN): tabs BOARDS / PIECES / MUSIC. Boards are 2 x 2 cards with a
   live preview (a few pieces standing on it); the equipped one has a gold edge, a sweeping glint and EQUIPPED ✓.
   Tap an unlocked board to put it on (sparkles, a chime, saved); a locked one shows a padlock and "Beat the Tier N
@@ -376,8 +408,8 @@ hexagons). Being rolled out screen by screen:
   enemy camp) has no special rule.
 
 ### Shogi Basics (Tier 1 of the shogi campaign)
-Six lessons, opened from CAMPAIGN on the shogi menu, on their own crimson map (stars count toward the music
-unlocks too). Each has THE LESSON (meet the pieces with glowing squares and dots), a WARM-UP, then real-game
+Six lessons, opened from CAMPAIGN on the shogi menu, on their own crimson map (stars count toward shogi's music
+unlocks). Each has THE LESSON (meet the pieces with glowing squares and dots), a WARM-UP, then real-game
 SITUATIONS where several moves are possible and only one is right: which capture is the bigger prize, which
 piece is guarded, the knight fork, the one safe square, the pawn that opens the bishop, promote or keep, which
 piece in hand mates. In lessons your hand is a row under the instruction card (YOUR HAND · TAP TO DROP).
