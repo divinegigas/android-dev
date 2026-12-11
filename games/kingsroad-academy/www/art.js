@@ -974,7 +974,7 @@ const MAP_ROW = 86, MAP_BANNER = 96, MAP_BOSS = 104; // heights in units
 /** Campaign rewards are remembered per game (chess keeps its original keys). */
 const rewardKey = (vid, k) => (vid === 'chess' ? '' : vid + '.') + 'tier' + (k + 1);
 /** What beating each tier's boss means, per game. */
-const TIER_BOSS = { shogi: ['Pass the drops and checkmate test', 'Coming soon', 'Coming soon'] };
+const TIER_BOSS = { shogi: ['Pass the drops and checkmate test'] }; // where a game's boss differs from CAMPAIGN's
 const tierBoss = (k, vid) => (TIER_BOSS[vid] || [])[k] || CAMPAIGN.tiers[k].boss;
 function openMap(focus, vid) {
   vid = vid || (S.lesson && S.lesson.run.variant) || (S.map && S.map.vid) || 'chess';
@@ -1155,7 +1155,7 @@ function drawNodeCard(c, st) {
   headText(c, title, x + 22 * u, y + 40 * u, tsz, { ang: -0.03, color: UI_WHITE, shadow: T.deep, spacing: 0.5 * u });
   let line = def ? def.subtitle : 'This lesson is still being written.';
   const boss = tierBoss(n.tier, M.vid);
-  if (n.skip) line = `Already know how the pieces move? Skip the Basics: ${boss[0].toLowerCase() + boss.slice(1)} to complete Tier ${t.n}. The lessons stay open.`;
+  if (n.skip) line = `${n.tier === 0 ? 'Already know how the pieces move? Skip the Basics' : `Feeling sure of yourself? Skip ahead`}: ${boss[0].toLowerCase() + boss.slice(1)} to complete Tier ${t.n}. The lessons stay open.`;
   else if (def && !n.open) {
     const ts = st.tiers[n.tier];
     line = ts.reached ? `Finish lesson ${n.i} to open this one.` : `Complete Tier ${t.n - 1} to open this tier.`;
@@ -1997,7 +1997,7 @@ function drawLessonMarks(c) {
   // explaining arrows (lines of attack): they draw themselves in, one after another
   if (st.arrows && Ls.phase !== 'done') st.arrows.forEach((a, i) => {
     const k = clamp((S.now - Ls.stepT0) * 2.5 - i * 0.5, 0, 1);
-    const [f, t] = a.match(/[a-z]\d+/g) || []; // squares like 'c11' have two digits
+    const [f, t] = a.match(/[a-z]\d+|\d[a-i]/g) || []; // squares like 'c11' have two digits
     if (k > 0) drawArrow(c, L.grid.cellOf(f), L.grid.cellOf(t), `rgba(255,120,90,${0.55 + 0.15 * pulse})`, k);
   });
   // hint: the piece and its destination glow, with an arrow between them

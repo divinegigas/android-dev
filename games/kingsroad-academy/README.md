@@ -50,7 +50,7 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
 5. Hnefatafl (+ Brandubh) ← *now*, in steps: (1) the rules, board, pieces and pass & play for both sizes ✔;
    (2) PASS & PLAY picks the board size; the Basics (Tier 1, lessons 1–6) ✔; (3) the computer opponent (VS COMPUTER,
    both sizes) and lesson 6 ending in a real game against Pupil ✔; (4) the full Copenhagen rules (shieldwall, edge
-   fort, encirclement) and an explanation for every ending ✔. Next: prizes and STYLE, Tiers 2–3. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
+   fort, encirclement) and an explanation for every ending ✔; (5) prizes and STYLE ✔; (6) Tier 2 (lessons 7–15) and Tier 3 (lessons 16–20), every puzzle checked by a small Hnefatafl solver ✔. 6. Gliński hex chess. 7. Skins and unlocks. 8. LAN multiplayer and the first APK.
 
 ## Try it on a computer
 Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo, `F` flip the board, `Esc` menu.
@@ -123,6 +123,9 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
   a shieldwall, the four explained endings (edge fort, encircled, no moves, repeated), chess after.
 - `tools/test/tafl-lessons-smoke.js <folder>`: the Hnefatafl Basics played through in headless Chromium, with the
   boss game against Pupil won by following HINT, and the Tier 1 ceremony.
+- `tools/test/tafl-tiers-smoke.js <folder>`: Hnefatafl Tiers 2 and 3 played through on the real screen: every
+  puzzle with the right answers, a wrong move taken back, a HINT, HINT off in Tier 3, both games won (a strong
+  computer plays our side), both ceremonies (Ember Hall, Northern Lights).
 - `tools/test/tafl-style-smoke.js <folder>`: Hnefatafl's STYLE menu and prizes: locked boards, the Tier 1 ceremony
   equipping Frost Birch, a first win over Pupil on 7 x 7 winning Amber & Jet (and not a chess set), every board and
   piece style drawn in a game, choices kept after a reload and a locked one falling back.
@@ -439,8 +442,26 @@ All on the 11 x 11 board, on a blue map. You play whichever side is to move: att
 6. **The Review Set** (the boss, "HNEFATAFL BASICS COMPLETE!"): a warm-up, one situation per idea, then a real
    game against Pupil on 11 x 11: you defend, Pupil attacks and moves first (a lesson step can name your side with
    `side`). HINT and UNDO cost a star each. Beating it wins the Frost Birch board; the ceremony is saved as `tafl.tier1`.
-The puzzle checker has no Hnefatafl engine yet; it checks that no other move also wins (or captures) where the
-answer does, so a right idea is never called wrong.
+
+### Hnefatafl Tactics (Tier 2, lessons 7–15)
+Guided puzzles, each with a lesson, (mostly) a warm-up and two situations; HINT and UNDO cost a star.
+7. **Double Capture**: one move, two pieces taken. 8. **Two Threats**: threaten two captures (or a capture and an
+escape) at once. 9. **Shieldwall**: take a whole row on the edge. 10. **Block the Road**: as the attackers, see the
+king's double threat coming and stop it instead of grabbing a piece (`guard` steps). 11. **Escape in Two**: a quiet
+king move that wins next turn whatever they do. 12. **Edge Fort**: build an unbreakable fort on the edge.
+13. **Encircled!**: close the ring around every defender. 14. **King Hunt**: close one side so the king has to run into a trap, then take him.
+15. **The Review Set** (the boss, "HNEFATAFL TACTICS MASTERED!"). Beating it wins the Ember Hall board (`tafl.tier2`).
+
+### Hnefatafl Mastery (Tier 3, lessons 16–20, no hints)
+16. **Escape Artist**: three harder escapes (an empty corner beside the king, an edge square with two open roads). 17. **Beat Squire**: a whole 11 x 11 game, you defend, Squire attacks.
+18. **The Squeeze**: a king (or a side) with no moves is in danger, even on the edge. 19. **The Gauntlet**:
+three positions from real games, from both sides. 20. **The Final Position** (the boss, "HNEFATAFL GRADUATE!"): one strike, then play a won middlegame
+out against Knight as the defenders. Beating it wins the Northern Lights board (`tafl.tier3`).
+
+Every Hnefatafl puzzle is checked by `tools/test/tafl-solver.js` (exact search, a few plies deep): no other move
+also wins, captures as much, forces the same win after the scripted reply, or stops the same threat in a `guard`
+step, so a right idea is never called wrong. It can also be run on one position:
+`node tools/test/tafl-solver.js "kf6 de5 Ad3" a|d [-g]` (wins now, captures, forced win in 2, guards).
 
 ### Hnefatafl vs computer
 VS COMPUTER on the Hnefatafl menu: the same panel as chess and shogi with ATTACK / DEFEND / RANDOM, a BOARD row

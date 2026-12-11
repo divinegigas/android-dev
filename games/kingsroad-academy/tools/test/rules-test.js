@@ -599,9 +599,14 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
   // the Hnefatafl Basics: six Tier 1 lessons on the 11 x 11 board, every position loads
   require(path.resolve(__dirname, '../../www/lessons-tafl.js'));
   const TL = LESSONS.tafl;
-  ok(TL.length === 6 && TL.every((d, i) => d.id === 't0' + (i + 1) && d.tier === 1), 'six Hnefatafl lessons, Tier 1');
+  ok(TL.length === 20 && TL.every((d, i) => d.id === 't' + String(i + 1).padStart(2, '0') && d.tier === (i < 6 ? 1 : i < 15 ? 2 : 3)), 'twenty Hnefatafl lessons: 6 in Tier 1, 9 in Tier 2, 5 in Tier 3');
   ok(TL.every(d => d.steps.every(st => !st.fen || new Hnefatafl(st.fen))), 'every Hnefatafl lesson position loads');
-  ok(TL.every(d => d.steps.some(st => st.part === 'WARM-UP') && d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'each Hnefatafl lesson has a warm-up and situations');
+  ok(TL.slice(0, 6).every(d => d.steps.some(st => st.part === 'WARM-UP') && d.steps.some(st => /^SITUATION/.test(st.part || ''))), 'each Hnefatafl Basics lesson has a warm-up and situations');
+  ok(TL.slice(6, 15).every(d => d.steps.some(st => /^SITUATION/.test(st.part || ''))) && TL[14].done, 'every Hnefatafl Tier 2 lesson has situations; the review set ends the tier');
+  ok(TL.slice(15).every(d => d.noHints) && TL[19].done && TL[16].steps.some(st => st.game === 1 && st.side === 1) && TL[19].steps.some(st => st.game === 2 && st.par), 'Hnefatafl Tier 3: no hints, a game against Squire, a final boss against Knight');
+  ok(campaignState('tafl', { t06: { stars: 1 } }).nodes[6].open && campaignState('tafl', { t06: { stars: 1 } }).nodes[14].skip, 'Hnefatafl Tier 2 opens after the Basics; its boss can be skipped to');
+  ok(campaignState('tafl', { t06: { stars: 1 }, t15: { stars: 2 } }).tiers[1].complete && campaignState('tafl', { t06: { stars: 1 }, t15: { stars: 2 } }).nodes[15].open, 'beating the Hnefatafl Tier 2 boss completes Tier 2 and opens Tier 3');
+  ok(campaignState('tafl', { t06: { stars: 1 }, t15: { stars: 1 }, t20: { stars: 1 } }).tiers[2].complete, 'beating the final boss completes Hnefatafl');
   const tc = campaignState('tafl', {});
   ok(tc.nodes[0].open && !tc.nodes[1].open && tc.nodes[5].skip, 'Hnefatafl map: lesson 1 open, the boss can be skipped to');
   ok(campaignState('tafl', { t06: { stars: 1 } }).tiers[0].complete, 'beating the Hnefatafl boss completes Tier 1');

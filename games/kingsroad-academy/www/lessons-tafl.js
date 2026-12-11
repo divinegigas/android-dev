@@ -389,6 +389,81 @@ LESSONS.tafl = [
       { say: 'Take him!', expect: 'win', good: 'KING TAKEN! Every trick, mastered.' },
     ],
   },
+  // ---------------------------------------------------------------- Tier 3: challenges (no hints)
+  // Puzzles from real games with no help, and full games against the computer (game steps have a par).
+  {
+    id: 't16', tier: 3, title: 'Escape Artist', subtitle: 'Three escapes, no help', noHints: true,
+    steps: [
+      { part: 'THE LESSON', fen: tf('Ac1 Ai1 Aa2 dd2 kh2 Aa3 Ah3 Ae4 Ah4 Ag5 Ak5 Ac6 Ak6 Aa8 Ab9 Ag9 Ak9 Aa10 Ad10 Af11', 'd'),
+        say: 'No hints from here. Three tricks win most escapes: a king right beside an empty corner can never be stopped (nobody may stand on the corner); an edge square with two open roads wins; and the king can capture a corner guard against the corner.' },
+      { part: 'SITUATION 1 OF 3', say: 'Defenders to move. Win in two moves.', expect: ['h2k2'], reply: 'i1j1',
+        wrong: 'They can still stop that.', good: 'Right beside the corner. Nothing can stop him now...' },
+      { say: 'Finish it.', expect: 'win', good: 'Escaped!' },
+      { part: 'SITUATION 2 OF 3', fen: tf('Ab1 kg1 Ah1 Aa2 Ac2 Aa3 Ae4 Ah4 Aj4 Af5 Ak5 Ag6 Ak6 Ak8 Af9 Ak9 Aa10 Ac11 Ah11', 'd'),
+        say: 'Defenders to move. The king is on the bottom edge, but a corner guard sits on b1. Win in two moves.',
+        expect: ['g1c1'], reply: 'c2b2', wrong: 'They can still stop that.', good: 'The king takes the guard! The road to a1 is open...' },
+      { say: 'Finish it.', expect: 'win', good: 'Escaped!' },
+      { part: 'SITUATION 3 OF 3', fen: tf('Ac1 Aa2 Ae2 Ag3 Aj4 Ak4 Aj5 Ak5 Aa6 Ac6 Ae6 Aj6 Ak6 Aa7 Ah7 Ak7 Ag8 Aa9 Ac9 Ae9 kj9 Ab11 Ai11', 'd'),
+        say: 'Defenders to move. The board is full of attackers. Win in two moves.',
+        expect: ['j9k9', 'j9j11'], reply: 'i11h11', wrong: 'They can still stop that.', good: 'Beside the corner...' },
+      { say: 'Finish it.', expect: 'win', good: 'Escaped! You are a true escape artist.' },
+    ],
+  },
+  {
+    id: 't17', tier: 3, title: 'Beat Squire', subtitle: 'A full game against a stronger student', noHints: true,
+    steps: [
+      { part: 'THE CHALLENGE', fen: TF_START,
+        say: 'You beat Pupil in Tier 1. Now Squire, the academy\'s level 2 computer, attacks. Squire is sensible and rarely gifts you anything. Open roads for the king, keep your men in pairs, and watch for shieldwalls on the edge. Escape within 60 moves for 3 stars. UNDO costs a star.' },
+      { fen: TF_START, game: 1, side: 1, par: 60, say: 'Get the king to a corner. No hints!' },
+    ],
+  },
+  {
+    id: 't18', tier: 3, title: 'The Squeeze', subtitle: 'Leave them no good move', noHints: true,
+    steps: [
+      { part: 'THE LESSON', fen: tf('kj6 Ai7 Aj5 Aj7 Aj4 Ak5 Ah2 Ak10 Af1 dk6'),
+        say: 'A king that cannot move is in danger, even on the edge. If the defenders have nothing else to move, a defender next to the king has to step away and leave the door open. Three hunts, no help.' },
+      { part: 'SITUATION 1 OF 3', say: 'Attackers to move. Take the king in two moves.', expect: ['i7i6'], reply: 'k6k7',
+        wrong: 'Not yet. The king still has a way out.', good: 'The king is frozen, so the defender has to move...' },
+      { say: 'Finish it.', expect: 'win', good: 'KING TAKEN!' },
+      { part: 'SITUATION 2 OF 3', fen: tf('kc3 Ac2 Ad4 Ab3 Aa4 Ae1 Ab5 Ae8 dd3'),
+        say: 'Attackers to move. Take the king in two moves.', expect: ['a4c4'], reply: 'd3e3',
+        wrong: 'Not yet. The king still has a way out.', good: 'Squeezed...' },
+      { say: 'Finish it.', expect: 'win', good: 'KING TAKEN!' },
+      { part: 'SITUATION 3 OF 3', fen: tf('ke9 Af8 Ad10 Ae10 Ai4 Ae11 Af11 Ac4 Af9 dd9'),
+        say: 'Attackers to move. Take the king in two moves.', expect: ['f8e8'], reply: 'd9c9',
+        wrong: 'Not yet. The king still has a way out.', good: 'Squeezed...' },
+      { say: 'Finish it.', expect: 'win', good: 'KING TAKEN! Nothing escapes you.' },
+    ],
+  },
+  {
+    id: 't19', tier: 3, title: 'The Gauntlet', subtitle: 'Three hard puzzles, no help', noHints: true,
+    steps: [
+      { part: 'THE LESSON', fen: tf('dc1 Ae1 Af1 Ag1 Ah1 Ad2 df2 Ai2 ka3 di3 dc4 de5 di5 Ak5 Aa6 Ak6 dc7 Ad7 Af7 Aa8 Ak8 Ad9 Ae9 Ag9 Ak9 Ag10 Ae11 Ah11'),
+        say: 'Three positions from real games, from both sides of the board. Before every move: look at the king\'s roads, then at every capture, then at what the other side threatens.' },
+      { part: 'SITUATION 1 OF 3', say: 'Attackers to move. You can capture a defender. Is that the right move?',
+        expect: ['d2a2'], guard: true, wrong: 'The king gets out. Look at his roads first!', good: 'Right: the king first, the capture can wait.' },
+      { part: 'SITUATION 2 OF 3', fen: tf('ka5 da4 da6 db4 db6 dc6 dc2 Ad7 Ae4 Ad3 Aa9 Aa2 Ag11 Af10 Ah11 Ak5 Ak6 Aj6 Ag1 dg6 df7', 'd'),
+        say: 'Defenders to move. Win the game in one move.', expect: 'win',
+        wrong: 'Not a win. How else can the defenders win, besides reaching a corner?', good: 'Edge fort! The king is safe forever.' },
+      { part: 'SITUATION 3 OF 3', fen: tf('kf6 df7 df5 dg6 de6 di4 Aj4 db5 Ab6 Ad1 Ad11 Af11 Ag11 Af10 Ak7 Ak6 Ak3'),
+        say: 'Attackers to move. Win a piece by force.', expect: ['d1d4', 'd11d4'], reply: 'f7b7',
+        wrong: 'They can save everything after that.', good: 'Two threats at once...' },
+      { say: 'Collect.', expect: ['d4h4'], good: 'The Gauntlet is yours.' },
+    ],
+  },
+  {
+    id: 't20', tier: 3, title: 'The Final Position', subtitle: 'Strike, then win the game', noHints: true, done: 'HNEFATAFL GRADUATE!',
+    steps: [
+      { part: 'THE BOSS', fen: tf('kf6 df7 dg6 df5 de5 db7 dd10 dh4 Ac7 Ae7 Aa5 Aa6 Ab6 Ak5 Ak6 Aj6 Af11 Ae11 Ag11 Af10 Ae1 Ag1 Af2 Aj3 Ah9 Ad1', 'd'),
+        say: 'The final test: first a strike to win material, then a real game against Knight, the academy\'s level 3 computer, with no hints. Everything you learned, all at once.' },
+      { part: 'THE STRIKE', say: 'Defenders to move. Capture two attackers with one move.', expect: ['d10d7'],
+        wrong: 'That takes fewer. Find the gap between two attackers.', good: 'Two attackers gone. Now finish the game.' },
+      { part: 'THE FINAL POSITION', fen: tf('Ad1 Ae1 Ag1 Af2 Aj3 dh4 Aa5 de5 df5 Ak5 Aa6 Ab6 kf6 dg6 Aj6 Ak6 db7 dd7 df7 Ah9 Af10 Ae11 Af11 Ag11', 'a'),
+        say: 'Knight attacks, and moves first. Open roads for your king, look for double threats, and never leave a man between an attacker and an empty square. Escape within 40 moves for 3 stars. Good luck, graduate!' },
+      { fen: tf('Ad1 Ae1 Ag1 Af2 Aj3 dh4 Aa5 de5 df5 Ak5 Aa6 Ab6 kf6 dg6 Aj6 Ak6 db7 dd7 df7 Ah9 Af10 Ae11 Af11 Ag11', 'a'), game: 2, side: 1, par: 40,
+        say: 'Get the king to a corner. No hints!' },
+    ],
+  },
 ];
 
 if (typeof module !== 'undefined') module.exports = { tf, TF_START };

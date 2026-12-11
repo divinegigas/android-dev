@@ -63,7 +63,7 @@ for (const [variant, def] of LESSONS.chess.map(d => ['chess', d]).concat(LESSONS
     }
     for (const sq of st.show || []) if (V.grid.cellOf(sq) < 0) err(where, `bad square ${sq}`);
     if (st.showMoves && V.grid.cellOf(st.showMoves) < 0) err(where, `bad showMoves ${st.showMoves}`);
-    for (const a of st.arrows || []) { const sq = a.match(/[a-z]\d+/g) || []; if (sq.length !== 2 || sq.some(q => V.grid.cellOf(q) < 0)) err(where, `bad arrow ${a}`); }
+    for (const a of st.arrows || []) { const sq = a.match(/[a-z]\d+|\d[a-i]/g) || []; if (sq.length !== 2 || sq.some(q => V.grid.cellOf(q) < 0)) err(where, `bad arrow ${a}`); }
     // (Hnefatafl has no engine yet: its situations get the simpler check below)
     const tactics = variant !== 'tafl' && (def.tier >= 2 || /^SITUATION/.test(run.part || '')) && !st.free; // `free`: a teaching move, several would do
     if (run.kind === 'read') { run.next(); continue; }
@@ -89,7 +89,7 @@ for (const [variant, def] of LESSONS.chess.map(d => ['chess', d]).concat(LESSONS
       //  - if the answer wins or captures, no other move may win, or capture as many, and be called wrong
       const effect = id => { const m = s.pos.parseMove(id); s.play(id); const w = !!s.result && s.result.winner === run.side; s.undo(); return w ? 100 : m.caps.length; };
       const okSet = new Set(answers), best = Math.min(...answers.map(effect));
-      const shown = st.show ? new Set(st.show) : null, inShow = id => !shown || shown.has(id.match(/[a-z]\d+/g)[1]);
+      const shown = st.show ? new Set(st.show) : null, inShow = id => !shown || shown.has(id.match(/[a-z]\d+|\d[a-i]/g)[1]);
       if (best > 0) for (const m of s.legal()) { const id = s.pos.moveId(m); if (!okSet.has(id) && effect(id) >= best) err(where, `${id} ${best === 100 ? 'wins' : best > 1 ? `captures ${effect(id)}` : 'captures'} too but would be called wrong`); }
       //  - a quiet answer with a reply, before a step that wins or captures: the answer must force that, whatever
       //    the other side replies, and no other move may force it too and be called wrong

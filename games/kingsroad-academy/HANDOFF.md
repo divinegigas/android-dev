@@ -21,10 +21,10 @@ Read `/CLAUDE.md` (the rules for every step), then `README.md` here (design, fil
   - every non-escape, non-capture ending explained on the end screen (`taflWhy` in art.js);
   - PASS & PLAY with a board picker (`BOARD_PICKS`);
   - VS COMPUTER (side, board, level);
-  - Basics t01–t06, where t06 ends in a real game vs Pupil (you defend).
-
-  **Missing:** Hnefatafl prizes and STYLE. `recordWin` returns null for tafl; there are no
-  `COSMETICS.taflPieces`. Also missing: Tiers 2–3 (t07–t20).
+  - Campaign t01–t20: Basics (t06 ends in a game vs Pupil), Tier 2 tactics, Tier 3 with games vs Squire (t17)
+    and Knight (t20); every puzzle checked by `tools/test/tafl-solver.js`;
+  - STYLE with boards (Classic Ash, Frost Birch, Ember Hall, Northern Lights from the three tiers) and piece
+    styles won from each computer level (`taflPieces`).
 - **Gliński hex chess**: not started (title card shows COMING SOON).
 
 ## Open ideas from the owner
@@ -34,10 +34,10 @@ Read `/CLAUDE.md` (the rules for every step), then `README.md` here (design, fil
 - Lessons are the priority for games the owner doesn't know (they're a chess beginner).
 
 ## Testing (from this folder)
-- `node tools/test/rules-test.js` (about 1290 checks), `node tools/test/puzzle-check.js` (lesson answers unique).
+- `node tools/test/rules-test.js` (about 1300 checks), `node tools/test/puzzle-check.js` (lesson answers unique).
 - Smoke suites: `node tools/test/<name>.js <screenshot folder>`, one at a time (they flake under parallel load).
   The suites are flow, ai, lesson, map, moves, music, pieces, shogi, shogi-lessons, style, tafl, tafl-lessons,
-  tier1, tier2, tier3 and title. music-smoke needs its folder to exist already.
+  tafl-style, tafl-tiers, tier1, tier2, tier3 and title. music-smoke needs its folder to exist already.
 - Look at the screenshots (393×852, deviceScaleFactor 2) before calling a step done.
 
 ## Engine notes
