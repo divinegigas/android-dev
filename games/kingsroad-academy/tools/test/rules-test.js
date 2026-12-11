@@ -681,9 +681,15 @@ CAMPAIGN.tiers.forEach(t => ok(COSMETICS.boards.find(b => b.id === t.reward && b
   }
   // 11 x 11: Knight thinks in a sensible time from the start
   { const t0 = Date.now(); think(new Hnefatafl(), 2); ok(Date.now() - t0 < 3000, 'Knight answers on 11 x 11 within 3 s (' + (Date.now() - t0) + ' ms)'); }
-  // wins against the computer: Hnefatafl has no prizes yet, and that's safe
-  { const keep = JSON.stringify(SAVE.beaten); eq(recordWin(0, 'tafl'), null, 'a Hnefatafl win needs no prize'); eq(recordWin(1, 'brandubh'), null, 'nor a Brandubh one');
-    ok(SAVE.beaten['tafl.beginner'] && SAVE.beaten['brandubh.casual'], 'but it is remembered'); SAVE.beaten = JSON.parse(keep); }
+  // wins against the computer: Hnefatafl piece styles, shared by both board sizes
+  { const keep = JSON.stringify(SAVE.beaten); SAVE.beaten = {};
+    eq((recordWin(0, 'tafl') || {}).id, 'amber', 'a first Hnefatafl win over Pupil wins Amber & Jet');
+    eq(recordWin(0, 'brandubh'), null, 'a Brandubh win over Pupil after that wins nothing new');
+    eq((recordWin(1, 'brandubh') || {}).id, 'iron', 'a first Brandubh win over Squire wins Iron & Silver');
+    ok(SAVE.beaten['tafl.beginner'] && SAVE.beaten['tafl.casual'] && !SAVE.beaten.beginner && !SAVE.beaten['brandubh.casual'], 'remembered as tafl.<level>, not as a chess win');
+    ok(cosmeticOpen('taflPieces', 'iron', {}) && !cosmeticOpen('taflPieces', 'rune', {}) && !cosmeticOpen('pieces', 'cartoony', {}), 'Hnefatafl wins open Hnefatafl styles only');
+    ok(!cosmeticOpen('taflBoards', 'frost', {}) && cosmeticOpen('taflBoards', 'frost', { t01: { stars: 1 }, t02: { stars: 1 }, t03: { stars: 1 }, t04: { stars: 1 }, t05: { stars: 1 }, t06: { stars: 1 } }), 'Frost Birch opens with the Hnefatafl Basics');
+    SAVE.beaten = JSON.parse(keep); }
 }
 
 console.log(`${pass} passed, ${fail} failed`);
