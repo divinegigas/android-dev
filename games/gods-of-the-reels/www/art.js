@@ -127,6 +127,12 @@ const THEMES = {
     ],
     symNames: ['Jade Disc', 'Taiji', 'Pipa', 'Pearl Umbrella', 'Red Lantern', 'Heavenly King', 'White Crane', 'Golden Dragon (WILD)', 'Lucky Coins (SCATTER)'],
     wildWord: 'a dragon', scatterWord: 'lucky coin', jackpot: 'FORTUNE OF THE FOUR KINGS', column: 'DRAGON RISES!',
+    twist: ['TABLE TWIST: THE FOUR KINGS', 'A Heavenly King landing on a corner reel takes his THRONE: that reel holds him.', 'Fill all 4 thrones: FOUR KINGS AWAKEN! +8,888 and 2 FREE SPINS.'],
+    intro: { name: 'THE FOUR KINGS', art: 'kings', lines: [
+      'A Heavenly King guards each corner reel.',
+      'Land him on his corner and he takes his THRONE:',
+      'that reel holds its King through every spin.',
+      'Fill all 4 thrones: +8,888 and 2 FREE SPINS!'] },
     sky: ['#12020a', '#3a0814', '#7a1420', '#c04a20', '#ffb040'], hill: '#2a0810', ground: '#14040a', scenery: 'pagoda',
     dawn: ['#2a0410', '#8a1020', '#ff6a20', '#ffe080'], burst: '#ffd040',
     board: ['#200406', '#5a0a10', '#7a1418'], band: ['#3a2a04', '#0a5a30', '#3a2a04'], gem: '#30c870',
@@ -178,7 +184,7 @@ const S = {
   spinA: [],                             // per reel: a spin animation in progress { t0, dur, from, to, mini }
   meterShown: new Array(NREELS).fill(0), // meters fill smoothly
   pipFx: new Array(NREELS).fill(-10), lockFx: new Array(NREELS).fill(-10), sealFx: new Array(NREELS).fill(-10),
-  iceFx: new Array(NREELS).fill(-10), iceGrowFx: new Array(NREELS).fill(-10), bolts: [], tideHit: {}, flash: 0, favFx: null, favShow: null, lastGod: null, // Gods' Favour (Mount Olympus)
+  iceFx: new Array(NREELS).fill(-10), iceGrowFx: new Array(NREELS).fill(-10), throneFx: new Array(NREELS).fill(-10), kingsWake: null, bolts: [], tideHit: {}, flash: 0, favFx: null, favShow: null, lastGod: null, // Gods' Favour (Mount Olympus)
   winShow: null,                         // payline wins being celebrated { wins, t0, points }
   timers: [],                            // things to do a little later { at, fn }
   overlay: null,                         // null | 'pays' | 'over'
@@ -1351,16 +1357,89 @@ function drawFrozen(k, x, y, rw, rh, r) {
     ctx.fillStyle = on ? '#bfe8ff' : 'rgba(60,80,100,0.6)'; ctx.fill(); }
   ctx.restore();
 }
+// ---- the Four Kings (Palace of Four Kings)
+const KING_NAMES = { 0: 'NORTH', 4: 'EAST', 10: 'WEST', 14: 'SOUTH' };
+/** A little golden crown (three points, a jewel on each). */
+function crownIcon(x, y, s, alpha = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.globalAlpha *= alpha;
+  ctx.beginPath(); ctx.moveTo(-s, s * 0.55); ctx.lineTo(-s, -s * 0.35); ctx.lineTo(-s * 0.5, s * 0.05); ctx.lineTo(0, -s * 0.6);
+  ctx.lineTo(s * 0.5, s * 0.05); ctx.lineTo(s, -s * 0.35); ctx.lineTo(s, s * 0.55); ctx.closePath();
+  ctx.fillStyle = goldGrad(ctx, -s * 0.6, s * 0.55); ctx.fill(); ctx.lineWidth = Math.max(1, s * 0.14); ctx.strokeStyle = '#6a2a00'; ctx.stroke();
+  ctx.fillStyle = '#e8282a'; for (const [jx, jy] of [[-s, -s * 0.42], [0, -s * 0.68], [s, -s * 0.42]]) { ctx.beginPath(); ctx.arc(jx, jy, s * 0.17, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#30c870'; ctx.beginPath(); ctx.arc(0, s * 0.22, s * 0.16, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+/** A corner reel whose King sits on his throne: an imperial red-and-gold frame, his crown and his name. */
+function drawThrone(k, x, y, rw, rh) {
+  const u = L.u, f = S.now - S.throneFx[k], slam = f >= 0 && f < 0.45 ? 1 + 1.4 * (1 - ease(f / 0.45)) : 1, pulse = 0.75 + 0.25 * Math.sin(S.now * 3 + k);
+  ctx.save();
+  ctx.fillStyle = `rgba(255,180,40,${0.08 + 0.05 * pulse})`; ctx.fillRect(x, y, rw, rh);
+  ctx.lineWidth = 4 * u; ctx.strokeStyle = `rgba(232,40,42,${0.9 * pulse})`; ctx.strokeRect(x + 3 * u, y + 3 * u, rw - 6 * u, rh - 6 * u);
+  ctx.lineWidth = 2 * u; ctx.strokeStyle = '#ffd040'; ctx.strokeRect(x + 1.5 * u, y + 1.5 * u, rw - 3 * u, rh - 3 * u);
+  ctx.fillStyle = '#ffd040'; for (const [qx, qy] of [[x, y], [x + rw, y], [x, y + rh], [x + rw, y + rh]]) ctx.fillRect(qx - 3.5 * u, qy - 3.5 * u, 7 * u, 7 * u);
+  ctx.restore();
+  crownIcon(x + rw / 2, y + 9 * u, 6.5 * u * slam);
+  tag(KING_NAMES[k] + ' KING', x + rw / 2, y + rh - 9 * u, '#ffc020');
+}
+/** An empty throne on the Palace table: a faint crown in the reel's outer corner, waiting for its King. */
+function emptyThrone(k, x, y, rw, rh) {
+  const u = L.u, right = k % REELS_X === REELS_X - 1, bottom = k >= NREELS - REELS_X;
+  crownIcon(right ? x + rw - 9 * u : x + 9 * u, bottom ? y + rh - 14 * u : y + 9 * u, 5 * u, 0.3 + 0.15 * Math.sin(S.now * 2 + k));
+}
+const KINGS_DUR = 2.9;
+/** FOUR KINGS AWAKEN: beams of gold from the four corners meet in the middle, a huge crown, the prize. */
+function showKingsWake(o) {
+  S.kingsWake = { t0: S.now, points: o.points, spins: o.spins };
+  banner('FOUR KINGS AWAKEN!', '+' + o.points.toLocaleString('en-US') + ' · ' + o.spins + ' FREE SPINS');
+  sfx('jackpot', 0.8); later(0.5, () => sfx('bigwin', 0.6)); later(1.1, () => sfx('bell', 0.6)); buzz([60, 40, 60, 40, 220]); MUSIC.duck(KINGS_DUR);
+  S.hype = Math.max(S.hype, S.now + KINGS_DUR); S.shake = Math.max(S.shake, 10 * L.u);
+  CFG.kingReels.forEach((k, n) => later(n * 0.12, () => { sparkle(reelCX(k), reelCY(k), '#ffd040', 30); sparkle(reelCX(k), reelCY(k), '#e8282a', 16); }));
+  later(0.8, () => { coinShower(110); sparkle(L.bx + L.bw / 2, L.by + L.bh / 2, '#ffe27a', 60); });
+}
+function drawKingsWake() {
+  const Z = S.kingsWake; if (!Z) return;
+  const u = L.u, a = S.now - Z.t0; if (a > KINGS_DUR) { S.kingsWake = null; return; }
+  const fade = a > KINGS_DUR - 0.4 ? (KINGS_DUR - a) / 0.4 : clamp(a / 0.2, 0, 1), mx = L.bx + L.bw / 2, my = L.by + L.bh / 2;
+  ctx.save(); ctx.globalAlpha = fade;
+  ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bh); ctx.clip();
+  ctx.fillStyle = 'rgba(20,2,6,0.55)'; ctx.fillRect(L.bx, L.by, L.bw, L.bh);
+  // the four Kings on their corners, and beams of gold racing to the middle
+  const reach = ease(clamp(a / 0.7, 0, 1));
+  ctx.globalCompositeOperation = 'lighter';
+  for (const k of CFG.kingReels) {
+    const kx = reelCX(k), ky = reelCY(k), ex = kx + (mx - kx) * reach, ey = ky + (my - ky) * reach;
+    for (const [wd, col] of [[14, 'rgba(232,40,42,0.35)'], [7, 'rgba(255,208,64,0.6)'], [2.5, 'rgba(255,255,230,0.95)']]) {
+      ctx.lineWidth = wd * u * (1 + 0.15 * Math.sin(S.now * 20 + k)); ctx.strokeStyle = col; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(ex, ey); ctx.stroke();
+    }
+    ctx.globalAlpha = fade * 0.7; ctx.drawImage(SPR.aura, kx - 50 * u, ky - 50 * u, 100 * u, 100 * u); ctx.globalAlpha = fade;
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (const k of CFG.kingReels) { const n = REEL_W * L.cs; ctx.drawImage(SPR.reel[CFG.kingSym], reelCX(k) - n / 2, reelCY(k) - n / 2, n, n); crownIcon(reelCX(k), reelY(k) + 9 * u, 7 * u); }
+  // where the beams meet: rays, then a huge crown
+  const cf = clamp((a - 0.6) / 0.4, 0, 1);
+  if (cf > 0) {
+    sunburst(mx, my, (160 + 40 * cf) * u, S.now * 0.7, '#ffd040');
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade * (0.6 + 0.3 * Math.sin(S.now * 6)); ctx.drawImage(SPR.aura, mx - 110 * u, my - 110 * u, 220 * u, 220 * u); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = fade;
+    crownIcon(mx, my - 6 * u, 34 * u * easeBack(cf) * (1 + 0.05 * Math.sin(S.now * 8)));
+  }
+  ctx.restore();
+  const ta = clamp((a - 0.9) / 0.35, 0, 1); if (ta <= 0) return;
+  ctx.save(); ctx.globalAlpha = fade; ctx.translate(L.W / 2, L.by + 34 * u); const kk = easeBack(ta) * (1 + 0.04 * Math.sin(S.now * 8)); ctx.scale(kk, kk);
+  fitText(ctx, 'FOUR KINGS AWAKEN!', 0, 0, 30 * u, L.W - 24 * u, { font: F_TITLE, fill: lin(ctx, 0, -16 * u, 0, 16 * u, ['#fff6c8', '#ffd040', '#e8282a']), stroke: '#2a0a00', strokeW: 5 * u });
+  text(ctx, '+' + Z.points.toLocaleString('en-US') + '  ·  ' + Z.spins + ' FREE SPINS', 0, 30 * u, 16 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 4 * u });
+  ctx.restore();
+}
 /** Over the pieces: meters, lock pips, locks, wild tags, the reel being chased, and payline wins. */
 function drawReelOverlays() {
   const u = L.u, rw = REEL_W * L.cs, rh = REEL_H * L.cs, ph = S.ph;
   for (let k = 0; k < NREELS; k++) {
     const x = reelX(k), y = reelY(k), r = S.rv[k];
     // re-spin meter: segments along the bottom edge (the lock pips sit at its right end)
-    const pips = !r.locked && !r.wild && !r.curse && !r.ice && r.sym < NREG, pipW = pips ? 23 * u : 0;
+    const pips = !r.locked && !r.wild && !r.curse && !r.ice && !r.king && r.sym < NREG, pipW = pips ? 23 * u : 0;
     const segs = CFG.respinMeter, gap = 1.5 * u, sw = (rw - 8 * u - pipW - gap * (segs - 1)) / segs, my = y + rh - 6 * u;
     S.meterShown[k] = lerp(S.meterShown[k], r.meter, 0.25);
-    if (!r.locked && !r.wild && !r.curse && !r.ice) for (let j = 0; j < segs; j++) {
+    if (!r.locked && !r.wild && !r.curse && !r.ice && !r.king) for (let j = 0; j < segs; j++) {
       const f = clamp(S.meterShown[k] - j, 0, 1), sx = x + 4 * u + j * (sw + gap);
       ctx.fillStyle = 'rgba(0,0,20,0.6)'; ctx.fillRect(sx, my, sw, 3.5 * u);
       if (f > 0) { ctx.fillStyle = r.meter >= segs - 2 ? `rgba(255,${200 + 55 * Math.sin(S.now * 10) | 0},120,1)` : '#ffd34a'; ctx.fillRect(sx, my, sw * f, 3.5 * u); }
@@ -1386,7 +1465,9 @@ function drawReelOverlays() {
     }
     if (r.curse > 0) drawSealed(k, x, y, rw, rh, r.curse);
     if (r.ice > 0) drawFrozen(k, x, y, rw, rh, r);
-    if (ph && ph.kind === 'spin' && ph.reels[k].held) { const hr = ph.reels[k]; tag(hr.sealed ? 'SEALED' : hr.frozen ? 'FROZEN' : 'HELD', x + rw / 2, y + rh / 2, hr.sealed ? '#c070ff' : hr.frozen ? '#4ab8f0' : '#ffd34a'); }
+    if (r.king) drawThrone(k, x, y, rw, rh);
+    else if (THEME.id === 'china' && CFG.kingReels.includes(k) && !r.wild) emptyThrone(k, x, y, rw, rh);
+    if (ph && ph.kind === 'spin' && ph.reels[k].held) { const hr = ph.reels[k]; tag(hr.sealed ? 'SEALED' : hr.frozen ? 'FROZEN' : hr.throne ? 'THRONE' : 'HELD', x + rw / 2, y + rh / 2, hr.sealed ? '#c070ff' : hr.frozen ? '#4ab8f0' : hr.throne ? '#ffc020' : '#ffd34a'); }
   }
   // lines building up as the spin's reels land: each alive line grows across the reels in its colour
   if (ph && ph.kind === 'spin' && S.build && S.build.upto >= 1) {
@@ -1622,6 +1703,15 @@ function beginReels(ph) {
     t = Math.max(t, 0.8); sfx('charge', 0.6, 1.4); later(0.15, () => sfx('coin', 0.5, 1.3)); buzz([20, 20, 40]);
     ph.grown.forEach(o => { S.iceGrowFx[o.k] = S.now; sparkle(reelCX(o.k), reelCY(o.k), '#bfe8ff', 24); floater('ICE ×' + CFG.frostSpinMult + '!', reelCX(o.k), reelCY(o.k) - L.cs * 0.5, '#bfe8ff', 16, 1.4); });
   }
+  if (ph.crowned && ph.crowned.length) { // a King takes his throne on a corner reel
+    t = Math.max(t, 0.6 + ph.crowned.length * 0.18); buzz([40, 30, 60]);
+    ph.crowned.forEach((k, n) => later(n * 0.18, () => {
+      sfx('lock', 0.7, 0.75); sfx('bell', 0.35, 1.3 + n * 0.1);
+      S.throneFx[k] = S.now; S.reelFx[k] = S.now; S.shake = Math.max(S.shake, 4 * L.u);
+      floater(KING_NAMES[k] + ' KING!', reelCX(k), reelCY(k), '#ffd040', 14, 1.5); sparkle(reelCX(k), reelCY(k), '#ffd040', 30); sparkle(reelCX(k), reelCY(k), '#e8282a', 14);
+    }));
+    S.kingTip = S.now;
+  }
   if (ph.unsealed && ph.unsealed.length) ph.unsealed.forEach(k => { floater('UNSEALED!', reelCX(k), reelCY(k) + L.cs, '#e0a0ff', 11, 1.2); sparkle(reelCX(k), reelCY(k), '#c070ff', 20); });
   ph.respins.forEach((r, n) => {
     const d = t + n * MINI_GAP;
@@ -1645,7 +1735,8 @@ function beginReels(ph) {
   if (ph.respins.length) t += MINI_DUR + (ph.respins.length - 1) * MINI_GAP + 0.15;
   S.rv = ph.after;
   if (ph.suns && ph.suns.length) { const sp = ph.sunPoints; later(t, () => showSun(ph.suns, sp)); t += SUN_DUR; }
-  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points - (ph.sunPoints || 0))); t += 3.1; }
+  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points - (ph.sunPoints || 0) - (ph.kingsPoints || 0))); t += 3.1; }
+  if (ph.awoken) { const o = ph.awoken; later(t, () => showKingsWake(o)); t += KINGS_DUR; }
   if (ph.scatter) { const sc = ph.scatter; later(t, () => showScatter(sc)); t += 1.9; }
   ph.dur = t;
 }
@@ -2333,6 +2424,7 @@ function drawHud() {
     else if (g.favour && FAVOURS[g.favour] && !S.ph) { const F = FAVOURS[g.favour]; prompt = F.name + '\'S FAVOUR · ' + (g.favour === 'poseidon' && g.tide >= 0 ? 'A TIDE OF ' + THEME.symNames[g.tide].toUpperCase() : F.short); }
     else if (g.board.reels.some(r => r.ice > 0)) { const r = g.board.reels.find(r => r.ice > 0), left = CFG.frostHits - (r.cracks || 0); prompt = 'ICE PRIZE ' + Math.round(r.ice).toLocaleString('en-US') + ' · ' + (left > 1 ? left + ' MATCHES TOUCHING IT SHATTER IT' : 'ONE MORE CRACK SHATTERS IT!'); loud = S.now - (S.frostTip || -99) < 10; }
     else if (g.board.reels.some(r => r.curse > 0)) { prompt = 'SEALED! MATCH IN ITS REEL 3× TO OPEN IT'; loud = S.now - (S.sealTip || -99) < 10; }
+    else if (g.table === 'china' && (g.thrones() > 0 || g.spins <= 2)) { const n = g.thrones(); prompt = n ? 'THRONES ' + n + '/4 · A KING ON ALL 4 CORNERS WAKES THEM' : 'A KING ON A CORNER REEL TAKES HIS THRONE'; loud = S.now - (S.kingTip || -99) < 8; }
   }
   const pf = S.now - S.promptFx, wob = pf < 0.4 ? Math.sin(pf * 50) * 4 * u * (1 - pf / 0.4) : 0;
   text(ctx, prompt, L.W / 2 + wob, L.by + L.bh + 26 * u, (loud ? 11 : 9) * u, { weight: loud ? 900 : 600, fill: loud ? `rgba(255,226,122,${0.75 + 0.25 * Math.sin(S.now * 6)})` : '#f0e0c0', stroke: loud ? '#2a0a00' : undefined });
@@ -2359,7 +2451,7 @@ function drawHud() {
   button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
-  text(ctx, 'STEP 8 · TABLE TWISTS: FROZEN REELS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 8 · TABLE TWISTS: THE FOUR KINGS', L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -2533,6 +2625,7 @@ function draw() {
   drawJackpotShow();
   drawSplash();
   drawSun();
+  drawKingsWake();
   drawText();
   drawFlyers();
   if (S.overlay === 'bigwin') { S.buttons = [{ id: 'skipbig', r: [0, 0, L.W, L.H] }]; drawBigWin(); drawFx(); }
@@ -2948,6 +3041,26 @@ function drawTwistArt(kind, x, y, n, a) {
       ctx.drawImage(SPR.reel[3], bx, by, bw, bw);
       text(ctx, 'SHATTERED! +6,400', x, y - s * 0.2 - of * 10 * u, 14 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#06203a', strokeW: 3 * u });
     }
+    return;
+  }
+  if (kind === 'kings') { // four corner reels: a King lands on each in turn, then the Four Kings awaken
+    const cyc = 5.6, f = a % cyc, s = n * 0.5, dx = n * 0.72, dy = n * 0.5, spots = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+    const crowned = Math.min(4, Math.floor(f / 0.8)), wake = f > 3.4;
+    if (wake) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = clamp((f - 3.4) / 0.3, 0, 1) * 0.6; ctx.drawImage(SPR.aura, x - n, y - n, n * 2, n * 2); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+    spots.forEach(([sx, sy], i) => {
+      const bx = x + sx * dx - s / 2, by = y + sy * dy - s / 2, on = i < crowned;
+      ctx.fillStyle = lin(ctx, 0, by, 0, by + s, [THEME.tile[0], THEME.tile[1], THEME.tile[0]]); ctx.fillRect(bx, by, s, s);
+      ctx.drawImage(SPR.reel[on ? CFG.kingSym : [0, 4, 1, 6][i]], bx, by, s, s);
+      ctx.lineWidth = (on ? 3 : 1.5) * u; ctx.strokeStyle = on ? '#ffd040' : 'rgba(232,180,64,0.5)'; ctx.strokeRect(bx, by, s, s);
+      if (on) crownIcon(bx + s / 2, by + 2 * u, 6 * u); else crownIcon(bx + s / 2, by + 2 * u, 5 * u, 0.3);
+      if (wake) { ctx.lineWidth = 3 * u; ctx.strokeStyle = 'rgba(255,208,64,0.8)'; ctx.beginPath(); ctx.moveTo(bx + s / 2, by + s / 2); ctx.lineTo(x, y); ctx.stroke(); }
+    });
+    if ([0.8, 1.6, 2.4, 3.2].some(tt => f > tt && f < tt + 0.03)) sfx('lock', 0.3, 0.8);
+    if (wake) {
+      if (!S.twistBurst) { S.twistBurst = true; sparkle(x, y, '#ffd040', 34); sparkle(x, y, '#e8282a', 18); sfx('bigwin', 0.25); }
+      crownIcon(x, y, 12 * u * (1 + 0.08 * Math.sin(a * 8)));
+      text(ctx, 'FOUR KINGS AWAKEN! +8,888', x, y + 26 * u, 12 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 3 * u });
+    } else S.twistBurst = false;
     return;
   }
   if (kind === 'favour') { // the three gods, each taking a turn in the spotlight with their blessing

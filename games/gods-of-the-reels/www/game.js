@@ -101,6 +101,14 @@ const CFG = {
   frostSpinMult: 2,      // the prize is multiplied by this each spin it survives ...
   frostCap: 20000,       // ... up to this
   frostHits: 3,          // cracks to shatter it (with 1 it broke within a few moves, for tiny prizes)
+  // PALACE OF FOUR KINGS, the Four Kings: a Heavenly King guards each corner reel. When a spin lands a King on a corner,
+  // he takes his THRONE: that reel keeps its King through spins and free spin runs (no meter, pips or WILD). When all
+  // four thrones are taken, the FOUR KINGS AWAKEN: a big prize and free spins, then the thrones empty again.
+  kingReels: [0, 4, 10, 14], // the four corner reels
+  kingSym: 5,            // the Heavenly King
+  kingOdds: 3,           // an empty throne lands its King this many times as often as a normal reel would
+  kingsPoints: 8888,     // the prize when all four awaken (lucky eights)
+  kingsFreeSpins: 2,     // ... and the free spins that come with it
 
   // ---- REEL FRENZY: one move whose clears re-spin this many reels is a frenzy; each re-spun reel pays a bonus
   frenzyAt: 4,
@@ -514,6 +522,7 @@ class Game {
     this.pendingGifts = []; // specials won during a move, placed when it ends
     this.favour = null;    // the god blessing this spin (Mount Olympus)
     this.tide = -1;        // Poseidon's tide: the symbol the board is full of until the next spin
+    this.kingsAwoken = 0;  // times the Four Kings awoke this game (Palace of Four Kings)
     this.rng = mulberry32(seed);
     this.board = new Board(this.rng);
     this.board.onClear = ph => this.afterClear(ph);
@@ -532,7 +541,14 @@ class Game {
     // the machine starts on a quiet set of reels (no line standing that was never paid)
     for (let k = 0; k < 200 && this.evalLines().length; k++) this.board.reels.forEach(r => { r.sym = this.rollReel(); });
   }
-  rollReel() { return pickWeighted(CFG.reelOdds, this.rng); }
+  /** A reel's new symbol. On the Palace table an empty corner throne lands its King more often. */
+  rollReel(k = -1) {
+    if (this.table === 'china' && CFG.kingReels.includes(k) && !this.board.reels[k].king) {
+      const odds = CFG.reelOdds.slice(); odds[CFG.kingSym] *= CFG.kingOdds;
+      return pickWeighted(odds, this.rng);
+    }
+    return pickWeighted(CFG.reelOdds, this.rng);
+  }
   /** The symbol a reel counts as on the paylines. */
   effSym(k) { const r = this.board.reels[k]; return r.wild ? WILD : r.sym; }
   reelsSnapshot() { return this.board.reels.map(r => Object.assign({}, r)); }
@@ -621,10 +637,10 @@ class Game {
     this.spinFree = free; this.spins++;
     this.stuck = false;
     const reels = b.reels.map((r, k) => {
-      const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0;
+      const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0 || !!r.king;
       r.wild = false; r.charge = 0; r.locked = false;
-      if (!held) r.sym = this.rollReel();
-      return { k, from, to: r.sym, held, sealed: r.curse > 0, frozen: r.ice > 0 };
+      if (!held) r.sym = this.rollReel(k);
+      return { k, from, to: r.sym, held, sealed: r.curse > 0, frozen: r.ice > 0, throne: !!r.king };
     });
     if (favour === 'poseidon') this.tide = b.tide = this.tideSym();
     b.deal(); b.tide = -1; // the tide shapes the fresh board only (refills are normal, or cascades never end)
@@ -637,10 +653,11 @@ class Game {
     const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, moves, reelsAfter: this.reelsSnapshot(), favour }];
     if (favour) phases.push(this.blessing(favour));
     const wins = this.payLines(), scatter = this.checkScatter(), sun = this.risingSuns();
-    const points = wins.reduce((t, w) => t + w.pay, 0) + sun.points;
+    const kings = this.kingsSpin(), kingsPoints = kings.awoken ? kings.awoken.points : 0;
+    const points = wins.reduce((t, w) => t + w.pay, 0) + sun.points + kingsPoints;
     const seals = this.sealSarcophagi(scatter, b.reels.map((_, k) => k));
     const frost = this.frostSpin(free);
-    if (wins.length || scatter || sun.cols.length || seals.sealed.length || frost.frozen.length || frost.grown.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, sealed: seals.sealed, unsealed: seals.unsealed, frozen: frost.frozen, grown: frost.grown, after: this.reelsSnapshot() });
+    if (wins.length || scatter || sun.cols.length || seals.sealed.length || frost.frozen.length || frost.grown.length || kings.crowned.length || kings.awoken) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, sealed: seals.sealed, unsealed: seals.unsealed, frozen: frost.frozen, grown: frost.grown, crowned: kings.crowned, awoken: kings.awoken, kingsPoints, after: this.reelsSnapshot() });
     this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
     const out = { phases, points, free, total: points };
     if (this.freeSpins > 0) this.addRun(out);
@@ -672,24 +689,27 @@ class Game {
    * (multiplied by the run multiplier, which grows with every winning spin) drop specials onto it.
    */
   freeRun() {
-    const b = this.board, phases = [], of = this.freeSpins;
+    const b = this.board, phases = [];
+    let of = this.freeSpins;
     let mult = CFG.freeSpinMult, total = 0, made = 0, n = 0, best = 0;
     this.spinFree = true;
     while (this.freeSpins > 0) {
       this.freeSpins--; n++; this.spins++;
       const before = b.cells.slice();
       const reels = b.reels.map((r, k) => {
-        const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0;
+        const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0 || !!r.king;
         r.wild = false; r.charge = 0; r.locked = false; r.meter = 0;
-        if (!held) r.sym = this.rollReel();
+        if (!held) r.sym = this.rollReel(k);
         return { k, from, to: r.sym, held };
       });
       this.paid = {}; this.sunPaid = {}; this.lastScatter = 0; this.runMult = mult;
       const info = { n, of, mult };
       phases.push({ kind: 'spin', before, after: before, reels, free: true, keep: true, run: info, tease: this.teaseCols(), moves: null, reelsAfter: this.reelsSnapshot() });
-      const wins = this.payLines(), sun = this.risingSuns(), points = wins.reduce((t, w) => t + w.pay, 0) + sun.points;
+      const wins = this.payLines(), sun = this.risingSuns(), kings = this.kingsSpin(), kingsPoints = kings.awoken ? kings.awoken.points : 0;
+      if (kings.awoken) { of += kings.awoken.spins; info.of = of; }
+      const points = wins.reduce((t, w) => t + w.pay, 0) + sun.points + kingsPoints;
       total += points; this.score += points; best = Math.max(best, points);
-      if (wins.length || sun.cols.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter: null, points, suns: sun.cols, sunPoints: sun.points, after: this.reelsSnapshot(), run: info });
+      if (wins.length || sun.cols.length || kings.crowned.length || kings.awoken) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter: null, points, suns: sun.cols, sunPoints: sun.points, crowned: kings.crowned, awoken: kings.awoken, kingsPoints, after: this.reelsSnapshot(), run: info });
       // the gifts: a special where each winning line ends (or a POWER somewhere if nothing won)
       const gifts = wins.length ? wins.map(w => ({ k: w.reels[w.reels.length - 1], sp: CFG.runGifts[Math.min(w.count, 5)] })) : [{ k: -1, sp: POWER }];
       const pre = b.cells.slice(), transforms = [];
@@ -743,6 +763,26 @@ class Game {
     ph.after = this.reelsSnapshot();
     return ph;
   }
+
+  // ---------------------------------------------------------------- the Four Kings (Palace of Four Kings)
+  /** After any spin lands: a King on an empty corner takes his throne; four thrones taken wake the Four Kings. */
+  kingsSpin() {
+    const out = { crowned: [], awoken: null }, reels = this.board.reels;
+    if (this.table !== 'china') return out;
+    for (const k of CFG.kingReels) {
+      const r = reels[k];
+      if (!r.king && !r.wild && r.sym === CFG.kingSym) { r.king = true; r.locked = false; r.meter = 0; r.charge = 0; out.crowned.push(k); }
+    }
+    if (CFG.kingReels.length && CFG.kingReels.every(k => reels[k].king)) {
+      this.kingsAwoken++;
+      CFG.kingReels.forEach(k => { reels[k].king = false; }); // the thrones empty (the reels spin again next time)
+      this.freeSpins += CFG.kingsFreeSpins;
+      out.awoken = { points: CFG.kingsPoints, spins: CFG.kingsFreeSpins, n: this.kingsAwoken };
+    }
+    return out;
+  }
+  /** How many thrones hold their King right now. */
+  thrones() { return CFG.kingReels.filter(k => this.board.reels[k].king).length; }
 
   // ---------------------------------------------------------------- Frozen Reels (Halls of Asgard)
   /** After a regular spin lands: frozen reels that survived double their prize; frost may freeze a new reel. */
@@ -817,7 +857,7 @@ class Game {
     const ev = { kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins: [], scatter: null, points: 0 };
     for (const g of ph.groups) for (const i of g.cells) {
       const p = ph.before[i];
-      if (p && p.s === WILD && p.sp !== ORB) { const k = reelOf(i), r = b.reels[k]; if (!r.wild && !r.curse && !r.ice) { r.wild = true; r.meter = 0; ev.wilds.push(k); } }
+      if (p && p.s === WILD && p.sp !== ORB) { const k = reelOf(i), r = b.reels[k]; if (!r.wild && !r.curse && !r.ice && !r.king) { r.wild = true; r.meter = 0; ev.wilds.push(k); } }
     }
     // the Cursed Sarcophagus: each match inside a sealed reel breaks a seal; the last one opens it (prize, then it re-spins)
     ev.seals = []; ev.opened = [];
@@ -835,7 +875,7 @@ class Game {
       if (g.t === WILD) continue;
       for (const k of new Set(g.cells.map(reelOf))) {
         const r = b.reels[k];
-        if (r.locked || r.wild || r.curse || r.ice || thawed.includes(k) || r.sym !== g.t) continue;
+        if (r.locked || r.wild || r.curse || r.ice || r.king || thawed.includes(k) || r.sym !== g.t) continue;
         r.charge++; ev.charges.push(k);
         if (r.charge >= CFG.lockCharge) { r.charge = 0; r.locked = true; r.meter = 0; ev.locks.push(k); }
       }
@@ -844,7 +884,7 @@ class Game {
     for (const c of ph.cleared) count[reelOf(c.i)]++;
     for (let k = 0; k < NREELS; k++) {
       const r = b.reels[k];
-      if (!count[k] || r.locked || r.wild || r.curse || r.ice || openedNow.includes(k) || thawed.includes(k)) continue;
+      if (!count[k] || r.locked || r.wild || r.curse || r.ice || r.king || openedNow.includes(k) || thawed.includes(k)) continue;
       r.meter += count[k];
       if (r.meter >= CFG.respinMeter) { r.meter = 0; const from = r.sym; r.sym = this.rollReel(); ev.respins.push({ k, from, to: r.sym }); }
     }
@@ -941,7 +981,7 @@ class Game {
   toSave() {
     const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
       'paid', 'sunPaid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
-      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'table', 'opened', 'favour', 'tide'];
+      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'table', 'opened', 'favour', 'tide', 'kingsAwoken'];
     const o = {}; for (const k of keys) o[k] = this[k];
     o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);
     o.reels = this.reelsSnapshot();

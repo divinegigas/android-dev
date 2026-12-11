@@ -673,4 +673,45 @@ test('Halls of Asgard twist: Frozen Reels hold their symbol, grow a prize, and s
   const sv = Game.load(JSON.parse(JSON.stringify(h.toSave()))); assert.strictEqual(sv.board.reels[14].ice, 900); assert.strictEqual(sv.board.reels[14].cracks, 1);
 });
 
+test('Palace of Four Kings twist: a King on a corner takes his throne; four thrones wake the Four Kings', () => {
+  const { Game, CFG, REEL_CELLS } = G;
+  const K = CFG.kingSym, corners = CFG.kingReels;
+  assert.deepStrictEqual(corners, [0, 4, 10, 14]);
+  // empty thrones land their King more often (Palace only)
+  const count = (table, k) => { const g = new Game(9, table); let n = 0; for (let j = 0; j < 4000; j++) if (g.rollReel(k) === K) n++; return n; };
+  assert.ok(count('china', 0) > count('egypt', 0) * 2, 'corner king odds');
+  assert.ok(count('china', 7) < count('china', 0) / 2, 'the middle reel is normal');
+  // a spin that lands a King on a corner crowns it; the throne is held through the next spin
+  let g = null, sp = null;
+  for (let seed = 1; seed < 400 && !sp; seed++) { const t = new Game(seed, 'china'); const r = t.spin(); if (t.thrones() > 0 && t.kingsAwoken === 0) { g = t; sp = r; } }
+  assert.ok(sp, 'some spin crowns a king');
+  const k = corners.find(c => g.board.reels[c].king);
+  assert.strictEqual(g.board.reels[k].sym, K);
+  assert.ok(sp.phases.some(p => p.kind === 'reels' && p.crowned.includes(k)));
+  g.spinsLeft = Math.max(g.spinsLeft, 1); g.freeSpins = 0;
+  const sp2 = g.spin(); assert.ok(sp2.phases[0].reels[k].held && sp2.phases[0].reels[k].throne); assert.strictEqual(g.board.reels[k].sym, K);
+  // a throne gets no meter, lock pips or WILD
+  const r = g.board.reels[k]; r.meter = 0; r.charge = 0; r.king = true; r.wild = false;
+  const ev = g.afterClear({ groups: [{ t: K, cells: REEL_CELLS[k].slice(0, 3) }], cleared: REEL_CELLS[k].slice(0, 3).map(i => ({ i })), before: g.board.cells.slice() });
+  assert.strictEqual(r.meter, 0); assert.strictEqual(r.charge, 0); assert.ok(!ev.respins.some(x => x.k === k));
+  // all four thrones taken: the Four Kings awaken (points + free spins), then the thrones empty
+  const h = new Game(5, 'china');
+  corners.forEach(c => { h.board.reels[c].sym = K; });
+  h.board.reels[0].king = true; h.board.reels[4].king = true; h.board.reels[10].king = true;
+  const out = h.kingsSpin();
+  assert.deepStrictEqual(out.crowned, [14]); assert.strictEqual(out.awoken.points, CFG.kingsPoints); assert.strictEqual(h.freeSpins, CFG.kingsFreeSpins);
+  assert.strictEqual(h.thrones(), 0); assert.strictEqual(h.kingsAwoken, 1);
+  // other tables never crown; the save keeps the thrones
+  const e = new Game(5, 'egypt'); corners.forEach(c => { e.board.reels[c].sym = K; }); assert.strictEqual(e.kingsSpin().crowned.length, 0);
+  const s = new Game(6, 'china'); Object.assign(s.board.reels[4], { king: true, sym: K }); s.kingsAwoken = 2;
+  const sv = Game.load(JSON.parse(JSON.stringify(s.toSave()))); assert.ok(sv.board.reels[4].king); assert.strictEqual(sv.kingsAwoken, 2);
+  // a spin that wakes the kings plays their free spins straight away, and pays the prize
+  const w = new Game(7, 'china'); corners.forEach(c => Object.assign(w.board.reels[c], { sym: K, king: c !== 14 }));
+  w.rollReel = (orig => kk => kk === 14 ? K : orig.call(w, kk))(w.rollReel);
+  const before = w.score, res = w.spin();
+  const ph = res.phases.find(p => p.kind === 'reels' && p.awoken);
+  assert.ok(ph && ph.kingsPoints === CFG.kingsPoints); assert.ok(res.run && res.run.spins >= CFG.kingsFreeSpins);
+  assert.ok(w.score - before >= CFG.kingsPoints);
+});
+
 console.log(`\n${passed} tests passed`);
