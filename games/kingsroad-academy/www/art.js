@@ -1060,9 +1060,13 @@ function finishLesson() {
   const Ls = S.lesson, run = Ls.run, id = run.def.id;
   if (run.kind === 'game') run.gameWon(Math.ceil(S.session.moves.length / 2));
   const prev = (SAVE.lessons[id] || {}).stars || 0;
+  const was = COSMETICS.music.filter(m => cosmeticOpen('music', m.id, SAVE.lessons)).map(m => m.id);
   SAVE.lessons[id] = { stars: Math.max(prev, run.stars) }; saveNow();
   Ls.phase = 'done'; S.over = null; S.ai = null; S.review = null; S.list = null;
-  Ls.done = { t0: S.now + 0.4, stars: run.stars };
+  // a music track these stars just won, if any
+  const track = COSMETICS.music.find(m => !was.includes(m.id) && cosmeticOpen('music', m.id, SAVE.lessons)) || null;
+  Ls.done = { t0: S.now + 0.4, stars: run.stars, track };
+  if (track) setTimeoutFx(3.2, () => { sfx('promote', 0.7); buzz(30); });
   setTimeoutFx(0.4, () => { sfx('fanfare', 0.9); buzz([40, 60, 40, 60, 160]); for (let k = 0; k < 3; k++) setTimeoutFx(k * 0.3, () => confetti(70)); });
   for (let k = 0; k < run.stars; k++) setTimeoutFx(1.6 + k * 0.38, () => { sfx('star' + k); buzz(30); const p = starPos(k); burst(p, 22, ['#fff0c2', '#ffd27a', '#ffffff'], 1.1); });
 }
@@ -1424,40 +1428,59 @@ function drawStyle(c) {
       uiButton(c, 'kanji', [30 * u, ty2 + 2 * u, 250 * u, 40 * u], SAVE.shogiKanji ? 'FACES: KANJI' : 'FACES: LEARNER ICONS', 16 * u, { align: 'center', sub: 'TAP TO SWITCH' }, toggleKanji);
     } else uiTag(c, 'BEAT SQUIRE, KNIGHT AND MASTER IN EACH GAME TO WIN ITS STYLES', 18 * u, ty2 + 10 * u, 9 * u, { ang: -0.03 });
   } else {
-    // music: tap a track to play it; more unlock with stars
-    const ch = 84 * u, have = starTotal(lessons);
-    items.forEach((it, i) => {
-      const x = 14 * u + i * 8 * u, cw = W - x - 26 * u, y = y0 + i * (ch + 10 * u);
+    // music: Study Hall on top, then a row per game (this game first) of the three tracks its stars win; tap to play
+    const games = ['chess', 'shogi', 'tafl', 'glinski'], here = prizeVariant(St.vid);
+    games.sort((g1, g2) => (g1 === here ? -1 : g2 === here ? 1 : 0));
+    const GAME_NAME = { chess: 'CHESS', shogi: 'SHOGI', tafl: 'HNEFATAFL', glinski: 'HEX CHESS' };
+    const gameName = g => GAME_NAME[g][0] + GAME_NAME[g].slice(1).toLowerCase();
+    const MOOD = { jazzy: 'JAZZY', upbeat: 'UPBEAT', culture: 'FROM ITS WORLD' };
+    let n = 0;
+    const card = (it, x, y, cw, ch, wide) => {
       const open = cosmeticOpen('music', it.id, lessons), sel = SAVE.track === it.id, playing = sel && SAVE.music && MUSIC.track === it.id;
-      const state = sel ? 'on' : open ? 'off' : 'locked', [ink, soft] = uiInk(state), a = appear(i);
-      c.save(); c.globalAlpha = a; c.translate((1 - a) * 50 * u, 0);
-      uiCard(c, x, y, cw, ch, state, 7 * u);
-      const ix = x + 44 * u, iy = y + ch / 2;
-      c.fillStyle = sel ? UI_INK : T.main; slant(c, ix - 26 * u, iy - 26 * u, 52 * u, 52 * u, 5 * u); c.fill();
+      const state = sel ? 'on' : open ? 'off' : 'locked', [ink, soft] = uiInk(state), a = appear(n++);
+      const have = it.game ? gameStars(it.game, lessons) : 0;
+      c.save(); c.globalAlpha = a; c.translate(0, (1 - a) * 30 * u);
+      uiCard(c, x, y, cw, ch, state, 6 * u);
+      const is = wide ? 34 * u : 26 * u, ix = x + 8 * u + is / 2, iy = wide ? y + ch / 2 : y + 8 * u + is / 2;
+      c.fillStyle = sel ? UI_INK : T.main; slant(c, ix - is / 2, iy - is / 2, is, is, 4 * u); c.fill();
       if (playing) { // a little dancing equalizer
-        for (let k = 0; k < 5; k++) {
-          const h = (8 + 16 * Math.abs(Math.sin(S.now * (3 + k * 1.3) + k * 1.7))) * u;
-          c.fillStyle = k % 2 ? UI_WHITE : T.main; c.fillRect(ix - 15 * u + k * 6.5 * u, iy + 13 * u - h, 4.5 * u, h);
+        for (let k = 0; k < 4; k++) {
+          const h = (is * 0.18 + is * 0.4 * Math.abs(Math.sin(S.now * (3 + k * 1.3) + k * 1.7)));
+          c.fillStyle = k % 2 ? UI_WHITE : T.main; c.fillRect(ix - is * 0.32 + k * is * 0.17, iy + is * 0.3 - h, is * 0.12, h);
         }
-      } else if (open) headText(c, '♪', ix, iy + 1 * u, 30 * u, { align: 'center', color: sel ? T.main : UI_INK });
-      else uiLock(c, ix, iy, 11 * u);
-      const tx = x + 88 * u;
-      headText(c, it.name.toUpperCase(), tx, y + 24 * u, 19 * u, { color: ink, spacing: 0.5 * u });
-      text(c, it.desc, tx, y + 45 * u, 11 * u, { align: 'left', font: F_UI, weight: 500, color: soft });
-      status(playing ? 'NOW PLAYING' : sel ? 'SELECTED · MUSIC IS OFF' : open ? 'TAP TO PLAY' : `${it.stars} STARS TO UNLOCK · YOU HAVE ${have}`, tx, y + 65 * u, state, sel || open);
+      } else if (open) headText(c, '♪', ix, iy + 1 * u, is * 0.6, { align: 'center', color: sel ? T.main : UI_INK });
+      else uiLock(c, ix, iy, is * 0.38);
+      const nm = it.name.toUpperCase();
+      if (wide) {
+        const tx = x + 16 * u + is;
+        headText(c, nm, tx, y + 19 * u, 16 * u, { color: ink, spacing: 0.5 * u });
+        status(playing ? 'NOW PLAYING · FREE' : sel ? 'SELECTED · MUSIC IS OFF' : 'TAP TO PLAY · FREE', tx, y + 37 * u, state, true);
+      } else {
+        text(c, MOOD[it.mood], x + 14 * u + is, iy, 8.5 * u, { align: 'left', font: F_UI, weight: 800, color: soft, spacing: 0.8 * u });
+        const fs = Math.min(12 * u, (cw - 12 * u) / (nm.length * 0.6));
+        headText(c, nm, x + 7 * u, y + is + 24 * u, fs, { color: ink, spacing: 0.3 * u });
+        status(playing ? 'NOW PLAYING' : sel ? 'MUSIC IS OFF' : open ? 'TAP TO PLAY' : `★ ${have} / ${it.stars}`, x + 7 * u, y + is + 41 * u, state, sel || open);
+      }
       c.restore();
       S.buttons.push({ id: 'track_' + it.id, r: [x, y, cw, ch], fn: () => {
-        if (!open) { St.pop = { text: `Collect ${it.stars} stars to unlock ${it.name}.`, t0: S.now }; sfx('nope', 0.6); return; }
+        if (!open) { St.pop = { text: `Earn ${it.stars} stars in the ${gameName(it.game)} lessons to unlock ${it.name}. You have ${have}.`, t0: S.now }; sfx('nope', 0.6); return; }
         if (playing) return;
         SAVE.track = it.id; SAVE.music = true; saveNow(); audioUnlock(); musicApply(); sfx('click');
         St.pop = { text: `Now playing: ${it.name}`, t0: S.now, good: true };
       } });
+    };
+    card(items.find(m => !m.game), 14 * u, y0, W - 28 * u, 48 * u, true);
+    const gap = 7 * u, cw = (W - 28 * u - 2 * gap) / 3, ch = 82 * u, rowH = ch + 22 * u, r0 = y0 + 58 * u;
+    games.forEach((g, row) => {
+      const ry = r0 + row * rowH;
+      headText(c, `${GAME_NAME[g]} · ★ ${gameStars(g, lessons)}${g === here ? ' · THIS GAME' : ''}`, 16 * u, ry + 7 * u, 11 * u, { color: g === here ? T.main : UI_WHITE, spacing: 1.2 * u });
+      items.filter(m => m.game === g).forEach((it, j) => card(it, 14 * u + j * (cw + gap), ry + 16 * u, cw, ch, false));
     });
-    const by = y0 + items.length * (ch + 10 * u) + 10 * u;
+    const by = r0 + games.length * rowH + 4 * u;
     uiButton(c, 'music_toggle', [40 * u, by, 190 * u, 44 * u], SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', 19 * u, { hot: SAVE.music, align: 'center' }, () => {
       SAVE.music = !SAVE.music; saveNow(); audioUnlock(); musicApply(); sfx('click');
     });
-    uiTag(c, 'EARN STARS IN THE CAMPAIGN TO UNLOCK MORE TRACKS', 30 * u, by + 70 * u, 9.5 * u, { ang: -0.03 });
+    uiTag(c, "EARN STARS IN A GAME'S LESSONS TO WIN ITS TRACKS · THEY PLAY EVERYWHERE", 18 * u, by + 62 * u, 8.5 * u, { ang: -0.03 });
   }
   uiPop(c, St.pop);
 }
@@ -2217,6 +2240,11 @@ function drawLessonDone(c) {
     const slips = Ls.run.slips;
     headText(c, Ls.run.def.done || Ls.run.def.title.toUpperCase() + ' LEARNED', W / 2, cy + 132 * u, 17 * u, { align: 'center', ang: -0.03, color: T.main, spacing: 1.5 * u });
     text(c, slips ? `${slips} slip${slips > 1 ? 's' : ''} (${Ls.run.kind === 'game' ? (Ls.run.step.par ? 'undos, or over par' : 'hints and undos') : 'wrong moves, hints, long ways round'}). Replay for more stars.` : 'Flawless: not a single slip!', W / 2, cy + 154 * u, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.75)' });
+    c.globalAlpha = 1;
+  }
+  if (d.track && t > 3.2) { // a new track won: a tag that slams in above the word
+    c.globalAlpha = ease((t - 3.2) / 0.3);
+    uiTag(c, `♪ NEW TRACK WON: ${d.track.name.toUpperCase()}`, W / 2, cy - 96 * u, 11 * u, { align: 'center', ang: -0.05, bg: T.main, color: UI_INK });
     c.globalAlpha = 1;
   }
   if (t > 2.6) {

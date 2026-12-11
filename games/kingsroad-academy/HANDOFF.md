@@ -42,6 +42,9 @@ Read `/CLAUDE.md` (the rules for every step), then `README.md` here (design, fil
 - Lessons are the priority for games the owner doesn't know (they're a chess beginner).
 - Piece styles (owner's call, Dec 11): 15 in one shared list, 3 free, 3 to win in each game, each usable in every
   game; each game keeps its own pick. Pupil wins nothing.
+- Music (owner's call, Dec 11): Study Hall free, then 3 tracks per game (jazzy, upbeat, from the game's culture)
+  won with that game's own lesson stars, 6 / 18 / 30 of 60; every track plays everywhere (one global `track`).
+  The nine new tracks were balanced by measurement only; nobody has listened to them yet.
 - Android's back button (owner's yes, Dec 11): `@capacitor/app` plus `goBack()` in art.js; back closes a panel or
   goes up a screen, and leaves the app only from the bare title. Esc does the same on a computer.
 

@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { OfflineCtx, liveContext } = require('./webaudio-lite');
 
 /** An object that accepts any property, call or `new` and returns more of itself (Web Audio, gradients...). */
 function anything(name = 'any') {
@@ -95,6 +96,19 @@ function makePage({ width, height, deviceScaleFactor }) {
   let skew = 0, lastTs = 0;
   const clock = () => performance.now() + skew;
   let rafs = [], listeners = {}, docListeners = {}, gameCanvas = null, ctxObj = null;
+  // page timers run on the page's clock: they fire as frames move time on (so a 600 ms timer fires after a
+  // 600 ms wait, as it would in a browser)
+  let timers = [], timerId = 0;
+  const addTimer = (fn, ms, every, args) => { const id = ++timerId; timers.push({ id, at: clock() + Math.max(0, +ms || 0), fn, every: every ? Math.max(1, +ms || 0) : 0, args }); return id; };
+  const dropTimer = id => { timers = timers.filter(t => t.id !== id); };
+  const runTimers = () => {
+    for (let guard = 0; guard < 1000; guard++) {
+      const now = clock(), due = timers.filter(t => t.at <= now).sort((a, b) => a.at - b.at)[0];
+      if (!due) return;
+      if (due.every) due.at += due.every * Math.max(1, Math.ceil((now - due.at) / due.every)); else dropTimer(due.id);
+      try { typeof due.fn === 'function' ? due.fn(...(due.args || [])) : null; } catch (e) { report(e); }
+    }
+  };
   const report = e => { const msg = e && e.message ? e.message : String(e); errs.push(msg); for (const f of handlers.pageerror) f({ message: msg, stack: e && e.stack }); };
   const localStorage = {
     getItem: k => (storage.has(k) ? storage.get(k) : null),
@@ -107,7 +121,7 @@ function makePage({ width, height, deviceScaleFactor }) {
   const session = new Map(), sessionStorage = { getItem: k => (session.has(k) ? session.get(k) : null), setItem: (k, v) => session.set(k, String(v)), removeItem: k => session.delete(k), clear: () => session.clear() };
   /** A brand new page (like loading the URL in a browser): fresh globals, same localStorage. */
   function fresh(hash) {
-    rafs = []; listeners = {}; docListeners = {};
+    rafs = []; listeners = {}; docListeners = {}; timers = [];
     gameCanvas = new FakeCanvas(width * deviceScaleFactor, height * deviceScaleFactor);
     gameCanvas.cssW = width; gameCanvas.cssH = height;
     const document = {
@@ -127,7 +141,7 @@ function makePage({ width, height, deviceScaleFactor }) {
       addEventListener(k, f) { (listeners[k] = listeners[k] || []).push(f); },
       removeEventListener() {},
       dispatchEvent(e) { (listeners[e.type] || []).forEach(f => f(e)); return true; },
-      AudioContext: function () { return anything('AudioContext'); },
+      AudioContext: function () { return liveContext(clock); },
       location,
     };
     const ctx = {
@@ -136,9 +150,10 @@ function makePage({ width, height, deviceScaleFactor }) {
       performance: { now: clock },
       requestAnimationFrame: f => { rafs.push(f); return rafs.length; },
       cancelAnimationFrame: () => {},
-      setTimeout, clearTimeout, setInterval, clearInterval,
+      setTimeout: (fn, ms, ...a) => addTimer(fn, ms, false, a), clearTimeout: dropTimer,
+      setInterval: (fn, ms, ...a) => addTimer(fn, ms, true, a), clearInterval: dropTimer,
       getComputedStyle: () => ({ getPropertyValue: () => '0px' }),
-      OfflineAudioContext: function () { return anything('OfflineAudioContext'); },
+      OfflineAudioContext: function (ch, len, rate) { return new OfflineCtx(ch, len, rate); },
       Path2D: function () { return { moveTo() {}, lineTo() {}, arc() {}, arcTo() {}, closePath() {}, rect() {}, bezierCurveTo() {}, quadraticCurveTo() {}, ellipse() {}, addPath() {}, roundRect() {} }; },
       Image: function () { return Object.assign(new FakeCanvas(0, 0), { complete: false }); },
       DOMException, Math, JSON, Date, Promise, Map, Set, WeakMap, Array, Object, String, Number, Boolean, Symbol, Error, TypeError, RangeError,
@@ -154,6 +169,7 @@ function makePage({ width, height, deviceScaleFactor }) {
       const want = lastTs + 1000 / 60;
       if (clock() < want) skew += want - clock();
       lastTs = clock();
+      runTimers();
       const list = rafs.splice(0);
       for (const f of list) { try { f(lastTs); } catch (e) { report(e); } }
     }
