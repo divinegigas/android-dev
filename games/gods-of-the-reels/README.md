@@ -36,7 +36,11 @@ synthesized in code.
 8. **Table twists**, one table at a time (the owner's picks): Temple of Ra = the Cursed Sarcophagus ← **done**;
    Olympus = Gods' Favour (pick a god's gift before each spin) ← **done**; Asgard = Frozen Reels ← **done**; Palace of Four Kings =
    the Four Kings (a King locks each corner reel) ← **done** (Lucky 8s dropped by the owner); Sakura Shrine =
-   the Blossom Tree (grows with your matches, blooms into a petal storm) ← **done (this step)**.
+   the Blossom Tree (grows with your matches, blooms into a petal storm) ← **done**.
+9. **Cleanup**: the SPECIALS test button is gone (the bottom row is now NEW GAME, PAYS, MUSIC, SOUND, BUZZ,
+   ‹ TABLES), and a test switch opens every table for playtesting ← **done (this step)**.
+10. Next: the secret Atlantis table (hidden until every table has a best of 100,000), then the Persona / DMC
+    style UI restyle.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -131,6 +135,10 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - Locked cards show a padlock, what to score and where, and a progress bar of your best so far (e.g. 12,000 / 20,000).
   Tapping a locked card shakes it. Open cards show your best and what score opens the next table.
 - **‹ TABLES** (bottom row in the game) goes back to the table screen; the game is saved.
+- **Test switch (for playtesting):** `TEST_ALL_TABLES` near `UNLOCKS` in `www/game.js`. While it is `true`, every
+  table is open from the start and the table screen shows **TEST MODE · ALL TABLES OPEN** in the corner. To bring
+  the normal unlock scores back, change that one word to `false`. Best scores keep counting either way, so the
+  locks fall back exactly where your real scores put them.
 - Balance (simulated, random play): 47% of games reach 20,000, 35% reach 30,000, 26% reach 40,000 and 18% reach 50,000.
 - The table screen lists all five as compact cards (WILD symbol, symbol strip, best score, PLAY; locked ones show progress).
 

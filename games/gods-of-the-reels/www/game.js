@@ -1034,7 +1034,14 @@ class Game {
 const TABLE_IDS = ['egypt', 'olympus', 'asgard', 'china', 'japan'];
 const UNLOCKS = { olympus: { after: 'egypt', score: 20000 }, asgard: { after: 'olympus', score: 30000 },
   china: { after: 'asgard', score: 40000 }, japan: { after: 'china', score: 50000 } };
-function tableUnlocked(id, bests) { const u = UNLOCKS[id]; return !u || (bests[u.after] || 0) >= u.score; }
+// TESTING SWITCH: while this is true, every table is open without scoring for it (and the table screen says
+// TEST MODE). Set it to false to bring back the normal unlock scores. Nothing else changes, and your best
+// scores keep counting either way, so turning it off later puts every lock back exactly where it belongs.
+const TEST_ALL_TABLES = true;
+function tableUnlocked(id, bests, testAll = TEST_ALL_TABLES) {
+  if (testAll) return true;
+  const u = UNLOCKS[id]; return !u || (bests[u.after] || 0) >= u.score;
+}
 /** The tables a new best score of `score` on table `id` unlocks (that weren't open before). */
 function newlyUnlocked(id, oldBest, score) {
   return TABLE_IDS.filter(t => UNLOCKS[t] && UNLOCKS[t].after === id && oldBest < UNLOCKS[t].score && score >= UNLOCKS[t].score);
@@ -1053,5 +1060,5 @@ function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { CFG, W, H, N, REEL_W, REEL_H, REELS_X, REELS_Y, NREELS, REEL_CELLS, NREG, NSYM, WILD, SCATTER, SP_NONE, POWER, ORB, CROSS, SP_NAMES,
     cx, cy, at, reelOf, adjacent, around, mulberry32, pickWeighted, fits, Board, Game, SAVE, saveNow,
-    TABLE_IDS, UNLOCKS, tableUnlocked, newlyUnlocked };
+    TABLE_IDS, UNLOCKS, TEST_ALL_TABLES, tableUnlocked, newlyUnlocked };
 }
