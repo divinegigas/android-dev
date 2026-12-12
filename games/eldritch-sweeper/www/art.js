@@ -1335,6 +1335,48 @@ function nextLevel() {
   startLevel(n + 1);
 }
 function restartLevel() { if (S.run.lv.free) startFree(S.free); else startLevel(S.run.lv.n); }
+// Try Again: the screen goes dark, one eye snaps open, looks at you, shuts, and the new board fades in.
+const WAKE = { open: 0.12, wide: 0.3, shut: 0.62, shutEnd: 0.74, go: 0.78, end: 1.15 };
+function tryAgain() {
+  if (S.wake) return;
+  S.wake = { t0: S.now, go: false };
+  later(WAKE.open, () => sfx('heart', 0.55));
+}
+function updateWake() {
+  const W = S.wake; if (!W) return;
+  const k = S.now - W.t0;
+  if (!W.go && k >= WAKE.go) { W.go = true; restartLevel(); }
+  if (k >= WAKE.end) S.wake = null;
+}
+function drawWake(c) {
+  const W = S.wake; if (!W) return;
+  const k = S.now - W.t0;
+  const dark = k < WAKE.go ? 1 : 1 - ease((k - WAKE.go) / (WAKE.end - WAKE.go));
+  c.fillStyle = `rgba(0,0,0,${dark})`; c.fillRect(0, 0, L.W, L.H);
+  const open = k < WAKE.open ? 0 : k < WAKE.wide ? ease((k - WAKE.open) / (WAKE.wide - WAKE.open))
+    : k < WAKE.shut ? 1 : 1 - clamp((k - WAKE.shut) / (WAKE.shutEnd - WAKE.shut), 0, 1);
+  if (open <= 0.01) return;
+  const cx = L.W / 2, cy = L.H * 0.45, ew = 120 * u, eh = 52 * u * open, dart = k > 0.4 ? Math.sin((k - 0.4) * 22) * 10 * u * Math.min(1, (k - 0.4) * 6) : 0;
+  c.save(); c.translate(cx, cy);
+  c.fillStyle = radial(c, 0, 0, 0, ew * 1.6, [`rgba(216,232,144,${0.18 * open})`, 'rgba(216,232,144,0)']);
+  c.fillRect(-ew * 1.6, -ew * 1.6, ew * 3.2, ew * 3.2);
+  const lid = new Path2D();
+  lid.moveTo(-ew, 0); lid.quadraticCurveTo(0, -eh * 1.5, ew, 0); lid.quadraticCurveTo(0, eh * 1.5, -ew, 0); lid.closePath();
+  c.save(); c.clip(lid);
+  c.fillStyle = radial(c, 0, 0, 0, ew, ['#d8d0a0', '#a89a68', '#3a2a14']); c.fillRect(-ew, -eh * 1.5, ew * 2, eh * 3);
+  c.strokeStyle = 'rgba(150,20,24,0.7)'; c.lineWidth = 1.4 * u; // veins creeping in from the corners
+  for (let v = 0; v < 6; v++) { const sd = v < 3 ? -1 : 1, a = (v % 3 - 1) * 0.5; c.beginPath(); c.moveTo(sd * ew, a * 6 * u); c.quadraticCurveTo(sd * ew * 0.75, a * 22 * u, sd * ew * 0.55, a * 14 * u + Math.sin(v * 3) * 6 * u); c.stroke(); }
+  const ir = 34 * u;
+  c.fillStyle = radial(c, dart, 0, 0, ir, ['#f4ffb0', PAL.sick, '#4a5a10', '#101800']);
+  c.beginPath(); c.arc(dart, 0, ir, 0, TAU); c.fill();
+  const slit = ir * (0.42 - 0.26 * clamp((k - WAKE.wide) / 0.15, 0, 1)); // the pupil narrows as it finds you
+  c.fillStyle = '#000'; c.beginPath(); c.ellipse(dart, 0, slit, ir * 0.88, 0, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,255,240,0.7)'; c.beginPath(); c.arc(dart - ir * 0.35, -ir * 0.35, 4 * u, 0, TAU); c.fill();
+  c.restore();
+  c.strokeStyle = '#1a0a06'; c.lineWidth = 4 * u; c.stroke(lid);
+  c.restore();
+}
+
 function toTitle() {
   clearScreenFx(); S.screen = 'title'; S.overlay = null; S.run = null; layoutBoard(); droneLevel(0.11); }
 function continueCampaign() { startLevel(clamp(SAVE.level, 1, CFG.playableLevels)); }
@@ -2467,6 +2509,7 @@ function newCampaign() {
 function update(dt) {
   S.now += dt;
   for (let k = LATER.length - 1; k >= 0; k--) if (LATER[k].t <= S.now) LATER.splice(k, 1)[0].fn();
+  updateWake();
   updateFx(dt);
   for (const f of FOG) f.x += f.v * dt;
   while (S.chimes.length && S.chimes[0].t <= S.now) { const ch = S.chimes.shift(); sfx('rune', ch.g, ch.rate); }
@@ -2542,6 +2585,7 @@ function draw() {
   drawParticles(c);
   drawPopups(c);
   if (FX.flash > 0) { c.fillStyle = rgba(FX.flashColor, FX.flash * 0.45); c.fillRect(0, 0, L.W, L.H); }
+  drawWake(c);
 }
 
 // ---------------------------------------------------------------- title
@@ -3478,7 +3522,7 @@ function drawLost(c) {
   c.globalAlpha = 1;
   if (t > LOST.buttons) {
     const bw = 250 * u;
-    button(c, 'retry', [cx - bw / 2, Y(470), bw, 58 * u], 'TRY AGAIN', 22 * u, { hot: true, sub: S.run.lv.practice ? 'a new practice board' : S.run.lv.free ? freeSummary(S.free) : 'level ' + ROMAN[S.run.lv.n] + ', a new board' }, restartLevel);
+    button(c, 'retry', [cx - bw / 2, Y(470), bw, 58 * u], 'TRY AGAIN', 22 * u, { hot: true, sub: S.run.lv.practice ? 'a new practice board' : S.run.lv.free ? freeSummary(S.free) : 'level ' + ROMAN[S.run.lv.n] + ', a new board' }, tryAgain);
     if (S.run.lv.free) { button(c, 'lmenu', [cx - bw / 2, Y(544), bw / 2 - 4 * u, 46 * u], 'SETTINGS', 14 * u, {}, openFreeSetup); button(c, 'lmenu2', [cx + 4 * u, Y(544), bw / 2 - 4 * u, 46 * u], 'MENU', 14 * u, {}, toTitle); }
     else button(c, 'lmenu', [cx - bw / 2, Y(544), bw, 46 * u], 'MAIN MENU', 15 * u, {}, toTitle);
   }
@@ -3547,6 +3591,7 @@ const pt = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.l
 
 function onDown(x, y) {
   audioUnlock();
+  if (S.wake) return; // the eye is open: wait
   const T = S.touch;
   T.x = T.downX = x; T.y = T.downY = y; T.down = true;
   S.press = null; S.panning = false;

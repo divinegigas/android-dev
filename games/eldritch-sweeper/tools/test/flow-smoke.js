@@ -63,7 +63,7 @@ const path = require('path');
   console.log('lost', JSON.stringify(lost));
 
   // pause menu, back to title (now with progress), and the reset confirm
-  await E(() => ELDRITCH.tapButton('retry')); await step(40); await E(() => ELDRITCH.tapButton('intro')); await step(140);
+  await E(() => ELDRITCH.tapButton('retry')); await step(80); await E(() => ELDRITCH.tapButton('intro')); await step(140);
   await E(() => ELDRITCH.tapButton('menu')); await step(10); await shot('12_menu');
   await E(() => ELDRITCH.tapButton('mtitle')); await step(10); await shot('13_title_progress');
   await E(() => ELDRITCH.tapButton('new')); await step(10); await shot('14_confirm');
