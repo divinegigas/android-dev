@@ -5,14 +5,18 @@ board too) and **Gliński's hex chess**. Each gets a 20-lesson campaign in three
 with four levels. It's built one stage at a time on a shared core that every variant plugs into. Classic Wood is
 the default look; Cartoony and 90s CGI skins unlock through the campaign.
 
-- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` as `index.html` with `files` mapping every script from `www/`: `game.js`, `chess.js`, `shogi.js`, `ai.js`, `lessons-chess.js`, `lessons-shogi.js`, `audio.js`, `music.js`, `ui.js`, `art-shogi.js`, `art.js`, plus `tafl.js`, `lessons-tafl.js`, `art-tafl.js`, `glinski.js`, `lessons-glinski.js`, `art-hex.js`; read it first in a new session, then publish with its `url`)
+- **Web playtest link:** https://claude.ai/artifact/FNnPKF9jMcx4oPQrjobx5n (publish `artifact.html` as `index.html` with `files` mapping every script from `www/`: `game.js`, `chess.js`, `shogi.js`, `ai.js`, `lessons-chess.js`, `lessons-shogi.js`, `audio.js`, `music.js`, `ui.js`, `art-shogi.js`, `art.js`, plus `tafl.js`, `lessons-tafl.js`, `art-tafl.js`, `glinski.js`, `lessons-glinski.js`, `art-hex.js`, `net.js`, `art-lan.js`; read it first in a new session, then publish with its `url`)
 - **Phone app:** GitHub → Releases → **Kingsroad Academy (latest build)** → `kingsroad-academy.apk` (built only when asked)
 - App id `com.divinegigas.kingsroad`, save key `kingsroad.v1`.
 
 ## Decisions (from the build brief's open questions)
 - **Engine:** the repo's recipe (plain JavaScript on a canvas, wrapped by Capacitor), not Godot. Same playtest link
-  and APK workflow as the other games. LAN play (Stage 8) needs a small native plugin for the local network, so it
-  waits until the plugin is chosen (see Build stages).
+  and APK workflow as the other games. LAN play has its own small native plugin (`KingsroadLanPlugin`, our code,
+  no npm package): see LAN play below.
+- **LAN play (owner's call, Dec 11):** local network only, two phones on the same wifi (a phone's hotspot counts).
+  A nickname first; one player hosts and the other finds the game on the wifi by itself, with typing the host's
+  address as the fallback. Everyone you play is saved as a friend by a lasting player id plus their nickname (not by
+  address, since home addresses change), and friends on the same wifi show up to invite.
 - **Lessons:** the Tier 1 basics count inside the 20 lessons (6 basics + 9 guided puzzles + 5 challenges).
 - **Hnefatafl:** Copenhagen 11×11, plus a 7×7 Brandubh board for quick games.
 - **Cosmetics** unlock through campaign progress only, chosen separately in the STYLE menu (mix and match):
@@ -72,9 +76,8 @@ the default look; Cartoony and 90s CGI skins unlock through the campaign.
    and Tier 3 (lessons 16–20), every puzzle checked by the engine ✔.
 7. Skins and unlocks ✔: every game has its boards (one per tier), three piece styles to win (usable in every game) and the
    shared music; `rules-test.js` checks that every prize in every game can be won and every campaign is full.
-8. The first APK ← *now*: ready to build (the build runs the rules tests and the puzzle checker first). **LAN
-   multiplayer** is not started: a browser page can't open network sockets, so it needs a Capacitor plugin for
-   local-network play (choosing and adding one is the next decision).
+8. LAN multiplayer ✔ (see LAN play below), then the first APK ← *now*: ready to build when the owner asks (the
+   build runs the rules tests and the puzzle checker first). Nobody has tried LAN play on real phones yet.
 
 ## Try it on a computer
 Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo, `F` flip the board, `Esc` menu.
@@ -217,6 +220,13 @@ Open `www/index.html` in a browser. Tap or drag pieces. Keys in a game: `Z` undo
 - `tools/test/back-smoke.js <folder>`: Android's back button (a stand-in for `@capacitor/app`) and Esc: back on the
   bare title leaves the app; elsewhere it closes a panel or goes up a screen (style, map card, move list, a game
   saved on the way out, a lesson back to its map).
+- `tools/test/lan-smoke.js <folder>`: LAN play with two copies of the game on one machine (and a third, and a
+  web copy with no network), each with a real network transport (`tools/test/lan-node.js`): nickname, finding a
+  hosted game, moves both ways, checkmate on both, rematch with sides swapped, friends by id, a renamed friend,
+  invite and NO THANKS, join by address, a game already started, leaving, back, shogi and Brandubh with a side
+  picked. Needs `use-nodom.js` (it gives each copy its sockets).
+- `tools/test/LanCoreCheck.java`: the Android plugin's sockets (`LanCore.java`) on a computer: two cores find each
+  other by broadcast, connect and talk (`javac` and `java` lines at its top; no Android needed).
 - `tools/test/music-smoke.js <folder>`: renders each track offline for a full cycle (loudness per section, peaks,
   no clipping, energy in low/mid/high, writes WAVs), then live: starts on the first tap, the toggles, locked tracks
   and their message, each game's stars opening only its own tracks, the row order and fit, ducking. Set
@@ -397,6 +407,26 @@ hexagons). Being rolled out screen by screen:
   rays with confetti, sparks and a fanfare. Draws (stalemate, threefold repetition, fifty-move rule, insufficient
   material) get a calmer silver show. SEE THE BOARD hides the show to look at the final position.
 - **Saving:** the game in progress is saved after every move; CONTINUE GAME on the title screen picks it up.
+
+### LAN play
+- **LAN PLAY** in each game's menu. The first time it asks for a nickname (letters and numbers, up to 12; CHANGE in
+  the lobby). Each copy of the game also makes a lasting player id once and keeps it in its save.
+- **HOST A GAME** opens a game for others on the same wifi (or hotspot). While waiting you pick your side (or
+  RANDOM, decided when someone joins) and, in Hnefatafl, the board (11 × 11 or 7 × 7). The card shows this
+  device's address for anyone who has to type it.
+- **GAMES ON THIS WIFI** lists everyone hosting, found by themselves (JOIN). **FRIENDS** lists everyone you've
+  played, the ones on this wifi first: INVITE (which opens your game and asks them; they see PLAY or NO THANKS)
+  or JOIN when they're hosting. A friend who changes their name keeps their place. **JOIN BY ADDRESS** is the
+  fallback (`192.168.1.20`, or with a port, `192.168.1.20:47822`).
+- In the game: you sit on your side, you can only move on your turn, there's no UNDO, and LEAVE (tap twice)
+  goes back to the lobby. The other player leaving or dropping off shows on screen. After the game, REMATCH
+  when both ask starts a new one with the sides swapped. LAN games aren't saved to continue later.
+- How it works (`www/net.js`): every copy in the lobby broadcasts "here I am" once a second on UDP port 47820; the
+  host listens on TCP 47821 (or the next free port up to 47830); messages are lines of JSON; after each move a
+  player sends the whole move list and the other applies what it hasn't got, checking every move is legal. On
+  Android the sockets are in `KingsroadLanPlugin.java` / `LanCore.java` (it holds a wifi multicast lock while the
+  lobby is open, which many phones need to hear broadcasts); a computer build can pass the same shape as
+  `window.kingsroadLan` (`tools/test/lan-node.js` is one). The web version has neither and says LAN needs the app.
 
 ### Shogi (pass & play)
 - Sente moves first from the bottom; Gote sits at the top and its pieces point down. Each player's plate is their

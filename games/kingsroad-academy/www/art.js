@@ -756,12 +756,16 @@ function button(c, id, r, label, size, opts, onTap) {
 
 // ================================================================== game flow
 const isAI = () => S.session && S.session.mode === 'ai';
+/** Two phones on one wifi (art-lan.js): meta.me is my side, meta.opp the other player. */
+const isLan = () => S.session && S.session.mode === 'lan';
+/** My side when I'm playing someone (the computer or a LAN player), else -1. */
+const youSide = () => (isAI() ? S.session.meta.human : isLan() ? S.session.meta.me : -1);
 const aiSide = () => 1 - S.session.meta.human;
 const aiLevel = () => CFG.aiLevels[clamp(S.session.meta.level | 0, 0, CFG.aiLevels.length - 1)];
 /** Whose turn it is to touch the board: everyone's in pass & play, only yours against the computer. */
-const humanTurn = () => !isAI() || S.session.turn === S.session.meta.human;
+const humanTurn = () => (isLan() ? S.session.turn === S.session.meta.me && !S.lanGone : !isAI() || S.session.turn === S.session.meta.human);
 /** Names on the plates and in the result: WHITE / BLACK, or YOU / COMPUTER. */
-const sideName = side => isAI() ? (side === S.session.meta.human ? 'YOU' : 'COMPUTER') : sideNames()[side];
+const sideName = side => isAI() ? (side === S.session.meta.human ? 'YOU' : 'COMPUTER') : isLan() ? (side === S.session.meta.me ? 'YOU' : lanOpp()) : sideNames()[side];
 
 function startGame(session) {
   S.session = session || new Session('chess', null, 'pass');
@@ -770,12 +774,13 @@ function startGame(session) {
   S.screen = 'game'; S.setup = null; S.pick = null; S.ai = null; S.review = null; S.list = null; S.lesson = null;
   S.sel = -1; S.targets = []; S.drag = null; S.anims = []; S.fades = []; S.promo = null; S.over = null; S.fx = []; S.toast = null;
   // (against the computer you sit on your side; Hnefatafl looks the same from both, so it stays put)
-  S.orient = isAI() ? (isTaflId(S.session.variant) ? 0 : S.session.meta.human) : SAVE.autoFlip ? S.session.turn : 0; S.flip = null; S.autoFlipAt = 0;
+  S.orient = youSide() >= 0 ? (isTaflId(S.session.variant) ? 0 : youSide()) : SAVE.autoFlip ? S.session.turn : 0; S.flip = null; S.autoFlipAt = 0;
   if (S.session.result) beginOver(true);
   else maybeStartAI();
 }
 function toTitle() {
-  if (S.session && !S.lesson && S.screen === 'game') storeGame(S.slot, S.session);
+  if (S.session && !S.lesson && S.screen === 'game' && !isLan()) storeGame(S.slot, S.session);
+  if (S.lan) { lanAskClose(); lanStop(); S.lan = null; }
   if (isTafl()) useVariant('chess'); // the title screen draws with chess pieces
   S.screen = 'title'; S.over = null; S.promo = null; S.ai = null; S.lesson = null;
   S.car.enterT0 = S.now; S.car.drag = null;
@@ -783,6 +788,7 @@ function toTitle() {
 /** A fresh game with the same settings as the current one (pass & play, or the same computer level and side). */
 function newGame() {
   const old = S.session;
+  if (old && old.mode === 'lan') { lanAskAgain(); return; }
   if (old && old.mode === 'ai') { startAIGame(old.meta.level, old.meta.pick, old.variant); return; }
   startPass(old ? old.variant : 'chess');
 }
@@ -915,7 +921,7 @@ function commitMove(m, dropPx) {
     return;
   }
   if (S.lesson) { if (!S.lesson.replying) lessonMoved(m, s.moves[s.moves.length - 1]); return; }
-  storeGame(S.slot, s);
+  if (s.mode === 'lan') lanMoved(s); else storeGame(S.slot, s);
   if (s.result) beginOver(false);
   else if (SAVE.autoFlip && s.mode === 'pass') S.autoFlipAt = S.now + CFG.autoFlipDelay + dur;
   maybeStartAI();
@@ -923,7 +929,7 @@ function commitMove(m, dropPx) {
 
 function undoMove() {
   const s = S.session;
-  if (!s || !s.moves.length || (S.lesson && S.lesson.run.kind !== 'game')) { sfx('nope'); return; }
+  if (!s || !s.moves.length || s.mode === 'lan' || (S.lesson && S.lesson.run.kind !== 'game')) { sfx('nope'); return; }
   if (S.lesson) { S.lesson.run.slips++; S.lesson.hint = null; }
   // against the computer: stop its thinking and take back to your own turn (your move and its reply)
   S.ai = null; S.review = null; S.list = null;
@@ -1579,7 +1585,7 @@ function beginOver(instant) {
   const r = S.session.result;
   S.over = {
     r, t0: S.now + (instant ? -5 : CFG.overDelay), shown: true, played: instant,
-    lost: isAI() && r.winner !== null && r.winner !== S.session.meta.human,
+    lost: youSide() >= 0 && r.winner !== null && r.winner !== youSide(),
     king: S.session.pos.kings[r.winner === null ? 0 : 1 - r.winner],
   };
   // a first win against a computer level wins its piece set
@@ -1656,6 +1662,7 @@ function draw() {
   if (S.screen === 'title') { drawTitle(ctx); if (S.setup) drawSetup(ctx); if (S.pick) drawPick(ctx); }
   else if (S.screen === 'map') drawMap(ctx);
   else if (S.screen === 'style') drawStyle(ctx);
+  else if (S.screen === 'lan') drawLan(ctx);
   else { ctx.drawImage(playLayer(uiTheme().id), 0, 0); drawGame(ctx); }
   drawFx(ctx);
 }
@@ -1734,10 +1741,11 @@ function drawTitle(c) {
 
   // the menu: a staircase of slanted bars, leaning right
   let y = top + 372 * u, i = 0;
-  const bw = 262 * u, bh = 48 * u, x0 = 18 * u, stepX = 14 * u;
+  const bw = 262 * u, x0 = 18 * u, stepX = 14 * u;
+  let bh = 48 * u, gapY = 8 * u; // (six bars, with CONTINUE, sit a little closer)
   const item = (id, label, sub, fn, hot) => {
-    uiButton(c, id, [x0 + i * stepX, y, bw, bh], label, 21 * u, { sub, hot, enter: enter(0.05 + i * 0.05) }, fn);
-    y += bh + 8 * u; i++;
+    uiButton(c, id, [x0 + i * stepX, y, bw, bh], label, (bh < 46 * u ? 20 : 21) * u, { sub, hot, enter: enter(0.05 + i * 0.05) }, fn);
+    y += bh + gapY; i++;
   };
   if (T.ready) {
     // the saved game of THIS game (chess or shogi), the last one played first
@@ -1745,6 +1753,7 @@ function drawTitle(c) {
     const mine = Object.keys(SAVE.games).filter(k2 => SAVE.games[k2] && fam(k2) === T.id);
     const slot = mine.includes(SAVE.lastSlot) ? SAVE.lastSlot : mine[0];
     const saved = slot && SAVE.games[slot];
+    if (saved) { bh = 42 * u; gapY = 6 * u; }
     const cst = campaignState('chess', SAVE.lessons), cur = cst.current >= 0 ? LESSONS.chess[cst.current] : null;
     if (saved) {
       const lvName = saved.mode === 'ai' ? (CFG.aiLevels[saved.meta && saved.meta.level] || CFG.aiLevels[0]).name.toUpperCase() : '';
@@ -1759,23 +1768,27 @@ function drawTitle(c) {
       item('camp', 'CAMPAIGN', `★ ${mapStarTotal(tst)} / ${CAMPAIGN.size * 3}${tcur ? ` · NEXT: ${tcur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'tafl'), !saved);
       item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE STYLES', () => { S.setup = { t0: S.now, level: SAVE.taflAiLevel, side: SAVE.taflAiSide, board: SAVE.taflAiBoard, vid: 'tafl' }; sfx('click'); });
       item('pass', 'PASS & PLAY', 'TWO PLAYERS · CHOOSE 11 × 11 OR 7 × 7', () => openPick('tafl'));
+      item('lan', 'LAN PLAY', 'TWO PHONES ON THE SAME WIFI', () => openLan('tafl'));
       item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', () => openStyle('tafl'));
     } else if (T.id === 'hex') {
       const hst = campaignState('glinski', SAVE.lessons), hcur = hst.current >= 0 ? LESSONS.glinski[hst.current] : null;
       item('camp', 'CAMPAIGN', `★ ${mapStarTotal(hst)} / ${CAMPAIGN.size * 3}${hcur ? ` · NEXT: ${hcur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'glinski'), !saved);
       item('ai', 'VS COMPUTER', 'FOUR LEVELS · WINS COUNT FOR CHESS SETS', () => { S.setup = { t0: S.now, level: SAVE.glinskiAiLevel, side: SAVE.glinskiAiSide, vid: 'glinski' }; sfx('click'); });
       item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('glinski'));
+      item('lan', 'LAN PLAY', 'TWO PHONES ON THE SAME WIFI', () => openLan('hex'));
       item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', () => openStyle('glinski'));
     } else if (T.id === 'shogi') {
       const sst = campaignState('shogi', SAVE.lessons), scur = sst.current >= 0 ? LESSONS.shogi[sst.current] : null;
       item('camp', 'CAMPAIGN', `★ ${mapStarTotal(sst)} / ${CAMPAIGN.size * 3}${scur ? ` · NEXT: ${scur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'shogi'), !saved);
       item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE STYLES', () => { S.setup = { t0: S.now, level: SAVE.shogiAiLevel, side: SAVE.shogiAiSide, vid: 'shogi' }; sfx('click'); });
       item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('shogi'));
+      item('lan', 'LAN PLAY', 'TWO PHONES ON THE SAME WIFI', () => openLan('shogi'));
       item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', () => openStyle('shogi'));
     } else {
       item('camp', 'CAMPAIGN', `★ ${mapStarTotal(cst)} / ${CAMPAIGN.size * 3}${cur ? ` · NEXT: ${cur.title.toUpperCase()}` : ''}`, () => openMap(undefined, 'chess'), !saved);
       item('ai', 'VS COMPUTER', 'FOUR LEVELS · WIN NEW PIECE SETS', () => { S.setup = { t0: S.now, level: SAVE.aiLevel, side: SAVE.aiSide, vid: 'chess' }; sfx('click'); });
       item('pass', 'PASS & PLAY', 'TWO PLAYERS, ONE PHONE', () => startPass('chess'));
+      item('lan', 'LAN PLAY', 'TWO PHONES ON THE SAME WIFI', () => openLan('chess'));
       item('style', 'STYLE', 'BOARDS · PIECES · MUSIC', () => openStyle('chess'));
     }
   } else {
@@ -2036,11 +2049,12 @@ function drawGame(c) {
   // top bar: the back chip and the title sit on the colour slash
   const Ls = S.lesson;
   if (Ls) uiChip(c, 'menu', '◂ MAP', 10 * u, L.top + 8 * u, 70 * u, () => { sfx('click'); openMap(Ls.idx); });
+  else if (isLan()) uiChip(c, 'menu', '◂ LOBBY', 10 * u, L.top + 8 * u, 78 * u, () => { sfx('click'); lanToLobby(); });
   else uiChip(c, 'menu', '◂ MENU', 10 * u, L.top + 8 * u, 70 * u, () => { sfx('click'); toTitle(); });
   if (!Ls) uiChip(c, 'flip', 'FLIP ⟲', W - 82 * u, L.top + 8 * u, 70 * u, flipBoard, { dark: true });
   if (!Ls && isShogi()) uiChip(c, 'kanji', SAVE.shogiKanji ? 'ICONS' : '漢 KANJI', W - 164 * u, L.top + 8 * u, 74 * u, toggleKanji, { dark: true });
   headText(c, Ls ? 'LESSON ' + (Ls.idx + 1) : VARIANTS[s.variant].title.toUpperCase(), 94 * u, L.top + 15 * u, 21 * u, { ang: -0.05, color: T.on, spacing: 1 * u });
-  uiTag(c, Ls ? Ls.run.def.title.toUpperCase() + (Ls.run.kind === 'game' && Ls.run.step.par ? ` · MOVE ${Math.ceil((s.moves.length + 1) / 2)} · PAR ${Ls.run.step.par}` : '') : isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : 'PASS & PLAY', 96 * u, L.top + 35 * u, 8.5 * u, { ang: -0.05, bg: UI_INK, color: UI_WHITE });
+  uiTag(c, Ls ? Ls.run.def.title.toUpperCase() + (Ls.run.kind === 'game' && Ls.run.step.par ? ` · MOVE ${Math.ceil((s.moves.length + 1) / 2)} · PAR ${Ls.run.step.par}` : '') : isAI() ? 'VS COMPUTER · ' + aiLevel().name.toUpperCase() : isLan() ? 'LAN · VS ' + lanOpp() : 'PASS & PLAY', (isLan() ? 104 : 96) * u, L.top + 35 * u, 8.5 * u, { ang: -0.05, bg: UI_INK, color: UI_WHITE });
 
   // board (squashes through the middle while it turns around)
   let squash = 1;
@@ -2077,17 +2091,22 @@ function drawGame(c) {
     button(c, 'rev_back', [W / 2 - 18 * u, by, 184 * u, 44 * u], 'BACK TO GAME', 16 * u, { hot: true }, closeReview);
   } else {
     const bw = (Math.min(W - 24 * u, 336 * u) - 2 * gap) / 3, bx = W / 2 - (bw * 3 + gap * 2) / 2 - 2 * u;
-    button(c, 'undo', [bx, by, bw, 44 * u], '↶ UNDO', 15 * u, { disabled: !s.moves.length || !!s.result }, undoMove);
+    button(c, 'undo', [bx, by, bw, 44 * u], '↶ UNDO', 15 * u, { disabled: !s.moves.length || !!s.result || isLan() }, undoMove);
     button(c, 'moves', [bx + bw + gap, by, bw, 44 * u], '☰ MOVES', 15 * u, { disabled: !s.moves.length }, openMoveList);
     if (Ls) button(c, 'l_hint', [bx + 2 * (bw + gap), by, bw, 44 * u], Ls.run.noHints ? 'NO HINTS' : 'HINT', 15 * u, { disabled: Ls.run.noHints || !!s.result || !humanTurn() || !!Ls.hint || !!S.ai }, lessonHint);
+    else if (isLan()) button(c, 'new', [bx + 2 * (bw + gap), by, bw, 44 * u], 'LEAVE', 15 * u, { on: !!S.confirmNew }, () => {
+      if (!s.result && !S.lanGone && !S.confirmNew) { S.confirmNew = S.now; sfx('tick'); return; }
+      S.confirmNew = 0; lanToLobby();
+    });
     else button(c, 'new', [bx + 2 * (bw + gap), by, bw, 44 * u], 'NEW GAME', 15 * u, { on: !!S.confirmNew }, () => {
       if (s.moves.length && !s.result && !S.confirmNew) { S.confirmNew = S.now; sfx('tick'); return; }
       S.confirmNew = 0; newGame();
     });
   }
   if (S.confirmNew && S.now - S.confirmNew < 2.5) {
-    uiTag(c, 'TAP NEW GAME AGAIN TO START OVER', W / 2, L.btnY + 66 * u, 9.5 * u, { align: 'center', ang: -0.03, bg: T.main, color: T.on });
+    uiTag(c, isLan() ? 'TAP LEAVE AGAIN TO LEAVE THE GAME' : 'TAP NEW GAME AGAIN TO START OVER', W / 2, L.btnY + 66 * u, 9.5 * u, { align: 'center', ang: -0.03, bg: T.main, color: T.on });
   } else S.confirmNew = 0;
+  if (isLan() && S.lanGone && !S.over) uiTag(c, S.lanGone === 'left' ? `${lanOpp()} LEFT · TAP LOBBY TO GO BACK` : `LOST TOUCH WITH ${lanOpp()}`, W / 2, L.btnY + 66 * u, 9.5 * u, { align: 'center', ang: -0.03, bg: '#ff8a6a', color: UI_INK });
 
   drawToast(c);
   if (S.promo) drawPromo(c);
@@ -2438,7 +2457,7 @@ function drawPlate(c, side, y, squash) {
   headText(c, sideName(side), x + 46 * u, y + 14 * u, 15 * u, { color: ink, spacing: 1 * u });
   const thinking = isAI() && toMove && side === aiSide() && !S.review;
   const extra = won ? 'WINNER' : result ? (result.winner === null ? 'DRAW' : '') : inCheck ? 'IN CHECK!'
-    : thinking ? 'THINKING' + '.'.repeat(1 + Math.floor(S.now * 3) % 3) : toMove ? (isAI() ? 'YOUR MOVE' : 'TO MOVE') : '';
+    : thinking ? 'THINKING' + '.'.repeat(1 + Math.floor(S.now * 3) % 3) : toMove ? (isLan() ? (side === S.session.meta.me ? 'YOUR MOVE' : 'THEIR MOVE') : isAI() ? 'YOUR MOVE' : 'TO MOVE') : '';
   // the computer's plate always says which level it is
   const status = isAI() && side === aiSide() ? aiLevel().name.toUpperCase() + (extra ? ' · ' + extra : '') : extra;
   text(c, status, x + 46 * u, y + 30 * u, 9.5 * u, { align: 'left', font: F_UI, weight: 700, color: inCheck ? '#e0102e' : won ? T.on : toMove ? 'rgba(11,11,13,0.6)' : 'rgba(255,255,255,0.6)', spacing: 1 * u });
@@ -2474,9 +2493,9 @@ function drawTicker(c) {
     text(c, `${label} · move ${p} of ${n}`, L.bx + tw + 16 * u, y, 12 * u, { align: 'left', font: F_UI, weight: 600, color: UI_WHITE, spacing: 0.3 * u });
     return;
   }
-  if (!s.sans.length && isTafl()) { text(c, isAI() ? (s.meta.human ? 'You defend: get the king to a corner. The attackers open.' : 'You attack: trap the king. Tap a piece, then where it goes.') : 'Attackers move first. Defenders: get the king to a corner.', L.W / 2, y, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.65)' }); return; }
+  if (!s.sans.length && isTafl()) { text(c, youSide() >= 0 ? (youSide() ? 'You defend: get the king to a corner. The attackers open.' : 'You attack: trap the king. Tap a piece, then where it goes.') : 'Attackers move first. Defenders: get the king to a corner.', L.W / 2, y, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.65)' }); return; }
   if (!s.sans.length && isShogi()) { text(c, 'Sente (bottom) moves first. Tap a piece, then where it goes.', L.W / 2, y, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.65)' }); return; }
-  if (!s.sans.length) { text(c, isAI() ? (s.meta.human ? 'You play Black. The computer opens.' : 'You play White. Tap a piece, then where it goes.') : 'White moves first. Tap a piece, then tap where it goes.', L.W / 2, y, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.65)' }); return; }
+  if (!s.sans.length) { text(c, youSide() >= 0 ? (youSide() ? `You play Black. ${isLan() ? lanOpp() : 'The computer'} opens.` : 'You play White. Tap a piece, then where it goes.') : 'White moves first. Tap a piece, then tap where it goes.', L.W / 2, y, 11.5 * u, { font: F_UI, weight: 500, color: 'rgba(255,255,255,0.65)' }); return; }
   // the last few moves, newest on the right in a colour chip
   const parts = [];
   const from = Math.max(0, s.sans.length - CFG.moveListShown);
@@ -2568,7 +2587,7 @@ function drawOver(c) {
   const st = ease((t - 0.25 - word.length * 0.05 - 0.1) / 0.4);
   if (st > 0) {
     c.globalAlpha = st;
-    const sub = o.lost ? 'THE COMPUTER WINS' : win ? (isAI() ? 'YOU WIN!' : `${sideNames()[o.r.winner]} ${isTafl() ? 'WIN' : 'WINS'}`) : o.r.reason === 'stalemate' ? `${sideName(S.session.turn)} ${isAI() && S.session.turn === S.session.meta.human ? 'HAVE' : 'HAS'} NO MOVE · DRAW` : REASONS[o.r.reason].toUpperCase();
+    const sub = o.lost ? (isLan() ? `${lanOpp()} WINS` : 'THE COMPUTER WINS') : win ? (youSide() >= 0 ? 'YOU WIN!' : `${sideNames()[o.r.winner]} ${isTafl() ? 'WIN' : 'WINS'}`) : o.r.reason === 'stalemate' ? `${sideName(S.session.turn)} ${youSide() === S.session.turn ? 'HAVE' : 'HAS'} NO MOVE · DRAW` : REASONS[o.r.reason].toUpperCase();
     uiTag(c, sub, W / 2, cy + 68 * u, (sub.length > 18 ? 13 : 17) * u, { align: 'center', ang: -0.04, bg: win ? UI_WHITE : UI_INK, color: win ? UI_INK : UI_WHITE });
     const nm = Math.ceil(S.session.moves.length / 2);
     text(c, `${nm} move${nm === 1 ? '' : 's'}`, W / 2, cy + 96 * u, 12 * u, { font: F_UI, weight: 600, color: 'rgba(255,255,255,0.7)', spacing: 1 * u });
@@ -2584,8 +2603,10 @@ function drawOver(c) {
     const bw = 144 * u, by = cy + (why ? 168 : 116) * u;
     if (S.lesson && win) button(c, 'l_collect', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'FINISH ★', 19 * u, { hot: true }, finishLesson);
     else if (S.lesson) button(c, 'l_retry', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'TRY AGAIN', 19 * u, { hot: true }, lessonGameRetry);
+    else if (isLan()) lanRematchButton(c, [W / 2 - bw - 6 * u, by, bw, 48 * u]);
     else button(c, 'rematch', [W / 2 - bw - 6 * u, by, bw, 48 * u], 'REMATCH', 19 * u, { hot: true }, newGame);
     if (S.lesson) button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MAP', 19 * u, {}, () => { sfx('click'); openMap(S.lesson.idx); });
+    else if (isLan()) button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'LOBBY', 19 * u, {}, () => { sfx('click'); lanToLobby(); });
     else button(c, 'omenu', [W / 2 + 6 * u, by, bw, 48 * u], 'MENU', 19 * u, {}, () => { sfx('click'); toTitle(); });
     button(c, 'review', [W / 2 - 84 * u, by + 60 * u, 168 * u, 34 * u], 'SEE THE BOARD', 13 * u, {}, () => { o.shown = false; sfx('click'); });
   }
@@ -2729,6 +2750,7 @@ function goBack() {
     if (S.setup) { S.setup = null; sfx('tick'); return true; }
     return false;
   }
+  if (S.screen === 'lan') return lanBack();
   if (S.screen === 'style') { if (S.style && S.style.pop) S.style.pop = null; else toTitle(); sfx('tick'); return true; }
   if (S.screen === 'map') { if (S.map.reward) S.map.reward = null; else if (S.map.sel >= 0) S.map.sel = -1; else toTitle(); sfx('tick'); return true; }
   if (S.screen === 'game') {
@@ -2736,7 +2758,7 @@ function goBack() {
     if (S.review) { closeReview(); return true; }
     if (S.promo) { S.promo = null; select(-1); sfx('tick'); return true; }
     sfx('click');
-    if (S.lesson) openMap(S.lesson.idx); else toTitle();
+    if (S.lesson) openMap(S.lesson.idx); else if (isLan()) lanToLobby(); else toTitle();
     return true;
   }
   toTitle(); return true;
@@ -2788,7 +2810,7 @@ window.addEventListener('resize', resize);
 resize();
 // the board coordinates use the display font: redraw once the fonts arrive
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ART = makeArt(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { last = 0; if (S.session && S.screen === 'game' && !S.lesson) storeGame(S.slot, S.session); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { last = 0; if (S.session && S.screen === 'game' && !S.lesson && !isLan()) storeGame(S.slot, S.session); } });
 requestAnimationFrame(frame);
 
 // Test hook for headless runs: step the game without real time passing.

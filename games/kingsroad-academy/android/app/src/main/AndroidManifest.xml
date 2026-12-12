@@ -41,4 +41,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Short buzzes on rank-ups and the big one when you win -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- LAN play: find other phones on the same wifi (or hotspot) with broadcasts, and see this phone's address -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 </manifest>

@@ -32,8 +32,12 @@ Read `/CLAUDE.md` (the rules for every step), then `README.md` here (design, fil
   Campaign g01–g20: Basics (g06 ends in a game vs Pupil), Tier 2 tactics found by a themed search, Tier 3 endings
   and games vs Knight (g16, g17, g18, g20). Every puzzle passes `puzzle-check.js`.
 - **Stage 7** (skins and unlocks): done; `rules-test.js` audits every prize list.
-- **Stage 8**: the APK is ready to build when the owner asks. LAN play is not started: it needs a native
-  Capacitor plugin for local-network sockets, which is the owner's call.
+- **Stage 8**: LAN play done (owner's call, Dec 11: LAN only, nickname first, hosts found on the wifi by
+  themselves, address as fallback, friends by player id + nickname). Our own plugin, no npm package:
+  `android/.../KingsroadLanPlugin.java` + `LanCore.java`, registered in `MainActivity`; page side `www/net.js`
+  and `www/art-lan.js`. Tested with two copies on one machine (`lan-smoke.js`) and `LanCoreCheck.java`; the
+  plugin's Capacitor calls were only checked against stand-ins (no Android SDK here), so the first APK build is
+  its real compile. Not yet tried on real phones. The APK is held until the owner says to build it.
 
 ## Open ideas from the owner
 - Chess sub-games ("variants on a normal chess board"). Offered: Chess960, King of the Hill, Three-check, Horde,
@@ -51,7 +55,7 @@ Read `/CLAUDE.md` (the rules for every step), then `README.md` here (design, fil
 ## Testing (from this folder)
 - `node tools/test/rules-test.js` (about 1400 checks), `node tools/test/puzzle-check.js` (lesson answers unique).
 - Smoke suites: `node tools/test/<name>.js <screenshot folder>`, one at a time (they flake under parallel load).
-  The suites are back, flow, ai, lesson, map, moves, music, pieces, shogi, shogi-lessons, style, tafl, tafl-lessons,
+  The suites are back, flow, ai, lan (needs `-r ./tools/test/use-nodom.js`), lesson, map, moves, music, pieces, shogi, shogi-lessons, style, tafl, tafl-lessons,
   tafl-style, tafl-tiers, hex, hex-lessons, hex-tiers, tier1, tier2, tier3 and title. music-smoke needs its folder to exist already.
 - Look at the screenshots (393×852, deviceScaleFactor 2) before calling a step done.
 

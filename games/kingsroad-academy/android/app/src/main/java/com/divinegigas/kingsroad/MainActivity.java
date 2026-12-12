@@ -10,10 +10,12 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 // Kingsroad Academy runs full screen (status and navigation bars hidden; swipe from an
-// edge to see them briefly) and keeps the screen awake while you play.
+// edge to see them briefly) and keeps the screen awake while you play. LAN play's sockets are
+// in our own plugin (KingsroadLanPlugin), registered before the page loads.
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(KingsroadLanPlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();

@@ -117,7 +117,8 @@ const VARIANTS = {};
 // ================================================================== session
 /** One game, whoever is moving: touch, AI or (later) another phone all go through play(). */
 class Session {
-  /** mode: 'pass' (two players, one phone) or 'ai' (meta = { level, human: 0 white | 1 black }). */
+  /** mode: 'pass' (two players, one phone), 'ai' (meta = { level, human: 0 white | 1 black }) or 'lan' (two
+   *  phones on one wifi; meta = { me: my side, opp: { id, nick }, host }). */
   constructor(variantId, start, mode = 'pass', meta = {}) {
     const V = VARIANTS[variantId];
     if (!V) throw new Error('unknown variant ' + variantId);
@@ -415,7 +416,7 @@ function gameStars(vid, lessons) { let n = 0; for (const d of LESSONS[prizeVaria
 
 // ================================================================== saves
 const SAVE_KEY = 'kingsroad.v1';
-const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0, shogiBoard: 'kaya', shogiPieces: 'boxwood', taflBoard: 'ash', taflPieces: 'glass', taflAiLevel: 0, taflAiSide: 1, taflAiBoard: 'brandubh', glinskiBoard: 'emerald', glinskiPieces: 'wood', glinskiAiLevel: 0, glinskiAiSide: 0 };
+const SAVE_DEFAULTS = { sound: true, vibe: true, autoFlip: false, aiLevel: 1, aiSide: 0, lastSlot: null, games: {}, lessons: {}, rewards: {}, board: 'wood', music: true, track: 'hall', pieces: 'wood', beaten: {}, shogiKanji: false, shogiAiLevel: 0, shogiAiSide: 0, shogiBoard: 'kaya', shogiPieces: 'boxwood', taflBoard: 'ash', taflPieces: 'glass', taflAiLevel: 0, taflAiSide: 1, taflAiBoard: 'brandubh', glinskiBoard: 'emerald', glinskiPieces: 'wood', glinskiAiLevel: 0, glinskiAiSide: 0, netId: '', netNick: '', friends: [], lanSide: 2, lanBoard: 'brandubh' };
 const SAVE = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { /* no storage (Node) or bad data */ }

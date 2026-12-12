@@ -841,5 +841,14 @@ for (const v of ['chess', 'shogi', 'tafl', 'glinski']) {
   const all = {}; L.forEach(d => all[d.id] = { stars: 3 });
   ok(campaignState(v, all).tiers.every(t => t.complete), `${v}: finishing every lesson completes every tier`);
 }
+{ // LAN play: names and typed addresses (www/net.js)
+  const N = require(path.resolve(__dirname, '../../www/net.js'));
+  ok(N.lanCleanNick('  Arlo!! the <b>Great</b> ') === 'Arlo the bGr', 'a nickname keeps letters, numbers and spaces, 12 at most');
+  ok(N.lanCleanNick('Zoë-2') === 'Zoë-2' && N.lanCleanNick(null) === '', 'accented letters stay; nothing gives an empty name');
+  const a = N.lanParseAddr(' 192.168.1.20 '), b = N.lanParseAddr('10.0.0.5:47823');
+  ok(a && a.addr === '192.168.1.20' && a.port === 47821, 'an address alone uses the game port');
+  ok(b && b.port === 47823, 'an address can carry a port');
+  ok(['192.168.1.256', '192.168.1', 'hello', '1.2.3.4:80', '1.2.3.4:99999', ''].every(x => N.lanParseAddr(x) === null), 'bad addresses and ports are refused');
+}
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
