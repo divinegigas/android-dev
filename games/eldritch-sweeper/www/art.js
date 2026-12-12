@@ -190,7 +190,7 @@ function drawWard(c, x, y, r, color, glow, lw, rot = 0) {
 // horror's code-drawn stand-in everywhere; until then, or if the file is missing, the drawing stands in. Two copies
 // are made once per picture: one with a soft sea-green rim so it reads on dark stone, one tinted and rimmed red
 // for a released horror. Add a horror here when its art arrives.
-const HORROR_ART = { deepone: 'deep-one.png', goo: 'great-old-one.png' };
+const HORROR_ART = { deepone: 'deep-one.png', goo: 'great-old-one.png', shoggoth: 'shoggoth.png' };
 const ART = {};
 for (const [type, file] of Object.entries(HORROR_ART)) {
   const img = new Image();
@@ -217,6 +217,16 @@ function artSprites(img) {
 function drawArt(c, type, x, y, s, red, t) {
   const A = ART[type], spr = red ? A.red : A.calm, hh = s * 1.3 * (1 + 0.015 * Math.sin(t * 2.2)), ww = hh * A.aspect;
   c.drawImage(spr, x - ww / 2, y - hh * 0.5, ww, hh);
+}
+/** A long horror's art (the two-tile Shoggoth) filling a w x h box; turned on its side when the box stands upright. */
+function drawArtBox(c, type, x, y, w, h, red, t) {
+  const A = ART[type], spr = red ? A.red : A.calm, horiz = w >= h;
+  const L = horiz ? w : h, S2 = horiz ? h : w, b = 1 + 0.015 * Math.sin(t * 2.2);
+  let ww = L * 1.12 * b, hh = ww / A.aspect;
+  if (hh > S2 * 1.6) { hh = S2 * 1.6; ww = hh * A.aspect; }
+  c.save(); c.translate(x, y); if (!horiz) c.rotate(-Math.PI / 2);
+  c.drawImage(spr, -ww / 2, -hh / 2, ww, hh);
+  c.restore();
 }
 
 // A horror's name scratched in red behind its picture: the letters are made of claw marks, with a few gouges that
@@ -419,6 +429,7 @@ function drawGoo(c, x, y, s, red, glow = 1, t = 0) {
 
 /** Shoggoth: a heap of dark, oily protoplasm boiling with eyes and mouths. Fills a w x h box (two tiles on the board). */
 function drawShoggoth(c, x, y, w, h, red, glow = 1, t = 0) {
+  if (ART.shoggoth) { drawArtBox(c, 'shoggoth', x, y, w, h, red, t); return; }
   c.save(); c.translate(x, y);
   const m = Math.min(w, h), long = Math.max(w, h), horiz = w >= h;
   const blob = new Path2D();
