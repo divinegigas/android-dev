@@ -253,6 +253,29 @@ function buildSounds() {
     }
   });
 
+  // TV static: a bright hiss with crackles that swells in as the maggots turn to snow
+  B.static = make(1.6, (d, r) => {
+    let hp = 0, prev = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, n = rnd();
+      hp = 0.85 * (hp + n - prev); prev = n; // high-passed: the thin hiss of an old set
+      const crackle = Math.random() < 0.002 ? rnd() * 0.9 : 0;
+      d[i] = (hp * 0.45 + crackle) * Math.min(1, t * 1.6) * Math.min(1, (1.6 - t) * 6);
+    }
+  });
+  // the old TV clicking off: a hard click, a thump as the picture collapses, a whine that dies away
+  B.tvoff = make(1.1, (d, r) => {
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      lp += lpCoef(2500, r) * (rnd() - lp);
+      let v = lp * 1.2 * Math.exp(-t * 90);                                          // click
+      v += Math.sin(TAU * (55 + 90 * Math.exp(-t * 20)) * t) * 0.7 * Math.exp(-t * 9); // thump
+      v += Math.sin(TAU * (7800 - 2600 * t) * t) * 0.06 * Math.exp(-t * 4) * Math.min(1, t * 40); // dying whine
+      d[i] = v;
+    }
+  });
+
   // unlock fanfare: chains snap, a sub boom, then bells climbing a bright arpeggio over a shimmering chord
   B.unlock = make(3.2, (d, r) => {
     const bells = [220, 277.2, 329.6, 440, 554.4, 659.3, 880], chord = [110, 164.8, 220, 277.2];

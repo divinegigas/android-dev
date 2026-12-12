@@ -21,26 +21,27 @@ const CFG = {
   zoomMax: 2.6,           // closest zoom          // letters per second for story text
 };
 
-// The campaign (DESIGN.md §3). seals: 'plus1' = horrors + 1, 'exact' = horrors, 'minus1' = horrors − 1 (forced release).
+// The campaign (DESIGN.md §3, eased on levels 6-18 on Dec 12: fewer horrors, a spare seal where each new horror
+// arrives (8, 9, 13), one more sanity on 6-7, so density climbs smoothly to level 19). seals: 'plus1' = horrors + 1, 'exact' = horrors, 'minus1' = horrors − 1 (forced release).
 const LEVELS = [
   { n: 1,  size: 5,  horrors: 2,  sanity: 2, seals: 'plus1',  backdrop: 'beach' },
   { n: 2,  size: 5,  horrors: 3,  sanity: 2, seals: 'plus1',  backdrop: 'beach' },
   { n: 3,  size: 6,  horrors: 4,  sanity: 2, seals: 'plus1',  backdrop: 'beach' },
   { n: 4,  size: 6,  horrors: 5,  sanity: 2, seals: 'plus1',  backdrop: 'beach' },
   { n: 5,  size: 7,  horrors: 6,  sanity: 2, seals: 'plus1',  backdrop: 'water' },
-  { n: 6,  size: 7,  horrors: 8,  sanity: 2, seals: 'plus1',  backdrop: 'water' },
-  { n: 7,  size: 8,  horrors: 9,  sanity: 2, seals: 'plus1',  backdrop: 'water' },
-  { n: 8,  size: 8,  horrors: 11, sanity: 3, seals: 'exact',  backdrop: 'water' },
-  { n: 9,  size: 9,  horrors: 13, sanity: 3, seals: 'exact',  backdrop: 'sky' },
-  { n: 10, size: 9,  horrors: 15, sanity: 3, seals: 'exact',  backdrop: 'sky' },
-  { n: 11, size: 10, horrors: 17, sanity: 3, seals: 'exact',  backdrop: 'sky' },
-  { n: 12, size: 10, horrors: 19, sanity: 3, seals: 'exact',  backdrop: 'sky' },
-  { n: 13, size: 11, horrors: 22, sanity: 3, seals: 'exact',  backdrop: 'space' },
-  { n: 14, size: 11, horrors: 24, sanity: 3, seals: 'exact',  backdrop: 'space' },
-  { n: 15, size: 12, horrors: 28, sanity: 4, seals: 'exact',  backdrop: 'space' },
-  { n: 16, size: 12, horrors: 30, sanity: 4, seals: 'minus1', backdrop: 'space' },
-  { n: 17, size: 13, horrors: 34, sanity: 4, seals: 'minus1', backdrop: 'void' },
-  { n: 18, size: 13, horrors: 36, sanity: 4, seals: 'minus1', backdrop: 'void' },
+  { n: 6,  size: 7,  horrors: 7,  sanity: 3, seals: 'plus1',  backdrop: 'water' },
+  { n: 7,  size: 8,  horrors: 8,  sanity: 3, seals: 'plus1',  backdrop: 'water' },
+  { n: 8,  size: 8,  horrors: 9,  sanity: 3, seals: 'plus1',  backdrop: 'water' },
+  { n: 9,  size: 9,  horrors: 11, sanity: 3, seals: 'plus1',  backdrop: 'sky' },
+  { n: 10, size: 9,  horrors: 12, sanity: 3, seals: 'exact',  backdrop: 'sky' },
+  { n: 11, size: 10, horrors: 15, sanity: 3, seals: 'exact',  backdrop: 'sky' },
+  { n: 12, size: 10, horrors: 17, sanity: 3, seals: 'exact',  backdrop: 'sky' },
+  { n: 13, size: 11, horrors: 19, sanity: 3, seals: 'plus1',  backdrop: 'space' },
+  { n: 14, size: 11, horrors: 21, sanity: 3, seals: 'exact',  backdrop: 'space' },
+  { n: 15, size: 12, horrors: 25, sanity: 4, seals: 'exact',  backdrop: 'space' },
+  { n: 16, size: 12, horrors: 27, sanity: 4, seals: 'minus1', backdrop: 'space' },
+  { n: 17, size: 13, horrors: 30, sanity: 4, seals: 'minus1', backdrop: 'void' },
+  { n: 18, size: 13, horrors: 33, sanity: 4, seals: 'minus1', backdrop: 'void' },
   { n: 19, size: 14, horrors: 41, sanity: 4, seals: 'minus1', backdrop: 'void' },
   { n: 20, size: 14, horrors: 43, sanity: 4, seals: 'minus1', backdrop: 'void' },
 ];

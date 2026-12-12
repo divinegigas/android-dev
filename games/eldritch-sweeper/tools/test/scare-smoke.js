@@ -1,5 +1,5 @@
 // The release sequence and game over: every scare (Shaken and Near Madness), the portal, the return,
-// the maggots, and the mild setting. Saves screenshots.  Run: node tools/test/scare-smoke.js <folder>
+// the game over (maggots, static, the old TV clicking off), and the mild setting. Saves screenshots.  Run: node tools/test/scare-smoke.js <folder>
 const { chromium } = require('playwright');
 const path = require('path');
 (async () => {
@@ -42,10 +42,18 @@ const path = require('path');
   // game over: sanity 1 -> 0
   await release('lunge', 1);
   await at(0.8); await shot('g1_final_scare');
-  await at(1.0); await shot('g2_shred');
-  await at(0.7); await shot('g3_horrors_shown');
-  await at(1.0); await shot('g4_maggots');
-  await at(1.6); await shot('g5_mind_lost');
+  // the rest is timed from the start of the game over (LOST in art.js)
+  const lostT = sec => E(sec => { const S = ELDRITCH.S; let k = 0; while (!(S.overlay === 'lost' && S.now - S.overlayAt >= sec) && k++ < 2000) ELDRITCH.step(1 / 60, 1); }, sec);
+  await lostT(0.3); await shot('g2_shred');
+  await lostT(0.9); await shot('g3_horrors_shown');
+  await lostT(1.8); await shot('g4_maggots_spreading');
+  await lostT(2.8); await shot('g5_maggots_cover');
+  await lostT(3.5); await shot('g6_turning_to_static');
+  await lostT(4.2); await shot('g7_static');
+  await lostT(4.48); await shot('g8_tv_squash');
+  await lostT(4.72); await shot('g9_tv_line');
+  await lostT(5.0); await shot('g10_tv_dot');
+  await lostT(6.6); await shot('g11_mind_lost');
   const st = await E(() => ({ overlay: ELDRITCH.S.overlay, maggots: 0 }));
   console.log(JSON.stringify(st));
   // settings on the title

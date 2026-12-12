@@ -136,7 +136,7 @@ test('campaign table matches the design', () => {
   assert.strictEqual(G.LEVELS.length, 20);
   assert.strictEqual(G.LEVELS[19].horrors, 43);
   const total = G.LEVELS.reduce((s, l) => s + l.sanity, 0);
-  assert.strictEqual(total, 59);
+  assert.strictEqual(total, 61); // 59 in the design, +1 each on levels 6-7 (eased Dec 12)
   assert.strictEqual(G.LEVELS.filter(l => l.seals === 'minus1').length, 5);
   assert.strictEqual(G.sealsFor(G.LEVELS[0]), 3);
   assert.strictEqual(G.CFG.playableLevels, 20);

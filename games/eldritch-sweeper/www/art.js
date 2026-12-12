@@ -908,7 +908,7 @@ function drawPopups(c) {
 }
 // maggots for the game over: pale, segmented, wriggling as they crawl. A swarm of them.
 // Each is stamped from a few pre-drawn wriggle poses (thousands of them have to stay fast on a phone).
-const MAGGOTS = [], MAGGOT_MAX = 2600;
+const MAGGOTS = [], MAGGOT_MAX = 3200;
 let MAGGOT_SPR = null;
 function maggotSprites() {
   const u = L.u, len = 18 * u, frames = [];
@@ -942,14 +942,14 @@ function updateMaggots(dt) {
   }
   for (let k = MAGGOTS.length - 1; k >= 0; k--) if (MAGGOTS[k].t > MAGGOTS[k].life) MAGGOTS.splice(k, 1);
 }
-function drawMaggots(c) {
-  if (!MAGGOTS.length) return;
+function drawMaggots(c, fade = 1) {
+  if (!MAGGOTS.length || fade <= 0) return;
   if (!MAGGOT_SPR || MAGGOT_SPR.u !== L.u) { MAGGOT_SPR = maggotSprites(); MAGGOT_SPR.u = L.u; }
   const w = MAGGOT_SPR[0].width, h = MAGGOT_SPR[0].height;
   for (const m of MAGGOTS) {
     const f = MAGGOT_SPR[((m.t * 14 + m.ph) | 0) % 8], s2 = m.sz * (1 + 0.12 * Math.sin(m.t * 10 + m.ph));
     const ca = Math.cos(m.a) * s2, sa = Math.sin(m.a) * s2;
-    c.globalAlpha = Math.min(1, (m.life - m.t) * 1.5, m.t * 6);
+    c.globalAlpha = Math.min(1, (m.life - m.t) * 1.5, m.t * 6) * fade;
     c.setTransform(ca, sa, -sa, ca, m.x, m.y);
     c.drawImage(f, -w / 2, -h / 2);
   }
@@ -976,7 +976,7 @@ function startLevel(n, lvDesc = null) {
   S.lastAct = S.now; S.hint = null;
   const N = S.run.board.n;
   S.openAt = new Float32Array(N).fill(-1); S.sealAt = new Float32Array(N).fill(-10); S.wiggleAt = new Float32Array(N).fill(-10);
-  S.chimes = []; S.rel = null; S.redTint = 0; S.dissolveAt = null; MAGGOTS.length = 0; S.winAt = -10; S.winShown = false; S.wonOpened = false; S.unlockQueue = []; S.lostAt = -10; S.press = null; S.mode = 'reveal';
+  S.chimes = []; S.rel = null; S.redTint = 0; S.lostFill = null; MAGGOTS.length = 0; S.winAt = -10; S.winShown = false; S.wonOpened = false; S.unlockQueue = []; S.lostAt = -10; S.press = null; S.mode = 'reveal';
   layoutBoard();
   S.screen = 'play';
   const lv = S.run.lv, prev = LEVELS[n - 2];
@@ -1116,20 +1116,32 @@ function beginWinShow() {
   droneLevel(0.05, 2);
 }
 // Game over (DESIGN.md §7): the Near Madness scare has played; now the mind shreds (claw tears, torn slices),
-// the hidden horrors show for a moment, then the board dissolves into maggots, then YOUR MIND IS LOST.
-const LOST = { show: 0.6, dissolve: 1.3, dissolveLen: 1.5, text: 2.6, buttons: 3.5 };
+// the hidden horrors show for a moment, then maggots spread evenly until they cover the whole screen, the swarm
+// turns to TV static, and the picture clicks off like an old TV (squashed to a white line, then a dot that fades).
+// YOUR MIND IS LOST comes up on the black screen. All times in seconds from the start of the game over.
+const LOST = {
+  show: 0.6,                     // the hidden horrors appear
+  fill: 1.0, fillEnd: 2.5,       // maggots spread evenly over the screen until it's covered
+  static: 3.1, staticEnd: 3.9,   // the swarm turns into TV static
+  off: 4.4,                      // the old TV clicks off
+  squash: 0.2, line: 0.24, dot: 0.55, // ... picture squashed to a line, the line shrinks to a dot, the dot fades
+  text: 5.5, buttons: 6.3,
+};
 function startLost() {
   musicDuck(4.5, 0.05);
   S.lostAt = S.now;
   sfx('lost', 1); buzz([200, 80, 400]);
   FX.shake = 1.5;
-  // each tile crumbles at its own moment, from the released horror outward with some randomness
-  const b = S.run.board, from = S.rel ? S.rel.cell : 0, fx = from % b.w, fy = (from / b.w) | 0;
-  const maxD = Math.hypot(b.w, b.h);
-  S.dissolveAt = new Float32Array(b.n).map((_, i) => LOST.dissolve + (Math.hypot(i % b.w - fx, ((i / b.w) | 0) - fy) / maxD * 0.8 + Math.random() * 0.2) * LOST.dissolveLen);
-  S.maggotSpawned = new Uint8Array(b.n);
+  // the maggots arrive in a random order over an even, jittered grid, so the screen fills evenly
   MAGGOTS.length = 0;
-  later(LOST.dissolve, () => { sfx('maggots', 0.9); buzz([20, 40, 20, 40, 20, 40, 20]); });
+  const g = 12 * L.u, cols = Math.ceil(L.W / g) + 1, rows = Math.ceil(L.H / g) + 1, spots = [];
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) spots.push([(q + rand(-0.45, 0.45)) * g, (r + rand(-0.45, 0.45)) * g]);
+  for (let k = spots.length - 1; k > 0; k--) { const j = (Math.random() * (k + 1)) | 0; [spots[k], spots[j]] = [spots[j], spots[k]]; }
+  S.lostFill = { spots, done: 0 };
+  S.staticFrames = null; // made on first use
+  later(LOST.fill, () => { sfx('maggots', 0.9); buzz([20, 40, 20, 40, 20, 40, 20]); });
+  later(LOST.static, () => { sfx('static', 0.55); buzz([15, 25, 15, 25, 15]); });
+  later(LOST.off, () => { sfx('tvoff', 0.8); buzz([60]); });
   droneLevel(0, 3);
   openOverlay('lost');
 }
@@ -2306,21 +2318,12 @@ function update(dt) {
     else if (run.result === 'won') startWin(relCell, 0.1);
   }
   S.redTint = Math.max(0, S.redTint - dt * 0.45);
-  if (S.dissolveAt) {
-    const lt = S.now - S.lostAt, cs = L.ce;
-    for (let i = 0; i < run.board.n; i++) if (!S.maggotSpawned[i] && lt > S.dissolveAt[i]) {
-      S.maggotSpawned[i] = 1;
-      const p = cellXY(i);
-      spawnMaggots(p.x + cs / 2, p.y + cs / 2, Math.max(4, Math.round(16 * Math.min(1, cs / (44 * L.u)))), cs);
-      if (Math.random() < 0.3) burst(p.x + cs / 2, p.y + cs / 2, 3, ['#3a2a1a', '#1a1008'], 40, 1.4, 200, 0.6, 'dust');
-    }
-  }
-  if (S.dissolveAt && S.now - S.lostAt > LOST.dissolve && S.now - S.lostAt < LOST.dissolve + 3.5) { // the swarm closes in from the edges
-    const W = L.W, H = L.H;
-    for (let k = 0; k < 6; k++) {
-      const side = (Math.random() * 4) | 0, along = Math.random();
-      const x = side === 0 ? along * W : side === 1 ? W + 10 : side === 2 ? along * W : -10, y = side === 0 ? -10 : side === 1 ? along * H : side === 2 ? H + 10 : along * H;
-      spawnMaggots(x, y, 1, 0, Math.atan2(H * 0.45 - y, W / 2 - x));
+  if (S.lostFill && S.overlay === 'lost') { // the maggots spread evenly until they cover the screen
+    const f = S.lostFill, p = clamp((S.now - S.lostAt - LOST.fill) / (LOST.fillEnd - LOST.fill), 0, 1);
+    const want = Math.round(f.spots.length * (p * p * (3 - 2 * p)));
+    for (; f.done < want; f.done++) {
+      const [x, y] = f.spots[f.done];
+      MAGGOTS.push({ x, y, a: Math.random() * TAU, v: rand(0, 4), sz: rand(0.95, 1.45), ph: Math.random() * 8, t: 0, life: 1e9, fall: -1 });
     }
   }
   updateMaggots(dt);
@@ -2560,7 +2563,6 @@ function drawCell(c, i) {
   const run = S.run, b = run.board, T = TILES, cs = L.ce;
   const { x, y } = cellXY(i);
   if (x + cs < L.bx || y + cs < L.by || x > L.bx + L.iw || y > L.by + L.ih) return; // off screen when zoomed
-  if (S.dissolveAt && S.now - S.lostAt > S.dissolveAt[i]) return; // crumbled into maggots
   const st = b.state[i];
   let dx = 0;
   const wg = S.now - S.wiggleAt[i];
@@ -2625,7 +2627,6 @@ function drawHorrorLayer(c) {
       c.beginPath(); c.moveTo(ps[0].x + cs / 2, ps[0].y + cs / 2); c.lineTo(ps[1].x + cs / 2, ps[1].y + cs / 2); c.stroke();
       c.setLineDash([]);
     }
-    if (S.dissolveAt && S.now - S.lostAt > S.dissolveAt[hr.cells[0]]) return;
     let alpha = 0, red = false;
     if (st === RELEASED) { alpha = 0.78 + 0.22 * Math.sin(S.now * 4 + k); red = true; }
     else if (showAll && st !== SEALED) alpha = clamp((S.now - S.lostAt - LOST.show - (k % 7) * 0.04) / 0.3, 0, 1);
@@ -3199,6 +3200,51 @@ function drawWon(c) {
   }
 }
 
+// TV static: a few frames of random grey snow, drawn chunky and stretched, with scanlines and a rolling band.
+function staticFrames() {
+  const px = Math.max(2, 2.5 * L.u), w = Math.ceil(L.W / px), h = Math.ceil(L.H / px), frames = [];
+  for (let f = 0; f < 4; f++) {
+    const c2 = canvas(w, h), g = c2.getContext('2d'), img = g.createImageData(w, h), d = img.data;
+    for (let i = 0; i < w * h; i++) { const v = (Math.random() * 255) | 0; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+    g.putImageData(img, 0, 0); frames.push(c2);
+  }
+  frames.key = L.W + 'x' + L.H;
+  return frames;
+}
+/** Static over a box (x0..x1, y0..y1) at alpha a; bright lifts it toward white (the old TV dying). */
+function drawStatic(c, x0, x1, y0, y1, a, bright) {
+  if (!S.staticFrames || S.staticFrames.key !== L.W + 'x' + L.H) S.staticFrames = staticFrames();
+  const f = S.staticFrames[(Math.random() * 4) | 0], u = L.u, dim = SAVE.flash ? 1 : 0.55;
+  c.save(); c.globalAlpha = a * dim; c.imageSmoothingEnabled = false;
+  c.drawImage(f, (Math.random() * 4) | 0, (Math.random() * 4) | 0, f.width - 4, f.height - 4, x0, y0, x1 - x0, y1 - y0);
+  c.imageSmoothingEnabled = true;
+  c.globalAlpha = a * 0.35;  c.fillStyle = '#000'; // scanlines
+  for (let y = y0; y < y1; y += 3 * u) c.fillRect(x0, y, x1 - x0, 1.2 * u);
+  const band = y0 + ((S.now * 0.6) % 1) * (y1 - y0); // a slow rolling brighter band
+  c.globalAlpha = a * 0.12 * dim; c.fillStyle = '#fff'; c.fillRect(x0, band, x1 - x0, 40 * u);
+  if (bright > 0) { c.globalAlpha = bright * (SAVE.flash ? 0.9 : 0.35); c.fillStyle = '#fff'; c.fillRect(x0, y0, x1 - x0, y1 - y0); }
+  c.restore();
+}
+/** The old TV clicking off: the picture squashes to a bright line, the line shrinks to a dot, the dot fades. */
+function drawTvOff(c, t) {
+  const u = L.u, cx = L.W / 2, cy = L.H / 2, glow = SAVE.flash ? '#ffffff' : '#b8c4c8';
+  c.fillStyle = '#000'; c.fillRect(0, 0, L.W, L.H);
+  if (t < LOST.squash) {                                    // squash: tall picture -> thin line, getting brighter
+    const p = t / LOST.squash, h = Math.max(2 * u, L.H * Math.pow(1 - p, 2.2));
+    drawStatic(c, 0, L.W, cy - h / 2, cy + h / 2, 1, p);
+  } else if (t < LOST.squash + LOST.line) {                 // the line pulls in to the middle
+    const p = (t - LOST.squash) / LOST.line, w = L.W * Math.pow(1 - p, 1.8) + 4 * u, h = 2.5 * u * (1 - p * 0.4);
+    c.fillStyle = glow; c.shadowColor = glow; c.shadowBlur = 14 * u;
+    c.fillRect(cx - w / 2, cy - h / 2, w, h); c.shadowBlur = 0;
+  } else {                                                  // the last dot, fading
+    const p = clamp((t - LOST.squash - LOST.line) / LOST.dot, 0, 1);
+    if (p < 1) {
+      const r = (3.5 - 2 * p) * u, gr = c.createRadialGradient(cx, cy, 0, cx, cy, r * 5);
+      gr.addColorStop(0, glow); gr.addColorStop(0.2, SAVE.flash ? 'rgba(220,240,255,0.7)' : 'rgba(180,190,195,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      c.globalAlpha = 1 - p * p; c.fillStyle = gr; c.fillRect(cx - r * 5, cy - r * 5, r * 10, r * 10); c.globalAlpha = 1;
+    }
+  }
+}
 function drawLost(c) {
   const u = L.u, cx = L.W / 2, t = S.now - S.overlayAt;
   // the mind shreds: torn slices and three claw rips across the screen
@@ -3219,8 +3265,13 @@ function drawLost(c) {
     }
     c.globalAlpha = 1;
   }
-  veil(c, clamp((t - LOST.dissolve) * 0.4, 0, 0.62));
-  drawMaggots(c);
+  veil(c, clamp((t - LOST.fill) / (LOST.fillEnd - LOST.fill), 0, 1) * 0.9);
+  const sp = clamp((t - LOST.static) / (LOST.staticEnd - LOST.static), 0, 1); // maggots -> static
+  if (t < LOST.off) {
+    if (sp >= 1) { c.fillStyle = '#000'; c.fillRect(0, 0, L.W, L.H); }
+    drawMaggots(c, 1 - sp * sp);
+    if (sp > 0) drawStatic(c, 0, L.W, 0, L.H, sp * (0.75 + 0.25 * Math.random()), 0);
+  } else drawTvOff(c, t - LOST.off);
   const a = ease((t - LOST.text) * 2);
   c.globalAlpha = a; c.textAlign = 'center';
   const j = (1.6 - Math.min(1.5, Math.max(0, t - LOST.text))) * 4 * u + 1.2 * u;

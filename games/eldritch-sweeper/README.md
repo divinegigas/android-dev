@@ -121,6 +121,9 @@ guess." With it off, the card says "A wild board: you may have to guess." Win or
 new board), SETTINGS, MENU. `tools/test/extras-smoke.js <folder>` covers the title, settings, Journal and Free Mode.
 
 ## How it plays (all 20 levels)
+Levels 6-18 were eased on Dec 12: fewer horrors, a spare seal on 8, 9 and 13 (where new horrors arrive), and one
+more sanity on 6-7, so the board density climbs smoothly to level 19 instead of jumping early.
+
 - Tap a tile to reveal it. Safe tiles show a glowing rune: how many horrors touch it (all 8 neighbours).
 - **Seal** a tile you think hides a horror: switch the bottom toggle to **SEAL** and tap it. Tap a seal again (in SEAL
   mode) to lift it. Seals are limited (shown top right). (Hold-to-seal was tried and dropped: the owner prefers the toggle.)
@@ -146,9 +149,12 @@ new board), SETTINGS, MENU. `tools/test/extras-smoke.js <folder>` covers the tit
   3. The board **fades back in, tinted red**, overshoots slightly and settles, with a muffled thump.
   About 3.3 s in all (3.7 s for Near Madness). The scare art uses the type that was released.
 - **Game over**: the Near Madness scare, then the mind **shreds** (three claw rips, torn slices), the hidden horrors
-  show for a moment, then the board **dissolves into maggots** tile by tile from the released horror outward (pale,
-  segmented, wriggling, crawling off; a wet crawling sound): up to 16 large maggots per tile while a swarm crawls in
-  from every edge of the screen (up to 2,600 at once, stamped from pre-drawn wriggle poses so phones keep up), then **YOUR MIND IS LOST**. (`LOST` timings in `art.js`.)
+  show for a moment, then **maggots spread evenly over the whole screen** (pale, segmented, wriggling in place, arriving
+  in a random order on an even grid until nothing else shows; a wet crawling sound), the swarm **turns to TV static**
+  (grey snow, scanlines, a rolling band, a hiss), and the picture **clicks off like an old TV**: squashed to a bright
+  line, the line pulls in to a dot, the dot fades (a click, a thump, a dying whine). **YOUR MIND IS LOST** comes up on
+  the black screen. About 6.3 s to the buttons (`LOST` timings in `art.js`). With FLASH OFF the static and the line
+  are dimmer.
 - **Content settings** (title and pause menu, saved, kept through a reset): **SCARES FULL / MILD / OFF** (mild: a
   smaller, steadier horror, no screech, shorter; off: no scare, just the portal) and **FLASH ON / OFF** (screen
   flashes, shakes and flicker). The faces are code-drawn **stand-ins** for the owner's art later.
@@ -221,10 +227,10 @@ the Void tentacles writhe out from behind it.
 | Lvl | Grid | Horrors | Specials | Sanity | Seals |
 |---|---|---|---|---|---|
 | 1–4 | 5×5, 5×5, 6×6, 6×6 | 2, 3, 4, 5 | – | 2 | horrors + 1 |
-| 5–8 | 7×7, 7×7, 8×8, 8×8 | 6, 8, 9, 11 | Great Old Ones 1, 2, 2, 3 | 2, 2, 2, 3 | +1, +1, +1, exact |
-| 9–12 | 9×9, 9×9, 10×10, 10×10 | 13, 15, 17, 19 | + Shoggoths 1–2 | 3 | exact |
-| 13–16 | 11×11, 11×11, 12×12, 12×12 | 22, 24, 28, 30 | + Things in the Angles 1–3 | 3, 3, 4, 4 | exact; 16 is horrors − 1 |
-| 17–20 | 13×13, 13×13, 14×14, 14×14 | 34, 36, 41, 43 | + Heralds 1, 1, 2, 2 | 4 | horrors − 1 |
+| 5–8 | 7×7, 7×7, 8×8, 8×8 | 6, 7, 8, 9 | Great Old Ones 1, 2, 2, 3 | 2, 3, 3, 3 | horrors + 1 |
+| 9–12 | 9×9, 9×9, 10×10, 10×10 | 11, 12, 15, 17 | + Shoggoths 1–2 | 3 | 9 is +1; then exact |
+| 13–16 | 11×11, 11×11, 12×12, 12×12 | 19, 21, 25, 27 | + Things in the Angles 1–3 | 3, 3, 4, 4 | 13 is +1; then exact; 16 is horrors − 1 |
+| 17–20 | 13×13, 13×13, 14×14, 14×14 | 30, 33, 41, 43 | + Heralds 1, 1, 2, 2 | 4 | horrors − 1 |
 
 ## Build plan (one playable step at a time)
 1. ✅ **The Shore:** board, runes, seals, sanity, release, win/lose, levels 1–4, beach backdrop.
