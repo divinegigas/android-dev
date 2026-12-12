@@ -1,0 +1,47 @@
+{
+  "name": "kingsroad-academy-pc",
+  "productName": "Kingsroad Academy",
+  "version": "1.0.0",
+  "description": "Kingsroad Academy for PC: learn chess, shogi, hnefatafl and hex chess",
+  "main": "desktop/main.js",
+  "private": true,
+  "author": "divinegigas",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux AppImage --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.divinegigas.kingsroadpc",
+    "productName": "Kingsroad Academy",
+    "files": [
+      "www/**/*",
+      "desktop/**/*",
+      "!desktop/after-pack.js",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "icon": "desktop/icon.png",
+      "artifactName": "Kingsroad-Academy-x86_64.AppImage",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "kingsroad-academy-pc"
+        }
+      }
+    },
+    "publish": null,
+    "afterPack": "desktop/after-pack.js"
+  },
+  "desktopName": "kingsroad-academy-pc.desktop"
+}

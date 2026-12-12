@@ -38,6 +38,14 @@ games/<game-id>/              one folder per game, fully self-contained:
 
 A game folder is a "game" to the build when it has a `capacitor.config.json`.
 
+PC versions live in `pc/<game-id>-pc/` (same `www/` + `artifact.html` + `tools/test/` + `README.md` shape, no
+`capacitor.config.json`, no `android/`). They are **separate projects** from the Android games: never change a
+game in `games/` while working on its PC version, or the other way round. A PC version has its own save key,
+its own playtest link and its own plan in its `README.md`. A PC version is also an Electron desktop app
+(`package.json`, `desktop/`): `.github/workflows/pc.yml` builds a Linux AppImage for every `pc/*/desktop/main.js`
+and posts it to the release tagged `<game-id>-latest`, only when run by hand, on pushes to `main`, or on a push whose
+commit message contains `[build pc]` (same rule as APKs: build it when the owner asks).
+
 ## 3. How we work (every change)
 
 **Build in small steps.** Never build a whole game in one go. Agree the next step with the owner, build just
