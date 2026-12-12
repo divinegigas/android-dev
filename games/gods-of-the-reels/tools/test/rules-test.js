@@ -399,6 +399,23 @@ test('test switch: TEST_ALL_TABLES opens every table, and turning it off puts th
   assert.strictEqual(G.tableUnlocked('japan', {}), G.TEST_ALL_TABLES || false, 'the default follows the switch');
 });
 
+test('secret table: Atlantis stays hidden until every other table has a best of 100,000 or more', () => {
+  const open = b => G.tableUnlocked('atlantis', b, false), all = v => Object.fromEntries(G.MAIN_TABLES.map(t => [t, v]));
+  assert.deepStrictEqual(G.MAIN_TABLES, ['egypt', 'olympus', 'asgard', 'china', 'japan']);
+  assert.ok(!open({}));
+  assert.ok(!open(Object.assign(all(250000), { japan: 99999 })), 'one table short');
+  assert.ok(open(all(100000)), 'exactly 100,000 everywhere');
+  assert.ok(open(Object.assign(all(100000), { egypt: 400000 })), 'bigger scores are fine');
+  // the game over that crosses the last mark reports it; one that was already open, or still short, does not
+  const bests = Object.assign(all(120000), { china: 90000 });
+  assert.deepStrictEqual(G.newlyUnlocked('china', 90000, 101000, bests), ['atlantis']);
+  assert.deepStrictEqual(G.newlyUnlocked('china', 90000, 99000, bests), []);
+  assert.deepStrictEqual(G.newlyUnlocked('china', 120000, 130000, all(120000)), [], 'already open');
+  assert.deepStrictEqual(G.newlyUnlocked('egypt', 0, 25000, {}), ['olympus'], 'normal unlocks unchanged');
+  assert.deepStrictEqual(G.newlyUnlocked('atlantis', 0, 999999, all(200000)), []);
+  const g = new G.Game(5, 'atlantis'); g.spin(); assert.ok(g.spins === 1 && g.board.cells.every(Boolean), 'a game plays at Atlantis');
+});
+
 test('FREE SPIN RUN: won free spins play back to back, keep the board, drop specials and grow the multiplier', () => {
   let sawWin = false;
   for (let s = 1; s <= 30; s++) {
@@ -746,6 +763,59 @@ test('Sakura Shrine twist: cleared blossoms grow the tree; a full tree blooms in
   // the save keeps the tree
   const s = new Game(4, 'japan'); s.bloom = 7; s.blooms = 1; s.bloomTarget = 30;
   const sv = Game.load(JSON.parse(JSON.stringify(s.toSave()))); assert.strictEqual(sv.bloom, 7); assert.strictEqual(sv.blooms, 1); assert.strictEqual(sv.bloomTarget, 30);
+});
+
+test('Atlantis twist: the Kraken grips a reel so it can\'t pay; 3 touching matches drive it off for a prize and free the win', () => {
+  const { Game, CFG, REEL_CELLS, GRIPPED, SCATTER, around, reelOf } = G;
+  // a gripped reel counts as nothing: it breaks the line through it and is no scatter
+  const g = new Game(21, 'atlantis');
+  g.board.reels.forEach(r => { r.sym = 0; r.grip = 0; r.wild = false; });
+  g.board.reels[1].sym = 4; g.board.reels[6].sym = 4; g.board.reels[11].sym = 4; // break every line except the middle row
+  g.board.reels.forEach((r, k) => { if (k >= 5 && k < 10) r.sym = 2; });
+  assert.ok(g.lineWin(0) && g.lineWin(0).count === 5);
+  g.board.reels[7].grip = CFG.krakenHits;
+  assert.strictEqual(g.effSym(7), GRIPPED); // 2 in a row before it pays nothing
+  assert.strictEqual(g.lineWin(0), null);
+  g.board.reels[7].grip = 0; g.board.reels[7].sym = SCATTER; assert.strictEqual(g.effSym(7), SCATTER);
+  g.board.reels[7].grip = 1; assert.strictEqual(g.effSym(7), GRIPPED);
+  // the Kraken only comes to Atlantis, only on regular spins, and goes for a reel on a winning line
+  CFG.krakenChance = 1;
+  try {
+    const e = new Game(3, 'egypt'); assert.strictEqual(e.krakenSpin(false).gripped.length, 0);
+    const a = new Game(3, 'atlantis'); assert.strictEqual(a.krakenSpin(true).gripped.length, 0);
+    const w = new Game(4, 'atlantis');
+    w.board.reels.forEach((r, k) => { r.grip = 0; r.wild = false; r.locked = false; r.sym = k >= 5 && k < 10 ? 3 : [0, 1, 2, 4, 6][k % 5]; });
+    const out = w.krakenSpin(false);
+    assert.strictEqual(out.gripped.length, 1); const k = out.gripped[0];
+    assert.ok(k >= 5 && k < 10, 'it grips a reel on the winning middle line');
+    assert.ok(out.hostage >= CFG.pays[3][2], 'it reports the win it is holding');
+    assert.strictEqual(w.board.reels[k].grip, CFG.krakenHits);
+    assert.strictEqual(w.krakenSpin(false).gripped.length, 0, 'only one reel gripped at a time');
+    // a full spin holds the gripped reel (it keeps its symbol) and its phase says so
+    w.spinsLeft = 1; w.freeSpins = 0; const sym = w.board.reels[k].sym;
+    const sp = w.spin(); assert.ok(sp.phases[0].reels[k].held && sp.phases[0].reels[k].gripped); assert.strictEqual(w.board.reels[k].sym, sym);
+  } finally { CFG.krakenChance = 0.4; }
+  // matches touching it are hits; it gets no meter, lock pips or WILD while gripped; the last hit frees it with its symbol
+  const h = new Game(8, 'atlantis');
+  h.board.reels.forEach((r, k) => { r.grip = 0; r.wild = false; r.sym = k >= 5 && k < 10 ? 3 : [0, 1, 2, 4, 6][k % 5]; });
+  h.board.reels[7].grip = CFG.krakenHits; h.paid = {};
+  const inside = REEL_CELLS[7][0], next = around(REEL_CELLS[7][0]).find(i => reelOf(i) !== 7), far = REEL_CELLS[0][0];
+  const clear = cells => h.afterClear({ groups: [{ t: 0, cells }], cleared: cells.map(i => ({ i })), before: h.board.cells.slice() });
+  let ev = clear([far]); assert.strictEqual(h.board.reels[7].grip, CFG.krakenHits, 'a match far away does nothing');
+  ev = clear([inside]); assert.deepStrictEqual(ev.lashed, [7]); assert.strictEqual(h.board.reels[7].grip, CFG.krakenHits - 1);
+  assert.strictEqual(h.board.reels[7].meter, 0); assert.strictEqual(h.board.reels[7].charge, 0);
+  for (let n = 2; n < CFG.krakenHits; n++) clear([next]);
+  const sym = h.board.reels[7].sym, before = h.score;
+  ev = clear([next]);
+  assert.strictEqual(ev.freed.length, 1); assert.strictEqual(ev.freed[0].points, CFG.krakenPoints);
+  assert.strictEqual(h.board.reels[7].grip, 0); assert.strictEqual(h.board.reels[7].sym, sym, 'freed with its symbol');
+  assert.ok(ev.wins.some(w => w.line === 0 && w.count === 5), 'the line it held hostage pays now');
+  assert.ok(ev.points >= CFG.krakenPoints + CFG.pays[3][2]);
+  assert.strictEqual(h.krakens, 1);
+  // the prize grows each time (up to x4), and the save keeps the grip and the count
+  h.krakens = 6; h.board.reels[2].grip = 1; ev = clear([REEL_CELLS[2][0]]); assert.strictEqual(ev.freed[0].points, CFG.krakenPoints * 4);
+  const s = new Game(9, 'atlantis'); s.board.reels[3].grip = 2; s.krakens = 2;
+  const sv = Game.load(JSON.parse(JSON.stringify(s.toSave()))); assert.strictEqual(sv.board.reels[3].grip, 2); assert.strictEqual(sv.krakens, 2);
 });
 
 console.log(`\n${passed} tests passed`);

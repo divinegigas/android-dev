@@ -117,6 +117,15 @@ const CFG = {
   bloomGrow: 1.5,        // ... and each next one needs this many times more
   bloomPoints: 2500,     // the PETAL STORM prize, x the number of blooms this game (up to x4)
   bloomGifts: [1, 1, 3], // the specials it drops on blossoms: 2 POWER, 1 CROSS
+  // ATLANTIS, the Kraken's Grip: as a regular spin lands, the Kraken may wrap a tentacle round a reel, going for one on
+  // a winning line if there is one. A GRIPPED reel can't pay: it breaks every line through it and counts as no scatter
+  // or WILD. It holds its symbol through spins until you beat the tentacle back: every match touching the reel (inside
+  // it or right next to it) is a hit, and the last hit drives the Kraken off: a prize, and the reel is free again with
+  // its symbol, so a line it was holding hostage pays at last.
+  krakenChance: 0.4,     // chance a regular spin brings the Kraken (only one reel gripped at a time)
+  krakenMax: 1,          // most reels gripped at once
+  krakenHits: 3,         // hits to drive it off
+  krakenPoints: 1500,    // the prize, x the number of times you've driven it off this game (up to x4)
 
   // ---- REEL FRENZY: one move whose clears re-spin this many reels is a frenzy; each re-spun reel pays a bonus
   frenzyAt: 4,
@@ -129,6 +138,7 @@ const CFG = {
 const REEL_W = 2, REEL_H = 3, REELS_X = 5, REELS_Y = 3, NREELS = REELS_X * REELS_Y;
 const W = REEL_W * REELS_X, H = REEL_H * REELS_Y, N = W * H;   // 10 x 9
 const NREG = 7, NSYM = 9, WILD = 7, SCATTER = 8;   // symbols 0-6 are the regular ones
+const GRIPPED = -1;     // what a reel in the Kraken's grip counts as on the paylines: nothing at all (Atlantis)
 const SP_NONE = 0, POWER = 1, ORB = 2, CROSS = 3;   // special pieces
 const SP_NAMES = ['', 'power', 'orb', 'cross'];
 
@@ -532,6 +542,7 @@ class Game {
     this.tide = -1;        // Poseidon's tide: the symbol the board is full of until the next spin
     this.kingsAwoken = 0;  // times the Four Kings awoke this game (Palace of Four Kings)
     this.bloom = 0; this.bloomTarget = CFG.bloomNeed; this.blooms = 0; // the Blossom Tree (Sakura Shrine)
+    this.krakens = 0;      // times the Kraken was driven off this game (Atlantis)
     this.rng = mulberry32(seed);
     this.board = new Board(this.rng);
     this.board.onClear = ph => this.afterClear(ph);
@@ -558,8 +569,8 @@ class Game {
     }
     return pickWeighted(CFG.reelOdds, this.rng);
   }
-  /** The symbol a reel counts as on the paylines. */
-  effSym(k) { const r = this.board.reels[k]; return r.wild ? WILD : r.sym; }
+  /** The symbol a reel counts as on the paylines (a reel in the Kraken's grip counts as nothing). */
+  effSym(k) { const r = this.board.reels[k]; return r.grip > 0 ? GRIPPED : r.wild ? WILD : r.sym; }
   reelsSnapshot() { return this.board.reels.map(r => Object.assign({}, r)); }
 
   // ---------------------------------------------------------------- paylines
@@ -569,7 +580,7 @@ class Game {
     const pay = (t, n) => n >= 3 ? CFG.pays[t][Math.min(n, 5) - 3] : 0;
     let lead = 0; while (lead < 5 && syms[lead] === WILD) lead++;
     let best = lead >= 3 ? { sym: WILD, count: lead, pay: pay(WILD, lead) } : null;
-    if (lead < 5 && syms[lead] !== SCATTER) {
+    if (lead < 5 && syms[lead] !== SCATTER && syms[lead] !== GRIPPED) {
       const t = syms[lead]; let n = lead;
       while (n < 5 && (syms[n] === t || syms[n] === WILD)) n++;
       if (n >= 3 && (!best || pay(t, n) > best.pay)) best = { sym: t, count: n, pay: pay(t, n) };
@@ -585,11 +596,11 @@ class Game {
     CFG.lines.forEach((L, li) => {
       if (this.lineWin(li)) return;
       const s0 = this.effSym(L[0] * REELS_X), s1 = this.effSym(L[1] * REELS_X + 1);
-      if (s0 === SCATTER || s1 === SCATTER) return;
+      if (s0 === SCATTER || s1 === SCATTER || s0 === GRIPPED || s1 === GRIPPED) return;
       const t = s0 === WILD ? s1 : s0;
       if (!(s0 === t || s0 === WILD) || !(s1 === t || s1 === WILD)) return;
       const need = L[2] * REELS_X + 2, r = this.board.reels[need];
-      if (!r.locked && !r.wild) out.push({ line: li, sym: t, need });
+      if (!r.locked && !r.wild && !(r.grip > 0)) out.push({ line: li, sym: t, need });
     });
     return out;
   }
@@ -646,10 +657,10 @@ class Game {
     this.spinFree = free; this.spins++;
     this.stuck = false;
     const reels = b.reels.map((r, k) => {
-      const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0 || !!r.king;
+      const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0 || !!r.king || r.grip > 0;
       r.wild = false; r.charge = 0; r.locked = false;
       if (!held) r.sym = this.rollReel(k);
-      return { k, from, to: r.sym, held, sealed: r.curse > 0, frozen: r.ice > 0, throne: !!r.king };
+      return { k, from: from === GRIPPED ? r.sym : from, to: r.sym, held, sealed: r.curse > 0, frozen: r.ice > 0, throne: !!r.king, gripped: r.grip > 0 };
     });
     if (favour === 'poseidon') this.tide = b.tide = this.tideSym();
     b.deal(); b.tide = -1; // the tide shapes the fresh board only (refills are normal, or cascades never end)
@@ -661,12 +672,13 @@ class Game {
     const tease = this.teaseCols();
     const phases = [{ kind: 'spin', before, after: b.cells.slice(), reels, free, tease, moves, reelsAfter: this.reelsSnapshot(), favour }];
     if (favour) phases.push(this.blessing(favour));
+    const kraken = this.krakenSpin(free); // the Kraken strikes as the reels land, before anything pays
     const wins = this.payLines(), scatter = this.checkScatter(), sun = this.risingSuns();
     const kings = this.kingsSpin(), kingsPoints = kings.awoken ? kings.awoken.points : 0;
     const points = wins.reduce((t, w) => t + w.pay, 0) + sun.points + kingsPoints;
     const seals = this.sealSarcophagi(scatter, b.reels.map((_, k) => k));
     const frost = this.frostSpin(free);
-    if (wins.length || scatter || sun.cols.length || seals.sealed.length || frost.frozen.length || frost.grown.length || kings.crowned.length || kings.awoken) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, sealed: seals.sealed, unsealed: seals.unsealed, frozen: frost.frozen, grown: frost.grown, crowned: kings.crowned, awoken: kings.awoken, kingsPoints, after: this.reelsSnapshot() });
+    if (wins.length || scatter || sun.cols.length || seals.sealed.length || frost.frozen.length || frost.grown.length || kings.crowned.length || kings.awoken || kraken.gripped.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, sealed: seals.sealed, unsealed: seals.unsealed, frozen: frost.frozen, grown: frost.grown, crowned: kings.crowned, awoken: kings.awoken, kingsPoints, gripped: kraken.gripped, hostage: kraken.hostage, after: this.reelsSnapshot() });
     this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
     const out = { phases, points, free, total: points };
     if (this.freeSpins > 0) this.addRun(out);
@@ -681,7 +693,7 @@ class Game {
       let sc = 0; for (let k = 0; k < NREELS; k++) if (k % REELS_X < c && this.effSym(k) === SCATTER) sc++;
       const running = CFG.lines.some(L => {
         const syms = L.slice(0, c).map((row, col) => this.effSym(row * REELS_X + col));
-        if (syms.includes(SCATTER)) return false;
+        if (syms.includes(SCATTER) || syms.includes(GRIPPED)) return false;
         const t = syms.find(x => x !== WILD); return syms.every(x => x === WILD || x === t);
       });
       tease[c] = running || sc >= 2;
@@ -706,10 +718,10 @@ class Game {
       this.freeSpins--; n++; this.spins++;
       const before = b.cells.slice();
       const reels = b.reels.map((r, k) => {
-        const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0 || !!r.king;
+        const from = this.effSym(k), held = r.locked || r.curse > 0 || r.ice > 0 || !!r.king || r.grip > 0;
         r.wild = false; r.charge = 0; r.locked = false; r.meter = 0;
         if (!held) r.sym = this.rollReel(k);
-        return { k, from, to: r.sym, held };
+        return { k, from: from === GRIPPED ? r.sym : from, to: r.sym, held, gripped: r.grip > 0 };
       });
       this.paid = {}; this.sunPaid = {}; this.lastScatter = 0; this.runMult = mult;
       const info = { n, of, mult };
@@ -793,6 +805,33 @@ class Game {
   /** How many thrones hold their King right now. */
   thrones() { return CFG.kingReels.filter(k => this.board.reels[k].king).length; }
 
+  // ---------------------------------------------------------------- the Kraken's Grip (Atlantis)
+  /** As a regular spin lands: the Kraken may grip a reel, going for one on a winning line (its win is held hostage). */
+  krakenSpin(free) {
+    const out = { gripped: [], hostage: 0 }, reels = this.board.reels;
+    if (this.table !== 'atlantis' || free) return out;
+    if (reels.filter(r => r.grip > 0).length >= CFG.krakenMax || this.rng() >= CFG.krakenChance) return out;
+    const ok = k => { const r = reels[k]; return !(r.grip > 0) && !r.locked && !r.wild && r.sym < NREG; };
+    const wins = this.evalLines();
+    let pool = [...new Set(wins.flatMap(w => w.reels))].filter(ok); // a reel on a winning line, if there is one ...
+    if (!pool.length) pool = [...Array(NREELS).keys()].filter(ok);  // ... or any plain reel
+    if (!pool.length) return out;
+    const k = pool[(this.rng() * pool.length) | 0], r = reels[k];
+    out.hostage = wins.filter(w => w.reels.includes(k)).reduce((t, w) => t + w.pay, 0); // what it stopped paying
+    r.grip = CFG.krakenHits; r.meter = 0; r.charge = 0; out.gripped.push(k);
+    return out;
+  }
+  /** Gripped reels a clear touched (a matched cell inside the reel or right next to it) take a hit; the last frees it. */
+  krakenHits(groups) {
+    const hit = new Set(), reels = this.board.reels;
+    for (const g of groups) for (const i of g.cells) for (const j of [i, ...around(i)]) { const k = reelOf(j); if (reels[k].grip > 0) hit.add(k); }
+    const lashed = [], freed = [];
+    for (const k of hit) { const r = reels[k]; r.grip--; if (r.grip <= 0) { r.grip = 0; freed.push(k); } else lashed.push(k); }
+    return { lashed, freed };
+  }
+  /** How many hits the gripped reel still needs (0: no reel is gripped). */
+  gripLeft() { const r = this.board.reels.find(r => r.grip > 0); return r ? r.grip : 0; }
+
   // ---------------------------------------------------------------- Frozen Reels (Halls of Asgard)
   /** After a regular spin lands: frozen reels that survived double their prize; frost may freeze a new reel. */
   frostSpin(free) {
@@ -868,7 +907,7 @@ class Game {
     const ev = { kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins: [], scatter: null, points: 0 };
     for (const g of ph.groups) for (const i of g.cells) {
       const p = ph.before[i];
-      if (p && p.s === WILD && p.sp !== ORB) { const k = reelOf(i), r = b.reels[k]; if (!r.wild && !r.curse && !r.ice && !r.king) { r.wild = true; r.meter = 0; ev.wilds.push(k); } }
+      if (p && p.s === WILD && p.sp !== ORB) { const k = reelOf(i), r = b.reels[k]; if (!r.wild && !r.curse && !r.ice && !r.king && !(r.grip > 0)) { r.wild = true; r.meter = 0; ev.wilds.push(k); } }
     }
     // the Cursed Sarcophagus: each match inside a sealed reel breaks a seal; the last one opens it (prize, then it re-spins)
     ev.seals = []; ev.opened = [];
@@ -882,11 +921,16 @@ class Game {
     // Frozen Reels: a match touching a frozen reel shatters it: its prize pays and the reel re-spins
     ev.shattered = this.frostHits(ph.groups).map(k => { const r = b.reels[k], o = { k, points: r.ice, spins: r.iceSpins || 0 }; r.ice = 0; r.iceSpins = 0; return o; });
     const thawed = ev.shattered.map(o => o.k); ev.cracked = this.cracked.filter(k => !thawed.includes(k));
+    // the Kraken's Grip: each match touching the gripped reel is a hit; the last one drives the Kraken off (a prize, and
+    // the reel is free with its symbol, so a line it held hostage can pay now)
+    const kr = this.krakenHits(ph.groups); ev.lashed = kr.lashed;
+    ev.freed = kr.freed.map(k => { this.krakens++; return { k, points: CFG.krakenPoints * Math.min(4, this.krakens) }; });
+    thawed.push(...kr.freed);
     for (const g of ph.groups) {
       if (g.t === WILD) continue;
       for (const k of new Set(g.cells.map(reelOf))) {
         const r = b.reels[k];
-        if (r.locked || r.wild || r.curse || r.ice || r.king || thawed.includes(k) || r.sym !== g.t) continue;
+        if (r.locked || r.wild || r.curse || r.ice || r.king || r.grip > 0 || thawed.includes(k) || r.sym !== g.t) continue;
         r.charge++; ev.charges.push(k);
         if (r.charge >= CFG.lockCharge) { r.charge = 0; r.locked = true; r.meter = 0; ev.locks.push(k); }
       }
@@ -895,12 +939,12 @@ class Game {
     for (const c of ph.cleared) count[reelOf(c.i)]++;
     for (let k = 0; k < NREELS; k++) {
       const r = b.reels[k];
-      if (!count[k] || r.locked || r.wild || r.curse || r.ice || r.king || openedNow.includes(k) || thawed.includes(k)) continue;
+      if (!count[k] || r.locked || r.wild || r.curse || r.ice || r.king || r.grip > 0 || openedNow.includes(k) || thawed.includes(k)) continue;
       r.meter += count[k];
       if (r.meter >= CFG.respinMeter) { r.meter = 0; const from = r.sym; r.sym = this.rollReel(); ev.respins.push({ k, from, to: r.sym }); }
     }
     for (const o of [...ev.opened, ...ev.shattered]) { const r = b.reels[o.k], from = r.sym; r.sym = this.rollReel(); r.meter = 0; ev.respins.push({ k: o.k, from, to: r.sym }); }
-    if (ev.respins.length || ev.wilds.length) {
+    if (ev.respins.length || ev.wilds.length || ev.freed.length) {
       ev.wins = this.payLines(); ev.scatter = this.checkScatter();
       const sun = this.risingSuns(); ev.suns = sun.cols; ev.sunPoints = sun.points;
       ev.points = ev.wins.reduce((t, w) => t + w.pay, 0) + sun.points;
@@ -909,6 +953,7 @@ class Game {
     }
     for (const o of ev.opened) ev.points += o.points;
     for (const o of ev.shattered) ev.points += o.points;
+    for (const o of ev.freed) ev.points += o.points;
     ev.bloom = this.growTree(ph); if (ev.bloom.full) ev.points += ev.bloom.full.points;
     ev.after = this.reelsSnapshot();
     return ev;
@@ -1008,7 +1053,7 @@ class Game {
   toSave() {
     const keys = ['seed', 'score', 'moves', 'bestChain', 'specialsMade', 'spins', 'freeSpins', 'spinFree', 'biggestWin',
       'paid', 'sunPaid', 'lastScatter', 'spinsLeft', 'movesLeft', 'meter', 'meterTarget', 'meterFills', 'stuck', 'over',
-      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'table', 'opened', 'favour', 'tide', 'kingsAwoken', 'bloom', 'bloomTarget', 'blooms'];
+      'jackpot', 'jackpotTarget', 'jackpots', 'frenzies', 'table', 'opened', 'favour', 'tide', 'kingsAwoken', 'bloom', 'bloomTarget', 'blooms', 'krakens'];
     const o = {}; for (const k of keys) o[k] = this[k];
     o.cells = this.board.cells.map(p => p ? [p.s, p.sp] : null);
     o.reels = this.reelsSnapshot();
@@ -1031,7 +1076,10 @@ class Game {
 // ---------------------------------------------------------------- the tables (machines) and how they unlock
 // Every table plays by the same rules; each has its own gods, symbols, colours and music (art.js / music.js).
 // A table unlocks when your best score on the table before it reaches `score`.
-const TABLE_IDS = ['egypt', 'olympus', 'asgard', 'china', 'japan'];
+// The SECRET table (Atlantis) is never shown until your best is at least SECRET_SCORE on every other table.
+const TABLE_IDS = ['egypt', 'olympus', 'asgard', 'china', 'japan', 'atlantis'];
+const SECRET_TABLE = 'atlantis', SECRET_SCORE = 100000;
+const MAIN_TABLES = TABLE_IDS.filter(t => t !== SECRET_TABLE);
 const UNLOCKS = { olympus: { after: 'egypt', score: 20000 }, asgard: { after: 'olympus', score: 30000 },
   china: { after: 'asgard', score: 40000 }, japan: { after: 'china', score: 50000 } };
 // TESTING SWITCH: while this is true, every table is open without scoring for it (and the table screen says
@@ -1040,11 +1088,18 @@ const UNLOCKS = { olympus: { after: 'egypt', score: 20000 }, asgard: { after: 'o
 const TEST_ALL_TABLES = true;
 function tableUnlocked(id, bests, testAll = TEST_ALL_TABLES) {
   if (testAll) return true;
+  if (id === SECRET_TABLE) return MAIN_TABLES.every(t => (bests[t] || 0) >= SECRET_SCORE);
   const u = UNLOCKS[id]; return !u || (bests[u.after] || 0) >= u.score;
 }
-/** The tables a new best score of `score` on table `id` unlocks (that weren't open before). */
-function newlyUnlocked(id, oldBest, score) {
-  return TABLE_IDS.filter(t => UNLOCKS[t] && UNLOCKS[t].after === id && oldBest < UNLOCKS[t].score && score >= UNLOCKS[t].score);
+/** The tables a new best score of `score` on table `id` unlocks (that weren't open before). Pass every best
+ *  score (`bests`) to also catch the secret table, which needs SECRET_SCORE on all the others. Ignores the test switch. */
+function newlyUnlocked(id, oldBest, score, bests = null) {
+  const out = TABLE_IDS.filter(t => UNLOCKS[t] && UNLOCKS[t].after === id && oldBest < UNLOCKS[t].score && score >= UNLOCKS[t].score);
+  if (bests && id !== SECRET_TABLE) {
+    const before = Object.assign({}, bests, { [id]: oldBest }), after = Object.assign({}, bests, { [id]: Math.max(oldBest, score) });
+    if (!tableUnlocked(SECRET_TABLE, before, false) && tableUnlocked(SECRET_TABLE, after, false)) out.push(SECRET_TABLE);
+  }
+  return out;
 }
 
 const SAVE_DEFAULT = () => ({ sound: true, music: true, vibe: true, bests: {}, biggest: {}, game: {}, table: 'egypt', seen: { egypt: true } });
@@ -1058,7 +1113,7 @@ const SAVE = (() => {
 function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE)); } catch (e) { /* private mode or Node */ } }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CFG, W, H, N, REEL_W, REEL_H, REELS_X, REELS_Y, NREELS, REEL_CELLS, NREG, NSYM, WILD, SCATTER, SP_NONE, POWER, ORB, CROSS, SP_NAMES,
+  module.exports = { CFG, W, H, N, REEL_W, REEL_H, REELS_X, REELS_Y, NREELS, REEL_CELLS, NREG, NSYM, WILD, SCATTER, GRIPPED, SP_NONE, POWER, ORB, CROSS, SP_NAMES,
     cx, cy, at, reelOf, adjacent, around, mulberry32, pickWeighted, fits, Board, Game, SAVE, saveNow,
-    TABLE_IDS, UNLOCKS, TEST_ALL_TABLES, tableUnlocked, newlyUnlocked };
+    TABLE_IDS, MAIN_TABLES, SECRET_TABLE, SECRET_SCORE, UNLOCKS, TEST_ALL_TABLES, tableUnlocked, newlyUnlocked };
 }

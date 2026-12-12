@@ -2,8 +2,8 @@
 // Gods of the Reels: background music, played live by a small synth (no audio files).
 //
 // Each table has its own tune (see SONGS): Egypt (Hijaz scale, darbuka, reedy lead), Olympus (Dorian, plucked lyre)
-// Asgard (minor, war drums, deep horn), China (five-note scale, plucked zither) and Japan (miyako-bushi scale,
-// bamboo flute, taiko). All original.
+// Asgard (minor, war drums, deep horn), China (five-note scale, plucked zither), Japan (miyako-bushi scale,
+// bamboo flute, taiko) and the secret table, Atlantis (Lydian mode, slow and dreamy). All original.
 // During free spins the music goes up a gear: faster, a tambourine on every 16th and the lead an octave up.
 //
 // MUSIC.sync() starts or stops it to match SAVE.music; MUSIC.setMode('free' | 'normal'); MUSIC.setTheme(id); MUSIC.duck(sec) dips it
@@ -75,6 +75,19 @@ const MUSIC = (() => {
       ],
       roots: [0, 0, 2, 3, 3, 2, 0, 0, 2, 0, 3, 0, 0, -2, 0, 0],
       drum: 'D.....D.D...T.T.', bass: 'x.......x.....x.',
+    },
+    // ATLANTIS (the secret table): the Lydian mode on D (D E F# G# A B C#), slow and dreamy, a breathy flute over
+    // soft deep drums, like light moving through water
+    atlantis: {
+      bpm: 80, bpmFree: 96, steps: [0, 2, 4, 6, 7, 9, 11], lead: 'flute', drone: [73.42, 110, 146.83],
+      mel: [
+        '4:6 5:2 4:4 2:4', '3:4 2:4 1:8', '0:4 2:4 4:4 6:4', '7:8 6:4 r:4',
+        '6:4 5:2 4:2 5:8', '4:2 3:2 2:2 1:2 2:8', '1:4 2:4 3:4 4:4', '2:12 r:4',
+        '7:4 6:4 4:8', '5:4 4:4 3:8', '2:2 3:2 4:2 6:2 7:8', '4:12 r:4',
+        'r:16', '-1:8 0:8', 'r:16', '3:4 2:4 1:8',
+      ],
+      roots: [0, 0, 3, 4, 3, 0, 4, 0, 5, 3, 4, 0, 0, 4, 0, 0],
+      drum: 'D.......T.....T.', bass: 'x.......x...x...',
     },
   };
   const parse = mel => mel.map(bar => { const out = []; let t = 0; for (const tok of bar.split(' ')) { const [d, l] = tok.split(':'); if (d !== 'r') out.push([t, +d, +l]); t += +l; } return out; });

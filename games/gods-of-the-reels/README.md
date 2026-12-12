@@ -38,9 +38,12 @@ synthesized in code.
    the Four Kings (a King locks each corner reel) ← **done** (Lucky 8s dropped by the owner); Sakura Shrine =
    the Blossom Tree (grows with your matches, blooms into a petal storm) ← **done**.
 9. **Cleanup**: the SPECIALS test button is gone (the bottom row is now NEW GAME, PAYS, MUSIC, SOUND, BUZZ,
-   ‹ TABLES), and a test switch opens every table for playtesting ← **done (this step)**.
-10. Next: the secret Atlantis table (hidden until every table has a best of 100,000), then the Persona / DMC
-    style UI restyle.
+   ‹ TABLES), and a test switch opens every table for playtesting ← **done**.
+10. **The secret table, Atlantis**: hidden until every other table has a best of 100,000, then revealed with
+    its own big moment. Its symbols, scenery and music are in; its twist waits until the rest of the game is
+    polished (the owner's call) ← **done**.
+11. **Atlantis twist, the Kraken's Grip** (the owner's pick of four ideas) ← **done (this step)**.
+12. Next: the Persona / DMC style UI restyle.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -124,6 +127,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 | **Halls of Asgard** (Northlands) | you score **30,000** in one game on Mount Olympus | rune stone, frost crystal, raven, battle axe, round shield, winged helm, longship; WILD storm hammer; SCATTER Bifrost gem | HOARD OF THE ALLFATHER / THUNDER ROLLS! | minor mode, war drums, deep horn, 88 BPM |
 | **Palace of Four Kings** (China) | you score **40,000** in one game in Asgard | jade disc, taiji, pipa, pearl umbrella, red lantern, Heavenly King, white crane; WILD golden dragon; SCATTER lucky coins | FORTUNE OF THE FOUR KINGS / DRAGON RISES! | five-note scale, plucked zither, big drum, 104 BPM |
 | **Sakura Shrine** (Japan) | you score **50,000** in one game at the Palace of Four Kings | bamboo, paper crane, folding fan, kitsune mask, koi, Oni mask, sakura blossom; WILD torii gate; SCATTER shrine bell | BLESSING OF THE KAMI / SAKURA STORM! (blossoms pour down the column) | miyako-bushi scale, bamboo flute, taiko, 92 BPM |
+| **Atlantis** (the secret table) | your best is **100,000** on all five tables above (hidden until then) | scallop shell, seahorse, starfish, jellyfish, nautilus shell, Sea King's crown, orichalcum crystal; WILD trident; SCATTER moon pearl | TREASURE OF THE DEEP / TIDAL SURGE! | Lydian mode, flute, soft deep drums, 80 BPM |
 - The Palace's pipa and pearl umbrella are the emblems of two of the Four Heavenly Kings; the Heavenly King symbol is a guardian's face.
 - Scenery: Egypt pyramids; Olympus a temple on a mountain over clouds; Asgard northern lights and snowy peaks; the
   Palace lanterns rising over karst peaks and a pagoda; the Shrine drifting petals, a snowy cone mountain and a torii.
@@ -139,7 +143,36 @@ neighbour). A swap must make a line of 3+ or it bounces back.
   table is open from the start and the table screen shows **TEST MODE · ALL TABLES OPEN** in the corner. To bring
   the normal unlock scores back, change that one word to `false`. Best scores keep counting either way, so the
   locks fall back exactly where your real scores put them.
+  In test mode the secret table shows too, and its reveal plays once each time the page loads.
 - Balance (simulated, random play): 47% of games reach 20,000, 35% reach 30,000, 26% reach 40,000 and 18% reach 50,000.
+
+## The secret table: Atlantis (step 10)
+- **Hidden.** Atlantis isn't on the table screen at all, not even as a locked card, until your **best score is at
+  least 100,000 on every one of the five tables** (`SECRET_TABLE`, `SECRET_SCORE` in `game.js`; bigger scores
+  are fine). The idea: you think you've seen everything, then the sea opens.
+- **The moment.** The game over that crosses the last 100,000 shows a mystery banner instead of the usual
+  NEW TABLE UNLOCKED: a dark shape, "THE SEA IS STIRRING…", "? ? ?", TAP TO SEE WHAT RISES. On the table screen
+  the sea floods up, bubbles rush past, the screen rumbles, the golden trident rises out of the water with rays
+  behind it, and ATLANTIS · THE LOST CITY slams in with a fanfare and a coin storm. A tap skips to the end; the
+  Atlantis card then surfaces from below as the sixth table (the cards get a little shorter to fit six). It plays
+  once, ever (saved as `seen.atlantisRose`).
+- **Symbols** (low → high): scallop shell, seahorse, starfish, jellyfish, nautilus shell, the Sea King's crown,
+  orichalcum crystal; WILD the trident of Atlantis; SCATTER the moon pearl. Jackpot TREASURE OF THE DEEP; column
+  moment TIDAL SURGE! (bubbles and pearls rush up the column).
+- **Scenery**: a sunken city of domes, spires and a broken arch on the sea floor, light wavering down from the
+  surface, bubbles. **Music**: Lydian mode, slow and dreamy, flute over soft deep drums, 80 BPM.
+- **Twist: the Kraken's Grip** (step 11). As a regular spin lands, the Kraken may wrap a tentacle round a reel
+  (40% of regular spins, `krakenChance`; one reel at a time, `krakenMax`; never in free spin runs). It goes for a reel on
+  a winning line if there is one, so that win is **held hostage** ("12,000 HELD HOSTAGE!"); otherwise any plain reel.
+  A **GRIPPED** reel can't pay: it breaks every line through it, and counts as no scatter and no WILD. It keeps its
+  symbol through spins and gets no meter, lock pips or WILD. Every match **touching** it (inside it or right next to it)
+  is a hit (SMACK!); the 3rd hit (`krakenHits`) **drives the Kraken off**: 1,500 points × the times you've driven it off
+  this game (up to ×4, `krakenPoints`), and the reel is free with its symbol, so a line it was holding pays at last.
+  On screen: the reel goes dark, a purple tentacle with suckers wraps it (thinner with each hit), a GRIPPED tag and
+  3 pink pips for the hits left; the line under the board says how many hits are left.
+- Balance (simulated, random play, 600 games): about 1.5 grips and 1.3 drive-offs a game; the average game is about
+  the same as without the twist (28.0k without, 28.5k with), so the grip costs about what driving it off pays back.
+- Balance (simulated, random play): 3 to 6% of games reach 100,000 on each table, so it's a long-term goal.
 - The table screen lists all five as compact cards (WILD symbol, symbol strip, best score, PLAY; locked ones show progress).
 
 ## Table twists (step 8)
