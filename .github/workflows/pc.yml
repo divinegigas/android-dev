@@ -1,0 +1,80 @@
+# Builds a Linux desktop app (AppImage) for every PC game in pc/ and puts each one on the
+# repository's Releases page as "<Game> PC (latest build)".
+# Runs when started by hand (Actions -> PC games -> Run workflow) once a web playtest is
+# approved, and on pushes to main. Working-branch pushes only build when the commit message
+# contains [build pc] (the owner asked for a build), so playtest steps don't spam Releases.
+name: PC games
+
+on:
+  push:
+    paths: ['pc/**', '.github/workflows/pc.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pc-games-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[build pc]')
+    runs-on: ubuntu-latest
+    outputs:
+      games: ${{ steps.find.outputs.games }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        # every folder in pc/ that has a desktop/main.js is a PC game
+        run: echo "games=$(ls -d pc/*/desktop/main.js | xargs -n1 dirname | xargs -n1 dirname | xargs -n1 basename | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: list
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        game: ${{ fromJson(needs.list.outputs.games) }}
+    defaults:
+      run:
+        working-directory: pc/${{ matrix.game }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pc/${{ matrix.game }}/package-lock.json
+
+      - name: Install Electron
+        run: npm ci
+
+      - name: Rules tests
+        run: if [ -f tools/test/rules-test.js ]; then node tools/test/rules-test.js; fi
+
+      - name: Steam tests
+        run: if [ -f tools/test/steam-test.js ]; then node tools/test/steam-test.js; fi
+
+      - name: Build the AppImage
+        run: npx electron-builder --linux AppImage --publish never -c.extraMetadata.version=1.0.${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.game }}-appimage
+          path: pc/${{ matrix.game }}/dist/*.AppImage
+
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAME=$(jq -r .productName package.json)
+          TAG=${{ matrix.game }}-latest
+          FILE=$(ls dist/*.AppImage | head -1)
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" "$FILE" \
+            --prerelease \
+            --target "${{ github.sha }}" \
+            --title "$NAME PC (latest build #${{ github.run_number }})" \
+            --notes "Download **$(basename "$FILE")** below (Linux, 64-bit). Make it runnable once: right-click it → Properties → Permissions → *Allow executing as program* (or \`chmod +x\` it), then double-click to play. Put it somewhere it can stay (e.g. a Games folder) **before** using Add to Steam in the game's settings. Built from \`${{ github.ref_name }}\`."
