@@ -180,7 +180,12 @@ more sanity on 6-7, so the board density climbs smoothly to level 19 instead of 
   shrunk to chunky pixels (`PIX.size` units each), their colours stepped to `PIX.levels` per channel with an ordered
   dither, and blown back up with hard edges (`pixelate` in `art.js`, once per picture). Buttons are pixel-art slabs
   (`pxSlab`): stepped corners, a hard dark outline, banded colour, light top and dark bottom edges, a square rune
-  border. Text stays smooth so it reads easily.
+  border. Text stays smooth so it reads easily. Dec 12 later: pixels made finer (`PIX.size` 2.6 to 1.8 units,
+  button pixels 1.6 to 1.1 units). The board tiles are now **shaded pixel tiles** drawn pixel by pixel on a small grid
+  (`stoneTile`, `pxTile`, colours in `TILE_PAL`): black outline, cut corners, two rows of light top and left, two of
+  shadow bottom and right, a dithered face that darkens toward the lower right, chips, moss on two of the four
+  variants, and the carved mark as a dark groove with a lit lip. Opened tiles are sunken hollows, released ones a
+  scorched pit with red cracks. The grid size is fixed per board (`tileGrid`), so zooming just makes the pixels bigger.
 - **Content settings** (title and pause menu, saved, kept through a reset): **SCARES FULL / MILD / OFF** (mild: a
   smaller, steadier horror, no screech, shorter; off: no scare, just the portal) and **FLASH ON / OFF** (screen
   flashes, shakes and flicker). The faces are code-drawn **stand-ins** for the owner's art later.

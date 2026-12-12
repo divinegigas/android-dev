@@ -113,7 +113,7 @@ function canvas(w, h) {
 // The horror art is pixel art, so the backgrounds and the board frame are made the same way: drawn as before, then
 // shrunk to chunky pixels (PIX.size units each), their colours stepped down to a small set with an ordered dither,
 // and blown back up with hard edges. Done once when each picture is made.
-const PIX = { size: 2.6, levels: 11 };
+const PIX = { size: 1.8, levels: 12 };
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 function pixelSize() { return Math.max(2, Math.round(PIX.size * L.u)); }
 function pixelate(src, P = pixelSize(), levels = PIX.levels) {
@@ -914,47 +914,94 @@ function drawTide(c) {
 }
 
 // ================================================================== tiles
+// ---------------------------------------------------------------- shaded pixel tiles
+// Stone slabs drawn pixel by pixel on a small grid (the same pixel size as the backdrops), then blown up with hard
+// edges: a black outline, two rows of light on the top and left, two of shadow on the bottom and right, a dithered
+// face that darkens toward the lower right, chips, moss, and a carved mark with a lit lower edge.
+const hex3 = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const TILE_PAL = {
+  stone: { line: '#070b0d', hi2: '#9aaeb2', hi1: '#71848b', face: ['#5c6d74', '#4c5c63', '#3e4c53', '#323e44'], lo1: '#273136', lo2: '#192125', moss: ['#4f7a5c', '#3c6249'] },
+  hollow: { line: '#05080a', face: ['#1c272d', '#151e23', '#10171b', '#0b1013'], lip: '#030506', rim: '#2c4a46' },
+  burnt: { line: '#050102', face: ['#5a0a0e', '#3c0509', '#260306', '#140103'], crack: '#ff4a32', ember: '#ffb070' },
+};
+function tileGrid(cs) { return Math.max(10, Math.round((L.cs || cs) / pixelSize())); } // fixed per board, so zooming only scales it
+function pxTile(cs, paint) {
+  const N = tileGrid(cs), sm = canvas(N, N), sg = sm.getContext('2d'), img = sg.createImageData(N, N), d = img.data;
+  const put = (x, y, col, a = 255) => {
+    if (x < 0 || y < 0 || x >= N || y >= N || !col) return;
+    const i = (y * N + x) * 4, [r, g, b] = typeof col === 'string' ? hex3(col) : col;
+    d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = a;
+  };
+  const get = (x, y) => { const i = (y * N + x) * 4; return d[i + 3] ? [d[i], d[i + 1], d[i + 2]] : null; };
+  paint(N, put, get);
+  sg.putImageData(img, 0, 0);
+  const out = canvas(cs, cs), og = out.getContext('2d');
+  og.imageSmoothingEnabled = false; og.drawImage(sm, 0, 0, cs, cs);
+  return out;
+}
+const dith = (v, x, y) => v + BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5; // ordered dither for picking a shade
+/** Pixels of a carved mark, drawn small and thresholded so it stays crisp. */
+function markPixels(N, v) {
+  const c = canvas(N, N), g = c.getContext('2d'), m = N / 2, k = N * 0.18;
+  g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, N * 0.07); g.lineCap = 'round'; g.beginPath();
+  if (v === 0) { for (let a = 0; a < 7; a += 0.2) { const rr = k * a / 7; g.lineTo(m + Math.cos(a * 2) * rr, m + Math.sin(a * 2) * rr); } }
+  else if (v === 1) { g.moveTo(m, m - k); g.lineTo(m + k, m + k * 0.8); g.lineTo(m - k, m + k * 0.8); g.closePath(); }
+  else if (v === 2) { g.moveTo(m - k, m); g.quadraticCurveTo(m, m - k, m + k, m); g.quadraticCurveTo(m, m + k, m - k, m); }
+  else { g.moveTo(m, m - k); g.lineTo(m, m + k); g.moveTo(m - k * 0.6, m - k * 0.3); g.lineTo(m + k * 0.6, m + k * 0.3); }
+  g.stroke();
+  const a = g.getImageData(0, 0, N, N).data, set = new Set();
+  for (let i = 0; i < N * N; i++) if (a[i * 4 + 3] > 110) set.add(i);
+  return set;
+}
+function stoneTile(cs, v) {
+  const P = TILE_PAL.stone, rnd = mulberry32(1013 + v * 7919);
+  return pxTile(cs, (N, put, get) => {
+    const cut = (x, y) => (x === 0 || x === N - 1) && (y === 0 || y === N - 1); // rounded corner: one pixel cut away
+    const mossAt = v === 2 ? [0.2, 0.85] : v === 3 ? [0.85, 0.8] : null;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (cut(x, y)) continue;
+      const e = Math.min(x, y, N - 1 - x, N - 1 - y);
+      if (e === 0) { put(x, y, P.line); continue; }
+      const top = Math.min(x, y), bot = Math.min(N - 1 - x, N - 1 - y);
+      if (bot === 1) { put(x, y, P.lo2); continue; } // shadow on the bottom and right
+      if (top === 1) { put(x, y, P.hi2); continue; } // light on the top and left
+      if (bot === 2) { put(x, y, P.lo1); continue; }
+      if (top === 2) { put(x, y, P.hi1); continue; }
+      // the face: lit from the upper left, with a little noise, dithered into four shades
+      let t = (x + y) / (2 * (N - 1)) * 3.4 - 0.1 + (rnd() - 0.5) * 0.35;
+      let col = P.face[Math.max(0, Math.min(3, Math.floor(dith(t, x, y))))];
+      if (mossAt) {
+        const dx = x / N - mossAt[0], dy = y / N - mossAt[1], md = Math.sqrt(dx * dx + dy * dy);
+        if (dith(1.9 - md * 4.5, x, y) > 1) col = P.moss[(x * 3 + y) % 3 ? 1 : 0];
+      }
+      put(x, y, col);
+    }
+    for (let k = 0; k < Math.round(N * N / 50); k++) { // chips: a dark pit with a lit pixel above it
+      const x = 3 + Math.floor(rnd() * (N - 6)), y = 3 + Math.floor(rnd() * (N - 6));
+      put(x, y, P.lo1); if (rnd() < 0.6) put(x, y - 1, P.hi1);
+    }
+    const mk = markPixels(N, v); // carved mark: dark groove, its lower right lip catching light
+    mk.forEach(i => { const x = i % N, y = (i / N) | 0; put(x, y, P.lo2); });
+    mk.forEach(i => { const x = i % N + 1, y = ((i / N) | 0) + 1; if (!mk.has(y * N + x) && x < N - 3 && y < N - 3) put(x, y, P.hi1); });
+  });
+}
 function makeTiles(cs) {
   const T = { hidden: [], open: null, rune: [], seal: null, deep: null, deepRed: null, released: null };
-  const r = Math.max(2, cs * 0.1), p = Math.max(1, Math.round(cs * 0.035));
-  for (let v = 0; v < 4; v++) {
-    const c = canvas(cs, cs), g = c.getContext('2d');
-    rrect(g, p, p, cs - 2 * p, cs - 2 * p, r);
-    g.fillStyle = lin(g, 0, 0, cs, cs, ['#56666e', '#3a4850', '#232c33']); g.fill();
-    g.save(); g.clip();
-    if (v === 2 || v === 3) { g.fillStyle = radial(g, cs * (v === 2 ? 0.25 : 0.8), cs * 0.8, 0, cs * 0.6, ['rgba(80,150,110,0.22)', 'rgba(80,150,110,0)']); g.fillRect(0, 0, cs, cs); }
-    speckle(g, 0, 0, cs, cs, Math.round(cs * cs / 22), 0.08, 0.16);
-    // faint carved mark
-    g.lineWidth = Math.max(1, cs * 0.035); g.lineCap = 'round';
-    const mark = () => {
-      g.beginPath();
-      const m = cs / 2, k = cs * 0.16;
-      if (v === 0) { for (let a = 0; a < 7; a += 0.2) { const rr = k * a / 7; g.lineTo(m + Math.cos(a * 2) * rr, m + Math.sin(a * 2) * rr); } }
-      else if (v === 1) { g.moveTo(m, m - k); g.lineTo(m + k, m + k * 0.8); g.lineTo(m - k, m + k * 0.8); g.closePath(); }
-      else if (v === 2) { g.moveTo(m - k, m); g.quadraticCurveTo(m, m - k, m + k, m); g.quadraticCurveTo(m, m + k, m - k, m); g.moveTo(m + k * 0.2, m); g.arc(m, m, k * 0.2, 0, TAU); }
-      else { g.moveTo(m, m - k); g.lineTo(m, m + k); g.moveTo(m - k * 0.6, m - k * 0.3); g.lineTo(m + k * 0.6, m + k * 0.3); }
-    };
-    g.strokeStyle = 'rgba(255,255,255,0.07)'; g.save(); g.translate(p * 0.6, p * 0.6); mark(); g.stroke(); g.restore();
-    g.strokeStyle = 'rgba(0,0,0,0.32)'; mark(); g.stroke();
-    // bevel
-    g.lineWidth = Math.max(1, cs * 0.05);
-    g.strokeStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.moveTo(p, cs - p - r); g.lineTo(p, p + r); g.quadraticCurveTo(p, p, p + r, p); g.lineTo(cs - p - r, p); g.stroke();
-    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.moveTo(cs - p, p + r); g.lineTo(cs - p, cs - p - r); g.quadraticCurveTo(cs - p, cs - p, cs - p - r, cs - p); g.lineTo(p + r, cs - p); g.stroke();
-    g.restore();
-    rrect(g, p, p, cs - 2 * p, cs - 2 * p, r); g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = Math.max(1, cs * 0.02); g.stroke();
-    T.hidden.push(c);
-  }
-  { // opened: a recessed, darker hollow in the stone
-    const c = canvas(cs, cs), g = c.getContext('2d');
-    rrect(g, p, p, cs - 2 * p, cs - 2 * p, r);
-    g.fillStyle = lin(g, 0, 0, 0, cs, ['#0e1418', '#151d22', '#19232a']); g.fill();
-    g.save(); g.clip();
-    speckle(g, 0, 0, cs, cs, Math.round(cs * cs / 40), 0.04, 0.1);
-    g.fillStyle = lin(g, 0, 0, 0, cs * 0.25, ['rgba(0,0,0,0.55)', 'rgba(0,0,0,0)']); g.fillRect(0, 0, cs, cs * 0.25);
-    g.fillStyle = lin(g, 0, 0, cs * 0.2, 0, ['rgba(0,0,0,0.4)', 'rgba(0,0,0,0)']); g.fillRect(0, 0, cs * 0.2, cs);
-    g.restore();
-    g.strokeStyle = 'rgba(120,170,160,0.12)'; g.lineWidth = Math.max(1, cs * 0.02); rrect(g, p, p, cs - 2 * p, cs - 2 * p, r); g.stroke();
-    T.open = c;
+  for (let v = 0; v < 4; v++) T.hidden.push(stoneTile(cs, v));
+  { // opened: a sunken hollow, shadowed under the top and left lip, a faint teal rim on the far edges
+    const P = TILE_PAL.hollow, rnd = mulberry32(4441);
+    T.open = pxTile(cs, (N, put) => {
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        if ((x === 0 || x === N - 1) && (y === 0 || y === N - 1)) continue;
+        const e = Math.min(x, y, N - 1 - x, N - 1 - y);
+        if (e === 0) { put(x, y, P.line); continue; }
+        const top = Math.min(x, y), bot = Math.min(N - 1 - x, N - 1 - y);
+        if (top <= 2 && top <= bot) { put(x, y, top === 1 ? P.lip : P.face[3]); continue; } // the lip's shadow
+        if (bot === 1) { put(x, y, P.rim); continue; }
+        const t = 3 - (x + y) / (2 * (N - 1)) * 2.4 + (rnd() - 0.5) * 0.6;
+        put(x, y, P.face[Math.max(0, Math.min(3, Math.floor(dith(t, x, y))))]);
+      }
+    });
   }
   T.runes = new Map(); T.size = cs; // runes are filled in by runeArt()
   { // seal: a dark stone disc with a glowing ward
@@ -965,20 +1012,30 @@ function makeTiles(cs) {
     g.beginPath(); g.arc(cs / 2, cs / 2, cs * 0.4, 0, TAU); g.fill();
     g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = Math.max(1, cs * 0.03); g.stroke();
     drawWard(g, cs / 2, cs / 2, cs * 0.33, PAL.rune, cs * 0.12, Math.max(1.2, cs * 0.045));
-    T.seal = c;
+    T.seal = pixelate(c, Math.max(1, cs / tileGrid(cs)));
   }
-  { // horrors
-    const c = canvas(cs, cs), g = c.getContext('2d'); // a released tile: a scorched, cracked hole
-    rrect(g, p, p, cs - 2 * p, cs - 2 * p, r);
-    g.fillStyle = radial(g, cs / 2, cs / 2, 0, cs * 0.7, ['#3a0408', '#160204', '#080102']); g.fill();
-    g.strokeStyle = 'rgba(255,40,30,0.55)'; g.lineWidth = Math.max(1, cs * 0.025);
-    for (let k = 0; k < 6; k++) {
-      let a = k * TAU / 6 + Math.random() * 0.5, x = cs / 2, y = cs / 2;
-      g.beginPath(); g.moveTo(x, y);
-      for (let s = 0; s < 4; s++) { a += (Math.random() - 0.5) * 0.8; x += Math.cos(a) * cs * 0.12; y += Math.sin(a) * cs * 0.12; g.lineTo(x, y); }
-      g.stroke();
-    }
-    T.released = c;
+  { // released: a scorched pit, darkest at the rim, glowing at the heart, split by red cracks with hot tips
+    const P = TILE_PAL.burnt, rnd = mulberry32(((Math.random() * 1e9) | 0));
+    T.released = pxTile(cs, (N, put, get) => {
+      const m = (N - 1) / 2;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        if ((x === 0 || x === N - 1) && (y === 0 || y === N - 1)) continue;
+        if (Math.min(x, y, N - 1 - x, N - 1 - y) === 0) { put(x, y, P.line); continue; }
+        const r = Math.hypot(x - m, y - m) / m;
+        put(x, y, P.face[Math.max(0, Math.min(3, Math.floor(dith(r * 3.4, x, y))))]);
+      }
+      for (let k = 0; k < 6; k++) {
+        let a = k * TAU / 6 + rnd() * 0.5, x = m, y = m;
+        const len = N * (0.32 + rnd() * 0.12);
+        for (let s = 0; s < len; s++) {
+          a += (rnd() - 0.5) * 0.7; x += Math.cos(a); y += Math.sin(a);
+          const px = Math.round(x), py = Math.round(y);
+          if (Math.min(px, py, N - 1 - px, N - 1 - py) < 1) break;
+          put(px, py, s > len - 2 ? P.ember : P.crack);
+        }
+      }
+      put(Math.round(m), Math.round(m), P.ember);
+    });
   }
   // glow sprite for wins and highlights
   const gl = canvas(cs * 2, cs * 2), gg = gl.getContext('2d');
@@ -2764,7 +2821,7 @@ function button(c, id, r, text, size, { enabled = true, hot = false, sub = null,
     c.fillRect(x - w * 0.2, y - h, w * 1.4, h * 3);
   }
   { // a pixel-art stone slab: hard outline, banded colour, a light top edge, a dark bottom edge, a stepped rune border
-    const P = Math.max(2, Math.round(1.6 * u)), sx = Math.round(x / P) * P, sy = Math.round(y / P) * P;
+    const P = Math.max(2, Math.round(1.1 * u)), sx = Math.round(x / P) * P, sy = Math.round(y / P) * P;
     const sw = Math.round(w / P) * P, sh = Math.round(h / P) * P;
     const band = hot ? ['#5a6a70', '#3a484e', '#28343a', '#1a2428'] : ['#3e4a50', '#2c363c', '#20282d', '#151b1f'];
     pxSlab(c, sx, sy, sw, sh, P, 2); c.fillStyle = '#05080a'; c.fill();
@@ -2814,7 +2871,9 @@ function drawPlay(c) {
   }
   c.drawImage(FRAME, Math.round(L.bx - FRAME.pad), Math.round(L.by - FRAME.pad));
   c.save(); c.beginPath(); c.rect(L.bx, L.by, L.iw, L.ih); c.clip();
+  c.imageSmoothingEnabled = false; // keep the pixel tiles sharp while zooming
   for (let i = 0; i < b.n; i++) drawCell(c, i);
+  c.imageSmoothingEnabled = true;
   drawHorrorLayer(c);
   // red after a release
   if (S.redTint > 0 || S.rel) {
