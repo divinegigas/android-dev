@@ -182,7 +182,12 @@ const THEMES = {
     ],
     symNames: ['Scallop Shell', 'Seahorse', 'Starfish', 'Jellyfish', 'Nautilus Shell', 'Sea King\'s Crown', 'Orichalcum Crystal', 'Trident (WILD)', 'Moon Pearl (SCATTER)'],
     wildWord: 'a trident', scatterWord: 'moon pearl', jackpot: 'TREASURE OF THE DEEP', column: 'TIDAL SURGE!',
-    soon: 'ATLANTIS KEEPS ITS TWIST SECRET… FOR NOW',
+    twist: ['TABLE TWIST: THE KRAKEN\'S GRIP', 'A tentacle can grab a reel as the spin lands: that reel can\'t pay.', 'Match touching it 3× to DRIVE IT OFF: a prize, and the reel pays again!'],
+    intro: { name: 'THE KRAKEN\'S GRIP', art: 'kraken', lines: [
+      'As the reels land, the Kraken may grab one.',
+      'A GRIPPED reel can\'t pay: it breaks every line.',
+      'Each match touching it beats the tentacle back.',
+      '3 hits DRIVE IT OFF: a prize, and the win is yours!'] },
     sky: ['#020814', '#04203a', '#06506a', '#0a8a9a', '#a0fff0'], hill: '#04223a', ground: '#020e1c', scenery: 'atlantis',
     dawn: ['#010616', '#05305a', '#0a8aa0', '#c0fff4'], burst: '#40f0e0',
     board: ['#021020', '#06304a', '#0a4060'], band: ['#00101a', '#0a8090', '#00101a'], gem: '#40f0e0',
@@ -213,7 +218,7 @@ const S = {
   spinA: [],                             // per reel: a spin animation in progress { t0, dur, from, to, mini }
   meterShown: new Array(NREELS).fill(0), // meters fill smoothly
   pipFx: new Array(NREELS).fill(-10), lockFx: new Array(NREELS).fill(-10), sealFx: new Array(NREELS).fill(-10),
-  iceFx: new Array(NREELS).fill(-10), iceGrowFx: new Array(NREELS).fill(-10), throneFx: new Array(NREELS).fill(-10), kingsWake: null, tree: null, treeFx: -10, storm: null, bolts: [], tideHit: {}, flash: 0, favFx: null, favShow: null, lastGod: null, // Gods' Favour (Mount Olympus)
+  iceFx: new Array(NREELS).fill(-10), iceGrowFx: new Array(NREELS).fill(-10), throneFx: new Array(NREELS).fill(-10), gripFx: new Array(NREELS).fill(-10), lashFx: new Array(NREELS).fill(-10), kingsWake: null, tree: null, treeFx: -10, storm: null, bolts: [], tideHit: {}, flash: 0, favFx: null, favShow: null, lastGod: null, // Gods' Favour (Mount Olympus)
   winShow: null,                         // payline wins being celebrated { wins, t0, points }
   timers: [],                            // things to do a little later { at, fn }
   overlay: null,                         // null | 'pays' | 'over'
@@ -1530,6 +1535,49 @@ function drawFrozen(k, x, y, rw, rh, r) {
     ctx.fillStyle = on ? '#bfe8ff' : 'rgba(60,80,100,0.6)'; ctx.fill(); }
   ctx.restore();
 }
+// ---- the Kraken's Grip (Atlantis)
+/** A tentacle along a cubic curve from p0 (thick) to p3 (thin): a dark rim, a purple body with a sheen, pale suckers. */
+function tentacle(p0, p1, p2, p3, w0, w1, alpha = 1) {
+  const u = L.u, n = 30, pts = [];
+  for (let j = 0; j <= n; j++) {
+    const t = j / n, m = 1 - t, a = m * m * m, b = 3 * m * m * t, c = 3 * m * t * t, d = t * t * t;
+    pts.push({ x: a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], y: a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1], r: (w0 + (w1 - w0) * t) / 2 });
+  }
+  ctx.save(); ctx.globalAlpha = alpha;
+  for (const q of pts) { ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 1.6 * u, 0, TAU); ctx.fillStyle = '#16021e'; ctx.fill(); }
+  for (const q of pts) { ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, TAU); ctx.fillStyle = '#7a2470'; ctx.fill(); }
+  for (const q of pts) { ctx.beginPath(); ctx.arc(q.x - q.r * 0.3, q.y - q.r * 0.35, q.r * 0.5, 0, TAU); ctx.fillStyle = 'rgba(240,140,210,0.32)'; ctx.fill(); }
+  for (let j = 2; j < n - 1; j += 3) { // suckers down the inner side
+    const q = pts[j], dx = pts[j + 1].x - pts[j - 1].x, dy = pts[j + 1].y - pts[j - 1].y, len = Math.hypot(dx, dy) || 1;
+    const sx = q.x - dy / len * q.r * 0.5, sy = q.y + dx / len * q.r * 0.5, sr = Math.max(1, q.r * 0.34);
+    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, TAU); ctx.fillStyle = '#f6c8e0'; ctx.fill();
+    ctx.beginPath(); ctx.arc(sx, sy, sr * 0.5, 0, TAU); ctx.fillStyle = '#a04880'; ctx.fill();
+  }
+  ctx.restore();
+}
+/** A reel in the Kraken's grip: the water goes dark, a tentacle wraps round it, and pips for the hits left. */
+function drawGripped(k, x, y, rw, rh, r) {
+  const u = L.u, f = S.now - S.gripFx[k], grab = f >= 0 && f < 0.5 ? ease(f / 0.5) : 1;
+  const hf = S.now - S.lashFx[k], jig = hf >= 0 && hf < 0.35 ? Math.sin(hf * 60) * 4 * u * (1 - hf / 0.35) : 0;
+  const sway = Math.sin(S.now * 1.7 + k) * 4 * u, hits = CFG.krakenHits, left = r.grip;
+  ctx.save();
+  ctx.fillStyle = `rgba(14,0,34,${0.45 * grab})`; ctx.fillRect(x, y, rw, rh);
+  ctx.beginPath(); ctx.rect(x - 8 * u, y - 4 * u, rw + 16 * u, rh + 12 * u); ctx.clip();
+  ctx.translate(jig, 0);
+  // the tentacle rises from under the reel, crosses it and curls over the top; it shrinks back as it takes hits
+  const thick = (10 + 6 * left / hits) * u, bx = x + rw * 0.82, by = y + rh + 8 * u;
+  const ex = x + rw * 0.22 + sway, ey = y + rh * (0.16 + 0.1 * (1 - left / hits));
+  tentacle([bx, by], [x - rw * 0.3, y + rh * 0.9], [x + rw * 1.25 + sway, y + rh * 0.3], [bx + (ex - bx) * grab, by + (ey - by) * grab], thick * grab, 3.5 * u);
+  ctx.restore();
+  ctx.lineWidth = 3 * u; ctx.strokeStyle = `rgba(208,64,138,${0.65 + 0.3 * Math.sin(S.now * 4 + k)})`; ctx.strokeRect(x + 2 * u, y + 2 * u, rw - 4 * u, rh - 4 * u);
+  tag('GRIPPED', x + rw / 2, y + 8 * u, '#b0306a');
+  for (let j = 0; j < hits; j++) { // the hits still needed: pink while the grip holds, dark once beaten back
+    const on = j < left, px = x + rw / 2 + (j - (hits - 1) / 2) * 10 * u, py = y + rh - 8 * u;
+    ctx.beginPath(); ctx.arc(px, py, 3.6 * u, 0, TAU); ctx.fillStyle = on ? '#ff6ab0' : 'rgba(40,20,50,0.75)'; ctx.fill();
+    ctx.lineWidth = 1.2 * u; ctx.strokeStyle = on ? '#ffe0f0' : 'rgba(200,160,220,0.45)'; ctx.stroke();
+  }
+}
+
 // ---- the Blossom Tree (Sakura Shrine)
 /** The tree's shape: branches from a fixed seed, so it grows the same way every game. */
 const TREE = (() => {
@@ -1688,10 +1736,10 @@ function drawReelOverlays() {
   for (let k = 0; k < NREELS; k++) {
     const x = reelX(k), y = reelY(k), r = S.rv[k];
     // re-spin meter: segments along the bottom edge (the lock pips sit at its right end)
-    const pips = !r.locked && !r.wild && !r.curse && !r.ice && !r.king && r.sym < NREG, pipW = pips ? 23 * u : 0;
+    const pips = !r.locked && !r.wild && !r.curse && !r.ice && !r.king && !(r.grip > 0) && r.sym < NREG, pipW = pips ? 23 * u : 0;
     const segs = CFG.respinMeter, gap = 1.5 * u, sw = (rw - 8 * u - pipW - gap * (segs - 1)) / segs, my = y + rh - 6 * u;
     S.meterShown[k] = lerp(S.meterShown[k], r.meter, 0.25);
-    if (!r.locked && !r.wild && !r.curse && !r.ice && !r.king) for (let j = 0; j < segs; j++) {
+    if (!r.locked && !r.wild && !r.curse && !r.ice && !r.king && !(r.grip > 0)) for (let j = 0; j < segs; j++) {
       const f = clamp(S.meterShown[k] - j, 0, 1), sx = x + 4 * u + j * (sw + gap);
       ctx.fillStyle = 'rgba(0,0,20,0.6)'; ctx.fillRect(sx, my, sw, 3.5 * u);
       if (f > 0) { ctx.fillStyle = r.meter >= segs - 2 ? `rgba(255,${200 + 55 * Math.sin(S.now * 10) | 0},120,1)` : '#ffd34a'; ctx.fillRect(sx, my, sw * f, 3.5 * u); }
@@ -1717,9 +1765,10 @@ function drawReelOverlays() {
     }
     if (r.curse > 0) drawSealed(k, x, y, rw, rh, r.curse);
     if (r.ice > 0) drawFrozen(k, x, y, rw, rh, r);
+    if (r.grip > 0) drawGripped(k, x, y, rw, rh, r);
     if (r.king) drawThrone(k, x, y, rw, rh);
     else if (THEME.id === 'china' && CFG.kingReels.includes(k) && !r.wild) emptyThrone(k, x, y, rw, rh);
-    if (ph && ph.kind === 'spin' && ph.reels[k].held) { const hr = ph.reels[k]; tag(hr.sealed ? 'SEALED' : hr.frozen ? 'FROZEN' : hr.throne ? 'THRONE' : 'HELD', x + rw / 2, y + rh / 2, hr.sealed ? '#c070ff' : hr.frozen ? '#4ab8f0' : hr.throne ? '#ffc020' : '#ffd34a'); }
+    if (ph && ph.kind === 'spin' && ph.reels[k].held) { const hr = ph.reels[k]; tag(hr.sealed ? 'SEALED' : hr.frozen ? 'FROZEN' : hr.throne ? 'THRONE' : hr.gripped ? 'GRIPPED' : 'HELD', x + rw / 2, y + rh / 2, hr.sealed ? '#c070ff' : hr.frozen ? '#4ab8f0' : hr.throne ? '#ffc020' : hr.gripped ? '#d0408a' : '#ffd34a'); }
   }
   // lines building up as the spin's reels land: each alive line grows across the reels in its colour
   if (ph && ph.kind === 'spin' && S.build && S.build.upto >= 1) {
@@ -1892,13 +1941,13 @@ function countMoves(ph) {
 }
 /** For each payline: how many reels from the left match (WILD counts as anything; SCATTER breaks a line). */
 function lineRuns(rv) {
-  const eff = k => rv[k].wild ? WILD : rv[k].sym;
+  const eff = k => rv[k].grip > 0 ? GRIPPED : rv[k].wild ? WILD : rv[k].sym;
   const out = [];
   CFG.lines.forEach((L5, line) => {
     let t = -1, n = 0;
     for (let col = 0; col < REELS_X; col++) {
       const s2 = eff(L5[col] * REELS_X + col);
-      if (s2 === SCATTER) break;
+      if (s2 === SCATTER || s2 === GRIPPED) break;
       if (s2 !== WILD) { if (t < 0) t = s2; else if (s2 !== t) break; }
       n++;
     }
@@ -1955,6 +2004,27 @@ function beginReels(ph) {
     t = Math.max(t, 0.8); sfx('charge', 0.6, 1.4); later(0.15, () => sfx('coin', 0.5, 1.3)); buzz([20, 20, 40]);
     ph.grown.forEach(o => { S.iceGrowFx[o.k] = S.now; sparkle(reelCX(o.k), reelCY(o.k), '#bfe8ff', 24); floater('ICE ×' + CFG.frostSpinMult + '!', reelCX(o.k), reelCY(o.k) - L.cs * 0.5, '#bfe8ff', 16, 1.4); });
   }
+  if (ph.gripped && ph.gripped.length) { // the Kraken grabs a reel as the spin lands
+    t = Math.max(t, 1.0); sfx('lock', 0.8, 0.55); later(0.12, () => sfx('mini', 0.5, 0.55)); buzz([60, 30, 100]); S.shake = Math.max(S.shake, 7 * L.u); MUSIC.duck(1.2);
+    const held = ph.hostage || 0;
+    ph.gripped.forEach(k => {
+      S.gripFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#a040c0', 28); sparkle(reelCX(k), reelCY(k), '#40f0e0', 14);
+      floater('THE KRAKEN STRIKES!', reelCX(k), reelCY(k) - L.cs * 0.8, '#ff8ac0', 14, 1.6);
+      if (held) later(0.4, () => floater(held.toLocaleString('en-US') + ' HELD HOSTAGE!', reelCX(k), reelCY(k) + L.cs * 0.5, '#ffe27a', 11, 1.8));
+    });
+    S.gripTip = S.now;
+  }
+  if (ph.lashed && ph.lashed.length) { sfx('lock', 0.5, 1.4); buzz(20); ph.lashed.forEach(k => { S.lashFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff8ac0', 14); floater('SMACK!', reelCX(k), reelCY(k) - L.cs * 0.6, '#ffb0d8', 12, 0.9); }); S.gripTip = S.now; }
+  if (ph.freed && ph.freed.length) { // the last hit: the Kraken lets go and sinks away, the prize pays, the reel counts again
+    t = Math.max(t, 1.1);
+    sfx('jackpot', 0.55, 1.1); later(0.3, () => sfx('bigwin', 0.5)); buzz([40, 20, 40, 20, 140]); S.shake = Math.max(S.shake, 8 * L.u); MUSIC.duck(1.4);
+    ph.freed.forEach(o => {
+      const x = reelCX(o.k), y = reelCY(o.k); S.reelFx[o.k] = S.now; S.hitFx[o.k] = S.now; S.lashFx[o.k] = S.now;
+      sparkle(x, y, '#40f0e0', 40); sparkle(x, y, '#ff8ac0', 26); sparkle(x, y, '#ffffff', 16); coinShower(40);
+      floater('KRAKEN DRIVEN OFF!', x, y - L.cs * 1.2, '#7affe0', 14, 1.6);
+      later(0.3, () => floater('+' + o.points.toLocaleString('en-US'), x, y, '#ffe27a', 22, 1.7));
+    });
+  }
   if (ph.crowned && ph.crowned.length) { // a King takes his throne on a corner reel
     t = Math.max(t, 0.6 + ph.crowned.length * 0.18); buzz([40, 30, 60]);
     ph.crowned.forEach((k, n) => later(n * 0.18, () => {
@@ -1987,7 +2057,7 @@ function beginReels(ph) {
   if (ph.respins.length) t += MINI_DUR + (ph.respins.length - 1) * MINI_GAP + 0.15;
   S.rv = ph.after;
   if (ph.suns && ph.suns.length) { const sp = ph.sunPoints; later(t, () => showSun(ph.suns, sp)); t += SUN_DUR; }
-  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points - (ph.sunPoints || 0) - (ph.kingsPoints || 0) - (ph.bloom && ph.bloom.full ? ph.bloom.full.points : 0))); t += 3.1; }
+  if (ph.wins.length) { later(t, () => showWins(ph.wins, ph.points - (ph.sunPoints || 0) - (ph.kingsPoints || 0) - (ph.bloom && ph.bloom.full ? ph.bloom.full.points : 0) - (ph.freed || []).reduce((n, o) => n + o.points, 0))); t += 3.1; }
   if (ph.awoken) { const o = ph.awoken; later(t, () => showKingsWake(o)); t += KINGS_DUR; }
   if (ph.bloom && ph.bloom.added && S.tree) { // cleared blossoms feed the tree beside the SPIN button
     const B = ph.bloom; S.tree.v = B.value; S.tree.t = B.target; S.treeFx = S.now; S.treeTip = S.now;
@@ -2691,6 +2761,8 @@ function drawHud() {
     else if (g.movesLeft === 0) { prompt = 'OUT OF MOVES · SPIN!'; loud = true; }
     else if (g.favour && FAVOURS[g.favour] && !S.ph) { const F = FAVOURS[g.favour]; prompt = F.name + '\'S FAVOUR · ' + (g.favour === 'poseidon' && g.tide >= 0 ? 'A TIDE OF ' + THEME.symNames[g.tide].toUpperCase() : F.short); }
     else if (g.board.reels.some(r => r.ice > 0)) { const r = g.board.reels.find(r => r.ice > 0), left = CFG.frostHits - (r.cracks || 0); prompt = 'ICE PRIZE ' + Math.round(r.ice).toLocaleString('en-US') + ' · ' + (left > 1 ? left + ' MATCHES TOUCHING IT SHATTER IT' : 'ONE MORE CRACK SHATTERS IT!'); loud = S.now - (S.frostTip || -99) < 10; }
+    else if (g.gripLeft() > 0) { const left = g.gripLeft(); prompt = 'KRAKEN\'S GRIP! ' + (left > 1 ? left + ' MATCHES TOUCHING IT DRIVE IT OFF' : 'ONE MORE HIT DRIVES IT OFF!'); loud = S.now - (S.gripTip || -99) < 10; }
+    else if (g.table === 'atlantis' && g.spins <= 2) { prompt = 'BEWARE THE KRAKEN · A GRIPPED REEL CAN\'T PAY'; }
     else if (g.board.reels.some(r => r.curse > 0)) { prompt = 'SEALED! MATCH IN ITS REEL 3× TO OPEN IT'; loud = S.now - (S.sealTip || -99) < 10; }
     else if (g.table === 'japan' && (g.spins <= 2 || S.now - (S.treeTip || -99) < 6)) { prompt = 'CLEAR SAKURA BLOSSOMS TO GROW THE TREE · ' + Math.min(g.bloom, g.bloomTarget) + '/' + g.bloomTarget; loud = S.now - (S.treeTip || -99) < 1.5; }
     else if (g.table === 'china' && (g.thrones() > 0 || g.spins <= 2)) { const n = g.thrones(); prompt = n ? 'THRONES ' + n + '/4 · A KING ON ALL 4 CORNERS WAKES THEM' : 'A KING ON A CORNER REEL TAKES HIS THRONE'; loud = S.now - (S.kingTip || -99) < 8; }
@@ -2719,7 +2791,7 @@ function drawHud() {
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.vibe);
   button('tables', '‹ TABLES', x0 + (bw + gap) * 5, by, bw, bh);
-  text(ctx, 'STEP 10 · THE DEEP STIRS' + (TEST_ALL_TABLES ? ' · TEST MODE: ALL TABLES OPEN' : ''), L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 11 · THE KRAKEN\'S GRIP' + (TEST_ALL_TABLES ? ' · TEST MODE: ALL TABLES OPEN' : ''), L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -3406,6 +3478,27 @@ function drawTwistArt(kind, x, y, n, a) {
       const sf = f - 3.6;
       for (let k = 0; k < 14; k++) { const px = x + (k - 7) * 9 * u + sf * 40 * u, py = y - n * 0.2 + Math.sin(sf * 4 + k) * 14 * u - sf * 10 * u, m = 9 * u; ctx.save(); ctx.translate(px, py); ctx.rotate(sf * 3 + k); ctx.globalAlpha = clamp(1 - sf / 2.4, 0, 1); ctx.drawImage(SPR.plain[CFG.bloomSym], -m / 2, -m / 2, m, m); ctx.restore(); }
       text(ctx, 'FULL BLOOM! PETAL STORM', x, y - n * 0.58, 12 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#3a0a20', strokeW: 3 * u });
+    } else S.twistBurst = false;
+    return;
+  }
+  if (kind === 'kraken') { // a tentacle grabs a reel, three smacks beat it back, then it lets go with a prize
+    const cyc = 5.4, f = a % cyc, s = n, bx = x - s * 0.5, by = y - s * 0.62, bw = s, bh = s * 1.24;
+    ctx.fillStyle = lin(ctx, 0, by, 0, by + bh, [THEME.tile[0], THEME.tile[1], THEME.tile[0]]); ctx.fillRect(bx, by, bw, bh);
+    ctx.drawImage(SPR.reel[5], bx + bw * 0.1, by + bh * 0.18, bw * 0.8, bw * 0.8);
+    ctx.lineWidth = 2 * u; ctx.strokeStyle = '#40f0e0'; ctx.strokeRect(bx, by, bw, bh);
+    const hits = f < 1.6 ? 0 : f < 2.4 ? 1 : f < 3.2 ? 2 : 3, gone = f >= 3.6, grab = clamp(f / 0.5, 0, 1) * (gone ? clamp(1 - (f - 3.6) / 0.4, 0, 1) : 1);
+    if (grab > 0) {
+      const sway = Math.sin(a * 1.7) * 3 * u, ex = bx + bw * 0.22 + sway, ey = by + bh * (0.16 + 0.04 * hits), sx0 = bx + bw * 0.82, sy0 = by + bh + 6 * u;
+      ctx.fillStyle = `rgba(14,0,34,${0.4 * grab})`; ctx.fillRect(bx, by, bw, bh);
+      tentacle([sx0, sy0], [bx - bw * 0.3, by + bh * 0.9], [bx + bw * 1.25 + sway, by + bh * 0.3], [sx0 + (ex - sx0) * grab, sy0 + (ey - sy0) * grab], (16 - hits * 2) * u * grab, 3.5 * u);
+      if (!gone) for (let j = 0; j < 3; j++) { ctx.beginPath(); ctx.arc(x + (j - 1) * 10 * u, by + bh - 8 * u, 3.6 * u, 0, TAU); ctx.fillStyle = j < 3 - hits ? '#ff6ab0' : 'rgba(40,20,50,0.75)'; ctx.fill(); }
+    }
+    if ([1.6, 2.4, 3.2].some(tt => f > tt && f < tt + 0.03)) { sfx('lock', 0.3, 1.4); sparkle(x, y, '#ff8ac0', 10); }
+    if (f < 1.5 && f > 0.2) text(ctx, 'GRIPPED! IT CAN\'T PAY', x, by - 10 * u, 11 * u, { font: F_UI, weight: 900, fill: '#ff8ac0', stroke: '#1a0020', strokeW: 3 * u });
+    else if (f >= 1.6 && f < 3.6) text(ctx, 'SMACK! ' + hits + '/3', x, by - 10 * u, 11 * u, { font: F_UI, weight: 900, fill: '#ffb0d8', stroke: '#1a0020', strokeW: 3 * u });
+    if (gone) {
+      if (!S.twistBurst) { S.twistBurst = true; sparkle(x, y, '#40f0e0', 34); sparkle(x, y, '#ffffff', 16); sfx('bigwin', 0.25); }
+      text(ctx, 'DRIVEN OFF! +1,500', x, by - 10 * u, 12 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#1a0020', strokeW: 3 * u });
     } else S.twistBurst = false;
     return;
   }
