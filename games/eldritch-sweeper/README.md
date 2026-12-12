@@ -3,10 +3,11 @@
 A Minesweeper-style puzzle with cosmic horror instead of mines. You're an archaeologist in 1926: find the horrors
 hidden under carved stone tiles and **seal** them with wards. Tap one by mistake and it's **released**: it costs
 sanity, and every release is counted toward the ending. Slate, stone, glowing runes, dread.
-Everything (tiles, runes, the Deep One, the beach, every sound) is drawn or synthesized in code.
+Everything (tiles, runes, the beach, every sound) is drawn or synthesized in code, except the Deep One, which is the
+owner's own art (`www/deep-one.png`).
 
 - **Web playtest link:** https://claude.ai/artifact/QX4JidhKAKRisHnz9AmRGA (publish `artifact.html` with `files`
-  mapping `seeds.js`, `game.js`, `audio.js`, `art.js` from `www/`; read it first in a new session, then publish with its `url`)
+  mapping `seeds.js`, `game.js`, `audio.js`, `music.js`, `art.js` and `deep-one.png` from `www/`; read it first in a new session, then publish with its `url`)
 - **Full design:** [DESIGN.md](DESIGN.md) (the owner's design doc). Where it differs from the repo rules in
   `CLAUDE.md` (engine, `shared/` folder, `game.json`), the repo rules win: this is a plain HTML5 canvas game like
   the others, fully self-contained.
@@ -22,6 +23,9 @@ switches reveal/seal mode, `Esc` pauses.
   (`Run`), saves. The **`CFG`** block and the **`LEVELS`** table at the top hold the numbers to tweak.
 - `www/art.js`: everything you see: the moonlit beach, the stone frame, tiles and runes, seals, the Deep One, the
   HUD, the release scare, win and game-over screens, input, the main loop. Test hook: `window.ELDRITCH`.
+- `www/deep-one.png`: the owner's Deep One art (Dec 12), background cut out, 370×480. `drawDeepOne` in `art.js` draws it
+  with a soft rim glow (red and tinted when released) wherever a Deep One shows; if it's missing, the old code-drawn
+  face stands in. The other four horrors are still code-drawn stand-ins for the owner's art.
 - `www/music.js`: the background music: nine original tracks written as 16-step patterns, played live by `MusicPlayer`
   (drone, choir pad, sub bass, bells, low piano, trembling strings, heartbeat, clock ticks, wind, a metallic grind,
   in a big generated reverb), plus which track plays where and how tracks are earned.

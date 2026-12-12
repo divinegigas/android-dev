@@ -186,12 +186,42 @@ function drawWard(c, x, y, r, color, glow, lw, rot = 0) {
   c.restore();
 }
 
+// The owner's Deep One art (www/deep-one.png, background cut out). Once it loads it replaces the code-drawn
+// face everywhere; until then, or if the file is missing, the drawing below stands in. Two copies are made once:
+// one with a soft sea-green rim so it reads on dark stone, one tinted and rimmed red for a released horror.
+const DEEP_IMG = new Image();
+let DEEP_SPR = null;
+DEEP_IMG.onload = () => { try { DEEP_SPR = deepSprites(); } catch (e) { DEEP_SPR = null; } };
+DEEP_IMG.src = 'deep-one.png';
+function deepSprites() {
+  const w = DEEP_IMG.naturalWidth, h = DEEP_IMG.naturalHeight, pad = Math.round(h * 0.05);
+  const make = (rim, tint) => {
+    const c2 = canvas(w + pad * 2, h + pad * 2), g = c2.getContext('2d');
+    g.shadowColor = rim; g.shadowBlur = pad * 0.8;
+    g.drawImage(DEEP_IMG, pad, pad); g.drawImage(DEEP_IMG, pad, pad); // the rim glow, twice for strength
+    g.shadowBlur = 0; g.shadowColor = 'transparent';
+    if (tint) {
+      const t2 = canvas(w, h), tg = t2.getContext('2d');
+      tg.drawImage(DEEP_IMG, 0, 0); tg.globalCompositeOperation = 'source-atop'; tg.fillStyle = tint; tg.fillRect(0, 0, w, h);
+      g.drawImage(t2, pad, pad);
+    } else g.drawImage(DEEP_IMG, pad, pad);
+    return c2;
+  };
+  return { calm: make('rgba(150,240,210,0.9)'), red: make('rgba(255,60,40,0.95)', 'rgba(190,10,20,0.42)'), aspect: (w + pad * 2) / (h + pad * 2) };
+}
+/** The Deep One art in an s-wide slot (s = the face width the drawing uses). It breathes a little. */
+function drawDeepSprite(c, x, y, s, red, t) {
+  const spr = red ? DEEP_SPR.red : DEEP_SPR.calm, hh = s * 1.3 * (1 + 0.015 * Math.sin(t * 2.2)), ww = hh * DEEP_SPR.aspect;
+  c.drawImage(spr, x - ww / 2, y - hh * 0.5, ww, hh);
+}
+
 /**
  * A Deep One: a gaunt fish-skull face with mismatched milky eyes, a gaping maw of needle teeth, gill slashes,
  * and a beard of feelers. s = face width, red = released, t = time (feelers writhe), drawn in a 100-unit box.
  * Stand-in art, built so a painted sprite can replace it later.
  */
 function drawDeepOne(c, x, y, s, red, eyeGlow = 1, t = 0) {
+  if (DEEP_SPR) { drawDeepSprite(c, x, y, s, red, t); return; }
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100);
   c.lineJoin = 'round'; c.lineCap = 'round';
   const rim = red ? 'rgba(255,70,50,0.85)' : 'rgba(150,240,210,0.6)';
