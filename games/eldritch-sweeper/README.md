@@ -4,11 +4,11 @@ A Minesweeper-style puzzle with cosmic horror instead of mines. You're an archae
 hidden under carved stone tiles and **seal** them with wards. Tap one by mistake and it's **released**: it costs
 sanity, and every release is counted toward the ending. Slate, stone, glowing runes, dread.
 Everything (tiles, runes, the beach, every sound) is drawn or synthesized in code, except the Deep One, the Great
-Old One and the Shoggoth, which are the owner's own art (`www/deep-one.png`, `www/great-old-one.png`,
-`www/shoggoth.png`).
+Old One, the Shoggoth and the Thing in the Angles, which are the owner's own art (`www/deep-one.png`,
+`www/great-old-one.png`, `www/shoggoth.png`, `www/angles.png`).
 
 - **Web playtest link:** https://claude.ai/artifact/QX4JidhKAKRisHnz9AmRGA (publish `artifact.html` with `files`
-  mapping `seeds.js`, `game.js`, `audio.js`, `music.js`, `art.js`, `deep-one.png`, `great-old-one.png` and `shoggoth.png` from `www/`; read it first in a new session, then publish with its `url`)
+  mapping `seeds.js`, `game.js`, `audio.js`, `music.js`, `art.js`, `deep-one.png`, `great-old-one.png`, `shoggoth.png` and `angles.png` from `www/`; read it first in a new session, then publish with its `url`)
 - **Full design:** [DESIGN.md](DESIGN.md) (the owner's design doc). Where it differs from the repo rules in
   `CLAUDE.md` (engine, `shared/` folder, `game.json`), the repo rules win: this is a plain HTML5 canvas game like
   the others, fully self-contained.
@@ -24,12 +24,13 @@ switches reveal/seal mode, `Esc` pauses.
   (`Run`), saves. The **`CFG`** block and the **`LEVELS`** table at the top hold the numbers to tweak.
 - `www/art.js`: everything you see: the moonlit beach, the stone frame, tiles and runes, seals, the Deep One, the
   HUD, the release scare, win and game-over screens, input, the main loop. Test hook: `window.ELDRITCH`.
-- `www/deep-one.png`, `www/great-old-one.png`, `www/shoggoth.png`: the owner's horror art (Dec 12), backgrounds cut
-  out (Deep One and Great Old One 720 tall, Shoggoth 400 tall and wide; it fills its two-tile box and turns on its side
+- `www/deep-one.png`, `www/great-old-one.png`, `www/shoggoth.png`, `www/angles.png`: the owner's horror art (Dec 12),
+  backgrounds cut out (Deep One, Great Old One and Thing in the Angles 720 tall, Shoggoth 400 tall and wide; it fills its two-tile box and turns on its side
   when the box stands upright).
   `HORROR_ART` in `art.js` lists them; each replaces that horror's code-drawn stand-in everywhere, with a soft
-  sea-green rim (red and tinted when released). If a file is missing, the drawing stands in. Thing in the Angles and
-  Herald are still code-drawn stand-ins. Add a new picture by putting it in `www/` and listing it there.
+  sea-green rim (red and tinted when released). If a file is missing, the drawing stands in. The Thing in the Angles is red
+  already, so when released it glows white-hot (`RELEASED_LOOK`) instead of the red tint, and its scratched name has a
+  thick black backing (`SCRATCH_DARK`). The Herald is still a code-drawn stand-in. Add a new picture by putting it in `www/` and listing it there.
 - **Scratched names**: each horror's name is clawed in red behind its picture (`scratchName` in `art.js`) on its
   introduction screen, its Free Mode unlock card, and in the release scares.
 - **Horror cries** (`cry_*` in `audio.js`): each horror has its own sound, played when it's released, introduced,

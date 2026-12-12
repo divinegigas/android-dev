@@ -190,28 +190,35 @@ function drawWard(c, x, y, r, color, glow, lw, rot = 0) {
 // horror's code-drawn stand-in everywhere; until then, or if the file is missing, the drawing stands in. Two copies
 // are made once per picture: one with a soft sea-green rim so it reads on dark stone, one tinted and rimmed red
 // for a released horror. Add a horror here when its art arrives.
-const HORROR_ART = { deepone: 'deep-one.png', goo: 'great-old-one.png', shoggoth: 'shoggoth.png' };
+const HORROR_ART = { deepone: 'deep-one.png', goo: 'great-old-one.png', shoggoth: 'shoggoth.png', angles: 'angles.png' };
+// How a released horror looks. Most are rimmed and tinted red; the Thing in the Angles is red already, so when it's
+// released it burns white-hot instead (a pale gold rim and a bright glow laid over it) and still reads as changed.
+const RELEASED_LOOK = { angles: { rim: 'rgba(255,238,196,1)', tint: 'rgba(255,170,90,0.22)', op: 'lighter' } };
 const ART = {};
 for (const [type, file] of Object.entries(HORROR_ART)) {
   const img = new Image();
-  img.onload = () => { try { ART[type] = artSprites(img); } catch (e) { delete ART[type]; } };
+  img.onload = () => { try { ART[type] = artSprites(img, RELEASED_LOOK[type]); } catch (e) { delete ART[type]; } };
   img.src = file;
 }
-function artSprites(img) {
+function artSprites(img, look) {
   const w = img.naturalWidth, h = img.naturalHeight, pad = Math.round(h * 0.05);
-  const make = (rim, tint) => {
+  const make = (rim, tint, op = 'source-atop') => {
     const c2 = canvas(w + pad * 2, h + pad * 2), g = c2.getContext('2d');
     g.shadowColor = rim; g.shadowBlur = pad * 0.8;
     g.drawImage(img, pad, pad); g.drawImage(img, pad, pad); // the rim glow, twice for strength
     g.shadowBlur = 0; g.shadowColor = 'transparent';
     if (tint) {
       const t2 = canvas(w, h), tg = t2.getContext('2d');
-      tg.drawImage(img, 0, 0); tg.globalCompositeOperation = 'source-atop'; tg.fillStyle = tint; tg.fillRect(0, 0, w, h);
+      if (op === 'lighter') { // a glow added on top of the art itself, the shape of the art
+        tg.fillStyle = tint; tg.fillRect(0, 0, w, h); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(img, 0, 0);
+        g.drawImage(img, pad, pad); g.globalCompositeOperation = 'lighter';
+      } else { tg.drawImage(img, 0, 0); tg.globalCompositeOperation = 'source-atop'; tg.fillStyle = tint; tg.fillRect(0, 0, w, h); }
       g.drawImage(t2, pad, pad);
     } else g.drawImage(img, pad, pad);
     return c2;
   };
-  return { calm: make('rgba(150,240,210,0.9)'), red: make('rgba(255,60,40,0.95)', 'rgba(190,10,20,0.42)'), aspect: (w + pad * 2) / (h + pad * 2) };
+  const rel = look ? make(look.rim, look.tint, look.op) : make('rgba(255,60,40,0.95)', 'rgba(190,10,20,0.42)');
+  return { calm: make('rgba(150,240,210,0.9)'), red: rel, aspect: (w + pad * 2) / (h + pad * 2) };
 }
 // The jaws scare's teeth, drawn as chunky pixel art to sit with the owner's horror pictures: yellowed curved fangs
 // of mixed sizes with dark outlines, set in purple-black gums with teal slime hanging between them. One strip per
@@ -293,6 +300,8 @@ function drawArtBox(c, type, x, y, w, h, red, t) {
 // A horror's name scratched in red behind its picture: the letters are made of claw marks, with a few gouges that
 // overshoot them. Made once per horror and size, then cached.
 const SCRATCH = {};
+// Horrors whose art is red themselves: their scratched name gets a thick black backing so it stands off the art.
+const SCRATCH_DARK = { angles: true };
 const SCRATCH_LINES = { deepone: ['DEEP', 'ONE'], goo: ['GREAT', 'OLD ONE'], shoggoth: ['SHOGGOTH'], angles: ['THING IN', 'THE ANGLES'], herald: ['HERALD'] };
 function scratchName(type, w) {
   w = Math.max(40, Math.round(w));
@@ -322,8 +331,11 @@ function scratchName(type, w) {
   g.globalCompositeOperation = 'destination-in'; g.drawImage(txt, 0, 0);
   // the finished name: a dark smear under the letters, the claw-mark letters, then gouges and drips over them
   const out = canvas(w, h), o = out.getContext('2d'); o.lineCap = 'round';
-  o.globalAlpha = 0.55; o.filter = 'none'; o.shadowColor = 'rgba(40,0,0,0.9)'; o.shadowBlur = fs * 0.12; o.drawImage(txt, 0, 0);
-  o.globalCompositeOperation = 'source-in'; o.fillStyle = 'rgba(30,0,2,0.8)'; o.fillRect(0, 0, w, h);
+  const dark = SCRATCH_DARK[type];
+  o.globalAlpha = dark ? 1 : 0.55; o.filter = 'none'; o.shadowColor = 'rgba(40,0,0,0.9)'; o.shadowBlur = fs * (dark ? 0.2 : 0.12);
+  if (dark) for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; o.drawImage(txt, Math.cos(a) * fs * 0.07, Math.sin(a) * fs * 0.07); }
+  else o.drawImage(txt, 0, 0);
+  o.globalCompositeOperation = 'source-in'; o.fillStyle = dark ? 'rgba(6,0,2,0.95)' : 'rgba(30,0,2,0.8)'; o.fillRect(0, 0, w, h);
   o.globalCompositeOperation = 'source-over'; o.shadowBlur = 0; o.globalAlpha = 1;
   o.drawImage(sc, 0, 0);
   for (let k = 0; k < 3; k++) { // three gouges, like one swipe of a claw, overshooting the letters
@@ -533,6 +545,7 @@ function drawShoggoth(c, x, y, w, h, red, glow = 1, t = 0) {
 
 /** Thing in the Angles: a lean shape made only of hard right angles and shards, with one slit of an eye. */
 function drawAngles(c, x, y, s, red, glow = 1, t = 0) {
+  if (ART.angles) { drawArt(c, 'angles', x, y, s, red, t); return; }
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100); c.lineJoin = 'miter';
   const col = red ? '#ff3a28' : '#9ae8ff', dark = red ? '#200204' : '#060c14';
   // lines it moves along: straight up/down/left/right
