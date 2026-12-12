@@ -1350,6 +1350,10 @@ function updateWake() {
 }
 function drawWake(c) {
   const W = S.wake; if (!W) return;
+  try { drawWakeEye(c, W); } catch (e) { S.wake = null; if (!W.go) restartLevel(); } // never leave the screen stuck dark
+}
+function drawWakeEye(c, W) {
+  const u = L.u;
   const k = S.now - W.t0;
   const dark = k < WAKE.go ? 1 : 1 - ease((k - WAKE.go) / (WAKE.end - WAKE.go));
   c.fillStyle = `rgba(0,0,0,${dark})`; c.fillRect(0, 0, L.W, L.H);
