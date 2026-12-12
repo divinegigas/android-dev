@@ -89,7 +89,7 @@ class FakeCanvas {
 }
 
 function makePage({ width, height, deviceScaleFactor }) {
-  const errs = [], handlers = { pageerror: [], console: [] }, initScripts = [];
+  const errs = [], handlers = { pageerror: [], console: [] }, initScripts = [], exposed = [];
   const storage = new Map();
   // the page's clock runs at least as fast as real time, and every animation frame moves it on by >= 1/60 s,
   // so waiting 600 ms runs 36 frames of game time without really waiting (the computer still thinks in real time)
@@ -122,16 +122,28 @@ function makePage({ width, height, deviceScaleFactor }) {
   /** A brand new page (like loading the URL in a browser): fresh globals, same localStorage. */
   function fresh(hash) {
     rafs = []; listeners = {}; docListeners = {}; timers = [];
+    // plain elements (an <input> for typing): enough to set a value, listen for keys and be removed
+    const kids = [];
+    const element = tag => {
+      const el = { tagName: String(tag).toUpperCase(), style: {}, value: '', attrs: {}, on: {}, parentNode: null,
+        appendChild(k) { k.parentNode = el; }, setAttribute(k, v) { el.attrs[k] = String(v); }, getAttribute: k => el.attrs[k],
+        addEventListener(k, f) { (el.on[k] = el.on[k] || []).push(f); }, removeEventListener() {},
+        dispatch(k, e) { (el.on[k] || []).forEach(f => f(Object.assign({ preventDefault() {} }, e))); },
+        focus() { el.focused = true; }, blur() { el.focused = false; },
+        remove() { const i = kids.indexOf(el); if (i >= 0) kids.splice(i, 1); el.parentNode = null; } };
+      return el;
+    };
+    const body = { clientWidth: width, clientHeight: height, style: {}, appendChild(k) { if (!kids.includes(k)) kids.push(k); k.parentNode = body; } };
     gameCanvas = new FakeCanvas(width * deviceScaleFactor, height * deviceScaleFactor);
     gameCanvas.cssW = width; gameCanvas.cssH = height;
     const document = {
       hidden: false,
-      body: { clientWidth: width, clientHeight: height, style: {}, appendChild() {} },
+      body,
       documentElement: { style: {} },
       fonts: { ready: Promise.resolve(), load: () => Promise.resolve([]), check: () => true },
-      createElement: k => (k === 'canvas' ? new FakeCanvas() : { style: {}, appendChild() {}, setAttribute() {} }),
+      createElement: k => (k === 'canvas' ? new FakeCanvas() : element(k)),
       getElementById: id => (id === 'game' ? gameCanvas : null),
-      querySelector: () => null,
+      querySelector: q => kids.filter(k => k.tagName === String(q).toUpperCase()).pop() || null,
       addEventListener(k, f) { (docListeners[k] = docListeners[k] || []).push(f); },
       removeEventListener() {},
     };
@@ -163,6 +175,7 @@ function makePage({ width, height, deviceScaleFactor }) {
     ctxObj = vm.createContext(ctx);
     ctx.window = new Proxy(win, { get: (t, k) => (k in t ? t[k] : ctxObj[k]), set: (t, k, v) => { t[k] = v; ctxObj[k] = v; return true; } });
     ctxObj.self = ctxObj.window; ctxObj.globalThis = ctxObj;
+    for (const [k, v] of exposed) win[k] = ctxObj[k] = v;
   }
   const runFrames = n => {
     for (let i = 0; i < n; i++) {
@@ -220,6 +233,10 @@ function makePage({ width, height, deviceScaleFactor }) {
     async close() {},
     keyboard: { async press(key) { for (const f of listeners.keydown || []) f({ key, preventDefault() {} }); } },
     _errors: errs,
+    /** Puts a Node value on the page's window before its scripts run (e.g. a LAN transport). */
+    _expose(name, value) { exposed.push([name, value]); },
+    /** Lets Node's own events (sockets, timers) run while the page keeps animating. */
+    async _idle(ms) { const end = Date.now() + ms; while (Date.now() < end) { await new Promise(r => setTimeout(r, 4)); runFrames(1); } },
   };
   return page;
 }
