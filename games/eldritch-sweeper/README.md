@@ -172,9 +172,15 @@ more sanity on 6-7, so the board density climbs smoothly to level 19 instead of 
   (grey snow, scanlines, a rolling band, a hiss), and the picture **clicks off like an old TV**: squashed to a bright
   line, the line pulls in to a dot, the dot fades (a click, a thump, a dying whine). **YOUR MIND IS LOST** comes up on
   the black screen. About 6.3 s to the buttons (`LOST` timings in `art.js`). With FLASH OFF the static and the line
-  are dimmer. **TRY AGAIN** doesn't cut straight back: the screen stays dark, one sickly green eye snaps open with a
-  heartbeat, its slit pupil narrows and darts, it shuts, and the new board fades in (about 1.15 s; `WAKE` timings and
+  are dimmer. **TRY AGAIN** doesn't cut straight back: the screen stays dark, one sickly green eye snaps open on a
+  heartbeat, its slit pupil narrows and darts, it shuts on a second heartbeat (it swells on every thump, starts closing
+  on the first thump and is shut on the second), and the new board fades in (about 1.25 s; `WAKE` timings and
   `tryAgain` in `art.js`; taps wait until it's done).
+- **Pixel art look** (Dec 12, to match the horror art): every backdrop and the board frame are drawn as before, then
+  shrunk to chunky pixels (`PIX.size` units each), their colours stepped to `PIX.levels` per channel with an ordered
+  dither, and blown back up with hard edges (`pixelate` in `art.js`, once per picture). Buttons are pixel-art slabs
+  (`pxSlab`): stepped corners, a hard dark outline, banded colour, light top and dark bottom edges, a square rune
+  border. Text stays smooth so it reads easily.
 - **Content settings** (title and pause menu, saved, kept through a reset): **SCARES FULL / MILD / OFF** (mild: a
   smaller, steadier horror, no screech, shorter; off: no scare, just the portal) and **FLASH ON / OFF** (screen
   flashes, shakes and flicker). The faces are code-drawn **stand-ins** for the owner's art later.

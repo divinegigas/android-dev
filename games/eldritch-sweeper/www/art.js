@@ -90,7 +90,7 @@ function layoutBoard() {
   L.by = Math.round(Y(118) + (500 * u - L.ih) / 2 - 6 * u);
   TILES = makeTiles(L.cs);
   TILES.size = L.cs;
-  FRAME = makeFrame(L.iw, L.ih, L.frame, S.run ? frameLevel(S.run.lv) : 1);
+  FRAME = pixelate(makeFrame(L.iw, L.ih, L.frame, S.run ? frameLevel(S.run.lv) : 1));
   SCARE = null;
 }
 /** How weathered the frame is: the campaign level, or the place for Free Mode and practice. */
@@ -108,6 +108,46 @@ function canvas(w, h) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
   return c;
+}
+// ---------------------------------------------------------------- pixel art look
+// The horror art is pixel art, so the backgrounds and the board frame are made the same way: drawn as before, then
+// shrunk to chunky pixels (PIX.size units each), their colours stepped down to a small set with an ordered dither,
+// and blown back up with hard edges. Done once when each picture is made.
+const PIX = { size: 2.6, levels: 11 };
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function pixelSize() { return Math.max(2, Math.round(PIX.size * L.u)); }
+function pixelate(src, P = pixelSize(), levels = PIX.levels) {
+  try { return pixelateNow(src, P, levels); } catch (e) { return src; } // if anything goes wrong, keep the smooth picture
+}
+function pixelateNow(src, P, levels) {
+  const w = Math.ceil(src.width / P), h = Math.ceil(src.height / P);
+  const sm = canvas(w, h), sg = sm.getContext('2d');
+  sg.imageSmoothingEnabled = true; sg.imageSmoothingQuality = 'high';
+  sg.drawImage(src, 0, 0, w, h);
+  const img = sg.getImageData(0, 0, w, h), d = img.data, st = 255 / (levels - 1);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, t = BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.47;
+    for (let ch = 0; ch < 3; ch++) d[i + ch] = Math.min(255, Math.max(0, Math.round(d[i + ch] / st + t) * st));
+    const a = d[i + 3]; d[i + 3] = a < 24 ? 0 : a > 232 ? 255 : Math.round(a / 64 + t) * 64; // soft edges in a few hard steps
+  }
+  sg.putImageData(img, 0, 0);
+  const out = canvas(src.width, src.height), og = out.getContext('2d');
+  og.imageSmoothingEnabled = false; og.drawImage(sm, 0, 0, w * P, h * P);
+  for (const k of Object.keys(src)) out[k] = src[k]; // keep extras such as a frame's pad
+  return out;
+}
+/** A slab with corners cut in steps, all edges on the pixel grid. */
+function pxSlab(c, x, y, w, h, P, steps = 2) {
+  const k = steps * P;
+  c.beginPath(); c.moveTo(x + k, y); c.lineTo(x + w - k, y);
+  for (let q = 0; q < steps; q++) { c.lineTo(x + w - k + (q + 1) * P, y + q * P); c.lineTo(x + w - k + (q + 1) * P, y + (q + 1) * P); }
+  c.lineTo(x + w, y + h - k);
+  for (let q = 0; q < steps; q++) { c.lineTo(x + w - q * P, y + h - k + (q + 1) * P); c.lineTo(x + w - (q + 1) * P, y + h - k + (q + 1) * P); }
+  c.lineTo(x + k, y + h);
+  for (let q = 0; q < steps; q++) { c.lineTo(x + k - (q + 1) * P, y + h - q * P); c.lineTo(x + k - (q + 1) * P, y + h - (q + 1) * P); }
+  c.lineTo(x, y + k);
+  for (let q = 0; q < steps; q++) { c.lineTo(x + q * P, y + k - (q + 1) * P); c.lineTo(x + (q + 1) * P, y + k - (q + 1) * P); }
+  c.closePath();
 }
 function rrect(c, x, y, w, h, r) {
   c.beginPath();
@@ -702,7 +742,7 @@ function makeBeach(W, H) {
 
 /** The backdrop for a place, made once per screen size. */
 function backdrop(id) {
-  if (!BGS[id]) BGS[id] = (BACKDROP_ART[id] || makeBeach)(L.W, L.H);
+  if (!BGS[id]) BGS[id] = pixelate((BACKDROP_ART[id] || makeBeach)(L.W, L.H));
   return BGS[id];
 }
 const currentBackdrop = () => S.screen === 'play' && S.run ? S.run.lv.backdrop : S.screen === 'recap' || S.screen === 'ending' ? 'void' : 'beach';
@@ -1335,12 +1375,16 @@ function nextLevel() {
   startLevel(n + 1);
 }
 function restartLevel() { if (S.run.lv.free) startFree(S.free); else startLevel(S.run.lv.n); }
-// Try Again: the screen goes dark, one eye snaps open, looks at you, shuts, and the new board fades in.
-const WAKE = { open: 0.12, wide: 0.3, shut: 0.62, shutEnd: 0.74, go: 0.78, end: 1.15 };
+// Try Again: the screen goes dark, one eye snaps open on a heartbeat, looks at you, shuts on a second heartbeat, and
+// the new board fades in. The heartbeat sound thumps twice, BEAT2 apart; the eye swells on every thump, starts to
+// close on the second heartbeat's first thump and is fully shut on its second.
+const WAKE = { open: 0.12, wide: 0.3, shut: 0.64, shutEnd: 0.84, go: 0.88, end: 1.25 };
+const BEAT2 = 0.2;
 function tryAgain() {
   if (S.wake) return;
   S.wake = { t0: S.now, go: false };
   later(WAKE.open, () => sfx('heart', 0.55));
+  later(WAKE.shut, () => sfx('heart', 0.6));
 }
 function updateWake() {
   const W = S.wake; if (!W) return;
@@ -1361,8 +1405,10 @@ function drawWakeEye(c, W) {
     : k < WAKE.shut ? 1 : 1 - clamp((k - WAKE.shut) / (WAKE.shutEnd - WAKE.shut), 0, 1);
   if (open <= 0.01) return;
   const cx = L.W / 2, cy = L.H * 0.45, ew = 120 * u, eh = 52 * u * open, dart = k > 0.4 ? Math.sin((k - 0.4) * 22) * 10 * u * Math.min(1, (k - 0.4) * 6) : 0;
-  c.save(); c.translate(cx, cy);
-  c.fillStyle = radial(c, 0, 0, 0, ew * 1.6, [`rgba(216,232,144,${0.18 * open})`, 'rgba(216,232,144,0)']);
+  let thump = 0; // the eye swells a little on each thump of the heart
+  for (const b of [WAKE.open, WAKE.open + BEAT2, WAKE.shut, WAKE.shut + BEAT2]) { const d = k - b; if (d >= 0 && d < 0.16) thump = Math.max(thump, Math.sin(d / 0.16 * Math.PI)); }
+  c.save(); c.translate(cx, cy); c.scale(1 + 0.08 * thump, 1 + 0.08 * thump);
+  c.fillStyle = radial(c, 0, 0, 0, ew * 1.6, [`rgba(216,232,144,${(0.18 + 0.14 * thump) * open})`, 'rgba(216,232,144,0)']);
   c.fillRect(-ew * 1.6, -ew * 1.6, ew * 3.2, ew * 3.2);
   const lid = new Path2D();
   lid.moveTo(-ew, 0); lid.quadraticCurveTo(0, -eh * 1.5, ew, 0); lid.quadraticCurveTo(0, eh * 1.5, -ew, 0); lid.closePath();
@@ -2717,12 +2763,24 @@ function button(c, id, r, text, size, { enabled = true, hot = false, sub = null,
     c.fillStyle = radial(c, x + w / 2, y + h / 2, h * 0.3, w * 0.6, [[0, rgba(PAL.rune, 0.18 + 0.12 * p)], [1, rgba(PAL.rune, 0)]]);
     c.fillRect(x - w * 0.2, y - h, w * 1.4, h * 3);
   }
-  rrect(c, x, y, w, h, 6 * u);
-  c.fillStyle = lin(c, 0, y, 0, y + h, hot ? ['#56666c', '#2c383c', '#1a2226'] : ['#3a464c', '#222b30', '#141a1d']);
-  c.fill();
-  c.lineWidth = 1.5 * u; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.stroke();
-  rrect(c, x + 3 * u, y + 3 * u, w - 6 * u, h - 6 * u, 4 * u);
-  c.strokeStyle = !enabled ? 'rgba(127,240,220,0.12)' : hot ? rgba(PAL.rune, 0.85) : 'rgba(127,240,220,0.35)'; c.lineWidth = 1.2 * u; c.stroke();
+  { // a pixel-art stone slab: hard outline, banded colour, a light top edge, a dark bottom edge, a stepped rune border
+    const P = Math.max(2, Math.round(1.6 * u)), sx = Math.round(x / P) * P, sy = Math.round(y / P) * P;
+    const sw = Math.round(w / P) * P, sh = Math.round(h / P) * P;
+    const band = hot ? ['#5a6a70', '#3a484e', '#28343a', '#1a2428'] : ['#3e4a50', '#2c363c', '#20282d', '#151b1f'];
+    pxSlab(c, sx, sy, sw, sh, P, 2); c.fillStyle = '#05080a'; c.fill();
+    c.save(); pxSlab(c, sx + P, sy + P, sw - 2 * P, sh - 2 * P, P, 1); c.clip();
+    const bh = Math.round((sh - 2 * P) / 4 / P) * P;
+    band.forEach((col, k) => { c.fillStyle = col; c.fillRect(sx, sy + P + k * bh, sw, k === 3 ? sh : bh); });
+    c.fillStyle = 'rgba(0,0,0,0.18)'; // a checker of dark pixels where the bands meet, like dithering
+    for (let k = 1; k < 4; k++) for (let xx = sx + P * (k % 2); xx < sx + sw; xx += 2 * P) c.fillRect(xx, sy + P + k * bh - P, P, P);
+    c.fillStyle = hot ? 'rgba(220,255,245,0.45)' : 'rgba(200,230,225,0.22)'; c.fillRect(sx, sy + P, sw, P);
+    c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(sx, sy + sh - 2 * P, sw, P);
+    c.restore();
+    c.fillStyle = !enabled ? 'rgba(127,240,220,0.12)' : hot ? rgba(PAL.rune, 0.85) : 'rgba(127,240,220,0.35)';
+    const ix = sx + 3 * P, iy = sy + 3 * P, iw = sw - 6 * P, ih = sh - 6 * P;
+    c.fillRect(ix + P, iy, iw - 2 * P, P); c.fillRect(ix + P, iy + ih - P, iw - 2 * P, P);
+    c.fillRect(ix, iy + P, P, ih - 2 * P); c.fillRect(ix + iw - P, iy + P, P, ih - 2 * P);
+  }
   c.textAlign = 'center'; c.textBaseline = 'middle';
   c.font = `700 ${size}px ${F_CARVE}`; spaced(c, text, size * 0.08);
   const ty = sub ? y + h * 0.4 : y + h / 2 + size * 0.04;
@@ -2754,7 +2812,7 @@ function drawPlay(c) {
     const cx0 = L.bx + L.iw / 2, cy0 = L.by + L.ih / 2, sc = 1.08 - 0.08 * backK + Math.sin(backK * 9) * 0.01 * (1 - backK);
     c.save(); c.globalAlpha = backK; c.translate(cx0, cy0); c.scale(sc, sc); c.translate(-cx0, -cy0);
   }
-  c.drawImage(FRAME, L.bx - FRAME.pad, L.by - FRAME.pad);
+  c.drawImage(FRAME, Math.round(L.bx - FRAME.pad), Math.round(L.by - FRAME.pad));
   c.save(); c.beginPath(); c.rect(L.bx, L.by, L.iw, L.ih); c.clip();
   for (let i = 0; i < b.n; i++) drawCell(c, i);
   drawHorrorLayer(c);
@@ -3705,8 +3763,10 @@ let last = 0;
 function frame(ts) {
   const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
   last = ts;
-  if (!(window.ELDRITCH && window.ELDRITCH.frozen)) update(dt);
-  draw();
+  try { // one bad frame must never freeze the game on a dark screen
+    if (!(window.ELDRITCH && window.ELDRITCH.frozen)) update(dt);
+    draw();
+  } catch (e) { if (window.console) console.error(e); }
   requestAnimationFrame(frame);
 }
 window.addEventListener('resize', resize);
