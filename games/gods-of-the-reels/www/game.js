@@ -1031,7 +1031,10 @@ class Game {
 // ---------------------------------------------------------------- the tables (machines) and how they unlock
 // Every table plays by the same rules; each has its own gods, symbols, colours and music (art.js / music.js).
 // A table unlocks when your best score on the table before it reaches `score`.
-const TABLE_IDS = ['egypt', 'olympus', 'asgard', 'china', 'japan'];
+// The SECRET table (Atlantis) is never shown until your best is at least SECRET_SCORE on every other table.
+const TABLE_IDS = ['egypt', 'olympus', 'asgard', 'china', 'japan', 'atlantis'];
+const SECRET_TABLE = 'atlantis', SECRET_SCORE = 100000;
+const MAIN_TABLES = TABLE_IDS.filter(t => t !== SECRET_TABLE);
 const UNLOCKS = { olympus: { after: 'egypt', score: 20000 }, asgard: { after: 'olympus', score: 30000 },
   china: { after: 'asgard', score: 40000 }, japan: { after: 'china', score: 50000 } };
 // TESTING SWITCH: while this is true, every table is open without scoring for it (and the table screen says
@@ -1040,11 +1043,18 @@ const UNLOCKS = { olympus: { after: 'egypt', score: 20000 }, asgard: { after: 'o
 const TEST_ALL_TABLES = true;
 function tableUnlocked(id, bests, testAll = TEST_ALL_TABLES) {
   if (testAll) return true;
+  if (id === SECRET_TABLE) return MAIN_TABLES.every(t => (bests[t] || 0) >= SECRET_SCORE);
   const u = UNLOCKS[id]; return !u || (bests[u.after] || 0) >= u.score;
 }
-/** The tables a new best score of `score` on table `id` unlocks (that weren't open before). */
-function newlyUnlocked(id, oldBest, score) {
-  return TABLE_IDS.filter(t => UNLOCKS[t] && UNLOCKS[t].after === id && oldBest < UNLOCKS[t].score && score >= UNLOCKS[t].score);
+/** The tables a new best score of `score` on table `id` unlocks (that weren't open before). Pass every best
+ *  score (`bests`) to also catch the secret table, which needs SECRET_SCORE on all the others. Ignores the test switch. */
+function newlyUnlocked(id, oldBest, score, bests = null) {
+  const out = TABLE_IDS.filter(t => UNLOCKS[t] && UNLOCKS[t].after === id && oldBest < UNLOCKS[t].score && score >= UNLOCKS[t].score);
+  if (bests && id !== SECRET_TABLE) {
+    const before = Object.assign({}, bests, { [id]: oldBest }), after = Object.assign({}, bests, { [id]: Math.max(oldBest, score) });
+    if (!tableUnlocked(SECRET_TABLE, before, false) && tableUnlocked(SECRET_TABLE, after, false)) out.push(SECRET_TABLE);
+  }
+  return out;
 }
 
 const SAVE_DEFAULT = () => ({ sound: true, music: true, vibe: true, bests: {}, biggest: {}, game: {}, table: 'egypt', seen: { egypt: true } });
@@ -1060,5 +1070,5 @@ function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { CFG, W, H, N, REEL_W, REEL_H, REELS_X, REELS_Y, NREELS, REEL_CELLS, NREG, NSYM, WILD, SCATTER, SP_NONE, POWER, ORB, CROSS, SP_NAMES,
     cx, cy, at, reelOf, adjacent, around, mulberry32, pickWeighted, fits, Board, Game, SAVE, saveNow,
-    TABLE_IDS, UNLOCKS, TEST_ALL_TABLES, tableUnlocked, newlyUnlocked };
+    TABLE_IDS, MAIN_TABLES, SECRET_TABLE, SECRET_SCORE, UNLOCKS, TEST_ALL_TABLES, tableUnlocked, newlyUnlocked };
 }

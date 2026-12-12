@@ -399,6 +399,23 @@ test('test switch: TEST_ALL_TABLES opens every table, and turning it off puts th
   assert.strictEqual(G.tableUnlocked('japan', {}), G.TEST_ALL_TABLES || false, 'the default follows the switch');
 });
 
+test('secret table: Atlantis stays hidden until every other table has a best of 100,000 or more', () => {
+  const open = b => G.tableUnlocked('atlantis', b, false), all = v => Object.fromEntries(G.MAIN_TABLES.map(t => [t, v]));
+  assert.deepStrictEqual(G.MAIN_TABLES, ['egypt', 'olympus', 'asgard', 'china', 'japan']);
+  assert.ok(!open({}));
+  assert.ok(!open(Object.assign(all(250000), { japan: 99999 })), 'one table short');
+  assert.ok(open(all(100000)), 'exactly 100,000 everywhere');
+  assert.ok(open(Object.assign(all(100000), { egypt: 400000 })), 'bigger scores are fine');
+  // the game over that crosses the last mark reports it; one that was already open, or still short, does not
+  const bests = Object.assign(all(120000), { china: 90000 });
+  assert.deepStrictEqual(G.newlyUnlocked('china', 90000, 101000, bests), ['atlantis']);
+  assert.deepStrictEqual(G.newlyUnlocked('china', 90000, 99000, bests), []);
+  assert.deepStrictEqual(G.newlyUnlocked('china', 120000, 130000, all(120000)), [], 'already open');
+  assert.deepStrictEqual(G.newlyUnlocked('egypt', 0, 25000, {}), ['olympus'], 'normal unlocks unchanged');
+  assert.deepStrictEqual(G.newlyUnlocked('atlantis', 0, 999999, all(200000)), []);
+  const g = new G.Game(5, 'atlantis'); g.spin(); assert.ok(g.spins === 1 && g.board.cells.every(Boolean), 'a game plays at Atlantis');
+});
+
 test('FREE SPIN RUN: won free spins play back to back, keep the board, drop specials and grow the multiplier', () => {
   let sawWin = false;
   for (let s = 1; s <= 30; s++) {
