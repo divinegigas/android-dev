@@ -186,33 +186,97 @@ function drawWard(c, x, y, r, color, glow, lw, rot = 0) {
   c.restore();
 }
 
-// The owner's Deep One art (www/deep-one.png, background cut out). Once it loads it replaces the code-drawn
-// face everywhere; until then, or if the file is missing, the drawing below stands in. Two copies are made once:
-// one with a soft sea-green rim so it reads on dark stone, one tinted and rimmed red for a released horror.
-const DEEP_IMG = new Image();
-let DEEP_SPR = null;
-DEEP_IMG.onload = () => { try { DEEP_SPR = deepSprites(); } catch (e) { DEEP_SPR = null; } };
-DEEP_IMG.src = 'deep-one.png';
-function deepSprites() {
-  const w = DEEP_IMG.naturalWidth, h = DEEP_IMG.naturalHeight, pad = Math.round(h * 0.05);
+// The owner's horror art: PNGs beside the scripts, backgrounds cut out. Once a picture loads it replaces that
+// horror's code-drawn stand-in everywhere; until then, or if the file is missing, the drawing stands in. Two copies
+// are made once per picture: one with a soft sea-green rim so it reads on dark stone, one tinted and rimmed red
+// for a released horror. Add a horror here when its art arrives.
+const HORROR_ART = { deepone: 'deep-one.png', goo: 'great-old-one.png' };
+const ART = {};
+for (const [type, file] of Object.entries(HORROR_ART)) {
+  const img = new Image();
+  img.onload = () => { try { ART[type] = artSprites(img); } catch (e) { delete ART[type]; } };
+  img.src = file;
+}
+function artSprites(img) {
+  const w = img.naturalWidth, h = img.naturalHeight, pad = Math.round(h * 0.05);
   const make = (rim, tint) => {
     const c2 = canvas(w + pad * 2, h + pad * 2), g = c2.getContext('2d');
     g.shadowColor = rim; g.shadowBlur = pad * 0.8;
-    g.drawImage(DEEP_IMG, pad, pad); g.drawImage(DEEP_IMG, pad, pad); // the rim glow, twice for strength
+    g.drawImage(img, pad, pad); g.drawImage(img, pad, pad); // the rim glow, twice for strength
     g.shadowBlur = 0; g.shadowColor = 'transparent';
     if (tint) {
       const t2 = canvas(w, h), tg = t2.getContext('2d');
-      tg.drawImage(DEEP_IMG, 0, 0); tg.globalCompositeOperation = 'source-atop'; tg.fillStyle = tint; tg.fillRect(0, 0, w, h);
+      tg.drawImage(img, 0, 0); tg.globalCompositeOperation = 'source-atop'; tg.fillStyle = tint; tg.fillRect(0, 0, w, h);
       g.drawImage(t2, pad, pad);
-    } else g.drawImage(DEEP_IMG, pad, pad);
+    } else g.drawImage(img, pad, pad);
     return c2;
   };
   return { calm: make('rgba(150,240,210,0.9)'), red: make('rgba(255,60,40,0.95)', 'rgba(190,10,20,0.42)'), aspect: (w + pad * 2) / (h + pad * 2) };
 }
-/** The Deep One art in an s-wide slot (s = the face width the drawing uses). It breathes a little. */
-function drawDeepSprite(c, x, y, s, red, t) {
-  const spr = red ? DEEP_SPR.red : DEEP_SPR.calm, hh = s * 1.3 * (1 + 0.015 * Math.sin(t * 2.2)), ww = hh * DEEP_SPR.aspect;
+/** A horror's art in an s-wide slot (s = the width its drawing uses). It breathes a little. */
+function drawArt(c, type, x, y, s, red, t) {
+  const A = ART[type], spr = red ? A.red : A.calm, hh = s * 1.3 * (1 + 0.015 * Math.sin(t * 2.2)), ww = hh * A.aspect;
   c.drawImage(spr, x - ww / 2, y - hh * 0.5, ww, hh);
+}
+
+// A horror's name scratched in red behind its picture: the letters are made of claw marks, with a few gouges that
+// overshoot them. Made once per horror and size, then cached.
+const SCRATCH = {};
+const SCRATCH_LINES = { deepone: ['DEEP', 'ONE'], goo: ['GREAT', 'OLD ONE'], shoggoth: ['SHOGGOTH'], angles: ['THING IN', 'THE ANGLES'], herald: ['HERALD'] };
+function scratchName(type, w) {
+  w = Math.max(40, Math.round(w));
+  const key = type + ':' + w;
+  if (SCRATCH[key]) return SCRATCH[key];
+  const lines = SCRATCH_LINES[type] || [HORROR_TYPES[type].name.toUpperCase()];
+  const font = px => `700 ${px}px ${F_TITLE}`;
+  const m = canvas(4, 4).getContext('2d'); m.font = font(100);
+  const widest = Math.max(...lines.map(l => m.measureText(l).width));
+  const fs = Math.min(100 * w * 0.98 / widest, w * 0.42), lh = fs * 1.0, h = Math.ceil(lh * lines.length + fs * 0.6);
+  const txt = canvas(w, h), tg = txt.getContext('2d');
+  tg.font = font(fs); tg.textAlign = 'center'; tg.textBaseline = 'middle'; tg.fillStyle = '#fff';
+  lines.forEach((l, k) => tg.fillText(l, w / 2, fs * 0.3 + lh * (k + 0.5)));
+  const R = mulberry32(key.length * 7919 + type.charCodeAt(0) * 131 + w);
+  const claw = (g, x0, y0, x1, y1, lw, col) => { // a jagged claw stroke
+    g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(x0, y0);
+    for (let q = 1; q <= 4; q++) { const t = q / 4; g.lineTo(x0 + (x1 - x0) * t + (R() - 0.5) * lw * 2.5, y0 + (y1 - y0) * t); }
+    g.stroke();
+  };
+  // the letters, filled with dense slanted claw marks
+  const sc = canvas(w, h), g = sc.getContext('2d'); g.lineCap = 'round';
+  for (let x = -h * 0.4; x < w + h * 0.2; x += fs * 0.05) {
+    const lean = h * (0.22 + R() * 0.12), lw = fs * (0.03 + R() * 0.05);
+    const col = R() < 0.15 ? '#ff5040' : R() < 0.55 ? '#c4101c' : '#86040c';
+    claw(g, x + lean, -2, x + (R() - 0.5) * fs * 0.03, h + 2, lw, col);
+  }
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(txt, 0, 0);
+  // the finished name: a dark smear under the letters, the claw-mark letters, then gouges and drips over them
+  const out = canvas(w, h), o = out.getContext('2d'); o.lineCap = 'round';
+  o.globalAlpha = 0.55; o.filter = 'none'; o.shadowColor = 'rgba(40,0,0,0.9)'; o.shadowBlur = fs * 0.12; o.drawImage(txt, 0, 0);
+  o.globalCompositeOperation = 'source-in'; o.fillStyle = 'rgba(30,0,2,0.8)'; o.fillRect(0, 0, w, h);
+  o.globalCompositeOperation = 'source-over'; o.shadowBlur = 0; o.globalAlpha = 1;
+  o.drawImage(sc, 0, 0);
+  for (let k = 0; k < 3; k++) { // three gouges, like one swipe of a claw, overshooting the letters
+    const x0 = w * (0.12 + R() * 0.2) + k * fs * 0.16, y0 = h * (0.02 + R() * 0.1);
+    o.globalAlpha = 0.55 - k * 0.1; claw(o, x0, y0, x0 + w * 0.5, h * (0.9 + R() * 0.1), fs * 0.035, '#b00814');
+  }
+  o.globalAlpha = 0.8;
+  for (let k = 0; k < Math.round(w / fs * 3); k++) { // drips running down from the letters
+    const x = w * (0.08 + R() * 0.84), y = fs * 0.3 + lh * (((R() * lines.length) | 0) + 0.5) + fs * 0.25, len = fs * (0.15 + R() * 0.45);
+    o.strokeStyle = '#8a0410'; o.lineWidth = fs * (0.025 + R() * 0.02);
+    o.beginPath(); o.moveTo(x, y); o.lineTo(x + (R() - 0.5) * 2, y + len); o.stroke();
+    o.fillStyle = '#8a0410'; o.beginPath(); o.arc(x, y + len, o.lineWidth * 0.9, 0, TAU); o.fill();
+  }
+  o.globalAlpha = 1;
+  return (SCRATCH[key] = out);
+}
+/** Draws a horror's scratched name centred at (x, y), w wide, flickering faintly. */
+function drawScratchName(c, type, x, y, w, alpha = 1) {
+  if (!SCRATCH_LINES[type] || alpha <= 0) return;
+  const img = scratchName(type, w);
+  c.save(); c.globalAlpha *= alpha * (0.88 + 0.12 * Math.sin(S.now * 7 + type.length));
+  c.translate(x, y); c.rotate(-0.05);
+  c.drawImage(img, -img.width / 2, -img.height / 2);
+  c.restore();
 }
 
 /**
@@ -221,7 +285,7 @@ function drawDeepSprite(c, x, y, s, red, t) {
  * Stand-in art, built so a painted sprite can replace it later.
  */
 function drawDeepOne(c, x, y, s, red, eyeGlow = 1, t = 0) {
-  if (DEEP_SPR) { drawDeepSprite(c, x, y, s, red, t); return; }
+  if (ART.deepone) { drawArt(c, 'deepone', x, y, s, red, t); return; }
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100);
   c.lineJoin = 'round'; c.lineCap = 'round';
   const rim = red ? 'rgba(255,70,50,0.85)' : 'rgba(150,240,210,0.6)';
@@ -317,6 +381,7 @@ function hEye(c, x, y, r, red, t = 0, k = 0) {
 
 /** Great Old One: a heavy domed skull crowned with horns, a cluster of eyes, a beard of thick tentacles. */
 function drawGoo(c, x, y, s, red, glow = 1, t = 0) {
+  if (ART.goo) { drawArt(c, 'goo', x, y - s * 0.02, s, red, t); return; }
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100); c.lineCap = 'round'; c.lineJoin = 'round';
   const skin = red ? ['#6a1018', '#300408', '#100002'] : ['#4a4a78', '#24264a', '#0a0a1c'], rim = red ? 'rgba(255,80,60,0.8)' : 'rgba(170,160,255,0.6)';
   // tentacle beard
@@ -1014,6 +1079,7 @@ function startLevel(n, lvDesc = null) {
   S.newType = newTypeAt(n);
   S.forcedShown = false;
   openOverlay(S.newType ? 'newtype' : 'intro');
+  if (S.newType) { const nt = S.newType; later(0.4, () => horrorCry(nt, 0.85)); }
   sfx('whoosh', 0.7);
   droneLevel(0.11);
 }
@@ -1110,6 +1176,7 @@ function startRelease(i) {
   else popup('−1 SANITY', L.W / 2, Y(102), '#ff5a50', 20 * L.u, 1.6);
   // the sounds of each stage
   sfx('release', level === 'off' ? 0.5 : 1);
+  later(0.08, () => horrorCry(r.type, level === 'off' ? 0.5 : 0.9)); // each horror has its own cry
   if (level === 'full') sfx('screech', near ? 0.7 : 0.45);
   if (near && level !== 'off') { sfx('heart', 0.9); later(0.7, () => sfx('heart', 1)); }
   if (!final) {
@@ -1507,9 +1574,11 @@ function drawRecap(c) {
 /** Leave the walkthrough: HOW TO PLAY goes back to the title; a lesson goes wherever it was opened from. */
 function tutDone() { const T0 = S.tut; if (T0 && T0.kind === 'lesson') { S.overlay = null; T0.onDone && T0.onDone(); } else toTitle(); }
 /** A horror's lesson: what it does and how to beat it. Plays over whatever screen opened it. */
+/** A horror's own cry (audio.js: cry_deepone, cry_goo, cry_shoggoth, cry_angles, cry_herald). */
+function horrorCry(type, gain = 0.8) { sfx('cry_' + (type || 'deepone'), gain); }
 function startLesson(type, onDone) {
   S.tut = { page: 0, t0: S.now, pages: HORROR_LESSONS[type], kind: 'lesson', type, onDone, fired: {} };
-  openOverlay('lesson'); sfx('whoosh', 0.5);
+  openOverlay('lesson'); sfx('whoosh', 0.5); later(0.2, () => horrorCry(type, 0.7));
 }
 function startTutorial() { clearScreenFx(); S.screen = 'tutorial'; S.overlay = null; S.run = null; S.tut = { page: 0, t0: S.now }; sfx('whoosh', 0.5); }
 function tutGo(d) {
@@ -1961,7 +2030,7 @@ function drawJournalHorrors(c, u, cx) {
       wrapLines(c, ty.rule, cw - 100 * u).slice(0, 3).forEach((ln, j) => T(c, ln, x0 + 90 * u, y + 44 * u + j * 15 * u));
       c.textAlign = 'right'; c.font = `700 ${10 * u}px ${F_CARVE}`; spaced(c, '', 1.5 * u); c.fillStyle = rgba(PAL.rune, 0.8);
       T(c, t === 'deepone' ? 'HOW TO PLAY ›' : 'LESSON ›', x0 + cw - 12 * u, y + ch - 10 * u); spaced(c, '', 0);
-      S.buttons.push({ id: 'h_' + t, r: [x0, y, cw, ch], fn: () => t === 'deepone' ? startTutorial() : startLesson(t, () => {}) });
+      S.buttons.push({ id: 'h_' + t, r: [x0, y, cw, ch], fn: () => { if (t === 'deepone') { startTutorial(); horrorCry('deepone', 0.7); } else startLesson(t, () => {}); } });
     } else {
       c.globalAlpha = 0.35; drawWard(c, x0 + 46 * u, y + ch / 2, 22 * u, PAL.runeDeep, 0, 1.4 * u); c.globalAlpha = 1;
       c.textAlign = 'left'; c.font = `700 ${14 * u}px ${F_CARVE}`; spaced(c, '', 3 * u); c.fillStyle = 'rgba(207,230,224,0.3)';
@@ -2151,6 +2220,7 @@ function updateUnlock() { // the chains break
   S.unlockSnapped = true;
   const cx = L.W / 2, cy = Y(270);
   sfx('unlock', 1); buzz([40, 30, 80, 30, 160]);
+  { const inf = unlockInfo(S.unlockQueue[S.unlockIdx]); if (inf && inf.type) later(0.35, () => horrorCry(inf.type, 0.8)); }
   flashIt(0.9, '#fff4d0'); FX.shake = 1;
   burst(cx, cy, 40, ['#8a9498', '#5a6468', '#c8d0cc'], 320, 3, 500, 1.2, 'dust');
   burst(cx, cy, 50, ['#ffe0a0', '#ffffff', PAL.rune, '#ffb040'], 260, 2.2, -40, 1.8);
@@ -2201,6 +2271,7 @@ function drawUnlock(c) {
     // what was behind the seal rises into the light
     const k = ease((t - UNLOCK_SNAP) * 1.8), bob = Math.sin(S.now * 2) * 4 * u, y = cy + (1 - k) * 40 * u + bob;
     c.globalAlpha = k;
+    if (info.type) drawScratchName(c, info.type, cx, y - 6 * u, 330 * u, 0.9);
     if (info.type === 'shoggoth') drawShoggoth(c, cx, y, 250 * u, 150 * u, false, 1.3, S.now);
     else if (info.type) drawHorror(c, info.type, cx, y, 200 * u, false, 1.3, S.now);
     else if (info.track) { // a dark record turning, its label a ward, notes rising off it
@@ -2869,6 +2940,7 @@ function drawMadness(c) {
 function scareSprites(type) {
   const size = Math.round(Math.min(L.W * 1.05, L.H * 0.7)), mk = () => canvas(size, size * 1.25);
   const base = mk(), g = base.getContext('2d');
+  const nm = scratchName(type, size * 0.98); g.save(); g.translate(size / 2, size * 0.52); g.rotate(-0.05); g.drawImage(nm, -nm.width / 2, -nm.height / 2); g.restore();
   if (type === 'shoggoth') drawShoggoth(g, size / 2, size * 0.55, size * 0.98, size * 0.8, true, 1.6, 0.7);
   else drawHorror(g, type, size / 2, size * 0.5, size * 0.92, true, 1.6, 0.7);
   const tint = col => { const c2 = mk(), g2 = c2.getContext('2d'); g2.drawImage(base, 0, 0); g2.globalCompositeOperation = 'source-atop'; g2.fillStyle = col; g2.fillRect(0, 0, c2.width, c2.height); return c2; };
@@ -2940,6 +3012,7 @@ function drawPortal(c, x, y, rad, t) {
 function scareSprites(type) {
   const size = Math.round(Math.min(L.W * 1.05, L.H * 0.7)), mk = () => canvas(size, size * 1.25);
   const base = mk(), g = base.getContext('2d');
+  const nm = scratchName(type, size * 0.98); g.save(); g.translate(size / 2, size * 0.52); g.rotate(-0.05); g.drawImage(nm, -nm.width / 2, -nm.height / 2); g.restore();
   if (type === 'shoggoth') drawShoggoth(g, size / 2, size * 0.55, size * 0.98, size * 0.8, true, 1.6, 0.7);
   else drawHorror(g, type, size / 2, size * 0.5, size * 0.92, true, 1.6, 0.7);
   const tint = col => { const c2 = mk(), g2 = c2.getContext('2d'); g2.drawImage(base, 0, 0); g2.globalCompositeOperation = 'source-atop'; g2.fillStyle = col; g2.fillRect(0, 0, c2.width, c2.height); return c2; };
@@ -3053,6 +3126,7 @@ function drawNewType(c) {
   // the horror rises out of the dark
   const rise = ease((t - 0.3) * 1.2), s2 = 200 * u;
   c.fillStyle = radial(c, cx, Y(250), 0, 170 * u, [rgba(PAL.rune, 0.18 * rise), 'rgba(0,0,0,0)']); c.fillRect(0, Y(80), L.W, 340 * u);
+  drawScratchName(c, S.newType, cx, Y(250), 340 * u, a * rise * 0.9);
   c.globalAlpha = a * rise;
   if (S.newType === 'shoggoth') drawShoggoth(c, cx, Y(260) + (1 - rise) * 30 * u, 260 * u, 150 * u, false, 1.2, S.now);
   else drawHorror(c, S.newType, cx, Y(255) + (1 - rise) * 30 * u, s2, false, 1.2, S.now);

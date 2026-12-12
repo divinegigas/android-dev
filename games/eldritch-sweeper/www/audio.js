@@ -276,6 +276,72 @@ function buildSounds() {
     }
   });
 
+  // ---- each horror's own cry (played when it's released, when it's introduced, and when its lesson opens)
+  // Deep One: a wet, bubbling croak from the surf that sinks in pitch, with gurgles under it
+  B.cry_deepone = make(1.3, (d, r) => {
+    let lp = 0, ph = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, f = 150 * Math.exp(-t * 0.9) + 55;
+      ph += TAU * f / r;
+      const pulse = Math.pow(Math.max(0, Math.sin(TAU * (11 - 4 * t) * t)), 3); // the croak's throaty pulses
+      lp += lpCoef(900, r) * (rnd() - lp);
+      const gurgle = lp * (0.5 + 0.5 * Math.sin(TAU * 23 * t + Math.sin(TAU * 3 * t) * 3));
+      const voice = (Math.sin(ph) + 0.5 * Math.sin(ph * 2.03) + 0.3 * Math.sin(ph * 3.1)) * pulse;
+      d[i] = (voice * 0.45 + gurgle * 0.9) * Math.min(1, t * 25) * Math.exp(-t * 1.9);
+    }
+  });
+  // Great Old One: a drowned bell struck once, very deep, with a sub growl swelling under it
+  B.cry_goo = make(2.4, (d, r) => {
+    const parts = [[48, 1], [48 * 2.41, 0.5], [48 * 3.9, 0.3], [48 * 5.4, 0.18], [48 * 6.8, 0.1]];
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      let v = 0;
+      parts.forEach(([f, g], k) => { v += Math.sin(TAU * f * t + 0.4 * Math.sin(TAU * 0.7 * t + k)) * g * Math.exp(-t * (0.9 + k * 0.7)); });
+      lp += lpCoef(120, r) * (rnd() - lp);
+      const growl = (Math.sin(TAU * 31 * t) * 0.6 + lp * 2.2) * Math.min(1, t * 1.5) * Math.exp(-Math.max(0, t - 1.2) * 2.5);
+      d[i] = (v * 0.5 + growl * 0.5) * Math.min(1, t * 60);
+    }
+  });
+  // Shoggoth: a boiling, squelching mass with thin, piping whistles rising out of it
+  B.cry_shoggoth = make(1.6, (d, r) => {
+    let lp = 0, ph = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r;
+      lp += lpCoef(600, r) * (rnd() - lp);
+      const bubble = lp * 1.8 * Math.max(0, Math.sin(TAU * (14 + 6 * Math.sin(t * 9)) * t));
+      const pipeOn = Math.max(0, Math.sin(TAU * 4.5 * t)) * (t > 0.15 ? 1 : 0);
+      ph += TAU * (1300 + 700 * Math.sin(TAU * 4.5 * t) + 120 * Math.sin(TAU * 31 * t)) / r;
+      d[i] = (bubble + Math.sin(ph) * 0.13 * pipeOn * pipeOn) * Math.min(1, t * 20) * Math.min(1, (1.6 - t) * 3);
+    }
+  });
+  // Thing in the Angles: hard, rigid clicks in a strict rhythm and a metallic scrape, all straight lines
+  B.cry_angles = make(1.4, (d, r) => {
+    let ph = 0, hp = 0, prev = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, step = Math.floor(t / 0.11), tt = t - step * 0.11;
+      const click = (step % 4 !== 3 && step < 10) ? Math.sign(Math.sin(TAU * 2200 * tt)) * 0.35 * Math.exp(-tt * 160) : 0;
+      ph += TAU * (420 + (step % 2) * 63) / r;
+      const sq = Math.sign(Math.sin(ph)) * 0.08 + Math.sign(Math.sin(ph * 1.414)) * 0.06; // two square tones a tritone apart
+      const n = rnd(); hp = 0.9 * (hp + n - prev); prev = n;
+      const scrape = hp * 0.18 * Math.max(0, Math.sin(TAU * 1.4 * t));
+      d[i] = (click + sq + scrape) * Math.min(1, t * 30) * Math.exp(-t * 1.4);
+    }
+  });
+  // Herald: a choir of whispers and a falling, detuned horn call that never lands on a note
+  B.cry_herald = make(2.0, (d, r) => {
+    let lp1 = 0, lp2 = 0, ph1 = 0, ph2 = 0, ph3 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, n = rnd();
+      lp1 += lpCoef(2600, r) * (n - lp1); lp2 += lpCoef(1700, r) * (lp1 - lp2);
+      const whisper = (lp1 - lp2) * 1.4 * (0.6 + 0.4 * Math.sin(TAU * 5.5 * t)) * Math.max(0, Math.sin(TAU * 0.9 * t + 0.4));
+      const f = 330 * Math.pow(0.5, t * 0.45);
+      ph1 += TAU * f / r; ph2 += TAU * f * 1.012 / r; ph3 += TAU * f * 1.498 / r;
+      const horn = (Math.sin(ph1) + Math.sin(ph2) + 0.5 * Math.sin(ph3)) * 0.12 * Math.min(1, t * 4) * Math.exp(-Math.max(0, t - 0.8) * 1.8);
+      d[i] = (whisper + horn) * Math.min(1, (2.0 - t) * 3);
+    }
+  });
+
   // unlock fanfare: chains snap, a sub boom, then bells climbing a bright arpeggio over a shimmering chord
   B.unlock = make(3.2, (d, r) => {
     const bells = [220, 277.2, 329.6, 440, 554.4, 659.3, 880], chord = [110, 164.8, 220, 277.2];
