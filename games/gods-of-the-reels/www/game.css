@@ -1,6 +1,7 @@
 @font-face { font-family: 'Cinzel'; src: url(fonts/Cinzel.woff2) format('woff2'); font-weight: 400 900; font-display: block; }
 @font-face { font-family: 'Cinzel Decorative'; src: url(fonts/CinzelDecorative-Bold.woff2) format('woff2'); font-weight: 700; font-display: block; }
 @font-face { font-family: 'Lilita One'; src: url(fonts/LilitaOne.woff2) format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: 'Oswald'; src: url(fonts/Oswald.woff2) format('woff2'); font-weight: 200 700; font-display: block; }
 @font-face { font-family: 'Nunito'; src: url(fonts/Nunito.woff2) format('woff2'); font-weight: 200 1000; font-display: block; }
 :root {
   color-scheme: dark;
@@ -21,3 +22,5 @@ canvas { display: block; touch-action: none; }
 #fontwarm span:nth-child(3) { font-family: 'Lilita One'; font-weight: 400; }
 #fontwarm span:nth-child(4) { font-family: 'Nunito'; font-weight: 900; }
 #fontwarm span:nth-child(5) { font-family: 'Nunito'; font-weight: 600; }
+#fontwarm span:nth-child(6) { font-family: 'Oswald'; font-weight: 700; }
+#fontwarm span:nth-child(7) { font-family: 'Oswald'; font-weight: 400; }

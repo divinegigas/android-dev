@@ -7,11 +7,13 @@
 const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
 
-// 2018 look: a chunky rounded display face for big words and numbers, a clean rounded sans for everything else.
-// Cinzel Decorative is kept only for the GODS OF THE REELS logo (the mythic brand mark).
-const F_TITLE = '"Lilita One", "Nunito", sans-serif';
-const F_UI = '"Nunito", sans-serif';
-const F_LOGO = F_TITLE; // the logo too: chunky and rounded, not the old engraved serif
+// The stylish look (same family as Kingsroad Academy): one tall condensed face, Oswald, for every word.
+// Each table has ONE strong colour, used with black and white only; boxes and buttons lean (parallelograms),
+// headings tilt, and big words get a black outline and a hard shadow in the table's colour.
+const F_TITLE = '"Oswald", "Roboto Condensed", "Nunito", sans-serif';
+const F_UI = F_TITLE;
+const F_LOGO = F_TITLE;
+const UI_INK = '#0b0b0d', UI_WHITE = '#ffffff';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -195,6 +197,12 @@ const THEMES = {
   },
 };
 const TABLE_ORDER = ['egypt', 'olympus', 'asgard', 'china', 'japan', 'atlantis'];
+// the stylish look: each table's one colour (main), the same hue darker (deep), and the ink to write on it (on)
+const TABLE_COLOURS = {
+  egypt: ['#ffc21a', '#c27a00', UI_INK], olympus: ['#8f5cff', '#4b1fb8', UI_WHITE], asgard: ['#27c6ff', '#0a6a9e', UI_INK],
+  china: ['#ff2a3c', '#a3001a', UI_WHITE], japan: ['#ff4f9e', '#b0115f', UI_WHITE], atlantis: ['#12d6ae', '#037a62', UI_INK],
+};
+for (const id in TABLE_COLOURS) { const [m, d, o] = TABLE_COLOURS[id]; Object.assign(THEMES[id], { main: m, deep: d, on: o }); }
 let THEME = THEMES.egypt;
 
 // ================================================================== state
@@ -271,27 +279,127 @@ function lin(c, x0, y0, x1, y1, stops) {
   return g;
 }
 function goldGrad(c, y0, y1) { return lin(c, 0, y0, 0, y1, ['#fffbe8', '#ffe27a', '#ffc23a', '#f59a1c', '#d8780c']); }
-/** The canvas font string: Lilita One has one weight (400), so never ask it for a faux bold. */
+/** The canvas font string. Oswald goes from 200 to 700, so heavier asks are capped (no faux bold). */
 function fontOf(size, opts = {}) {
-  const f = opts.font || F_UI, w = f === F_TITLE ? 400 : (opts.weight || 700);
+  const f = opts.font || F_UI, w = Math.min(700, opts.weight || 700);
   return `${w} ${Math.round(size)}px ${f}`;
 }
-/** Text. With a stroke it gets the 2018 mobile treatment: a solid extruded shadow under a rounded outline,
- *  so headline words and numbers look chunky and 3D instead of flat. */
+/** Text. With a stroke it gets the stylish treatment: a black outline and a hard offset shadow in the table's
+ *  colour (black when the words are coloured themselves). Gold gradients become plain white: white, black and one
+ *  colour is the whole palette. opts.shade picks the shadow colour; opts.spacing spreads the letters. */
 function text(c, s, x, y, size, opts = {}) {
   c.font = fontOf(size, opts);
   c.textAlign = opts.align || 'center'; c.textBaseline = 'middle';
+  const sp = opts.spacing !== undefined ? opts.spacing : opts.stroke ? size * 0.03 : 0, lsp = sp && 'letterSpacing' in c;
+  if (lsp) c.letterSpacing = sp + 'px';
+  let fill = opts.fill || UI_WHITE;
   if (opts.stroke) {
-    const sw = opts.strokeW || size * 0.16, d = Math.max(1, size * 0.07);
+    if (typeof fill !== 'string') fill = UI_WHITE;
+    const white = /^#f{3}(f{3})?$/i.test(fill), sw = opts.strokeW || size * 0.16, d = Math.max(1.5, size * 0.075);
+    const shade = opts.shade || (white ? THEME.main : UI_INK);
     c.lineJoin = 'round'; c.lineWidth = sw;
-    c.strokeStyle = 'rgba(0,0,0,0.35)'; c.strokeText(s, x, y + d * 1.8);  // soft drop below
-    c.strokeStyle = opts.stroke; c.strokeText(s, x, y + d);               // the extrusion
-    c.fillStyle = opts.stroke; c.fillText(s, x, y + d);
-    c.strokeText(s, x, y);
+    c.strokeStyle = shade; c.strokeText(s, x + d, y + d); c.fillStyle = shade; c.fillText(s, x + d, y + d); // hard shadow
+    c.strokeStyle = UI_INK; c.strokeText(s, x, y);                                                       // outline
   } else if (opts.shadow !== false && size >= 7 * L.u) {
-    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillText(s, x, y + Math.max(1, size * 0.08));
+    c.fillStyle = 'rgba(11,11,13,0.75)'; const d = Math.max(1, size * 0.07); c.fillText(s, x + d * 0.6, y + d);
   }
-  c.fillStyle = opts.fill || '#fff'; c.fillText(s, x, y);
+  c.fillStyle = fill; c.fillText(s, x, y);
+  if (lsp) c.letterSpacing = '0px';
+}
+
+// ================================================================== the stylish look: shapes and screens
+/** A parallelogram: the box (x, y, w, h) with its top edge pushed right by `sk` (negative: left). */
+function stSlant(c, x, y, w, h, sk) {
+  c.beginPath(); c.moveTo(x + sk, y); c.lineTo(x + w + sk, y); c.lineTo(x + w - sk, y + h); c.lineTo(x - sk, y + h); c.closePath();
+}
+/** A heading: tilted words, white with a hard shadow (and optional outline). */
+function stHead(c, s, x, y, size, opts = {}) {
+  c.save(); c.translate(x, y); if (opts.ang) c.rotate(opts.ang);
+  text(c, s, 0, 0, size, { font: F_TITLE, align: opts.align || 'left', fill: opts.color || UI_WHITE, stroke: opts.outline === false ? undefined : UI_INK,
+    strokeW: opts.strokeW, shade: opts.shadow || THEME.deep, spacing: opts.spacing !== undefined ? opts.spacing : size * 0.03, shadow: false });
+  c.restore();
+}
+/** A small tilted tag: words on a slanted plate. Returns its width. */
+function stTag(c, s, x, y, size, opts = {}) {
+  c.save(); c.font = fontOf(size); const sp = size * 0.08;
+  if ('letterSpacing' in c) c.letterSpacing = sp + 'px';
+  const w = c.measureText(s).width + size * 1.1, h = size * 1.7;
+  c.translate(x, y); c.rotate(opts.ang || 0);
+  const bx = opts.align === 'right' ? -w : opts.align === 'center' ? -w / 2 : 0;
+  if (opts.drop) { c.fillStyle = opts.drop; stSlant(c, bx + size * 0.25, -h / 2 + size * 0.25, w, h, h * 0.18); c.fill(); }
+  c.fillStyle = opts.bg || UI_INK; stSlant(c, bx, -h / 2, w, h, h * 0.18); c.fill();
+  c.fillStyle = opts.color || UI_WHITE; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(s, bx + w / 2 + sp * 0.5, size * 0.04);
+  if ('letterSpacing' in c) c.letterSpacing = '0px';
+  c.restore();
+  return w;
+}
+/** A word in cut-out letters: each letter on its own tilted card, black and white by turns (the logo). */
+function stCutout(c, word, x, y, size, seed, opts = {}) {
+  let st = seed * 9301 + 49297; const r = () => ((st = (st * 9301 + 49297) % 233280) / 233280);
+  let px = x; c.font = fontOf(size); c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i], w = c.measureText(ch).width + size * 0.22, h = size * 1.12;
+    const inv = (i + (opts.flip ? 1 : 0)) % 2 === 1, ang = (r() - 0.5) * 0.22, dy = (r() - 0.5) * size * 0.16;
+    const sc = i === 0 ? 1.18 : 0.9 + r() * 0.18;
+    c.save(); c.translate(px + w / 2, y + dy); c.rotate(ang); c.scale(sc, sc);
+    c.fillStyle = opts.drop || UI_INK; c.fillRect(-w / 2 + size * 0.07, -h / 2 + size * 0.09, w, h); // hard shadow
+    c.fillStyle = inv ? UI_WHITE : UI_INK; c.fillRect(-w / 2, -h / 2, w, h);
+    if (!inv) { c.strokeStyle = UI_WHITE; c.lineWidth = size * 0.05; c.strokeRect(-w / 2 + size * 0.06, -h / 2 + size * 0.06, w - size * 0.12, h - size * 0.12); }
+    c.fillStyle = inv ? UI_INK : UI_WHITE; c.fillText(ch, 0, size * 0.04);
+    c.restore();
+    px += w * sc * 0.93;
+  }
+  return px - x;
+}
+const ST_CACHE = {};
+/** The menu background of a table: its colour, a darker band corner to corner, halftone dots, speed stripes. */
+function stLayer(id) {
+  const key = id + ':' + L.W + 'x' + L.H;
+  if (ST_CACHE[key]) return ST_CACHE[key];
+  const T = THEMES[id], W = L.W, H = L.H, u = L.u, c = canvas(W, H), x = c.getContext('2d');
+  x.fillStyle = T.main; x.fillRect(0, 0, W, H);
+  x.fillStyle = T.deep; x.beginPath(); x.moveTo(0, H * 0.52); x.lineTo(W, H * 0.18); x.lineTo(W, H * 0.44); x.lineTo(0, H * 0.86); x.closePath(); x.fill();
+  const step = 9 * u; x.fillStyle = T.deep;
+  for (let yy = 0; yy < H + step; yy += step) for (let xx = Math.round(yy / step) % 2 ? step / 2 : 0; xx < W + step; xx += step) {
+    const a = clamp(1 - (xx / W + (1 - yy / H) * 0.9) / 0.9, 0, 1), b = clamp((xx / W * 0.6 + yy / H) - 1.15, 0, 1);
+    const rr = step * 0.42 * Math.max(a, b * 1.4);
+    if (rr > 0.6) { x.beginPath(); x.arc(xx, yy, rr, 0, TAU); x.fill(); }
+  }
+  x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = 2 * u;
+  for (let i = 0; i < 5; i++) { const o = H * (0.58 + i * 0.035); x.beginPath(); x.moveTo(0, o); x.lineTo(W, o - H * 0.34); x.stroke(); }
+  const vg = x.createRadialGradient(W * 0.5, H * 0.45, H * 0.2, W * 0.5, H * 0.45, H * 0.85);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.35)'); x.fillStyle = vg; x.fillRect(0, 0, W, H);
+  return (ST_CACHE[key] = c);
+}
+/** Over the table's scenery while playing: a slash of its colour behind the header, one across the bottom corner,
+ *  and halftone dots in the corners. */
+function stPlayLayer(id) {
+  const key = 'play:' + id + ':' + L.W + 'x' + L.H;
+  if (ST_CACHE[key]) return ST_CACHE[key];
+  const T = THEMES[id], W = L.W, H = L.H, u = L.u, c = canvas(W, H), x = c.getContext('2d'), top = L.top;
+  x.fillStyle = 'rgba(8,8,12,0.35)'; x.fillRect(0, 0, W, H);
+  const step = 9 * u; x.fillStyle = rgba(T.main, 0.22);
+  for (let yy = 0; yy < H + step; yy += step) for (let xx = Math.round(yy / step) % 2 ? step / 2 : 0; xx < W + step; xx += step) {
+    const a = clamp(1 - (xx / W + yy / H * 1.6) / 0.7, 0, 1), b = clamp((1 - xx / W) * 0.6 + yy / H - 1.05, 0, 1);
+    const rr = step * 0.45 * Math.max(a, b * 1.6);
+    if (rr > 0.6) { x.beginPath(); x.arc(xx, yy, rr, 0, TAU); x.fill(); }
+  }
+  x.fillStyle = T.main; x.beginPath(); x.moveTo(0, 0); x.lineTo(W * 0.74, 0); x.lineTo(W * 0.52, top + 44 * u); x.lineTo(0, top + 44 * u); x.closePath(); x.fill();
+  x.fillStyle = T.deep; x.beginPath(); x.moveTo(W * 0.74, 0); x.lineTo(W * 0.82, 0); x.lineTo(W * 0.6, top + 44 * u); x.lineTo(W * 0.52, top + 44 * u); x.closePath(); x.fill();
+  x.fillStyle = T.main; x.beginPath(); x.moveTo(W, H); x.lineTo(W * 0.35, H); x.lineTo(W, H - 120 * u); x.closePath(); x.fill();
+  x.fillStyle = T.deep; x.beginPath(); x.moveTo(W * 0.35, H); x.lineTo(W * 0.27, H); x.lineTo(W, H - 136 * u); x.lineTo(W, H - 120 * u); x.closePath(); x.fill();
+  x.strokeStyle = rgba(T.main, 0.3); x.lineWidth = 2 * u;
+  for (let i = 0; i < 4; i++) { const o = H * (0.08 + i * 0.03); x.beginPath(); x.moveTo(W, o); x.lineTo(W * 0.6, o + H * 0.2); x.stroke(); }
+  return (ST_CACHE[key] = c);
+}
+/** A broad diagonal band behind a big moment: black, then the colour sweeping across (k: 0..1 to grow in). */
+function stBand(c, cy, h, k, color, ang = -0.1) {
+  const W = L.W, e = ease(k);
+  c.save(); c.translate(W / 2, cy); c.rotate(ang);
+  c.fillStyle = UI_INK; c.fillRect(-W, -h / 2 - h * 0.16, W * 2 * e, h * 1.32);
+  c.fillStyle = color; c.fillRect(W - W * 2 * e, -h / 2, W * 2 * e, h);
+  c.restore();
 }
 
 // ================================================================== the symbols (drawn in a box from -1 to 1)
@@ -2627,10 +2735,11 @@ function drawText() {
       const a = age < 0.2 ? age / 0.2 : age > 1.3 ? (1.6 - age) / 0.3 : 1, cy0 = L.by + L.bh / 2;
       ctx.globalAlpha = a;
       const slide = age < 0.2 ? (1 - ease(age / 0.2)) * L.W * 0.15 : 0;
-      ctx.fillStyle = lin(ctx, 0, 0, L.W, 0, ['rgba(20,10,50,0)', 'rgba(20,10,50,0.88)', 'rgba(20,10,50,0.88)', 'rgba(20,10,50,0)']); ctx.fillRect(0, cy0 - 34 * L.u, L.W, 68 * L.u);
-      ctx.fillStyle = lin(ctx, 0, 0, L.W, 0, [rgba(THEME.burst, 0), rgba(THEME.burst, 0.95), rgba(THEME.burst, 0)]); ctx.fillRect(0, cy0 - 35 * L.u, L.W, 2 * L.u); ctx.fillRect(0, cy0 + 33 * L.u, L.W, 2 * L.u);
-      text(ctx, S.banner.s, L.W / 2 + slide, cy0 - 8 * L.u, 28 * L.u, { font: F_TITLE, fill: goldGrad(ctx, cy0 - 22 * L.u, cy0 + 6 * L.u), stroke: '#3a1a00', strokeW: 4 * L.u });
-      text(ctx, S.banner.sub, L.W / 2, cy0 + 18 * L.u, 11 * L.u, { fill: '#e8dcc0' });
+      stBand(ctx, cy0, 62 * L.u, Math.min(1, age / 0.18), THEME.main, -0.08);
+      ctx.save(); ctx.translate(L.W / 2 + slide, cy0 - 8 * L.u); ctx.rotate(-0.08);
+      text(ctx, S.banner.s, 0, 0, 30 * L.u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, shade: UI_INK, strokeW: 4.5 * L.u, spacing: 1.5 * L.u });
+      ctx.restore();
+      stTag(ctx, S.banner.sub, L.W / 2, cy0 + 20 * L.u, 9 * L.u, { align: 'center', ang: -0.08, bg: UI_INK, color: UI_WHITE });
       ctx.globalAlpha = 1;
     }
   }
@@ -2644,72 +2753,78 @@ const CANDY = {
   blue: ['#7ad0ff', '#2f8cf0', '#1a4fc0'], grey: ['#9a96a8', '#6a6678', '#45424f'], purple: ['#c8a0ff', '#8a52f0', '#5a24b8'],
 };
 function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = v => clamp(Math.round(v * k), 0, 255); return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join(''); }
-/** A glossy candy button body. cols: [light, base, dark]. pressed pushes it down onto its lip. */
+/** A button plate: a slanted slab with a black outline and a hard shadow; pressed, it drops onto its shadow.
+ *  CANDY.green is the main action (the table's colour), blue is a black chip, grey is switched off, any other set
+ *  paints the plate in its middle colour. Returns how far it moved down. */
 function candy(c, x, y, w, h, r, cols, pressed) {
-  const d = Math.max(2, h * 0.11), dy = pressed ? d * 0.7 : 0;
-  rrect(c, x, y + d * 1.7, w, h, r); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fill();           // shadow on the table
-  rrect(c, x, y + d, w, h, r); c.fillStyle = shade(cols[2], 0.62); c.fill();              // the lip
-  rrect(c, x, y + dy, w, h, r); c.fillStyle = lin(c, 0, y + dy, 0, y + dy + h, [cols[0], cols[1], cols[2]]); c.fill();
-  c.save(); rrect(c, x, y + dy, w, h, r); c.clip();
-  rrect(c, x + h * 0.12, y + dy + h * 0.06, w - h * 0.24, h * 0.44, Math.min(r, h * 0.22));  // the gloss
-  c.fillStyle = lin(c, 0, y + dy, 0, y + dy + h * 0.5, ['rgba(255,255,255,0.55)', 'rgba(255,255,255,0.08)']); c.fill();
-  c.restore();
-  rrect(c, x + 0.75, y + dy + 0.75, w - 1.5, h - 1.5, r); c.lineWidth = Math.max(1, h * 0.04);
-  c.strokeStyle = lin(c, 0, y + dy, 0, y + dy + h, ['rgba(255,255,255,0.75)', 'rgba(255,255,255,0.05)']); c.stroke();
+  const u = L.u, sk = Math.min(h * 0.22, 12 * u), d = Math.max(3 * u, h * 0.09), dy = pressed ? d * 0.85 : 0;
+  const role = cols === CANDY.green ? 'hot' : cols === CANDY.blue ? 'ink' : cols === CANDY.grey ? 'off' : 'col';
+  const plate = role === 'hot' ? THEME.main : role === 'ink' ? UI_INK : role === 'off' ? '#27262d' : cols[1];
+  if (!pressed) { c.fillStyle = role === 'ink' ? THEME.main : role === 'off' ? 'rgba(0,0,0,0.5)' : UI_INK; stSlant(c, x + d, y + d, w, h, sk); c.fill(); }
+  c.fillStyle = plate; stSlant(c, x, y + dy, w, h, sk); c.fill();
+  c.lineJoin = 'miter'; c.lineWidth = Math.max(1.5 * u, h * 0.05); c.strokeStyle = UI_INK; stSlant(c, x, y + dy, w, h, sk); c.stroke();
+  const ins = Math.min(4 * u, h * 0.14);
+  c.lineWidth = 1.2 * u; c.strokeStyle = role === 'hot' ? rgba(THEME.on, 0.45) : role === 'off' ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.8)';
+  stSlant(c, x + ins, y + dy + ins, w - ins * 2, h - ins * 2, sk * 0.85); c.stroke();
   return dy;
 }
-/** A dark glass panel with a lit top edge. tint: [top, bottom] colours of the glass. */
-function panel(c, x, y, w, h, r, tint = ['#1c2350', '#0a0a22'], edge = '#ffe7a8') {
-  const u = L.u;
-  rrect(c, x, y + 5 * u, w, h, r); c.fillStyle = 'rgba(0,0,0,0.38)'; c.fill();
-  rrect(c, x, y, w, h, r); c.fillStyle = lin(c, 0, y, 0, y + h, [rgba(tint[0], 0.94), rgba(tint[1], 0.96)]); c.fill();
-  c.save(); rrect(c, x, y, w, h, r); c.clip();
-  c.fillStyle = lin(c, 0, y, 0, y + Math.min(h, 60 * u), ['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)']); c.fillRect(x, y, w, Math.min(h, 60 * u));
-  c.restore();
-  rrect(c, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r); c.lineWidth = 1.5 * u;
-  c.strokeStyle = lin(c, 0, y, 0, y + h, [rgba(edge, 0.95), rgba(edge, 0.25), rgba(edge, 0.5)]); c.stroke();
+/** A black slanted slab with a hard shadow in the table's colour and a thin white line inside. tint and edge are
+ *  kept for callers: a grey tint means locked (no colour shadow). */
+function panel(c, x, y, w, h, r, tint, edge) {
+  const u = L.u, sk = Math.min(h * 0.1, 10 * u), locked = tint && tint[0] === '#34323e';
+  c.fillStyle = locked ? 'rgba(0,0,0,0.45)' : THEME.main; stSlant(c, x + 6 * u, y + 6 * u, w, h, sk); c.fill();
+  c.fillStyle = 'rgba(11,11,13,0.95)'; stSlant(c, x, y, w, h, sk); c.fill();
+  c.strokeStyle = locked ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.85)'; c.lineWidth = 1.5 * u; stSlant(c, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, sk * 0.8); c.stroke();
 }
+/** A small slanted chip: white with black words when on, black with faded words when off, the colour when pressed. */
 function button(id, label, x, y, w, h, on = true) {
-  const pressed = S.pressed === id;
-  const dy = candy(ctx, x, y, w, h, h * 0.34, on ? CANDY.blue : CANDY.grey, pressed);
-  let fs = Math.min(10 * L.u, h * 0.36); ctx.font = fontOf(fs, { weight: 900 });
-  const tw = ctx.measureText(label).width; if (tw > w - 7 * L.u) fs *= (w - 7 * L.u) / tw;
-  text(ctx, label, x + w / 2, y + dy + h / 2 + 0.5 * L.u, fs, { weight: 900, fill: on ? '#ffffff' : '#d8d4e4' });
+  const u = L.u, pressed = S.pressed === id, sk = Math.min(5 * u, h * 0.18);
+  ctx.save(); if (pressed) ctx.translate(2 * u, 2 * u);
+  if (!pressed) { ctx.fillStyle = 'rgba(0,0,0,0.55)'; stSlant(ctx, x + 3 * u, y + 3 * u, w, h, sk); ctx.fill(); }
+  ctx.fillStyle = pressed ? THEME.main : on ? UI_WHITE : UI_INK; stSlant(ctx, x, y, w, h, sk); ctx.fill();
+  if (!on && !pressed) { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = u; stSlant(ctx, x + 3 * u, y + 3 * u, w - 6 * u, h - 6 * u, sk * 0.8); ctx.stroke(); }
+  let fs = Math.min(11 * u, h * 0.4); ctx.font = fontOf(fs); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  const tw = ctx.measureText(label).width; if (tw > w - 8 * u) fs *= (w - 8 * u) / tw;
+  text(ctx, label, x + w / 2, y + h / 2 + 0.5 * u, fs, { fill: pressed ? THEME.on : on ? UI_INK : 'rgba(255,255,255,0.55)', shadow: false });
+  ctx.restore();
   S.buttons.push({ id, r: [x, y, w, h] });
 }
 function drawHud() {
   const u = L.u, g = S.game;
-  panel(ctx, L.W / 2 - 174 * u, Y(3), 348 * u, 113 * u, 20 * u, [shade(THEME.dawn[0], 1.1), shade(THEME.dawn[0], 0.55)], '#ffffff');
-  // title
-  ctx.save(); ctx.shadowColor = 'rgba(255,170,40,0.6)'; ctx.shadowBlur = 12 * u;
-  text(ctx, 'GODS OF THE REELS', L.W / 2, Y(26), 22 * u, { font: F_LOGO, fill: goldGrad(ctx, Y(14), Y(38)), stroke: '#3a1400', strokeW: 4 * u });
-  ctx.restore();
+  // the header: the name tilted on a black slab, the table in a tag in its colour, the best score under it
   const best = Math.max(SAVE.bests[THEME.id] || 0, g.score);
-  text(ctx, '— ' + THEME.name + ' · BEST ' + best.toLocaleString('en-US') + ' —', L.W / 2, Y(48), 10 * u, { fill: '#e8c87a' });
-  // score (rolls up, never snaps)
+  ctx.fillStyle = UI_INK; stSlant(ctx, -20 * u, Y(5), L.W * 0.7, 38 * u, -6 * u); ctx.fill();
+  ctx.fillStyle = UI_WHITE; stSlant(ctx, -20 * u, Y(43), L.W * 0.58, 3 * u, -1 * u); ctx.fill();
+  stHead(ctx, 'GODS OF THE REELS', 14 * u, Y(24), 22 * u, { ang: -0.04 });
+  stTag(ctx, THEME.name, L.W - 12 * u, Y(20), 11 * u, { ang: -0.05, align: 'right', bg: UI_INK, color: UI_WHITE, drop: UI_WHITE });
+  stTag(ctx, 'BEST ' + best.toLocaleString('en-US'), L.W - 14 * u, Y(45), 8.5 * u, { ang: -0.05, align: 'right', bg: UI_WHITE, color: UI_INK });
+  // score (rolls up, never snaps): a slab of its own
   const sx = L.W / 2, sy = Y(80);
-  panel(ctx, sx - 96 * u, sy - 20 * u, 192 * u, 40 * u, 20 * u, ['#241a48', '#0a0718']);
-  text(ctx, 'SCORE', sx, sy - 11 * u, 7 * u, { weight: 900, fill: '#c9b8f0' });
-  text(ctx, Math.round(S.disp).toLocaleString('en-US'), sx, sy + 5 * u, 19 * u, { font: F_TITLE, fill: goldGrad(ctx, sy - 5 * u, sy + 15 * u), stroke: '#3a1a00', strokeW: 3 * u });
+  ctx.fillStyle = THEME.main; stSlant(ctx, sx - 92 * u + 5 * u, sy - 20 * u + 5 * u, 184 * u, 40 * u, 7 * u); ctx.fill();
+  ctx.fillStyle = UI_INK; stSlant(ctx, sx - 92 * u, sy - 20 * u, 184 * u, 40 * u, 7 * u); ctx.fill();
+  ctx.strokeStyle = UI_WHITE; ctx.lineWidth = 1.5 * u; stSlant(ctx, sx - 88 * u, sy - 16 * u, 176 * u, 32 * u, 6 * u); ctx.stroke();
+  stTag(ctx, 'SCORE', sx - 84 * u, sy - 20 * u, 7 * u, { ang: -0.06, bg: UI_WHITE, color: UI_INK });
+  text(ctx, Math.round(S.disp).toLocaleString('en-US'), sx + 4 * u, sy + 2 * u, 21 * u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, strokeW: 3 * u });
   // SPINS left (left) and MOVES left (right): they pop when they change, MOVES glows red when nearly out
   // (during a spin MOVES counts up from 0 as each column lands)
   const pop = t0 => { const a = S.now - t0; return a >= 0 && a < 0.5 ? 1 + 0.35 * Math.sin(a / 0.5 * Math.PI) : 1; };
   const counter = (label, n, x, col, fx, warn) => {
-    text(ctx, label, x, sy - 11 * u, 8.5 * u, { fill: warn ? '#ff8a7a' : '#c8b48a', weight: 900 });
+    stTag(ctx, label, x, sy - 14 * u, 7 * u, { align: 'center', ang: -0.05, bg: warn ? '#ff3a3a' : UI_INK, color: UI_WHITE });
     ctx.save(); ctx.translate(x, sy + 7 * u); const k = pop(fx) * (warn ? 1 + 0.08 * Math.sin(S.now * 10) : 1); ctx.scale(k, k);
-    text(ctx, String(n), 0, 0, 22 * u, { font: F_TITLE, fill: warn ? '#ff5a4a' : col, stroke: '#2a0a00', strokeW: 3 * u });
+    text(ctx, String(n), 0, 0, 24 * u, { font: F_TITLE, fill: warn ? '#ff4a4a' : col, stroke: UI_INK, strokeW: 3.5 * u });
     ctx.restore();
   };
   const free = g.freeSpins > 0;
-  counter(free ? 'SPINS +FREE' : 'SPINS', S.hud.spins + (free ? '+' + g.freeSpins : ''), sx - 132 * u, '#ffe27a', S.spinsFx, false);
+  counter(free ? 'SPINS +FREE' : 'SPINS', S.hud.spins + (free ? '+' + g.freeSpins : ''), sx - 132 * u, UI_WHITE, S.spinsFx, false);
   const counting = S.ph && S.ph.kind === 'spin';
   const outOf = g.spins > 0 && S.hud.moves <= 3 && !g.over && !counting;
-  counter('MOVES', S.hud.moves, sx + 132 * u, counting ? '#8affc0' : '#ffffff', S.movesFx, outOf);
+  counter('MOVES', S.hud.moves, sx + 132 * u, counting ? THEME.main : UI_WHITE, S.movesFx, outOf);
   // the spin meter: match points fill it, a full meter is +1 SPIN
   const mx = sx - 96 * u, my = sy + 24 * u, mw = 192 * u, mh = 9 * u, f = clamp(S.meterDisp, 0, 1), flash = S.now - S.meterFx < 0.6;
-  rrect(ctx, mx, my, mw, mh, mh / 2); ctx.fillStyle = 'rgba(0,0,20,0.75)'; ctx.fill(); ctx.lineWidth = 1 * u; ctx.strokeStyle = 'rgba(246,198,74,0.7)'; ctx.stroke();
-  if (f > 0.01) { rrect(ctx, mx + 1.5 * u, my + 1.5 * u, Math.max(mh - 3 * u, (mw - 3 * u) * f), mh - 3 * u, (mh - 3 * u) / 2); ctx.fillStyle = flash ? '#fff6c8' : lin(ctx, mx, 0, mx + mw, 0, ['#c06a10', '#ffd34a', '#fff0a0']); ctx.fill(); }
-  text(ctx, flash ? '+1 SPIN!' : 'SPIN METER', sx, my + mh / 2 + 0.5 * u, 6.5 * u, { weight: 900, fill: f > 0.5 || flash ? '#3a1400' : '#e8dcc0' });
+  ctx.fillStyle = UI_INK; stSlant(ctx, mx, my, mw, mh, 2.5 * u); ctx.fill();
+  if (f > 0.01) { ctx.fillStyle = flash ? UI_WHITE : THEME.main; stSlant(ctx, mx + 1.5 * u, my + 1.5 * u, Math.max(4 * u, (mw - 3 * u) * f), mh - 3 * u, 2 * u); ctx.fill(); }
+  ctx.strokeStyle = UI_WHITE; ctx.lineWidth = 1 * u; stSlant(ctx, mx, my, mw, mh, 2.5 * u); ctx.stroke();
+  text(ctx, flash ? '+1 SPIN!' : 'SPIN METER', sx, my + mh / 2 + 0.5 * u, 6.5 * u, { fill: f > 0.5 || flash ? (flash ? UI_INK : THEME.on) : UI_WHITE, shadow: false, spacing: 0.8 * u });
   // free spins: a ribbon on the cabinet
   // while a spin counts its moves: a green ribbon on the cabinet adds them up
   const cph = S.ph && S.ph.kind === 'spin' && S.ph.moves && S.phT >= S.ph.countAt - 0.2 && S.phT < S.ph.dropAt + 0.3 ? S.ph : null;
@@ -2736,19 +2851,15 @@ function drawHud() {
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.drawImage(SPR.aura, L.W / 2 - sw * 0.75, sy2 - sw * 0.75, sw * 1.5, sw * 1.5); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
   ctx.save(); ctx.translate(L.W / 2, sy2); if (pressed) ctx.scale(0.95, 0.95); else if (can) { const k = 1 + (needed ? 0.05 : 0.015) * Math.sin(S.now * (needed ? 6 : 4)); ctx.scale(k, k); } ctx.translate(-L.W / 2, -sy2);
-  if (can) { // a soft coloured bloom under the button
-    const bl = ctx.createRadialGradient(L.W / 2, sy2 + 4 * u, 0, L.W / 2, sy2 + 4 * u, sw * 0.62);
-    bl.addColorStop(0, free ? 'rgba(255,90,200,0.45)' : 'rgba(80,255,120,0.38)'); bl.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = bl; ctx.fillRect(L.W / 2 - sw, sy2 - sw * 0.6, sw * 2, sw * 1.2);
-  }
-  // goldish ring, then the candy body: green to spin, pink for a free spin, grey when it can't
-  rrect(ctx, sx2 - 3 * u, sy2 - sh / 2 - 3 * u, sw + 6 * u, sh + 15 * u, sh / 2 + 3 * u); ctx.fillStyle = lin(ctx, 0, sy2 - sh / 2, 0, sy2 + sh / 2 + 12 * u, ['#fff2c0', '#e0a030', '#8a5410']); ctx.fill();
+  if (can) { ctx.fillStyle = UI_WHITE; stSlant(ctx, sx2 - 5 * u, sy2 - sh / 2 - 5 * u, sw + 10 * u, sh + 10 * u, 14 * u); ctx.fill(); }
   const sdy = candy(ctx, sx2, sy2 - sh / 2, sw, sh, sh / 2, !can ? CANDY.grey : free ? CANDY.pink : CANDY.green, pressed);
   ctx.translate(0, sdy);
   const big = asking ? 'SURE?' : free ? 'FREE SPIN' : 'SPIN';
   const sub = asking ? 'TAP AGAIN · LOSE ' + S.hud.moves + ' MOVES' : free ? g.freeSpins + ' LEFT · WINS ×' + CFG.freeSpinMult : !g.canSpin() && !g.over ? 'NO SPINS LEFT' : g.over ? 'GAME OVER' : g.spinsLeft + ' LEFT';
-  text(ctx, big, L.W / 2, sy2 - 4 * u, (free ? 22 : 27) * u, { font: F_TITLE, fill: can ? '#ffffff' : '#d8d4e4', stroke: !can ? '#3a3848' : free ? '#6a0a48' : '#0a5a24', strokeW: 4 * u });
-  text(ctx, sub, L.W / 2, sy2 + 15 * u, 8.5 * u, { weight: 900, fill: can ? '#ffffff' : '#e8e4f0', shadow: true });
+  ctx.save(); ctx.translate(L.W / 2, sy2 - 5 * u); ctx.rotate(-0.04);
+  text(ctx, big, 0, 0, (free ? 24 : 30) * u, { font: F_TITLE, fill: can ? UI_WHITE : '#8a8896', stroke: UI_INK, shade: can ? UI_INK : 'rgba(0,0,0,0)', strokeW: 4.5 * u, spacing: 2 * u });
+  ctx.restore();
+  stTag(ctx, sub, L.W / 2, sy2 + 16 * u, 7.5 * u, { align: 'center', ang: -0.04, bg: UI_INK, color: can ? UI_WHITE : '#a8a6b4' });
   ctx.restore();
   S.buttons.push({ id: 'spin', r: [sx2, sy2 - sh / 2, sw, sh] });
   // what to do now
@@ -2768,7 +2879,12 @@ function drawHud() {
     else if (g.table === 'china' && (g.thrones() > 0 || g.spins <= 2)) { const n = g.thrones(); prompt = n ? 'THRONES ' + n + '/4 · A KING ON ALL 4 CORNERS WAKES THEM' : 'A KING ON A CORNER REEL TAKES HIS THRONE'; loud = S.now - (S.kingTip || -99) < 8; }
   }
   const pf = S.now - S.promptFx, wob = pf < 0.4 ? Math.sin(pf * 50) * 4 * u * (1 - pf / 0.4) : 0;
-  text(ctx, prompt, L.W / 2 + wob, L.by + L.bh + 26 * u, (loud ? 11 : 9) * u, { weight: loud ? 900 : 600, fill: loud ? `rgba(255,226,122,${0.75 + 0.25 * Math.sin(S.now * 6)})` : '#f0e0c0', stroke: loud ? '#2a0a00' : undefined });
+  if (loud) {
+    ctx.font = fontOf(11 * u); const pw = Math.min(L.W - 16 * u, ctx.measureText(prompt).width + 30 * u), py = L.by + L.bh + 26 * u;
+    ctx.fillStyle = UI_INK; stSlant(ctx, L.W / 2 - pw / 2 + wob + 3 * u, py - 11 * u + 3 * u, pw, 22 * u, 5 * u); ctx.fill();
+    ctx.fillStyle = THEME.main; stSlant(ctx, L.W / 2 - pw / 2 + wob, py - 11 * u, pw, 22 * u, 5 * u); ctx.fill();
+    fitText(ctx, prompt, L.W / 2 + wob, py + 0.5 * u, 11 * u, pw - 16 * u, { fill: THEME.on, shadow: false, spacing: 0.4 * u });
+  } else text(ctx, prompt, L.W / 2 + wob, L.by + L.bh + 26 * u, 9.5 * u, { weight: 500, fill: UI_WHITE });
   // how the reels work, in four lines
   const ry0 = sy2 + 86 * u, rules = [
     ['meter', 'Clear ' + CFG.respinMeter + ' symbols in a reel: it RE-SPINS'],
@@ -2778,10 +2894,10 @@ function drawHud() {
   ];
   rules.forEach(([icon, s2], k) => {
     const y = ry0 + k * 17 * u, ix = L.W / 2 - 128 * u;
-    if (icon === 'meter') { for (let j = 0; j < 6; j++) { ctx.fillStyle = j < 4 ? '#ffd34a' : 'rgba(0,0,20,0.6)'; ctx.fillRect(ix - 13 * u + j * 4.5 * u, y - 2 * u, 3.5 * u, 4 * u); } }
-    else if (icon === 'pips') { for (let j = 0; j < 3; j++) { ctx.beginPath(); ctx.arc(ix - 8 * u + j * 8 * u, y, 2.8 * u, 0, TAU); ctx.fillStyle = j < 2 ? THEME.sym[4][1] : 'rgba(0,0,20,0.6)'; ctx.fill(); ctx.lineWidth = u; ctx.strokeStyle = '#fff'; ctx.stroke(); } }
+    if (icon === 'meter') { for (let j = 0; j < 6; j++) { ctx.fillStyle = j < 4 ? THEME.main : UI_INK; ctx.fillRect(ix - 13 * u + j * 4.5 * u, y - 2 * u, 3.5 * u, 4 * u); } }
+    else if (icon === 'pips') { for (let j = 0; j < 3; j++) { ctx.beginPath(); ctx.arc(ix - 8 * u + j * 8 * u, y, 2.8 * u, 0, TAU); ctx.fillStyle = j < 2 ? THEME.main : UI_INK; ctx.fill(); ctx.lineWidth = u; ctx.strokeStyle = '#fff'; ctx.stroke(); } }
     else ctx.drawImage(SPR.plain[icon === 'wild' ? WILD : SCATTER], ix - 9 * u, y - 9 * u, 18 * u, 18 * u);
-    text(ctx, s2, ix + 18 * u, y + 0.5 * u, 9.5 * u, { weight: 600, fill: '#e8dcc0', align: 'left' });
+    text(ctx, s2, ix + 18 * u, y + 0.5 * u, 10 * u, { weight: 500, fill: UI_WHITE, align: 'left' });
   });
   // small buttons
   const by = Y(652), bh = 32 * u, bw = 54 * u, gap = 4 * u, x0 = L.W / 2 - (bw * 6 + gap * 5) / 2;
@@ -2791,7 +2907,7 @@ function drawHud() {
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.vibe);
   button('tables', '‹ TABLES', x0 + (bw + gap) * 5, by, bw, bh);
-  text(ctx, 'STEP 11 · THE KRAKEN\'S GRIP' + (TEST_ALL_TABLES ? ' · TEST MODE: ALL TABLES OPEN' : ''), L.W / 2, Y(712), 8 * u, { fill: 'rgba(232,200,122,0.7)' });
+  text(ctx, 'STEP 12 · THE STYLISH LOOK' + (TEST_ALL_TABLES ? ' · TEST MODE: ALL TABLES OPEN' : ''), L.W / 2, Y(712), 8 * u, { fill: 'rgba(255,255,255,0.75)', spacing: 0.6 * u });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -2800,18 +2916,16 @@ function drawGameOver() {
   const k = ease(t / 0.45), pw = 300 * u, ph = 430 * u, px = cxm - pw / 2, py = Y(150);
   ctx.save(); ctx.globalAlpha = clamp(t / 0.3, 0, 1); ctx.translate(cxm, py + ph / 2); ctx.scale(0.8 + 0.2 * k, 0.8 + 0.2 * k); ctx.translate(-cxm, -py - ph / 2);
   panel(ctx, px, py, pw, ph, 22 * u, ['#2a2466', '#0c0a24']);
-  // a coloured header strip across the top of the card
-  ctx.save(); rrect(ctx, px, py, pw, ph, 22 * u); ctx.clip();
-  ctx.fillStyle = lin(ctx, 0, py, 0, py + 78 * u, [rgba(THEME.burst, 0.35), rgba(THEME.burst, 0)]); ctx.fillRect(px, py, pw, 78 * u);
-  ctx.restore();
-  text(ctx, 'GAME OVER', cxm, py + 40 * u, 32 * u, { font: F_TITLE, fill: goldGrad(ctx, py + 24 * u, py + 56 * u), stroke: '#4a1a00', strokeW: 5 * u });
-  text(ctx, '— ' + THEME.name + ' —', cxm, py + 66 * u, 10 * u, { fill: '#e8c87a' });
+  // the title on a slash of the table's colour
+  ctx.fillStyle = THEME.main; stSlant(ctx, px - 14 * u, py + 18 * u, pw * 0.92, 44 * u, -9 * u); ctx.fill();
+  stHead(ctx, 'GAME OVER', px + 8 * u, py + 40 * u, 34 * u, { ang: -0.06, shadow: UI_INK });
+  stTag(ctx, THEME.name, px + pw - 16 * u, py + 70 * u, 9 * u, { ang: -0.06, align: 'right', bg: UI_WHITE, color: UI_INK });
   // the final score rolls up
   const roll = o.score * ease(clamp((t - 0.4) / 1.2, 0, 1));
-  text(ctx, 'FINAL SCORE', cxm, py + 98 * u, 9 * u, { weight: 900, fill: '#c8b48a' });
+  stTag(ctx, 'FINAL SCORE', cxm, py + 98 * u, 8 * u, { align: 'center', ang: -0.05, bg: UI_WHITE, color: UI_INK });
   const done = t > 1.6, sc = done && t < 2.1 ? 1 + 0.18 * Math.sin((t - 1.6) / 0.5 * Math.PI) : 1;
   ctx.save(); ctx.translate(cxm, py + 128 * u); ctx.scale(sc, sc);
-  text(ctx, Math.round(roll).toLocaleString('en-US'), 0, 0, 34 * u, { font: F_UI, weight: 900, fill: '#ffe27a', stroke: '#2a0a00', strokeW: 3 * u });
+  text(ctx, Math.round(roll).toLocaleString('en-US'), 0, 0, 38 * u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, strokeW: 4 * u });
   ctx.restore();
   if (o.newBest && done) { // NEW BEST: a spinning ribbon
     const a = t - 1.6, s2 = a < 0.3 ? ease(a / 0.3) * 1.2 : 1.2 - Math.min(0.2, (a - 0.3) * 0.6);
@@ -2829,9 +2943,9 @@ function drawGameOver() {
   rows.forEach(([a, b], n) => {
     const y = py + 204 * u + n * 22 * u, show = clamp((t - 0.6 - n * 0.12) / 0.25, 0, 1);
     ctx.globalAlpha = show;
-    rrect(ctx, px + 20 * u, y - 9 * u, pw - 40 * u, 18 * u, 9 * u); ctx.fillStyle = n % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.075)'; ctx.fill();
-    text(ctx, a, px + 30 * u, y, 10 * u, { weight: 600, fill: '#c8b48a', align: 'left' });
-    text(ctx, b, px + pw - 30 * u, y, 12 * u, { weight: 900, fill: n === 0 ? '#ffe27a' : '#ffffff', align: 'right' });
+    stSlant(ctx, px + 20 * u, y - 9 * u, pw - 40 * u, 18 * u, 3 * u); ctx.fillStyle = n === 0 ? rgba(THEME.main, 0.25) : n % 2 ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.09)'; ctx.fill();
+    text(ctx, a, px + 30 * u, y, 10 * u, { weight: 500, fill: 'rgba(255,255,255,0.8)', align: 'left', spacing: 0.5 * u });
+    text(ctx, b, px + pw - 30 * u, y, 13 * u, { fill: n === 0 ? THEME.main : UI_WHITE, align: 'right' });
   });
   ctx.globalAlpha = clamp(t / 0.3, 0, 1);
   ctx.restore();
@@ -2942,7 +3056,7 @@ function draw() {
   if (S.screen === 'title') { drawTitleScreen(); return; }
   if (S.screen === 'tables') { drawTablesScreen(); return; }
   if (S.screen === 'intro') { drawIntro(); return; }
-  ctx.drawImage(BG, 0, 0);
+  ctx.drawImage(BG, 0, 0); ctx.drawImage(stPlayLayer(THEME.id), 0, 0);
   ctx.save();
   if (S.shake) ctx.translate(rand(-1, 1) * S.shake, rand(-1, 1) * S.shake);
   drawCabinet();
@@ -3050,46 +3164,57 @@ function drawTableCard(id, i, y, h) {
   const lk = S.lockShake && S.lockShake.id === id ? S.now - S.lockShake.t0 : 9, shx = lk < 0.4 ? Math.sin(lk * 50) * 6 * u * (1 - lk / 0.4) : 0;
   ctx.save(); ctx.translate(shx, 0);
   const k = pressed ? 0.97 : 1 + (open ? 0.006 * Math.sin(t * 3 + i) : 0); ctx.translate(L.W / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-L.W / 2, -y - h / 2);
-  if (open && (fresh || cur)) {
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (fresh ? 0.5 : 0.22) + 0.15 * Math.sin(t * (fresh ? 6 : 3));
-    ctx.drawImage(SPR.aura, x - 24 * u, y - 24 * u, w + 48 * u, h + 48 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  // the card: a slanted slab in the table's own colour (black and hatched when locked), the current one
+  // with a white shadow, a brand new one flashing white
+  const sk = 9 * u, fl = fresh && Math.sin(t * 6) > 0;
+  ctx.fillStyle = !open ? 'rgba(0,0,0,0.5)' : cur || fl ? UI_WHITE : UI_INK; stSlant(ctx, x + 6 * u, y + 6 * u, w, h, sk); ctx.fill();
+  ctx.fillStyle = open ? T.main : '#18181c'; stSlant(ctx, x, y, w, h, sk); ctx.fill();
+  ctx.save(); stSlant(ctx, x, y, w, h, sk); ctx.clip();
+  if (open) { // the deep colour in a slash behind the wild, halftone dots on the right
+    ctx.fillStyle = T.deep; stSlant(ctx, x - 10 * u, y, 100 * u, h, 14 * u); ctx.fill();
+    ctx.fillStyle = rgba(T.deep, 0.7);
+    for (let yy = y + 4 * u; yy < y + h; yy += 7 * u) for (let xx = x + w - 70 * u + ((yy / (7 * u)) % 2 ? 3.5 * u : 0); xx < x + w; xx += 7 * u) {
+      const rr = 2.6 * u * clamp((xx - (x + w - 70 * u)) / (70 * u), 0, 1); if (rr > 0.4) { ctx.beginPath(); ctx.arc(xx, yy, rr, 0, TAU); ctx.fill(); }
+    }
+  } else {
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 6 * u;
+    for (let d = -h; d < w + h; d += 16 * u) { ctx.beginPath(); ctx.moveTo(x + d, y + h); ctx.lineTo(x + d + h, y); ctx.stroke(); }
   }
-  panel(ctx, x, y, w, h, 18 * u, open ? [T.card[0], T.card[2]] : ['#34323e', '#16151c'], open ? '#ffe7a8' : '#a8a6b8');
-  if (open) { ctx.save(); rrect(ctx, x, y, w, h, 18 * u); ctx.clip(); // the table's own colour glowing up from the left
-    const tg = ctx.createRadialGradient(x + 44 * u, y + h / 2, 0, x + 44 * u, y + h / 2, w * 0.6);
-    tg.addColorStop(0, rgba(T.burst, 0.28)); tg.addColorStop(1, rgba(T.burst, 0)); ctx.fillStyle = tg; ctx.fillRect(x, y, w, h); ctx.restore(); }
-  // the table's wild symbol on the left, rays turning behind it
+  ctx.restore();
+  ctx.strokeStyle = UI_INK; ctx.lineWidth = 2 * u; stSlant(ctx, x, y, w, h, sk); ctx.stroke();
+  // the table's wild symbol on the left, black rays turning behind it
   const wx = x + 44 * u, wy = y + h / 2 - 8 * u;
-  if (open) { ctx.save(); rrect(ctx, x, y, w, h, 18 * u); ctx.clip(); titleRays(wx, wy, 70 * u, 12, 0.08, t * 0.3 + i); ctx.restore(); }
+  if (open) { ctx.save(); stSlant(ctx, x, y, w, h, sk); ctx.clip(); titleRays(wx, wy, 70 * u, 12, 0.12, t * 0.3 + i); ctx.restore(); }
   ctx.globalAlpha = open ? 1 : 0.35; const wn = 64 * u * (open ? 1 + 0.04 * Math.sin(t * 2.5 + i) : 1); ctx.drawImage(spr.huge, wx - wn / 2, wy - wn / 2, wn, wn); ctx.globalAlpha = 1;
   // name, where it is, and a strip of its symbols
   const tx = x + 90 * u, tw2 = w - 98 * u, tcx = tx + tw2 / 2;
-  fitText(ctx, T.table, tcx, y + 18 * u, 16 * u, tw2 - 8 * u, { font: F_TITLE, fill: open ? goldGrad(ctx, y + 9 * u, y + 27 * u) : '#b0b0c0', stroke: '#1a0a00', strokeW: 3 * u });
-  text(ctx, T.sub, tcx, y + 33 * u, 7 * u, { weight: 900, fill: open ? '#e8c87a' : '#9a9aaa' });
+  fitText(ctx, T.table, tcx, y + 18 * u, 18 * u, tw2 - 8 * u, { font: F_TITLE, fill: open ? UI_WHITE : '#8a8a96', stroke: UI_INK, shade: UI_INK, strokeW: 3.5 * u });
+  text(ctx, T.sub, tcx, y + 34 * u, 7.5 * u, { fill: open ? T.on : '#8a8a96', shadow: false, spacing: 0.5 * u });
   const ts = 26 * u, gap = 3 * u, gx = tcx - (ts * 5 + gap * 4) / 2, gy = y + 41 * u;
   for (let c = 0; c < 5; c++) {
-    const qx = gx + c * (ts + gap); rrect(ctx, qx, gy, ts, ts, 6 * u); ctx.fillStyle = lin(ctx, 0, gy, 0, gy + ts, [T.tile[1], T.tile[0]]); ctx.fill();
-    ctx.lineWidth = u; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.stroke();
+    const qx = gx + c * (ts + gap); stSlant(ctx, qx, gy, ts, ts, 2 * u); ctx.fillStyle = UI_INK; ctx.fill();
+    ctx.lineWidth = u; ctx.strokeStyle = open ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.12)'; ctx.stroke();
     const sym = T.preview[1][c], b = open ? Math.sin(t * 2 + c * 0.8 + i) * 1.2 * u : 0, n = ts * 0.88;
     ctx.globalAlpha = open ? 1 : 0.3; ctx.drawImage(spr[sym], qx + (ts - n) / 2, gy + (ts - n) / 2 + b, n, n); ctx.globalAlpha = 1;
   }
   if (open) {
     const best = SAVE.bests[id] || 0;
-    text(ctx, best ? 'BEST ' + best.toLocaleString('en-US') : 'NO SCORE YET', wx, y + h - 13 * u, 8 * u, { weight: 900, fill: '#ffe27a', stroke: '#1a0a00', strokeW: 2 * u });
+    stTag(ctx, best ? 'BEST ' + best.toLocaleString('en-US') : 'NO SCORE YET', wx, y + h - 13 * u, 7 * u, { align: 'center', ang: -0.05, bg: UI_INK, color: UI_WHITE });
   } else {
     padlock(wx, wy, 28 * u * (1 + (lk < 0.4 ? 0.15 * (1 - lk / 0.4) : 0)));
     const need = UNLOCKS[id], have = Math.min(SAVE.bests[need.after] || 0, need.score);
-    text(ctx, 'LOCKED', wx, y + h - 13 * u, 9 * u, { font: F_TITLE, fill: '#c0c0d0' });
+    stTag(ctx, 'LOCKED', wx, y + h - 13 * u, 8 * u, { align: 'center', ang: -0.05, bg: UI_WHITE, color: UI_INK });
     const bw = tw2 - 16 * u, bx = tcx - bw / 2, byy = y + h - 30 * u, bh = 13 * u;
-    fitText(ctx, 'SCORE ' + need.score.toLocaleString('en-US') + ' AT ' + THEMES[need.after].table, tcx, byy - 7 * u, 7.5 * u, bw, { weight: 900, fill: '#e8c87a' });
-    rrect(ctx, bx, byy, bw, bh, bh / 2); ctx.fillStyle = 'rgba(0,0,10,0.6)'; ctx.fill(); ctx.lineWidth = u; ctx.strokeStyle = 'rgba(232,200,122,0.5)'; ctx.stroke();
-    const f = have / need.score; if (f > 0) { rrect(ctx, bx + 2 * u, byy + 2 * u, Math.max(bh - 4 * u, (bw - 4 * u) * f), bh - 4 * u, (bh - 4 * u) / 2); ctx.fillStyle = lin(ctx, bx, 0, bx + bw, 0, ['#ff9a20', '#ffe27a']); ctx.fill(); }
-    text(ctx, have.toLocaleString('en-US') + ' / ' + need.score.toLocaleString('en-US'), tcx, byy + bh / 2 + 0.5 * u, 7.5 * u, { weight: 900, fill: '#fff', stroke: '#1a0a00', strokeW: 2.5 * u });
+    fitText(ctx, 'SCORE ' + need.score.toLocaleString('en-US') + ' AT ' + THEMES[need.after].table, tcx, byy - 7 * u, 7.5 * u, bw, { fill: 'rgba(255,255,255,0.75)', shadow: false });
+    stSlant(ctx, bx, byy, bw, bh, 3 * u); ctx.fillStyle = UI_INK; ctx.fill(); ctx.lineWidth = u; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.stroke();
+    const f = have / need.score; if (f > 0) { stSlant(ctx, bx + 2 * u, byy + 2 * u, Math.max(4 * u, (bw - 4 * u) * f), bh - 4 * u, 2 * u); ctx.fillStyle = THEMES[need.after].main; ctx.fill(); }
+    text(ctx, have.toLocaleString('en-US') + ' / ' + need.score.toLocaleString('en-US'), tcx, byy + bh / 2 + 0.5 * u, 7.5 * u, { fill: UI_WHITE, stroke: UI_INK, shade: UI_INK, strokeW: 2.5 * u });
   }
   if (fresh) { // NEW! badge
     ctx.save(); ctx.translate(x + 24 * u, y + 6 * u); ctx.rotate(-0.25 + 0.05 * Math.sin(t * 6)); const bk = 1 + 0.1 * Math.sin(t * 8); ctx.scale(bk, bk);
-    candy(ctx, -22 * u, -9 * u, 44 * u, 18 * u, 9 * u, CANDY.pink, false);
-    text(ctx, 'NEW!', 0, 1 * u, 11 * u, { font: F_TITLE, fill: '#ffffff', stroke: '#6a0a48', strokeW: 2 * u });
+    ctx.fillStyle = UI_INK; stSlant(ctx, -22 * u + 3 * u, -10 * u + 3 * u, 44 * u, 20 * u, 4 * u); ctx.fill();
+    ctx.fillStyle = UI_WHITE; stSlant(ctx, -22 * u, -10 * u, 44 * u, 20 * u, 4 * u); ctx.fill();
+    text(ctx, 'NEW!', 0, 0.5 * u, 12 * u, { font: F_TITLE, fill: UI_INK, shadow: false, spacing: 1 * u });
     ctx.restore();
   }
   ctx.restore();
@@ -3098,31 +3223,31 @@ function drawTableCard(id, i, y, h) {
 }
 let BLURC = null;
 function playPill(id, label, sub, cxp, cyp, w, h) {
-  const u = L.u, x = cxp - w / 2, y = cyp - h / 2, pressed = S.pressed === id;
-  ctx.save(); ctx.translate(cxp, cyp); const k = pressed ? 0.94 : 1 + 0.035 * Math.sin(S.now * 5); ctx.scale(k, k); ctx.translate(-cxp, -cyp);
-  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 + 0.2 * Math.sin(S.now * 5);
-  ctx.drawImage(SPR.aura, cxp - w * 0.75, cyp - h * 1.4, w * 1.5, h * 2.8); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  const dy = candy(ctx, x, y, w, h, h / 2, CANDY.green, pressed);
-  // a shine sweeping across
-  ctx.save(); rrect(ctx, x, y + dy, w, h, h / 2); ctx.clip();
-  const sx = x - w + ((S.now * 0.5) % 1.6) * w * 2; ctx.fillStyle = lin(ctx, sx, 0, sx + w * 0.4, 0, ['rgba(255,255,255,0)', 'rgba(255,255,255,0.4)', 'rgba(255,255,255,0)']); ctx.fillRect(sx, y, w * 0.4, h + dy); ctx.restore();
-  text(ctx, label, cxp, cyp + dy - (sub ? 5 : 0) * u, h * 0.46, { font: F_TITLE, fill: '#ffffff', stroke: '#0a5a24', strokeW: Math.min(4 * u, h * 0.12) });
-  if (sub) text(ctx, sub, cxp, cyp + dy + h * 0.3, 8 * u, { weight: 900, fill: '#eaffef' });
+  const u = L.u, x = cxp - w / 2, y = cyp - h / 2, pressed = S.pressed === id, sk = Math.min(h * 0.24, 14 * u), d = Math.max(4 * u, h * 0.1);
+  ctx.save(); ctx.translate(cxp, cyp); const k = pressed ? 1 : 1 + 0.025 * Math.sin(S.now * 5); ctx.scale(k, k); ctx.rotate(-0.03); ctx.translate(-cxp, -cyp);
+  if (pressed) ctx.translate(d * 0.8, d * 0.8);
+  else { ctx.fillStyle = UI_INK; stSlant(ctx, x + d, y + d, w, h, sk); ctx.fill(); }
+  ctx.fillStyle = pressed ? THEME.main : UI_WHITE; stSlant(ctx, x, y, w, h, sk); ctx.fill();
+  ctx.strokeStyle = pressed ? UI_INK : THEME.main; ctx.lineWidth = Math.max(1.5 * u, h * 0.05); stSlant(ctx, x + h * 0.1, y + h * 0.1, w - h * 0.2, h - h * 0.2, sk * 0.8); ctx.stroke();
+  // a slash of light sweeping across
+  ctx.save(); stSlant(ctx, x, y, w, h, sk); ctx.clip();
+  const sx = x - w + ((S.now * 0.5) % 1.6) * w * 2; ctx.fillStyle = rgba(THEME.main, 0.35); stSlant(ctx, sx, y, w * 0.14, h, h * 0.5); ctx.fill(); ctx.restore();
+  text(ctx, label, cxp, cyp - (sub ? 5 : 0) * u + 1 * u, h * 0.5, { font: F_TITLE, fill: pressed ? THEME.on : UI_INK, shadow: false, spacing: h * 0.04 });
+  if (sub) text(ctx, sub, cxp, cyp + h * 0.3, 8 * u, { fill: UI_INK, shadow: false });
   ctx.restore();
   S.buttons.push({ id, r: [x, y, w, h] });
 }
 function titleRays(x, y, r, n, alpha, rot) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalCompositeOperation = 'lighter';
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.fillStyle = `rgba(11,11,13,${clamp(alpha * 2.2, 0, 0.5)})`;
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * TAU, a1 = a0 + TAU / n / 2;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, a0, a1); ctx.closePath();
-    ctx.fillStyle = `rgba(255,200,90,${alpha})`; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, a0, a1); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }
 function drawTitleScreen() {
   const u = L.u, t = S.now;
-  ctx.drawImage(BG, 0, 0);
+  ctx.drawImage(stLayer(THEME.id), 0, 0);
   // symbols drifting up through the night
   for (let i = 0; i < 16; i++) {
     const sp = 18 + (i * 37) % 23, span = L.H + 120 * u, y = L.H + 60 * u - ((t * sp * u + i * 97 * u) % span);
@@ -3134,8 +3259,9 @@ function drawTitleScreen() {
   const sx = L.W / 2, sy = Y(390);
   titleRays(sx, sy, 330 * u, 18, 0.07, t * 0.12);
   titleRays(sx, sy, 220 * u, 12, 0.06, -t * 0.2);
-  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 + 0.15 * Math.sin(t * 2);
-  ctx.drawImage(SPR.aura, sx - 150 * u, sy - 150 * u, 300 * u, 300 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = UI_INK; ctx.beginPath(); ctx.arc(sx + 6 * u, sy + 7 * u, 92 * u, 0, TAU); ctx.fill();
+  ctx.fillStyle = UI_WHITE; ctx.beginPath(); ctx.arc(sx, sy, 92 * u, 0, TAU); ctx.fill();
+  ctx.fillStyle = UI_INK; ctx.beginPath(); ctx.arc(sx, sy, 86 * u, 0, TAU); ctx.fill();
   for (let i = 0; i < 7; i++) {
     const a = t * 0.35 + i / 7 * TAU, r = 118 * u, n = 40 * u, x = sx + Math.cos(a) * r, y = sy + Math.sin(a) * r * 0.42;
     if (Math.sin(a) < 0) { ctx.globalAlpha = 0.55; ctx.drawImage(SPR.plain[i], x - n * 0.4, y - n * 0.4, n * 0.8, n * 0.8); ctx.globalAlpha = 1; }
@@ -3146,28 +3272,27 @@ function drawTitleScreen() {
     const a = t * 0.35 + i / 7 * TAU, r = 118 * u, n = 40 * u, x = sx + Math.cos(a) * r, y = sy + Math.sin(a) * r * 0.42;
     if (Math.sin(a) >= 0) ctx.drawImage(SPR.plain[i], x - n / 2, y - n / 2, n, n);
   }
-  // the title
-  const fl = Math.sin(t * 1.4) * 3 * u;
-  text(ctx, '✦  SPIN · MATCH · BE A GOD  ✦', L.W / 2, Y(78), 9 * u, { weight: 900, fill: '#e8c87a' });
-  text(ctx, 'GODS', L.W / 2, Y(140) + fl, 58 * u, { font: F_LOGO, fill: goldGrad(ctx, Y(112), Y(168)), stroke: '#3a1400', strokeW: 6 * u });
-  text(ctx, '— OF THE —', L.W / 2, Y(188) + fl, 17 * u, { font: F_LOGO, fill: '#ffe9a0', stroke: '#3a1400', strokeW: 3 * u });
-  text(ctx, 'REELS', L.W / 2, Y(236) + fl, 58 * u, { font: F_LOGO, fill: goldGrad(ctx, Y(208), Y(264)), stroke: '#3a1400', strokeW: 6 * u });
-  // glints on the title
-  for (let i = 0; i < 3; i++) { const g = (t * 0.7 + i / 3) % 1; if (g < 0.12) sparkleOnce(L.W / 2 + (i - 1) * 70 * u, Y(140 + (i % 2) * 96)); }
+  // the title: cut-out letters, leaning, the small words in tags
+  const fl = Math.sin(t * 1.4) * 2 * u;
+  stTag(ctx, 'SPIN · MATCH · BE A GOD', 18 * u, Y(70), 10 * u, { ang: -0.07, bg: UI_INK, color: UI_WHITE });
+  ctx.save(); ctx.translate(20 * u, Y(132) + fl); ctx.rotate(-0.07); stCutout(ctx, 'GODS', 0, 0, 58 * u, 7); ctx.restore();
+  stTag(ctx, 'OF THE', 150 * u, Y(186) + fl, 15 * u, { ang: -0.07, bg: UI_WHITE, color: UI_INK, drop: UI_INK });
+  ctx.save(); ctx.translate(96 * u, Y(238) + fl); ctx.rotate(-0.07); stCutout(ctx, 'REELS', 0, 0, 58 * u, 11, { flip: true }); ctx.restore();
   playPill('play', 'PLAY', '', L.W / 2, Y(585), 210 * u, 70 * u);
   const best = SAVE.bests[THEME.id] || 0;
-  if (best) text(ctx, 'BEST SCORE  ' + best.toLocaleString('en-US'), L.W / 2, Y(645), 11 * u, { weight: 900, fill: '#ffe27a' });
+  if (best) stTag(ctx, 'BEST SCORE  ' + best.toLocaleString('en-US'), L.W / 2, Y(648), 11 * u, { align: 'center', ang: -0.04, bg: UI_INK, color: UI_WHITE });
   drawFx();
 }
 const glintAt = {};
 function sparkleOnce(x, y) { const key = Math.round(x) + ',' + Math.round(y); if (glintAt[key] && S.now - glintAt[key] < 0.5) return; glintAt[key] = S.now; sparkle(x, y, '#fff6c8', 6); }
 function drawTablesScreen() {
   const u = L.u, t = S.now;
-  ctx.drawImage(BG, 0, 0);
-  titleRays(L.W / 2, Y(300), 400 * u, 20, 0.04, t * 0.08);
+  ctx.drawImage(stLayer(THEME.id), 0, 0);
   button('back', '‹ BACK', 14 * u, Y(18), 74 * u, 30 * u);
-  text(ctx, 'CHOOSE YOUR TABLE', L.W / 2, Y(82), 22 * u, { font: F_TITLE, fill: goldGrad(ctx, Y(70), Y(94)), stroke: '#3a1400', strokeW: 4 * u });
-  if (TEST_ALL_TABLES) text(ctx, 'TEST MODE · ALL TABLES OPEN', L.W - 16 * u, Y(33), 8 * u, { weight: 900, fill: `rgba(255,140,90,${0.7 + 0.3 * Math.sin(t * 4)})`, align: 'right' });
+  ctx.fillStyle = UI_INK; stSlant(ctx, -20 * u, Y(62), L.W * 0.86, 40 * u, -7 * u); ctx.fill();
+  ctx.fillStyle = UI_WHITE; stSlant(ctx, -20 * u, Y(101), L.W * 0.7, 3 * u, -1 * u); ctx.fill();
+  stHead(ctx, 'CHOOSE YOUR TABLE', 16 * u, Y(82), 27 * u, { ang: -0.05 });
+  if (TEST_ALL_TABLES) stTag(ctx, 'TEST MODE · ALL TABLES OPEN', L.W - 14 * u, Y(33), 8 * u, { align: 'right', ang: -0.05, bg: UI_INK, color: UI_WHITE });
   // the secret table isn't listed at all (not even locked) until it is open
   const list = TABLE_ORDER.filter(id => id !== SECRET_TABLE || tableUnlocked(id, SAVE.bests));
   const six = list.length > 5, top = six ? 100 : 106, step = six ? 104 : 124, ch = six ? 100 : 116;
@@ -3402,33 +3527,33 @@ function drawTide() {
 /** The welcome screen when you start a game at a table: its WILD, what's special about it, and PLAY. */
 function drawIntro() {
   const u = L.u, t = S.now, a = t - (S.introT0 || 0), T = THEME, I = T.intro, cxm = L.W / 2;
-  ctx.drawImage(BG, 0, 0);
+  ctx.drawImage(stLayer(T.id), 0, 0);
   titleRays(cxm, Y(190), 420 * u, 20, 0.05, t * 0.1);
   button('back', '‹ TABLES', 14 * u, Y(18), 84 * u, 30 * u);
   const k = a < 0.35 ? easeBack(a / 0.35) : 1, x = 20 * u, w = L.W - 40 * u, y = Y(62), h = 620 * u;
   ctx.save(); ctx.translate(cxm, y + h / 2); ctx.scale(0.85 + 0.15 * k, 0.85 + 0.15 * k); ctx.translate(-cxm, -y - h / 2); ctx.globalAlpha = clamp(a / 0.25, 0, 1);
   panel(ctx, x, y, w, h, 22 * u, [T.card[0], T.card[2]]);
-  ctx.save(); rrect(ctx, x, y, w, h, 22 * u); ctx.clip();
-  ctx.fillStyle = lin(ctx, 0, y, 0, y + 110 * u, [rgba(T.burst, 0.3), rgba(T.burst, 0)]); ctx.fillRect(x, y, w, 110 * u); ctx.restore();
-  text(ctx, '✦  WELCOME TO  ✦', cxm, y + 26 * u, 10 * u, { weight: 900, fill: '#e8c87a' });
-  fitText(ctx, T.table, cxm, y + 56 * u, 28 * u, w - 30 * u, { font: F_TITLE, fill: goldGrad(ctx, y + 42 * u, y + 70 * u), stroke: '#1a0a00', strokeW: 4 * u });
-  text(ctx, T.sub, cxm, y + 80 * u, 8.5 * u, { weight: 900, fill: '#e8c87a' });
+  ctx.fillStyle = T.main; stSlant(ctx, x - 12 * u, y + 38 * u, w * 0.96, 38 * u, -8 * u); ctx.fill();
+  stTag(ctx, 'WELCOME TO', x + 16 * u, y + 24 * u, 9 * u, { ang: -0.05, bg: UI_WHITE, color: UI_INK });
+  ctx.save(); ctx.translate(cxm, y + 56 * u); ctx.rotate(-0.04); fitText(ctx, T.table, 0, 0, 30 * u, w - 34 * u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, shade: UI_INK, strokeW: 4.5 * u }); ctx.restore();
+  text(ctx, T.sub, cxm, y + 88 * u, 9 * u, { fill: 'rgba(255,255,255,0.8)', shadow: false, spacing: 0.8 * u });
   // the table's WILD, big, rays turning behind it
   const wy = y + 160 * u;
-  ctx.save(); rrect(ctx, x + 4 * u, y + 4 * u, w - 8 * u, h - 8 * u, 15 * u); ctx.clip(); titleRays(cxm, wy, 160 * u, 14, 0.09, t * 0.3); ctx.restore();
-  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45 + 0.15 * Math.sin(t * 3); ctx.drawImage(SPR.aura, cxm - 90 * u, wy - 90 * u, 180 * u, 180 * u); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.fillStyle = T.main; ctx.beginPath(); ctx.arc(cxm, wy, 64 * u, 0, TAU); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(cxm, wy, 64 * u, 0, TAU); ctx.clip(); titleRays(cxm, wy, 160 * u, 14, 0.12, t * 0.3); ctx.restore();
+  ctx.strokeStyle = UI_WHITE; ctx.lineWidth = 3 * u; ctx.beginPath(); ctx.arc(cxm, wy, 64 * u, 0, TAU); ctx.stroke();
   const wn = 112 * u * (1 + 0.04 * Math.sin(t * 2.4)); ctx.drawImage(hugeSprite(WILD), cxm - wn / 2, wy - wn / 2, wn, wn);
   let ty = y + 246 * u;
   if (I) {
-    text(ctx, '★  TABLE TWIST  ★', cxm, ty, 10 * u, { weight: 900, fill: '#ff8ae0', stroke: '#2a0a20', strokeW: 2.5 * u });
+    stTag(ctx, 'TABLE TWIST', cxm, ty, 9 * u, { align: 'center', ang: -0.05, bg: T.main, color: T.on, drop: UI_WHITE });
     fitText(ctx, I.name, cxm, ty + 24 * u, 20 * u, w - 30 * u, { font: F_TITLE, fill: goldGrad(ctx, ty + 12 * u, ty + 36 * u), stroke: '#1a0a00', strokeW: 3.5 * u });
     drawTwistArt(I.art, cxm, ty + 92 * u, 84 * u, a);
-    I.lines.forEach((ln, n) => text(ctx, ln, cxm, ty + 156 * u + n * 17 * u, 10.5 * u, { weight: 700, fill: n === I.lines.length - 1 ? '#ffe27a' : '#f0e0ff' }));
+    I.lines.forEach((ln, n) => text(ctx, ln, cxm, ty + 156 * u + n * 17 * u, 11.5 * u, { weight: n === I.lines.length - 1 ? 700 : 400, fill: n === I.lines.length - 1 ? T.main : UI_WHITE }));
     ty += 156 * u + I.lines.length * 17 * u + 8 * u;
   } else {
-    text(ctx, '★  HOW IT PLAYS  ★', cxm, ty, 10 * u, { weight: 900, fill: '#ff8ae0', stroke: '#2a0a20', strokeW: 2.5 * u });
+    stTag(ctx, 'HOW IT PLAYS', cxm, ty, 9 * u, { align: 'center', ang: -0.05, bg: T.main, color: T.on, drop: UI_WHITE });
     const how = ['SPIN to land the reels and pay the 10 lines.', 'Then swap symbols to match 3 or more.', 'Clear ' + CFG.respinMeter + ' in a reel and it RE-SPINS.', 'Match a reel\'s own symbol ' + CFG.lockCharge + '× and it LOCKS.', 'Big lines, big cascades, big jackpots!'];
-    how.forEach((ln, n) => text(ctx, ln, cxm, ty + 30 * u + n * 19 * u, 11 * u, { weight: 700, fill: n === how.length - 1 ? '#ffe27a' : '#f0e0ff' }));
+    how.forEach((ln, n) => text(ctx, ln, cxm, ty + 30 * u + n * 19 * u, 12 * u, { weight: n === how.length - 1 ? 700 : 400, fill: n === how.length - 1 ? T.main : UI_WHITE }));
     ty += 30 * u + how.length * 19 * u;
     rrect(ctx, x + 40 * u, ty, w - 80 * u, 34 * u, 10 * u); ctx.fillStyle = 'rgba(255,138,224,0.12)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,138,224,0.5)'; ctx.lineWidth = 1 * u; ctx.stroke();
     fitText(ctx, T.soon || 'THIS TABLE\'S OWN TWIST IS COMING SOON!', cxm, ty + 17 * u, 9.5 * u, w - 96 * u, { weight: 900, fill: '#ffc0ee' });
@@ -3578,10 +3703,11 @@ function drawCount() {
   if (n < 1) return;
   const cyp = Y(330), pop = f < 0.18 ? 1.8 - f / 0.18 * 0.8 : 1 - (f - 0.18) * 0.08, a = f > 0.8 ? (1 - f) / 0.2 : 1;
   // a ring bursting out with each number
-  ctx.save(); ctx.globalAlpha = (1 - f) * 0.8; ctx.lineWidth = (6 - f * 5) * u; ctx.strokeStyle = '#ffd34a';
+  ctx.save(); ctx.globalAlpha = (1 - f) * 0.8; ctx.lineWidth = (6 - f * 5) * u; ctx.strokeStyle = THEME.main;
   ctx.beginPath(); ctx.arc(L.W / 2, cyp, (50 + f * 110) * u, 0, TAU); ctx.stroke(); ctx.restore();
-  text(ctx, THEME.table, L.W / 2, Y(196), 12 * u, { font: F_TITLE, fill: '#e8c87a', stroke: '#2a0a00', strokeW: 3 * u });
-  text(ctx, 'GET READY', L.W / 2, Y(222), 17 * u, { font: F_TITLE, fill: '#ffe9a0', stroke: '#2a0a00', strokeW: 3 * u });
+  stTag(ctx, THEME.table, L.W / 2, Y(194), 11 * u, { align: 'center', ang: -0.06, bg: UI_WHITE, color: UI_INK });
+  stBand(ctx, Y(226), 30 * u, Math.min(1, t / 0.25), THEME.main, -0.06);
+  ctx.save(); ctx.translate(L.W / 2, Y(226)); ctx.rotate(-0.06); text(ctx, 'GET READY', 0, 0, 20 * u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, shade: UI_INK, strokeW: 3.5 * u, spacing: 3 * u }); ctx.restore();
   ctx.save(); ctx.globalAlpha = a; ctx.translate(L.W / 2, cyp); ctx.scale(pop, pop);
   text(ctx, String(n), 0, 0, 120 * u, { font: F_TITLE, fill: goldGrad(ctx, -60 * u, 60 * u), stroke: '#3a1400', strokeW: 8 * u });
   ctx.restore();
