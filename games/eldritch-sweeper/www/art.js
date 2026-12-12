@@ -213,6 +213,67 @@ function artSprites(img) {
   };
   return { calm: make('rgba(150,240,210,0.9)'), red: make('rgba(255,60,40,0.95)', 'rgba(190,10,20,0.42)'), aspect: (w + pad * 2) / (h + pad * 2) };
 }
+// The jaws scare's teeth, drawn as chunky pixel art to sit with the owner's horror pictures: yellowed curved fangs
+// of mixed sizes with dark outlines, set in purple-black gums with teal slime hanging between them. One strip per
+// screen width, cached; the bottom jaw is the same kind of strip flipped (with its own teeth).
+const JAW_GUM = 9, JAW_CACHE = {};
+function jawStrip(W, top, near) {
+  const key = W + ':' + top + ':' + near;
+  if (JAW_CACHE[key]) return JAW_CACHE[key];
+  const H = JAW_GUM + 30, R = mulberry32(top ? 6661 : 9133);
+  const px = new Uint8ClampedArray(W * H * 4), id = new Int32Array(W * H), col = new Array(W * H); // id: 0 empty, 1 gum, 2 slime, 3+ a tooth
+  const set = (x, y, k, rgb) => { if (x < 0 || y < 0 || x >= W || y >= H) return; id[y * W + x] = k; col[y * W + x] = rgb; };
+  // gums: dark, fleshy and lumpy, like the insides of the mouths in the pictures
+  const lipAt = [];
+  for (let x = 0; x < W; x++) {
+    const lip = JAW_GUM - 1 + Math.round(Math.sin(x * 0.31) * 0.9 + Math.sin(x * 0.13 + 1.3) * 0.8);
+    lipAt[x] = lip;
+    for (let y = 0; y <= lip; y++) {
+      const hl = y === lip - 1 && (x * 5 + 3) % 7 < 4;
+      set(x, y, 1, hl ? [138, 70, 92] : y >= lip - 2 ? [96, 40, 62] : y >= lip - 4 ? [62, 24, 44] : [34, 14, 28]);
+    }
+  }
+  // teeth: separate curved fangs with outlines, mostly middling, a long one every few
+  let x = 1, n = 3;
+  while (x < W) {
+    const fang = R() < 0.3, w = fang ? 6 + (R() * 3 | 0) : 4 + (R() * 3 | 0);
+    const len = fang ? 17 + (R() * 9 | 0) : 7 + (R() * 6 | 0), lean = (R() - 0.5) * (fang ? 6 : 3);
+    const root = lipAt[Math.min(W - 1, x + (w >> 1))] - 1;
+    for (let y = 0; y < len; y++) {
+      const f = y / len, half = (w / 2) * Math.pow(1 - f, 0.7), mid = x + w / 2 + lean * f * f;
+      const x0 = Math.round(mid - half), x1 = Math.max(x0 + 1, Math.round(mid + half));
+      for (let xx = x0; xx < x1; xx++) {
+        const side = (xx - x0 + 0.5) / (x1 - x0);
+        let rgb = f < 0.5 ? [238, 222, 176] : f < 0.8 ? [212, 182, 116] : [156, 116, 64];
+        if (side > 0.62) rgb = [rgb[0] * 0.74 | 0, rgb[1] * 0.7 | 0, rgb[2] * 0.62 | 0];
+        else if (side < 0.3 && f < 0.6) rgb = [252, 244, 214];
+        if (near && f > 0.72) rgb = side > 0.62 ? [120, 10, 16] : [176, 22, 26];
+        set(xx, root + y, n, rgb);
+      }
+    }
+    n++; x += w + 1 + (R() < 0.3 ? 2 : 0);
+  }
+  // a few strands of teal slime hanging from the gums between teeth
+  for (let k = 0; k < W / 14; k++) {
+    const sx = R() * W | 0, sl = 3 + (R() * 8 | 0);
+    for (let y = lipAt[sx]; y < lipAt[sx] + sl; y++) { if (id[y * W + sx] >= 3) break; set(sx, y, 2, y === lipAt[sx] + sl - 1 ? [150, 220, 190] : [64, 124, 112]); }
+  }
+  // dark outline wherever a tooth or slime meets anything else, so each fang stands apart
+  const out = [16, 8, 14];
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
+    const i = y * W + xx, k = id[i], o = i * 4;
+    let edge = false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = xx + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const m = id[ny * W + nx];
+      if (m >= 2 && m !== k && (k < 2 || m < k)) edge = true; // empty/gum next to a tooth, or the seam between two teeth
+    }
+    const rgb = edge ? out : k ? col[i] : null;
+    if (rgb) { px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = 255; }
+  }
+  const cv = canvas(W, H); cv.getContext('2d').putImageData(new ImageData(px, W, H), 0, 0);
+  return (JAW_CACHE[key] = cv);
+}
 /** A horror's art in an s-wide slot (s = the width its drawing uses). It breathes a little. */
 function drawArt(c, type, x, y, s, red, t) {
   const A = ART[type], spr = red ? A.red : A.calm, hh = s * 1.3 * (1 + 0.015 * Math.sin(t * 2.2)), ww = hh * A.aspect;
@@ -3080,16 +3141,16 @@ function drawRelease(c) {
     // it is behind the eyes; teeth close over the screen from above and below
     if (!flick) scareFace(c, cx + jx, cy + jy * 0.3, big * (0.75 + 0.1 * inOut), fl ? 6 * u : 0, 0);
     const close = ease(clamp((k - 0.2) / 0.7, 0, 1)) * (near ? 0.97 : 0.62), gap = L.H * 0.5 * (1 - close);
-    const toothW = 34 * u;
+    const pix = 4 * u;
     for (const top of [true, false]) {
-      const edge = top ? cy - gap : cy + gap;
-      c.fillStyle = '#080000'; c.fillRect(0, top ? 0 : edge, L.W, top ? edge : L.H - edge);
-      for (let x = -toothW / 2; x < L.W + toothW; x += toothW) {
-        const len = (50 + ((x / toothW) % 3) * 22) * u;
-        c.fillStyle = near ? lin(c, 0, edge, 0, edge + (top ? len : -len), ['#e8d8c0', '#d8b8a0', '#8a1010']) : '#e8dcc6';
-        c.beginPath(); c.moveTo(x, edge); c.lineTo(x + toothW / 2, edge + (top ? len : -len)); c.lineTo(x + toothW, edge); c.closePath(); c.fill();
-        c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = u; c.stroke();
-      }
+      const edge = top ? cy - gap : cy + gap, jaw = jawStrip(Math.ceil(L.W / pix) + 2, top, near);
+      const gum = JAW_GUM * pix;
+      c.fillStyle = '#0a0508'; c.fillRect(0, top ? 0 : edge + gum, L.W, top ? Math.max(0, edge - gum) : Math.max(0, L.H - edge - gum));
+      c.save(); c.imageSmoothingEnabled = false;
+      c.translate(-pix, edge);
+      if (!top) c.scale(1, -1);
+      c.drawImage(jaw, 0, -gum, jaw.width * pix, jaw.height * pix);
+      c.restore();
     }
   } else if (r.style === 'static' && !mild) {
     // the screen fills with static and it flickers in, everywhere, then everywhere at once

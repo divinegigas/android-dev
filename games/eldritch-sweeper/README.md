@@ -153,8 +153,9 @@ more sanity on 6-7, so the board density climbs smoothly to level 19 instead of 
   pops off each seal; big cascades call out "N STONES FALL".
 - **The release sequence** (`startRelease` / `drawRelease` / `drawSwallow` in `art.js`):
   1. **A jump scare** from a pool of four, never the same one twice in a row: **lunge** (the horror rushes from its
-     tile at your face), **eyes** (the dark fills with opening eyes, then it's right there), **jaws** (rows of teeth
-     close over the screen with the horror between them), **static** (it flickers in everywhere through TV snow, then
+     tile at your face), **eyes** (the dark fills with opening eyes, then it's right there), **jaws** (rows of
+     pixel-art fangs in fleshy gums, drawn to match the horror art by `jawStrip`, close over the screen with the horror
+     between them; at Near Madness their tips are bloody), **static** (it flickers in everywhere through TV snow, then
      fills the screen). Each has two variations: **Shaken** (sanity to spare) and **Near Madness** (the hit leaves 1
      or 0): longer, redder, a heartbeat, a pulsing red edge, inverted flashes, and a scrawled line ("IT SEES YOU",
      "LET US IN", "WE REMEMBER YOUR NAME"...). Colour split, torn slices, flicker, scanlines and grain throughout.
