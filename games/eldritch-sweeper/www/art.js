@@ -190,7 +190,7 @@ function drawWard(c, x, y, r, color, glow, lw, rot = 0) {
 // horror's code-drawn stand-in everywhere; until then, or if the file is missing, the drawing stands in. Two copies
 // are made once per picture: one with a soft sea-green rim so it reads on dark stone, one tinted and rimmed red
 // for a released horror. Add a horror here when its art arrives.
-const HORROR_ART = { deepone: 'deep-one.png', goo: 'great-old-one.png', shoggoth: 'shoggoth.png', angles: 'angles.png' };
+const HORROR_ART = { deepone: 'deep-one.png', goo: 'great-old-one.png', shoggoth: 'shoggoth.png', angles: 'angles.png', herald: 'herald.png' };
 // How a released horror looks. Most are rimmed and tinted red; the Thing in the Angles is red already, so when it's
 // released it burns white-hot instead (a pale gold rim and a bright glow laid over it) and still reads as changed.
 const RELEASED_LOOK = { angles: { rim: 'rgba(255,238,196,1)', tint: 'rgba(255,170,90,0.22)', op: 'lighter' } };
@@ -573,6 +573,7 @@ function drawAngles(c, x, y, s, red, glow = 1, t = 0) {
 
 /** Herald: a hooded, robed figure with a smooth bone mask and a halo of spikes. Its message is never quite clear. */
 function drawHerald(c, x, y, s, red, glow = 1, t = 0) {
+  if (ART.herald) { drawArt(c, 'herald', x, y, s, red, t); return; }
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100); c.lineJoin = 'round';
   const col = red ? '#ff4030' : '#c8a8ff';
   // halo of spikes, slowly turning
