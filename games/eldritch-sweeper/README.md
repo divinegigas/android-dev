@@ -186,6 +186,9 @@ more sanity on 6-7, so the board density climbs smoothly to level 19 instead of 
   shadow bottom and right, a dithered face that darkens toward the lower right, chips, moss on two of the four
   variants, and the carved mark as a dark groove with a lit lip. Opened tiles are sunken hollows, released ones a
   scorched pit with red cracks. The grid size is fixed per board (`tileGrid`), so zooming just makes the pixels bigger.
+  Dec 12 evening: button faces shade at 45 degrees from the light top-left corner to the dark bottom-right one
+  (dithered, cached in `buttonFace`), with light on the top and left edges and shadow on the bottom and right. The game
+  over maggots are slightly pixelated too (`maggotSprites`, pixels about 1.25 units, drawn with hard edges).
 - **Content settings** (title and pause menu, saved, kept through a reset): **SCARES FULL / MILD / OFF** (mild: a
   smaller, steadier horror, no screech, shorter; off: no scare, just the portal) and **FLASH ON / OFF** (screen
   flashes, shakes and flicker). The faces are code-drawn **stand-ins** for the owner's art later.

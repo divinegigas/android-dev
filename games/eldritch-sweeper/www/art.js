@@ -1201,7 +1201,7 @@ function maggotSprites() {
     for (let q = 1; q < 6; q++) { const t = q / 6, sx = x0 + (x1 - x0) * t, sy = my * 2 * t * (1 - t); g.beginPath(); g.moveTo(sx, sy - len * 0.15); g.lineTo(sx, sy + len * 0.15); g.stroke(); }
     g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(0, my * 0.5 - len * 0.07, len * 0.3, len * 0.04, 0, 0, TAU); g.fill(); // wet sheen
     g.fillStyle = '#3a2a1a'; g.beginPath(); g.arc(x1, 0, len * 0.08, 0, TAU); g.fill(); // head
-    frames.push(c2);
+    frames.push(pixelate(c2, Math.max(2, Math.round(1.25 * u)), 10)); // slightly pixely, to match the horror art
   }
   return frames;
 }
@@ -1224,6 +1224,7 @@ function drawMaggots(c, fade = 1) {
   if (!MAGGOTS.length || fade <= 0) return;
   if (!MAGGOT_SPR || MAGGOT_SPR.u !== L.u) { MAGGOT_SPR = maggotSprites(); MAGGOT_SPR.u = L.u; }
   const w = MAGGOT_SPR[0].width, h = MAGGOT_SPR[0].height;
+  c.imageSmoothingEnabled = false;
   for (const m of MAGGOTS) {
     const f = MAGGOT_SPR[((m.t * 14 + m.ph) | 0) % 8], s2 = m.sz * (1 + 0.12 * Math.sin(m.t * 10 + m.ph));
     const ca = Math.cos(m.a) * s2, sa = Math.sin(m.a) * s2;
@@ -1232,7 +1233,7 @@ function drawMaggots(c, fade = 1) {
     c.drawImage(f, -w / 2, -h / 2);
   }
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.globalAlpha = 1;
+  c.globalAlpha = 1; c.imageSmoothingEnabled = true;
 }
 
 // motes of rune light that drift up
@@ -2810,6 +2811,23 @@ function carvedTitle(c, s, x, y, size, font = F_TITLE) {
 }
 
 // ---------------------------------------------------------------- buttons
+/** A button's face, one pixel per art pixel: colour bands that run diagonally from the top-left corner to the
+ *  bottom-right one, blended with an ordered dither. Cached, since buttons are drawn every frame. */
+const BTN_FACES = new Map();
+function buttonFace(w, h, band) {
+  const key = w + 'x' + h + band[0];
+  let f = BTN_FACES.get(key);
+  if (f) return f;
+  f = canvas(w, h); const g = f.getContext('2d'), img = g.createImageData(w, h), d = img.data, cols = band.map(hex3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const t = (x + y) / (w + h - 1) * cols.length, k = Math.max(0, Math.min(cols.length - 1, Math.floor(dith(t, x, y)))), i = (y * w + x) * 4;
+    d[i] = cols[k][0]; d[i + 1] = cols[k][1]; d[i + 2] = cols[k][2]; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  if (BTN_FACES.size > 60) BTN_FACES.clear();
+  BTN_FACES.set(key, f);
+  return f;
+}
 function button(c, id, r, text, size, { enabled = true, hot = false, sub = null, dim = false } = {}, fn) {
   const u = L.u, [x, y, w, h] = r;
   const pressed = S.pressed === id && enabled;
@@ -2826,12 +2844,11 @@ function button(c, id, r, text, size, { enabled = true, hot = false, sub = null,
     const band = hot ? ['#5a6a70', '#3a484e', '#28343a', '#1a2428'] : ['#3e4a50', '#2c363c', '#20282d', '#151b1f'];
     pxSlab(c, sx, sy, sw, sh, P, 2); c.fillStyle = '#05080a'; c.fill();
     c.save(); pxSlab(c, sx + P, sy + P, sw - 2 * P, sh - 2 * P, P, 1); c.clip();
-    const bh = Math.round((sh - 2 * P) / 4 / P) * P;
-    band.forEach((col, k) => { c.fillStyle = col; c.fillRect(sx, sy + P + k * bh, sw, k === 3 ? sh : bh); });
-    c.fillStyle = 'rgba(0,0,0,0.18)'; // a checker of dark pixels where the bands meet, like dithering
-    for (let k = 1; k < 4; k++) for (let xx = sx + P * (k % 2); xx < sx + sw; xx += 2 * P) c.fillRect(xx, sy + P + k * bh - P, P, P);
-    c.fillStyle = hot ? 'rgba(220,255,245,0.45)' : 'rgba(200,230,225,0.22)'; c.fillRect(sx, sy + P, sw, P);
-    c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(sx, sy + sh - 2 * P, sw, P);
+    c.imageSmoothingEnabled = false; // the face: light in the top-left corner, dark in the bottom-right, dithered
+    c.drawImage(buttonFace(Math.round(sw / P), Math.round(sh / P), band), sx, sy, sw, sh);
+    c.imageSmoothingEnabled = true;
+    c.fillStyle = hot ? 'rgba(220,255,245,0.45)' : 'rgba(200,230,225,0.22)'; c.fillRect(sx, sy + P, sw, P); c.fillRect(sx + P, sy, P, sh);
+    c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(sx, sy + sh - 2 * P, sw, P); c.fillRect(sx + sw - 2 * P, sy, P, sh);
     c.restore();
     c.fillStyle = !enabled ? 'rgba(127,240,220,0.12)' : hot ? rgba(PAL.rune, 0.85) : 'rgba(127,240,220,0.35)';
     const ix = sx + 3 * P, iy = sy + 3 * P, iw = sw - 6 * P, ih = sh - 6 * P;
