@@ -2952,7 +2952,7 @@ function drawHud() {
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.vibe);
   button('tables', '‹ TABLES', x0 + (bw + gap) * 5, by, bw, bh);
-  text(ctx, 'STEP 13 · YOUR SYMBOL ART' + (TEST_ALL_TABLES ? ' · TEST MODE: ALL TABLES OPEN' : ''), L.W / 2, Y(712), 8 * u, { fill: 'rgba(255,255,255,0.75)', spacing: 0.6 * u });
+  if (TEST_ALL_TABLES) text(ctx, 'TEST MODE: ALL TABLES OPEN', L.W / 2, Y(712), 8 * u, { fill: 'rgba(255,255,255,0.75)', spacing: 0.6 * u });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {

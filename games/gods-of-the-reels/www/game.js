@@ -1082,10 +1082,9 @@ const SECRET_TABLE = 'atlantis', SECRET_SCORE = 100000;
 const MAIN_TABLES = TABLE_IDS.filter(t => t !== SECRET_TABLE);
 const UNLOCKS = { olympus: { after: 'egypt', score: 20000 }, asgard: { after: 'olympus', score: 30000 },
   china: { after: 'asgard', score: 40000 }, japan: { after: 'china', score: 50000 } };
-// TESTING SWITCH: while this is true, every table is open without scoring for it (and the table screen says
-// TEST MODE). Set it to false to bring back the normal unlock scores. Nothing else changes, and your best
-// scores keep counting either way, so turning it off later puts every lock back exactly where it belongs.
-const TEST_ALL_TABLES = true;
+// TESTING SWITCH: set it to true to open every table without scoring for it (the table screen then says
+// TEST MODE). It is false for release builds, so tables unlock by score. Best scores keep counting either way.
+const TEST_ALL_TABLES = false;
 function tableUnlocked(id, bests, testAll = TEST_ALL_TABLES) {
   if (testAll) return true;
   if (id === SECRET_TABLE) return MAIN_TABLES.every(t => (bests[t] || 0) >= SECRET_SCORE);

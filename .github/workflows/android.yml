@@ -9,6 +9,11 @@ on:
     branches: [main]
     paths: ['games/**', '.github/workflows/android.yml']
   workflow_dispatch:
+    inputs:
+      game:
+        description: 'Build just this game (its folder name in games/); leave empty to build every game'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -25,8 +30,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: find
-        # every folder in games/ that has a capacitor.config.json is a game
-        run: echo "games=$(ls -d games/*/capacitor.config.json | xargs -n1 dirname | xargs -n1 basename | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+        # every folder in games/ that has a capacitor.config.json is a game; a hand-started run can pick just one
+        env:
+          ONLY: ${{ github.event.inputs.game }}
+        run: |
+          if [ -n "$ONLY" ]; then
+            [ -f "games/$ONLY/capacitor.config.json" ] || { echo "No game named $ONLY"; exit 1; }
+            echo "games=$(printf '%s' "$ONLY" | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+          else
+            echo "games=$(ls -d games/*/capacitor.config.json | xargs -n1 dirname | xargs -n1 basename | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+          fi
 
   build:
     needs: list

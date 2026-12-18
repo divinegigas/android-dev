@@ -46,7 +46,9 @@ synthesized in code.
 12. The stylish look (Persona / Devil May Cry style menus, after Kingsroad Academy) ← done.
 13. **The owner's own symbol art**: hand-made pixel-art pictures for all 54 table symbols, cut from the owner's
     sheets into `www/sprites/<table>/00.png .. 08.png` ← this step
-14. Next: whatever the playtest of the new art asks for.
+14. Done: release build. The test switch is off (tables unlock by score) and the build-step label is gone from
+    the game screen.
+15. Next: whatever the playtest of the APK asks for.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -142,7 +144,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - Locked cards show a padlock, what to score and where, and a progress bar of your best so far (e.g. 12,000 / 20,000).
   Tapping a locked card shakes it. Open cards show your best and what score opens the next table.
 - **‹ TABLES** (bottom row in the game) goes back to the table screen; the game is saved.
-- **Test switch (for playtesting):** `TEST_ALL_TABLES` near `UNLOCKS` in `www/game.js`. While it is `true`, every
+- **Test switch (for playtesting):** `TEST_ALL_TABLES` near `UNLOCKS` in `www/game.js`. It is `false` in release builds. While it is `true`, every
   table is open from the start and the table screen shows **TEST MODE · ALL TABLES OPEN** in the corner. To bring
   the normal unlock scores back, change that one word to `false`. Best scores keep counting either way, so the
   locks fall back exactly where your real scores put them.
