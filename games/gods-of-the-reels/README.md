@@ -43,7 +43,8 @@ synthesized in code.
     its own big moment. Its symbols, scenery and music are in; its twist waits until the rest of the game is
     polished (the owner's call) ← **done**.
 11. **Atlantis twist, the Kraken's Grip** (the owner's pick of four ideas) ← **done (this step)**.
-12. Next: the Persona / DMC style UI restyle.
+12. The stylish look (Persona / Devil May Cry style menus, after Kingsroad Academy) ← this step
+13. Next: whatever the playtest of the new look asks for.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -353,10 +354,17 @@ not change.
 - **Backdrop:** a rich sky in the table's colours with big soft rays fanning out from behind the machine, a glow,
   light shafts, a few stars, bokeh and the scenery in two hazy layers (`backdrop`). A glass bar sits behind the
   score at the top.
-- **UI kit:** glossy *candy* buttons that sit on a darker lip and press down onto it (`candy`, `CANDY` colours),
-  dark *glass panels* with a lit top edge (`panel`).
-- **Text:** big words, numbers and the logo use **Lilita One** (chunky display face) with a solid extruded shadow
-  under a rounded outline; everything else uses **Nunito**. Fonts are SIL OFL, bundled in `www/fonts`.
+- **The stylish look (menus, panels, words):** the same family as Kingsroad Academy. Each table has ONE strong
+  colour (`TABLE_COLOURS`: Egypt gold, Olympus violet, Asgard ice blue, the Four Kings red, Sakura pink, Atlantis
+  sea green), used with black and white only. Boxes and buttons are slanted parallelograms with a hard shadow
+  (`stSlant`, `candy`, `panel`, `button`, `playPill`), headings tilt (`stHead`), small labels sit on tilted tags
+  (`stTag`), and the logo is cut-out letters (`stCutout`). Menu screens use the table's colour with a darker band,
+  halftone dots and speed stripes (`stLayer`); while playing, a slash of the colour runs behind the header and
+  across the bottom corner over the scenery (`stPlayLayer`). Big moments sweep a black and coloured band across
+  the board (`stBand`). Sunburst rays are black, not golden light (`titleRays`). The cabinet, the board and the 3D
+  symbols keep their own look.
+- **Text:** every word uses **Oswald**, a tall condensed face. Big words and numbers get a black outline and a hard
+  offset shadow in the table's colour (`text` with `stroke`). Fonts are SIL OFL, bundled in `www/fonts`.
 - **Effects:** round glowing sparks with the odd four-point twinkle, a soft ring of light where each symbol pops,
   and coins with a rim and a glint.
 
