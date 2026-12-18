@@ -835,4 +835,21 @@ test("more ways to free spins: GODS' CHAIN, FIVE OF A KIND, ORB CLASH (never dur
   assert.ok(bb && bb.triggers[0].id === 'five');
 });
 
+test('one unlock per round: the next table first, then the extras one at a time', () => {
+  const { nextUnlock, grantUnlock, tableOpen } = G;
+  const items = () => [{ what: 'tune2', score: 10000 }, { what: 'pixel', score: 20000 }, { what: 'tune3', score: 30000 }];
+  const save = { bests: { egypt: 35000 }, opened: ['egypt'], got: {} };
+  const seen = [];
+  for (let round = 0; round < 6; round++) { const u = nextUnlock('egypt', save, items); seen.push(u && (u.kind === 'table' ? u.id : u.table + ':' + u.what)); grantUnlock(save, u); }
+  assert.deepStrictEqual(seen, ['olympus', 'egypt:tune2', 'egypt:pixel', 'egypt:tune3', null, null]);
+  assert.ok(tableOpen('olympus', save, false)); assert.ok(!tableOpen('asgard', save, false));
+  // a table earned elsewhere still comes before this table's extras; an unopened table's extras wait
+  const s2 = { bests: { egypt: 25000, olympus: 31000 }, opened: ['egypt', 'olympus'], got: {} };
+  assert.deepStrictEqual(nextUnlock('egypt', s2, items), { kind: 'table', id: 'asgard' });
+  grantUnlock(s2, nextUnlock('egypt', s2, items));
+  assert.deepStrictEqual(nextUnlock('egypt', s2, items), { kind: 'cust', table: 'egypt', what: 'tune2' });
+  // nothing earned: nothing opens
+  assert.strictEqual(nextUnlock('egypt', { bests: { egypt: 500 }, opened: ['egypt'], got: {} }, items), null);
+});
+
 console.log(`\n${passed} tests passed`);

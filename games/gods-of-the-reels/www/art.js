@@ -1144,7 +1144,9 @@ const SYM_IMG = { pixel: {}, '3d': {} };
 /** What unlocks on each table's customize panel, by the best score on that table. Change the numbers here.
  *  Every table starts on its 3D art (pixel art where it has no 3D yet) and its first tune. */
 const CUSTOM_GOALS = { tune2: 10000, pixel: 20000, tune3: 30000 };
-const custOpen = (id, what) => TEST_ALL_TABLES || (SAVE.bests[id] || 0) >= CUSTOM_GOALS[what];
+const custOpen = (id, what) => TEST_ALL_TABLES || ((SAVE.got || {})[id] || []).includes(what); // opened one per round: nextUnlock in game.js
+/** A table's extras and their goals, for nextUnlock (game.js): two tunes, and the pixel art where it has 3D art. */
+const custItems = id => ['tune2', 'pixel', 'tune3'].filter(w => w !== 'pixel' || ART_3D.includes(id)).map(what => ({ what, score: CUSTOM_GOALS[what] }));
 const tuneOpen = (id, k) => k === 0 || custOpen(id, 'tune' + (k + 1));
 const pixelOpen = id => !ART_3D.includes(id) || custOpen(id, 'pixel');
 /** How many of a table's unlocks are open (shown as NEW on its card until its panel is opened). */
@@ -2999,13 +3001,14 @@ function drawHud() {
     text(ctx, s2, ix + 18 * u, y + 0.5 * u, 10 * u, { weight: 500, fill: UI_WHITE, align: 'left' });
   });
   // small buttons
-  const by = Y(652), bh = 32 * u, bw = 54 * u, gap = 4 * u, x0 = L.W / 2 - (bw * 6 + gap * 5) / 2;
+  const by = Y(652), bh = 32 * u, bw = 47 * u, gap = 4 * u, x0 = L.W / 2 - (bw * 7 + gap * 6) / 2;
   button('new', 'NEW GAME', x0, by, bw, bh);
   button('pays', 'PAYS', x0 + (bw + gap), by, bw, bh);
-  button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 2, by, bw, bh, SAVE.music);
-  button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.sound);
-  button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.vibe);
-  button('tables', '‹ TABLES', x0 + (bw + gap) * 5, by, bw, bh);
+  button('help', 'HELP', x0 + (bw + gap) * 2, by, bw, bh);
+  button('music', SAVE.music ? 'MUSIC ON' : 'MUSIC OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.music);
+  button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.sound);
+  button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 5, by, bw, bh, SAVE.vibe);
+  button('tables', '‹ TABLES', x0 + (bw + gap) * 6, by, bw, bh);
   if (TEST_ALL_TABLES) text(ctx, 'TEST MODE: ALL TABLES OPEN', L.W / 2, Y(712), 8 * u, { fill: 'rgba(255,255,255,0.75)', spacing: 0.6 * u });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
@@ -3156,6 +3159,7 @@ function draw() {
   if (S.screen === 'title') { drawTitleScreen(); return; }
   if (S.screen === 'tables') { drawTablesScreen(); return; }
   if (S.screen === 'intro') { drawIntro(); return; }
+  if (S.screen === 'tutorial') { ctx.drawImage(stLayer(THEME.id), 0, 0); drawTutorial(); drawFx(); return; }
   ctx.drawImage(BG, 0, 0); ctx.drawImage(stPlayLayer(THEME.id), 0, 0);
   ctx.save();
   if (S.shake) ctx.translate(rand(-1, 1) * S.shake, rand(-1, 1) * S.shake);
@@ -3186,6 +3190,7 @@ function draw() {
   if (S.overlay === 'bigwin') { S.buttons = [{ id: 'skipbig', r: [0, 0, L.W, L.H] }]; drawBigWin(); drawFx(); }
   if (S.overlay === 'pays') { S.buttons = [{ id: 'closepays', r: [0, 0, L.W, L.H] }]; drawPays(); }
   if (S.overlay === 'favour') { S.buttons = []; drawFavour(); }
+  if (S.overlay === 'tutorial') { S.buttons = []; drawTutorial(); }
   if (S.overlay === 'over') { S.buttons = []; drawGameOver(); drawFx(); }
   if (S.screen === 'count') { S.buttons = []; drawCount(); }
 }
@@ -3260,7 +3265,7 @@ function fitText(c, str, x, y, size, maxW, opts) {
 /** One table on the table screen: open (PLAY / CONTINUE), brand new (NEW! glow) or locked (padlock and progress). */
 function drawTableCard(id, i, y, h) {
   const u = L.u, t = S.now, T = THEMES[id], x = 18 * u, w = L.W - 36 * u, bid = 'table:' + id, pressed = S.pressed === bid;
-  const open = tableUnlocked(id, SAVE.bests), fresh = open && !SAVE.seen[id], cur = id === THEME.id, spr = themeSprites(id);
+  const open = tableOpen(id), fresh = open && !SAVE.seen[id], cur = id === THEME.id, spr = themeSprites(id);
   const lk = S.lockShake && S.lockShake.id === id ? S.now - S.lockShake.t0 : 9, shx = lk < 0.4 ? Math.sin(lk * 50) * 6 * u * (1 - lk / 0.4) : 0;
   ctx.save(); ctx.translate(shx, 0);
   const k = pressed ? 0.97 : 1 + (open ? 0.006 * Math.sin(t * 3 + i) : 0); ctx.translate(L.W / 2, y + h / 2); ctx.scale(k, k); ctx.translate(-L.W / 2, -y - h / 2);
@@ -3305,7 +3310,8 @@ function drawTableCard(id, i, y, h) {
     const need = UNLOCKS[id], have = Math.min(SAVE.bests[need.after] || 0, need.score);
     stTag(ctx, 'LOCKED', wx, y + h - 13 * u, 8 * u, { align: 'center', ang: -0.05, bg: UI_WHITE, color: UI_INK });
     const bw = tw2 - 16 * u, bx = tcx - bw / 2, byy = y + h - 30 * u, bh = 13 * u;
-    fitText(ctx, 'SCORE ' + need.score.toLocaleString('en-US') + ' AT ' + THEMES[need.after].table, tcx, byy - 7 * u, 7.5 * u, bw, { fill: 'rgba(255,255,255,0.75)', shadow: false });
+    const earned = have >= need.score; // won, and opens at the end of your next round (one unlock per round)
+    fitText(ctx, earned ? 'OPENS AFTER YOUR NEXT ROUND' : 'SCORE ' + need.score.toLocaleString('en-US') + ' AT ' + THEMES[need.after].table, tcx, byy - 7 * u, 7.5 * u, bw, { fill: earned ? '#ffe27a' : 'rgba(255,255,255,0.75)', shadow: false });
     stSlant(ctx, bx, byy, bw, bh, 3 * u); ctx.fillStyle = UI_INK; ctx.fill(); ctx.lineWidth = u; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.stroke();
     const f = have / need.score; if (f > 0) { stSlant(ctx, bx + 2 * u, byy + 2 * u, Math.max(4 * u, (bw - 4 * u) * f), bh - 4 * u, 2 * u); ctx.fillStyle = THEMES[need.after].main; ctx.fill(); }
     text(ctx, have.toLocaleString('en-US') + ' / ' + need.score.toLocaleString('en-US'), tcx, byy + bh / 2 + 0.5 * u, 7.5 * u, { fill: UI_WHITE, stroke: UI_INK, shade: UI_INK, strokeW: 2.5 * u });
@@ -3385,6 +3391,7 @@ function drawTitleScreen() {
   playPill('play', 'PLAY', '', L.W / 2, Y(585), 210 * u, 70 * u);
   const best = SAVE.bests[THEME.id] || 0;
   if (best) stTag(ctx, 'BEST SCORE  ' + best.toLocaleString('en-US'), L.W / 2, Y(648), 11 * u, { align: 'center', ang: -0.04, bg: UI_INK, color: UI_WHITE });
+  button('howto', 'HOW TO PLAY', L.W / 2 - 70 * u, Y(680), 140 * u, 32 * u);
   drawFx();
 }
 const glintAt = {};
@@ -3398,7 +3405,7 @@ function drawTablesScreen() {
   stHead(ctx, 'CHOOSE YOUR TABLE', 16 * u, Y(82), 27 * u, { ang: -0.05 });
   if (TEST_ALL_TABLES) stTag(ctx, 'TEST MODE · ALL TABLES OPEN', L.W - 14 * u, Y(33), 8 * u, { align: 'right', ang: -0.05, bg: UI_INK, color: UI_WHITE });
   // the secret table isn't listed at all (not even locked) until it is open
-  const list = TABLE_ORDER.filter(id => id !== SECRET_TABLE || tableUnlocked(id, SAVE.bests));
+  const list = TABLE_ORDER.filter(id => id !== SECRET_TABLE || tableOpen(id));
   const six = list.length > 5, top = six ? 100 : 106, step = six ? 104 : 124, ch = six ? 100 : 116;
   const rising = S.rise ? S.now - S.rise.t0 : 99;
   list.forEach((id, i) => {
@@ -3455,6 +3462,146 @@ function drawCustomize(id) {
   const musNote = !vOpen ? 'Score ' + fmt(goal) + ' on this table to unlock this tune.' : SAVE.music ? 'Playing it now, so you can hear it.' : 'Music is off. Turn it on in a game to hear it.';
   text(ctx, musNote, cxp, my + mh + 12 * u, 7.5 * u, { fill: UI_INK, weight: 800, shadow: false });
   playPill('custdone', 'DONE', '', cxp, y + h - 34 * u, 140 * u, 34 * u);
+}
+
+// ================================================================== HOW TO PLAY: the step-by-step tutorial
+// It opens by itself before your first game (SAVE.tutorial false), and any time from HOW TO PLAY on the title screen
+// or HELP in the game. Each step has a small live picture (tutPic) and two or three short sentences.
+const TUT = [
+  { t: 'A SLOT MACHINE AND A MATCH-3 GAME', pic: 'machine', s: ['The machine has 15 reels, each showing one big symbol.', 'On top of the reels sits a match-3 board. Matching on the board is how you change the reels.'] },
+  { t: 'SPIN FOR MOVES', pic: 'spin', s: ['Tap SPIN: all 15 reels spin and the board is dealt fresh.', 'Each reel gives you moves for its symbol (the green +1 and +2 on PAYS). You start with 3 spins.'] },
+  { t: 'SWIPE TO MATCH', pic: 'match', s: ['Swipe a piece into a neighbour to swap them. Line up 3 or more of a kind to clear them.', 'New pieces fall in. Every cascade scores more than the last.'] },
+  { t: 'RE-SPIN A REEL', pic: 'respin', s: ['Clear ' + CFG.respinMeter + ' pieces inside one reel and that reel re-spins on its own.', 'That is how you chase the symbol you need.'] },
+  { t: 'LINES PAY', pic: 'lines', s: ['3, 4 or 5 matching reels in a row from the left, on one of the 10 lines, pay out.', 'Dashed reels are one away from a line. Tap VIEW: REELS to see them clearly.'] },
+  { t: 'LOCK IT OR MAKE IT WILD', pic: 'lockwild', s: ['Match a reel\'s own symbol inside it ' + CFG.lockCharge + ' times and it LOCKS: it stays through the next spin.', 'Match the wild symbol and its whole reel turns WILD.'] },
+  { t: 'SPECIAL PIECES', pic: 'specials', s: ['Match 4 for a POWER piece, an L or T for a CROSS, 5 for a WILD ORB.', 'Swap two specials into each other for a bigger blast, and bonus moves.'] },
+  { t: 'FREE SPINS', pic: 'free', s: ['3 or more scatter reels win free spins. So do ' + CFG.chainFreeAt + '+ cascades in one move, 5 in a row on a line, and two WILD ORBS swapped together.', 'Free spins play by themselves and drop specials on the board.'] },
+  { t: 'THE TREASURE', pic: 'treasure', s: ['Every special you make fills the treasure meter under the SPIN button.', 'When it fills, lightning turns pieces into specials and you get free spins.'] },
+  { t: 'KEEP SPINNING', pic: 'meter', s: ['Match points fill the spin meter under your score. Each time it fills: +1 SPIN.', 'Out of spins and moves? Game over. Unused moves are lost when you spin again.'] },
+  { t: 'UNLOCK MORE', pic: 'unlock', s: ['High scores unlock the next table, new tunes and the pixel art, one unlock each round.', 'Every table also has its own twist, shown before you play it. Good luck!'] },
+];
+function tutOpen(from) { S.tut = { k: 0, from, t0: S.now }; if (from === 'game') { S.overlay = 'tutorial'; S.sel = -1; } else S.screen = 'tutorial'; sfx('pop', 0.5); }
+function tutClose() {
+  const from = S.tut ? S.tut.from : 'title'; S.tut = null; SAVE.tutorial = true; saveNow();
+  if (from === 'game') S.overlay = null;
+  else if (from === 'intro') startCount();
+  else S.screen = 'title';
+}
+/** Wraps a sentence into lines no wider than maxW at this size and weight. */
+function wrapLines(str, size, maxW, opts = {}) {
+  ctx.font = fontOf(size, opts); const out = []; let line = '';
+  for (const w of str.split(' ')) { const t2 = line ? line + ' ' + w : w; if (ctx.measureText(t2).width > maxW && line) { out.push(line); line = w; } else line = t2; }
+  if (line) out.push(line); return out;
+}
+function drawTutorial() {
+  const u = L.u, T = S.tut; if (!T) return;
+  const step = TUT[T.k], x0 = L.W / 2 - 172 * u, w = 344 * u, y0 = Y(70), h = 640 * u, cxm = L.W / 2;
+  ctx.fillStyle = 'rgba(4,2,14,0.82)'; ctx.fillRect(0, 0, L.W, L.H);
+  panel(ctx, x0, y0, w, h, 18 * u, ['#1e2a66', '#0a0f2c']);
+  stTag(ctx, 'HOW TO PLAY · ' + (T.k + 1) + ' / ' + TUT.length, cxm, y0 + 4 * u, 9 * u, { align: 'center', ang: -0.04, bg: UI_WHITE, color: UI_INK });
+  fitText(ctx, step.t, cxm, y0 + 38 * u, 17 * u, w - 36 * u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, strokeW: 3.5 * u });
+  // the picture
+  const px = x0 + 22 * u, py = y0 + 62 * u, pw = w - 44 * u, ph = 250 * u;
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'; stSlant(ctx, px, py, pw, ph, 6 * u); ctx.fill();
+  ctx.save(); stSlant(ctx, px, py, pw, ph, 6 * u); ctx.clip(); tutPic(step.pic, px, py, pw, ph, S.now - T.t0); ctx.restore();
+  // the words
+  let ty = py + ph + 26 * u;
+  step.s.forEach((sen, j) => {
+    for (const ln of wrapLines(sen, 12 * u, w - 50 * u, { weight: j ? 600 : 800 })) { text(ctx, ln, cxm, ty, 12 * u, { weight: j ? 600 : 800, fill: j ? '#e8dcc0' : UI_WHITE }); ty += 17 * u; }
+    ty += 9 * u;
+  });
+  // the dots and buttons
+  const dy = y0 + h - 82 * u;
+  TUT.forEach((_, j) => { ctx.beginPath(); ctx.arc(cxm + (j - (TUT.length - 1) / 2) * 13 * u, dy, (j === T.k ? 4.5 : 3) * u, 0, TAU); ctx.fillStyle = j === T.k ? THEME.main : 'rgba(255,255,255,0.35)'; ctx.fill(); });
+  const last = T.k === TUT.length - 1, by = y0 + h - 46 * u;
+  if (T.k > 0) button('tut:back', '‹ BACK', x0 + 18 * u, by - 15 * u, 78 * u, 30 * u);
+  playPill('tut:next', last ? (T.from === 'intro' ? "LET'S PLAY" : 'DONE') : 'NEXT ›', '', x0 + w - 96 * u, by, 150 * u, 40 * u);
+  if (!last) button('tut:skip', 'SKIP ›', x0 + w - 66 * u, y0 - 34 * u, 60 * u, 24 * u, false);
+}
+/** The little live pictures, drawn in the box (x, y, w, h); a is the time since the step opened. */
+function tutPic(kind, x, y, w, h, a) {
+  const u = L.u, cxm = x + w / 2, cym = y + h / 2, t = S.now, rs = 46 * u; // a reel tile's size
+  const reelTile = (sym, rx, ry, n = rs, alpha = 1) => { ctx.globalAlpha = alpha; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(rx - n / 2, ry - n * 0.75, n, n * 1.5); ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = u; ctx.strokeRect(rx - n / 2, ry - n * 0.75, n, n * 1.5); ctx.drawImage(SPR.reel[sym], rx - n * 0.45, ry - n * 0.45, n * 0.9, n * 0.9); ctx.globalAlpha = 1; };
+  const piece = (sym, px, py, n, sp = 0) => { const save = L.cs; L.cs = n; drawPiece({ s: sym, sp, id: sym }, px, py, 1, 1); L.cs = save; };
+  const grid5 = (syms, ry0, hl) => syms.forEach((sym, k) => { const col = k % 5, row = (k / 5) | 0; reelTile(sym, cxm + (col - 2) * 54 * u, ry0 + row * 76 * u, rs, hl && !hl.includes(k) ? 0.35 : 1); });
+  if (kind === 'machine') {
+    // the reels on the left, the same reels with the match-3 board on top on the right
+    const half = (ox, board) => { for (let k = 0; k < 15; k++) { const c = k % 5, r = (k / 5) | 0, sym = [0, 2, 5, 1, 3, 4, 7, 0, 6, 2, 1, 3, 8, 4, 0][k], n = 26 * u, rx = ox + (c - 2) * 28 * u, ry = y + 70 * u + r * 42 * u;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(rx - n / 2, ry - n * 0.75, n, n * 1.5); ctx.globalAlpha = board ? 0.35 : 1; ctx.drawImage(SPR.reel[sym], rx - n * 0.45, ry - n * 0.45, n * 0.9, n * 0.9); ctx.globalAlpha = 1;
+      if (board) for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) piece((k * 3 + i * 5 + j * 2) % 7, rx - n / 4 + i * n / 2, ry - n / 2 + j * n / 2, n * 0.46); } };
+    half(cxm - 78 * u, false); half(cxm + 78 * u, true);
+    text(ctx, 'THE 15 REELS', cxm - 78 * u, y + h - 34 * u, 10 * u, { weight: 900, fill: '#ffe27a' });
+    text(ctx, '+ THE BOARD ON TOP', cxm + 78 * u, y + h - 34 * u, 10 * u, { weight: 900, fill: '#ffe27a' });
+  } else if (kind === 'spin') {
+    const spinning = (a % 3) >= 1.8;
+    for (let c = 0; c < 5; c++) { const sym = spinning ? STRIP[(Math.floor(t * 9) + c * 3) % STRIP.length] : [5, 7, 2, 6, 0][c]; reelTile(sym, cxm + (c - 2) * 54 * u, cym - 30 * u); if (!spinning && CFG.reelMoves[sym]) stTag(ctx, '+' + CFG.reelMoves[sym], cxm + (c - 2) * 54 * u, cym - 72 * u, 9 * u, { align: 'center', bg: '#2ad16a', color: UI_INK }); }
+    ctx.save(); ctx.translate(cxm, cym + 72 * u); const k = 1 + 0.04 * Math.sin(t * 5); ctx.scale(k, k);
+    candy(ctx, -70 * u, -20 * u, 140 * u, 40 * u, 20 * u, CANDY.green, false);
+    text(ctx, 'SPIN', 0, -1 * u, 22 * u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, strokeW: 3.5 * u }); ctx.restore();
+  } else if (kind === 'match') {
+    const n = 40 * u, ph2 = (a % 3) / 3, swap = clamp((ph2 - 0.25) / 0.2, 0, 1), gone = ph2 > 0.6;
+    const row = [2, 2, 4, 2, 5], x1 = cxm - 2 * 48 * u;
+    row.forEach((sym, k) => {
+      let px = x1 + k * 48 * u, sy = sym;
+      if (k === 2) px += swap * 48 * u; if (k === 3) px -= swap * 48 * u;
+      const match = gone && (k === 0 || k === 1 || k === 3);
+      if (match) { const f = clamp((ph2 - 0.6) / 0.15, 0, 1); ctx.globalAlpha = 1 - f; piece(sy, px, cym - 20 * u, n * (1 + 0.4 * f)); ctx.globalAlpha = 1; }
+      else piece(sy, px, cym - 20 * u, n);
+    });
+    if (ph2 < 0.45) { ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 3 * u; const ax = x1 + 3 * 48 * u; ctx.beginPath(); ctx.moveTo(ax, cym + 20 * u); ctx.lineTo(ax - 48 * u, cym + 20 * u); ctx.stroke(); ctx.beginPath(); ctx.moveTo(ax - 48 * u, cym + 20 * u); ctx.lineTo(ax - 40 * u, cym + 14 * u); ctx.lineTo(ax - 40 * u, cym + 26 * u); ctx.fillStyle = '#ffe27a'; ctx.fill(); }
+    if (gone) text(ctx, 'MATCH 3!', cxm, cym + 50 * u, 14 * u, { weight: 900, fill: '#ffe27a', stroke: UI_INK, strokeW: 3 * u });
+  } else if (kind === 'respin') {
+    const n = CFG.respinMeter, f = Math.floor((a * 2.2) % (n + 3)), full = f >= n;
+    reelTile(full ? 7 : 1, cxm, cym - 14 * u, 80 * u);
+    for (let j = 0; j < n; j++) { ctx.fillStyle = j < Math.min(f, n) ? THEME.main : UI_INK; ctx.fillRect(cxm - n * 9 * u / 2 + j * 9 * u, cym + 52 * u, 7 * u, 8 * u); }
+    if (full) text(ctx, 'RE-SPIN!', cxm, cym - 86 * u, 16 * u, { weight: 900, fill: '#ffe27a', stroke: UI_INK, strokeW: 3 * u });
+  } else if (kind === 'lines') {
+    const syms = [3, 1, 0, 5, 2, 4, 3, 3, 6, 1, 0, 2, 7, 3, 5], ry0 = y + 50 * u;
+    grid5(syms, ry0);
+    const L5 = CFG.lines[0], pts = [[0, 1], [1, 1], [2, 1]].map(([c, r]) => [cxm + (c - 2) * 54 * u, ry0 + r * 76 * u]);
+    ctx.strokeStyle = LINE_COLS[0]; ctx.lineWidth = 4 * u; ctx.beginPath(); pts.forEach(([px, py], j) => j ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.stroke();
+    const p = 0.5 + 0.5 * Math.sin(t * 4); ctx.lineWidth = 2.5 * u; ctx.strokeStyle = `rgba(255,236,150,${0.4 + 0.5 * p})`; ctx.setLineDash([4 * u, 3 * u]);
+    ctx.strokeRect(cxm + 54 * u * 1 - rs / 2, ry0 + 76 * u - rs * 0.75, rs, rs * 1.5); ctx.setLineDash([]);
+    stTag(ctx, '3 IN A ROW!', cxm - 54 * u, ry0 + 76 * u + 42 * u, 9 * u, { align: 'center', bg: '#ffe27a', color: UI_INK });
+    void L5;
+  } else if (kind === 'lockwild') {
+    reelTile(4, cxm - 62 * u, cym, 70 * u); padlock(cxm - 62 * u, cym - 70 * u, 14 * u);
+    stTag(ctx, 'LOCKED', cxm - 62 * u, cym + 70 * u, 9 * u, { align: 'center', bg: '#ffd34a', color: UI_INK });
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 + 0.15 * Math.sin(t * 5); ctx.drawImage(SPR.aura, cxm + 62 * u - 60 * u, cym - 60 * u, 120 * u, 120 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    reelTile(WILD, cxm + 62 * u, cym, 70 * u);
+    stTag(ctx, 'WILD REEL', cxm + 62 * u, cym + 70 * u, 9 * u, { align: 'center', bg: '#ffb84a', color: UI_INK });
+  } else if (kind === 'specials') {
+    const n = 52 * u;
+    [[POWER, 'POWER', 'MATCH 4'], [CROSS, 'CROSS', 'L OR T'], [ORB, 'WILD ORB', 'MATCH 5']].forEach(([sp, nm, how], k) => {
+      const px = cxm + (k - 1) * 100 * u; piece(3, px, cym - 20 * u, n, sp);
+      text(ctx, nm, px, cym + 30 * u, 11 * u, { weight: 900, fill: '#ffe27a' }); text(ctx, how, px, cym + 47 * u, 9 * u, { weight: 700, fill: '#e8dcc0' });
+    });
+  } else if (kind === 'free') {
+    for (let c = 0; c < 3; c++) { const k = 1 + 0.06 * Math.sin(t * 6 + c); reelTile(SCATTER, cxm + (c - 1) * 70 * u, cym - 30 * u, 54 * u * k); }
+    const label = ['3+ SCATTERS', CFG.chainFreeAt + '+ CASCADES', '5 IN A ROW', 'ORB + ORB'][Math.floor(a / 1.4) % 4];
+    stTag(ctx, label + ' = FREE SPINS', cxm, cym + 62 * u, 11 * u, { align: 'center', bg: '#ff6ac8', color: UI_WHITE });
+  } else if (kind === 'treasure') {
+    const f = (a * 0.35) % 1.3, fill = Math.min(1, f);
+    const bw = w - 60 * u, bx = cxm - bw / 2, byy = cym + 20 * u;
+    ctx.drawImage(hugeSprite(WILD), cxm - 45 * u, cym - 95 * u, 90 * u, 90 * u);
+    stSlant(ctx, bx, byy, bw, 18 * u, 4 * u); ctx.fillStyle = UI_INK; ctx.fill();
+    stSlant(ctx, bx + 2 * u, byy + 2 * u, (bw - 4 * u) * fill, 14 * u, 3 * u); ctx.fillStyle = THEME.main; ctx.fill();
+    text(ctx, THEME.jackpot || 'THE TREASURE', cxm, byy + 40 * u, 11 * u, { weight: 900, fill: '#ffe27a' });
+    if (f >= 1) text(ctx, 'SPECIALS + FREE SPINS!', cxm, byy + 60 * u, 12 * u, { weight: 900, fill: UI_WHITE, stroke: UI_INK, strokeW: 3 * u });
+  } else if (kind === 'meter') {
+    const f = (a * 0.4) % 1.25, fill = Math.min(1, f), bw = w - 60 * u, bx = cxm - bw / 2, byy = cym;
+    text(ctx, 'SPIN METER', cxm, byy - 22 * u, 11 * u, { weight: 900, fill: '#e8dcc0' });
+    stSlant(ctx, bx, byy, bw, 18 * u, 4 * u); ctx.fillStyle = UI_INK; ctx.fill();
+    stSlant(ctx, bx + 2 * u, byy + 2 * u, (bw - 4 * u) * fill, 14 * u, 3 * u); ctx.fillStyle = '#2ad16a'; ctx.fill();
+    if (f >= 1) text(ctx, '+1 SPIN', cxm, byy + 48 * u, 22 * u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, strokeW: 3.5 * u });
+  } else if (kind === 'unlock') {
+    const ids = ['egypt', 'olympus', 'asgard'];
+    ids.forEach((id, k) => { const spr = themeSprites(id), n = 64 * u, px = cxm + (k - 1) * 96 * u; ctx.globalAlpha = k === 0 ? 1 : 0.85; ctx.drawImage(k === 0 ? spr.huge : silhouette(spr.huge), px - n / 2, cym - 40 * u - n / 2, n, n); ctx.globalAlpha = 1; if (k) padlock(px, cym - 40 * u, 12 * u); });
+    stTag(ctx, 'NEW TABLE', cxm - 96 * u, cym + 30 * u, 9 * u, { align: 'center', bg: '#ff8ae0', color: UI_INK });
+    stTag(ctx, 'NEW TUNES', cxm, cym + 30 * u, 9 * u, { align: 'center', bg: '#ffe27a', color: UI_INK });
+    stTag(ctx, 'PIXEL ART', cxm + 96 * u, cym + 30 * u, 9 * u, { align: 'center', bg: '#8affc0', color: UI_INK });
+    text(ctx, 'ONE UNLOCK EACH ROUND', cxm, cym + 70 * u, 12 * u, { weight: 900, fill: UI_WHITE, stroke: UI_INK, strokeW: 3 * u });
+  }
 }
 // ================================================================== the secret table rises (Atlantis)
 // The first time the table screen shows Atlantis, the sea floods the screen and the lost city rises.
@@ -3956,13 +4103,19 @@ function afterSettle(r) {
   else if (r && r.ok && g.movesLeft <= 3) sfx('tick', 0.5, 0.7);
 }
 function showGameOver() {
-  const g = S.game, { prevBest, newBest } = recordBest();
-  const unlocked = newlyUnlocked(THEME.id, prevBest, g.score, SAVE.bests);
-  S.overInfo = { score: g.score, best: Math.max(prevBest, g.score), prevBest, newBest, biggest: g.biggestWin, moves: g.moves, spins: g.spins, specials: g.specialsMade, chain: g.bestChain, unlocked };
+  const g = S.game, rec = recordBest(), { prevBest, newBest } = rec;
+  // one unlock per round, the next table first (game.js: nextUnlock); worked out once per game
+  if (!('unlock' in rec)) { rec.unlock = nextUnlock(THEME.id, SAVE, custItems); grantUnlock(SAVE, rec.unlock); saveNow(); }
+  const nu = rec.unlock, unlocked = nu && nu.kind === 'table' ? [nu.id] : [], extra = nu && nu.kind === 'cust' ? nu : null;
+  S.overInfo = { score: g.score, best: Math.max(prevBest, g.score), prevBest, newBest, biggest: g.biggestWin, moves: g.moves, spins: g.spins, specials: g.specialsMade, chain: g.bestChain, unlocked, extra };
   S.overlay = 'over'; S.overT0 = S.now; S.sel = -1;
   saveGame();
   sfx('win', 0.6);
   if (newBest) later(1.6, () => { if (S.overlay !== 'over') return; sfx('bigwin', 0.8); buzz([50, 40, 50, 40, 200]); coinShower(140); S.hype = S.now + 3; S.shake = 8 * L.u; });
+  if (extra) later(UNLOCK_AT, () => { // a new tune or the pixel art: a smaller fanfare
+    if (S.overlay !== 'over') return;
+    sfx('special', 0.8); later(0.3, () => sfx('bell', 0.7)); buzz([40, 30, 40, 30, 120]); coinShower(90); S.hype = S.now + 2;
+  });
   if (unlocked.length) later(UNLOCK_AT, () => { // a whole new table opens: the biggest fanfare there is
     if (S.overlay !== 'over') return;
     sfx('jackpot', 0.9); later(0.5, () => sfx('bigwin', 0.8)); buzz([80, 40, 80, 40, 80, 40, 300]); MUSIC.duck(3);
@@ -3971,9 +4124,36 @@ function showGameOver() {
   });
 }
 const UNLOCK_AT = 2.4;
+/** NEW UNLOCK: a table's new tune or its pixel art, over the game over panel. Tap it to open that table's CUSTOMIZE. */
+function drawExtraUnlock(t, ex) {
+  const a = t - UNLOCK_AT; if (a < 0) return;
+  const u = L.u, T = THEMES[ex.table], cxm = L.W / 2, y = Y(14), h = 112 * u, w = 320 * u, x = cxm - w / 2;
+  const k = a < 0.35 ? easeBack(a / 0.35) : 1 + 0.015 * Math.sin(S.now * 5);
+  ctx.save(); ctx.translate(cxm, y + h / 2); ctx.scale(k, k); ctx.translate(-cxm, -y - h / 2);
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.4 + 0.15 * Math.sin(S.now * 6);
+  ctx.drawImage(SPR.aura, x - 24 * u, y - 24 * u, w + 48 * u, h + 48 * u); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  panel(ctx, x, y, w, h, 20 * u, [T.card[0], T.card[2]], '#ffe27a');
+  const isTune = ex.what !== 'pixel', k2 = isTune ? +ex.what.slice(4) - 1 : 0;
+  const title = isTune ? MUSIC.name(tuneId(ex.table, k2)) : 'PIXEL ART', sub = isTune ? 'A NEW TUNE FOR ' + T.table : 'A NEW LOOK FOR ' + T.table;
+  const ix = x + 52 * u, iy = y + h / 2, n = 70 * u * (1 + 0.05 * Math.sin(S.now * 4));
+  if (isTune) { // a music note, drawn (not every font has the ♪ sign)
+    ctx.fillStyle = '#ffe27a'; ctx.strokeStyle = UI_INK; ctx.lineWidth = 2 * u;
+    ctx.beginPath(); ctx.ellipse(ix - 8 * u, iy + 16 * u, 11 * u, 8 * u, -0.4, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillRect(ix + 1 * u, iy - 26 * u, 4 * u, 42 * u); ctx.strokeRect(ix + 1 * u, iy - 26 * u, 4 * u, 42 * u);
+    ctx.beginPath(); ctx.moveTo(ix + 5 * u, iy - 26 * u); ctx.quadraticCurveTo(ix + 22 * u, iy - 16 * u, ix + 16 * u, iy - 2 * u); ctx.quadraticCurveTo(ix + 16 * u, iy - 14 * u, ix + 5 * u, iy - 16 * u); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  else { const im = SYM_IMG.pixel[ex.table] && SYM_IMG.pixel[ex.table][WILD]; if (im && im.complete && im.naturalWidth) ctx.drawImage(im, ix - n / 2, iy - n / 2, n, n); }
+  const tcx = x + 196 * u;
+  text(ctx, '★ NEW UNLOCK! ★', tcx, y + 22 * u, 11 * u, { weight: 900, fill: '#ffe27a', stroke: '#2a1a00', strokeW: 3 * u });
+  fitText(ctx, title, tcx, y + 50 * u, 19 * u, 210 * u, { font: F_TITLE, fill: goldGrad(ctx, y + 38 * u, y + 62 * u), stroke: '#1a0a00', strokeW: 4 * u });
+  fitText(ctx, sub, tcx, y + 72 * u, 7.5 * u, 210 * u, { weight: 900, fill: '#e8c87a' });
+  text(ctx, 'TAP TO PICK IT IN CUSTOMIZE ›', tcx, y + 93 * u, 9 * u, { weight: 900, fill: '#ffffff', stroke: '#1a0a00', strokeW: 2.5 * u });
+  ctx.restore();
+  S.buttons.push({ id: 'gocust:' + ex.table, r: [x, y, w, h] });
+}
 /** NEW TABLE UNLOCKED: a banner over the game over panel with the new table's wild symbol. Tap it to go to the tables. */
 function drawUnlock(t) {
-  const o = S.overInfo; if (!o.unlocked || !o.unlocked.length) return;
+  const o = S.overInfo; if (o.extra) return drawExtraUnlock(t, o.extra);
+  if (!o.unlocked || !o.unlocked.length) return;
   const a = t - UNLOCK_AT; if (a < 0) return;
   const u = L.u, id = o.unlocked[0], T = THEMES[id], spr = themeSprites(id), cxm = L.W / 2, y = Y(14), h = 128 * u, w = 320 * u, x = cxm - w / 2;
   const k = a < 0.35 ? easeBack(a / 0.35) : 1 + 0.02 * Math.sin(S.now * 5);
@@ -4067,7 +4247,7 @@ function pressButton(id) {
   if (id === 'play') { S.screen = 'tables'; sfx('special', 0.5); buzz(15); }
   else if (id === 'rise') finishRise();
   else if (id.startsWith('cust:')) {
-    const tid = id.slice(5); if (!tableUnlocked(tid, SAVE.bests)) return;
+    const tid = id.slice(5); if (!tableOpen(tid)) return;
     S.cust = tid; S.custView = tuneIndex(tid); SAVE.custSeen = SAVE.custSeen || {}; SAVE.custSeen[tid] = custCount(tid); saveNow();
     MUSIC.setTheme(tuneFor(tid)); sfx('pop', 0.5); buzz(15);
   }
@@ -4085,16 +4265,22 @@ function pressButton(id) {
     saveNow(); MUSIC.setTheme(tuneId(tid, k)); sfx('pop', 0.4);
   }
   else if (id === 'custdone') { S.cust = null; MUSIC.setTheme(tuneFor(THEME.id)); sfx('pop', 0.5); }
-  else if (id === 'introgo') { sfx('lever', 0.5); buzz(25); startCount(); }
+  else if (id === 'introgo') { sfx('lever', 0.5); buzz(25); if (!SAVE.tutorial) tutOpen('intro'); else startCount(); } // the first game: HOW TO PLAY first
+  else if (id === 'howto') tutOpen('title');
+  else if (id === 'help') { if (!busy()) tutOpen('game'); }
+  else if (id === 'tut:next') { if (S.tut.k < TUT.length - 1) { S.tut.k++; S.tut.t0 = S.now; sfx('pop', 0.4, 1.1); } else tutClose(); }
+  else if (id === 'tut:back') { if (S.tut.k > 0) { S.tut.k--; S.tut.t0 = S.now; sfx('pop', 0.4, 0.9); } }
+  else if (id === 'tut:skip') tutClose();
   else if (id === 'back') { S.screen = S.screen === 'intro' ? 'tables' : 'title'; sfx('pop', 0.5); }
   else if (id.startsWith('table:')) {
     const tid = id.slice(6);
-    if (!tableUnlocked(tid, SAVE.bests)) { S.lockShake = { id: tid, t0: S.now }; sfx('bad', 0.5); buzz([30, 30, 30]); return; }
+    if (!tableOpen(tid)) { S.lockShake = { id: tid, t0: S.now }; sfx('bad', 0.5); buzz([30, 30, 30]); return; }
     SAVE.seen[tid] = true; setTheme(tid);
     if (S.game.over) newGame();
     if (S.game.spins === 0) showIntro(); // a new game: explain the table first
     else { sfx('lever', 0.5); buzz(25); startCount(); }
   }
+  else if (id.startsWith('gocust:')) { pressButton('tables'); pressButton('cust:' + id.slice(7)); }
   else if (id === 'tables') { if (S.overlay === 'over' || !busy()) { if (!S.game.over) saveGame(); S.overlay = null; S.confirm = null; S.screen = 'tables'; sfx('pop', 0.5); } }
   else if (id === 'spin') doSpin();
   else if (id.startsWith('god:')) { if (S.overlay === 'favour') { S.overlay = null; S.lastGod = id.slice(4); sfx('lever', 0.5); doSpin(true, id.slice(4)); } }
@@ -4129,7 +4315,7 @@ function frame(ts) {
   draw();
   requestAnimationFrame(frame);
 }
-THEME = THEMES[THEMES[SAVE.table] && tableUnlocked(SAVE.table, SAVE.bests) ? SAVE.table : 'egypt'];
+THEME = THEMES[THEMES[SAVE.table] && tableOpen(SAVE.table) ? SAVE.table : 'egypt'];
 MUSIC.setTheme(tuneFor(THEME.id));
 loadGame();
 S.screen = 'title';

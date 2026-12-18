@@ -1125,13 +1125,42 @@ function newlyUnlocked(id, oldBest, score, bests = null) {
   }
   return out;
 }
+// ONE UNLOCK PER ROUND: scores EARN unlocks (tables above, a table's tunes and pixel art in art.js: CUSTOM_GOALS), but
+// a finished round OPENS at most one of them, the next table first. What's earned and not open yet comes one round
+// at a time after. Open tables are kept in SAVE.opened, a table's open extras in SAVE.got[table].
+/** Is a table open to play? (Temple of Ra always is; the test switch opens them all.) */
+function tableOpen(id, save = SAVE, testAll = TEST_ALL_TABLES) { return testAll || id === TABLE_IDS[0] || (save.opened || []).includes(id); }
+/**
+ * The one unlock a round that just ended on `table` opens, or null: { kind: 'table', id } or { kind: 'cust', table, what }.
+ * Earned tables first (the one after this table, then any other, the secret one last), then this table's extras and
+ * then other tables' (each in the order of its goal). custItems(table) lists a table's extras: [{ what, score }].
+ */
+function nextUnlock(table, save, custItems = () => []) {
+  const opened = save.opened || [], bests = save.bests || {};
+  const rank = t => UNLOCKS[t] && UNLOCKS[t].after === table ? 0 : t === SECRET_TABLE ? 2 : 1;
+  const due = TABLE_IDS.filter(t => !tableOpen(t, save, false) && tableUnlocked(t, bests, false)).sort((a, b) => rank(a) - rank(b));
+  if (due.length) return { kind: 'table', id: due[0] };
+  for (const t of [table, ...TABLE_IDS.filter(x => x !== table)]) {
+    if (!tableOpen(t, save, false)) continue;
+    const got = (save.got || {})[t] || [];
+    for (const c of custItems(t).slice().sort((a, b) => a.score - b.score)) if (!got.includes(c.what) && (bests[t] || 0) >= c.score) return { kind: 'cust', table: t, what: c.what };
+  }
+  return null;
+}
+function grantUnlock(save, u) {
+  if (!u) return;
+  if (u.kind === 'table') { save.opened = save.opened || []; if (!save.opened.includes(u.id)) save.opened.push(u.id); }
+  else { save.got = save.got || {}; const g = save.got[u.table] = save.got[u.table] || []; if (!g.includes(u.what)) g.push(u.what); }
+}
 
-const SAVE_DEFAULT = () => ({ sound: true, music: true, vibe: true, bests: {}, biggest: {}, game: {}, table: 'egypt', seen: { egypt: true }, style: {}, tune: {}, custSeen: {} });
+const SAVE_DEFAULT = () => ({ sound: true, music: true, vibe: true, bests: {}, biggest: {}, game: {}, table: 'egypt', seen: { egypt: true }, style: {}, tune: {}, custSeen: {}, opened: [], got: {}, tutorial: false });
 const SAVE = (() => {
   let d = {};
   try { d = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(CFG.saveKey)) || '{}') || {}; } catch (e) { d = {}; }
   const s = Object.assign(SAVE_DEFAULT(), d);
   if (s.best) { s.bests.egypt = Math.max(s.bests.egypt || 0, s.best); delete s.best; } // older saves had one best
+  if (!Array.isArray(d.opened)) s.opened = TABLE_IDS.filter(t => tableUnlocked(t, s.bests, false)); // older saves: keep the tables already won
+  if (!('tutorial' in d) && Object.keys(s.bests).length) s.tutorial = true; // older saves have played already: no tutorial pop-up
   return s;
 })();
 function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE)); } catch (e) { /* private mode or Node */ } }
@@ -1139,5 +1168,5 @@ function saveNow() { try { localStorage.setItem(CFG.saveKey, JSON.stringify(SAVE
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { CFG, W, H, N, REEL_W, REEL_H, REELS_X, REELS_Y, NREELS, REEL_CELLS, NREG, NSYM, WILD, SCATTER, GRIPPED, SP_NONE, POWER, ORB, CROSS, SP_NAMES,
     cx, cy, at, reelOf, adjacent, around, mulberry32, pickWeighted, fits, Board, Game, SAVE, saveNow,
-    TABLE_IDS, MAIN_TABLES, SECRET_TABLE, SECRET_SCORE, UNLOCKS, TEST_ALL_TABLES, tableUnlocked, newlyUnlocked };
+    TABLE_IDS, MAIN_TABLES, SECRET_TABLE, SECRET_SCORE, UNLOCKS, TEST_ALL_TABLES, tableUnlocked, newlyUnlocked, tableOpen, nextUnlock, grantUnlock };
 }

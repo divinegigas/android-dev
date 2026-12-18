@@ -53,7 +53,9 @@ synthesized in code.
 16. Done: Arlo's playtest tweaks. Asgard 3D art; the pixel raven's border and the Egypt pixel symbols' white edges
     fixed; three more ways to win free spins; a BOARD / REELS view switch; louder lightning, fire and bubble sounds.
     See "Playtest tweaks" below.
-17. Next: whatever the playtest asks for.
+17. Done: a step-by-step HOW TO PLAY tutorial and one unlock per round (the next table first). Release build with
+    the test switch off. See "How to play and unlocks" below.
+18. Next: whatever the playtest asks for.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -415,6 +417,20 @@ something new has unlocked there):
   strike with real lightning, the sun and the dragon roar with fire, the Kraken bubbles.
 - **Art:** the white offset edge around the Egypt pixel symbols is cut away; the pixel raven has a moonlit rim and a
   dark outline; Asgard's 3D symbols are in `www/sprites3d/asgard/`.
+
+## How to play and unlocks (step 17)
+- **Tutorial:** `TUT` in `art.js` is 11 steps, each a title, a small live picture (`tutPic`) and two short sentences:
+  the machine, SPIN for moves, swipe to match, re-spin a reel, lines pay, lock and wild, specials, free spins, the
+  treasure, keep spinning, unlock more. It opens by itself before the first game (`SAVE.tutorial` false; saves
+  that already have scores skip it), from HOW TO PLAY on the title screen, and from HELP in the game.
+- **One unlock per round:** scores still EARN unlocks (tables: `UNLOCKS` in `game.js`; a table's second and third
+  tunes and its pixel art: `CUSTOM_GOALS` in `art.js`), but each finished round OPENS only one, worked out by
+  `nextUnlock` in `game.js`: an earned table first (the one after the table you just played, then any other, Atlantis
+  last), then that table's extras, then other tables' extras, each in the order of its goal. The rest come one round
+  at a time after. Open tables are kept in `SAVE.opened`, a table's open extras in `SAVE.got[table]`; older saves keep
+  every table they had already won. A table that is earned but not yet open says OPENS AFTER YOUR NEXT ROUND. The game
+  over screen shows the unlock: NEW TABLE UNLOCKED, or NEW UNLOCK with the tune's name or PIXEL ART (tap it to open
+  that table's CUSTOMIZE).
 
 ## Design notes
 - The slot layer lives in `Game` (`game.js`): after every clear, `Board.swap` calls `Game.afterClear`, which updates
