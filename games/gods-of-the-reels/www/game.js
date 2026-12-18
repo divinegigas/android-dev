@@ -1101,7 +1101,7 @@ function newlyUnlocked(id, oldBest, score, bests = null) {
   return out;
 }
 
-const SAVE_DEFAULT = () => ({ sound: true, music: true, vibe: true, bests: {}, biggest: {}, game: {}, table: 'egypt', seen: { egypt: true }, style: {}, tune: {} });
+const SAVE_DEFAULT = () => ({ sound: true, music: true, vibe: true, bests: {}, biggest: {}, game: {}, table: 'egypt', seen: { egypt: true }, style: {}, tune: {}, custSeen: {} });
 const SAVE = (() => {
   let d = {};
   try { d = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(CFG.saveKey)) || '{}') || {}; } catch (e) { d = {}; }

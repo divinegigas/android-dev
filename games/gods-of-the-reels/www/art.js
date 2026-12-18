@@ -1140,13 +1140,23 @@ const ART = { egypt: SYMBOL_ART, olympus: OLYMPUS_ART, asgard: ASGARD_ART, china
 // the game always has a symbol to show. SYM_IMG[style][table][symbol].
 const ART_3D = ['egypt', 'olympus', 'china', 'japan', 'atlantis'];
 const SYM_IMG = { pixel: {}, '3d': {} };
-/** The art style picked for a table on its customize panel: 'pixel' (the default) or '3d' (only where there's 3D art). */
-function artStyle(id) { return SAVE.style && SAVE.style[id] === '3d' && ART_3D.includes(id) ? '3d' : 'pixel'; }
-/** The tune picked for a table (its own unless another was chosen; the secret tune only once Atlantis is open). */
-function tuneFor(id) {
-  const t = SAVE.tune && SAVE.tune[id];
-  return t && THEMES[t] && (t !== SECRET_TABLE || tableUnlocked(t, SAVE.bests)) ? t : id;
+/** What unlocks on each table's customize panel, by the best score on that table. Change the numbers here.
+ *  Every table starts on its 3D art (pixel art where it has no 3D yet) and its first tune. */
+const CUSTOM_GOALS = { tune2: 10000, pixel: 20000, tune3: 30000 };
+const custOpen = (id, what) => TEST_ALL_TABLES || (SAVE.bests[id] || 0) >= CUSTOM_GOALS[what];
+const tuneOpen = (id, k) => k === 0 || custOpen(id, 'tune' + (k + 1));
+const pixelOpen = id => !ART_3D.includes(id) || custOpen(id, 'pixel');
+/** How many of a table's unlocks are open (shown as NEW on its card until its panel is opened). */
+const custCount = id => (tuneOpen(id, 1) ? 1 : 0) + (tuneOpen(id, 2) ? 1 : 0) + (ART_3D.includes(id) && pixelOpen(id) ? 1 : 0);
+/** The art style a table shows: '3d', or 'pixel' once unlocked and picked (or where there's no 3D art yet). */
+function artStyle(id) {
+  if (!ART_3D.includes(id)) return 'pixel';
+  return SAVE.style && SAVE.style[id] === 'pixel' && pixelOpen(id) ? 'pixel' : '3d';
 }
+/** Each table has three tunes: 0 is its first, 1 and 2 unlock. SAVE.tune[table] is the one picked. */
+function tuneIndex(id) { const k = SAVE.tune && SAVE.tune[id]; return Number.isInteger(k) && k > 0 && k < 3 && tuneOpen(id, k) ? k : 0; }
+const tuneId = (id, k) => k ? id + (k + 1) : id;
+const tuneFor = id => tuneId(id, tuneIndex(id));
 /** Redraws every symbol and background cache, after the art style changes. */
 function redrawArt() {
   for (const k in HUGE) delete HUGE[k]; for (const k in TSPR) delete TSPR[k];
@@ -3282,7 +3292,10 @@ function drawTableCard(id, i, y, h) {
     ctx.restore();
   }
   ctx.restore();
-  if (open) button('cust:' + id, 'CUSTOMIZE', x + w - 80 * u, y + h - 31 * u, 68 * u, 22 * u);
+  if (open) {
+    button('cust:' + id, 'CUSTOMIZE', x + w - 80 * u, y + h - 31 * u, 68 * u, 22 * u);
+    if (custCount(id) > ((SAVE.custSeen || {})[id] || 0)) stTag(ctx, 'NEW!', x + w - 16 * u, y + h - 33 * u, 7 * u, { align: 'center', ang: -0.12, bg: UI_WHITE, color: UI_INK });
+  }
   S.buttons.push({ id: bid, r: [x, y, w, h] });
   if (open) playPill(bid, tableSaved(id) ? 'CONTINUE' : 'PLAY', '', tcx - 26 * u, y + h - 19 * u, 104 * u, 26 * u);
 }
@@ -3374,8 +3387,6 @@ function drawTablesScreen() {
   else if (S.cust) drawCustomize(S.cust);
 }
 // ================================================================== customize a table (art style and music)
-/** The tunes a table can play: every table's own, the secret one only once it is open. */
-function tuneList() { return TABLE_ORDER.filter(t => t !== SECRET_TABLE || tableUnlocked(t, SAVE.bests)); }
 function drawCustomize(id) {
   const u = L.u, t = S.now, T = THEMES[id], x = 20 * u, w = L.W - 40 * u, y = Y(132), h = 452 * u, sk = 10 * u;
   S.buttons.length = 0; // while the panel is open, only its own buttons answer
@@ -3388,10 +3399,10 @@ function drawCustomize(id) {
   fitText(ctx, T.table, cxp, y + 24 * u, 22 * u, w - 30 * u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, shade: UI_INK, strokeW: 4 * u });
   text(ctx, 'CUSTOMIZE THIS TABLE', cxp, y + 45 * u, 8 * u, { fill: T.on, shadow: false, spacing: 1 * u });
   // art style
-  const style = artStyle(id), has3d = ART_3D.includes(id), bw = (w - 44 * u) / 2;
+  const style = artStyle(id), has3d = ART_3D.includes(id), pxOpen = pixelOpen(id), bw = (w - 44 * u) / 2, fmt = n => n.toLocaleString('en-US');
   stTag(ctx, 'ART STYLE', x + 16 * u, y + 74 * u, 9 * u, { align: 'left', ang: -0.04, bg: UI_INK, color: UI_WHITE });
-  button('style:pixel', 'PIXEL', x + 16 * u, y + 88 * u, bw, 34 * u, style === 'pixel');
-  button('style:3d', has3d ? '3D' : '3D · NOT YET', x + 28 * u + bw, y + 88 * u, bw, 34 * u, style === '3d');
+  button('style:3d', has3d ? '3D' : '3D · NOT YET', x + 16 * u, y + 88 * u, bw, 34 * u, style === '3d');
+  button('style:pixel', pxOpen ? 'PIXEL' : 'PIXEL · LOCKED', x + 28 * u + bw, y + 88 * u, bw, 34 * u, style === 'pixel');
   // a look at every symbol in the chosen style
   const px = x + 16 * u, py = y + 134 * u, pw = w - 32 * u, ph = 128 * u, spr = themeSprites(id);
   ctx.fillStyle = UI_INK; stSlant(ctx, px, py, pw, ph, 6 * u); ctx.fill();
@@ -3401,18 +3412,22 @@ function drawCustomize(id) {
     const row = s < 5 ? 0 : 1, cols = row ? 4 : 5, c = row ? s - 5 : s, sx = cxp + (c - (cols - 1) / 2) * (n + 6 * u), sy = py + 34 * u + row * 60 * u + Math.sin(t * 2 + s * 0.7) * 1.5 * u;
     ctx.drawImage(spr[s], sx - n / 2, sy - n / 2, n, n);
   }
-  if (!has3d) text(ctx, '3D art for this table is still to come.', cxp, py + ph + 12 * u, 7.5 * u, { fill: UI_INK, weight: 800, shadow: false });
-  // music
-  const tunes = tuneList(), tune = tuneFor(id);
+  const artNote = !has3d ? '3D art for this table is still to come.' : !pxOpen ? 'Score ' + fmt(CUSTOM_GOALS.pixel) + ' on this table to unlock the pixel art.' : '';
+  if (artNote) text(ctx, artNote, cxp, py + ph + 12 * u, 7.5 * u, { fill: UI_INK, weight: 800, shadow: false });
+  // music: the table's three tunes, the second and third to unlock
+  const view = S.custView || 0, vOpen = tuneOpen(id, view), goal = CUSTOM_GOALS['tune' + (view + 1)], playing = view === tuneIndex(id);
   stTag(ctx, 'MUSIC', x + 16 * u, y + 296 * u, 9 * u, { align: 'left', ang: -0.04, bg: UI_INK, color: UI_WHITE });
   const my = y + 310 * u, mh = 38 * u, aw = 40 * u;
   button('tune:-1', '‹', x + 16 * u, my, aw, mh);
   button('tune:1', '›', x + w - 16 * u - aw, my, aw, mh);
   const nx = x + 22 * u + aw, nw = w - 44 * u - aw * 2;
   ctx.fillStyle = UI_INK; stSlant(ctx, nx, my, nw, mh, 4 * u); ctx.fill();
-  fitText(ctx, THEMES[tune].table, nx + nw / 2, my + 14 * u, 12 * u, nw - 12 * u, { font: F_TITLE, fill: UI_WHITE, shadow: false });
-  text(ctx, tune === id ? "THIS TABLE'S OWN TUNE" : (tunes.indexOf(tune) + 1) + ' OF ' + tunes.length + ' TUNES', nx + nw / 2, my + 29 * u, 7 * u, { fill: THEMES[tune].on, shadow: false, spacing: 0.5 * u });
-  text(ctx, SAVE.music ? 'Playing it now, so you can hear it.' : 'Music is off. Turn it on in a game to hear it.', cxp, my + mh + 12 * u, 7.5 * u, { fill: UI_INK, weight: 800, shadow: false });
+  ctx.globalAlpha = vOpen ? 1 : 0.45;
+  fitText(ctx, MUSIC.name(tuneId(id, view)), nx + nw / 2, my + 14 * u, 12 * u, nw - 12 * u, { font: F_TITLE, fill: UI_WHITE, shadow: false });
+  ctx.globalAlpha = 1;
+  text(ctx, 'TUNE ' + (view + 1) + ' OF 3' + (!vOpen ? ' · LOCKED' : playing ? ' · PICKED' : ''), nx + nw / 2, my + 29 * u, 7 * u, { fill: T.main, shadow: false, spacing: 0.5 * u });
+  const musNote = !vOpen ? 'Score ' + fmt(goal) + ' on this table to unlock this tune.' : SAVE.music ? 'Playing it now, so you can hear it.' : 'Music is off. Turn it on in a game to hear it.';
+  text(ctx, musNote, cxp, my + mh + 12 * u, 7.5 * u, { fill: UI_INK, weight: 800, shadow: false });
   playPill('custdone', 'DONE', '', cxp, y + h - 34 * u, 140 * u, 34 * u);
 }
 // ================================================================== the secret table rises (Atlantis)
@@ -4024,18 +4039,23 @@ function onUp(x, y) {
 function pressButton(id) {
   if (id === 'play') { S.screen = 'tables'; sfx('special', 0.5); buzz(15); }
   else if (id === 'rise') finishRise();
-  else if (id.startsWith('cust:')) { const tid = id.slice(5); if (tableUnlocked(tid, SAVE.bests)) { S.cust = tid; MUSIC.setTheme(tuneFor(tid)); sfx('pop', 0.5); buzz(15); } }
+  else if (id.startsWith('cust:')) {
+    const tid = id.slice(5); if (!tableUnlocked(tid, SAVE.bests)) return;
+    S.cust = tid; S.custView = tuneIndex(tid); SAVE.custSeen = SAVE.custSeen || {}; SAVE.custSeen[tid] = custCount(tid); saveNow();
+    MUSIC.setTheme(tuneFor(tid)); sfx('pop', 0.5); buzz(15);
+  }
   else if (id.startsWith('style:')) {
     const tid = S.cust, v = id.slice(6); if (!tid) return;
-    if (v === '3d' && !ART_3D.includes(tid)) { sfx('bad', 0.4); buzz([30, 30]); return; }
+    if ((v === '3d' && !ART_3D.includes(tid)) || (v === 'pixel' && !pixelOpen(tid))) { sfx('bad', 0.4); buzz([30, 30]); return; }
     if (artStyle(tid) === v) return;
     SAVE.style = SAVE.style || {}; SAVE.style[tid] = v; saveNow(); redrawArt(); sfx('lever', 0.5); buzz(20);
   }
   else if (id.startsWith('tune:')) {
     const tid = S.cust; if (!tid) return;
-    const list = tuneList(), k = (list.indexOf(tuneFor(tid)) + Number(id.slice(5)) + list.length) % list.length, nt = list[k];
-    SAVE.tune = SAVE.tune || {}; if (nt === tid) delete SAVE.tune[tid]; else SAVE.tune[tid] = nt;
-    saveNow(); MUSIC.setTheme(nt); sfx('pop', 0.4);
+    const k = ((S.custView || 0) + Number(id.slice(5)) + 3) % 3; S.custView = k;
+    if (!tuneOpen(tid, k)) { sfx('bad', 0.3); return; } // a locked tune: shown, but not picked or played
+    SAVE.tune = SAVE.tune || {}; if (k) SAVE.tune[tid] = k; else delete SAVE.tune[tid];
+    saveNow(); MUSIC.setTheme(tuneId(tid, k)); sfx('pop', 0.4);
   }
   else if (id === 'custdone') { S.cust = null; MUSIC.setTheme(tuneFor(THEME.id)); sfx('pop', 0.5); }
   else if (id === 'introgo') { sfx('lever', 0.5); buzz(25); startCount(); }

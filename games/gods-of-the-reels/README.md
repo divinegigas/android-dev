@@ -48,8 +48,8 @@ synthesized in code.
     sheets into `www/sprites/<table>/00.png .. 08.png` ← this step
 14. Done: release build. The test switch is off (tables unlock by score) and the build-step label is gone from
     the game screen.
-15. Done: a CUSTOMIZE button on each open table picks its art style (pixel or 3D) and its music. 3D art for every
-    table but Halls of Asgard. See "Customize a table" below.
+15. Done: a CUSTOMIZE button on each open table picks its art style (3D, or pixel once unlocked) and one of its
+    three tunes (two to unlock). 3D art for every table but Halls of Asgard. See "Customize a table" below.
 16. Next: whatever the playtest asks for.
 
 ## How it plays right now (step 1)
@@ -386,14 +386,17 @@ glowing halo behind the picture, the cross piece its gold arrows, and the WILD o
 Until a table's pictures have loaded (or if one can't load), the old drawn symbols stand in, so the game always works.
 
 ## Customize a table (step 15)
-Each open table card has a CUSTOMIZE button that opens a panel for that table:
-- **Art style:** PIXEL (Arlo's pixel art, `www/sprites/<table>/`) or 3D (Arlo's 3D renders, cut out with rembg,
-  `www/sprites3d/<table>/`). `ART_3D` in `art.js` lists the tables with 3D art (all but Asgard so far); on the rest the
-  3D button says NOT YET.
-  Both styles get the same colour glow and mild drop shadow. The backgrounds are pixelated only with the pixel art.
-- **Music:** arrows step through every table's tune (Atlantis's only once Atlantis is open), playing each one as a
-  preview. DONE goes back to the current table's tune.
-- The choices are kept in the save: `SAVE.style[table]` and `SAVE.tune[table]` (`artStyle(id)` and `tuneFor(id)`).
+Each open table card has a CUSTOMIZE button that opens a panel for that table (a NEW! tag shows on the card when
+something new has unlocked there):
+- **Art style:** every table starts on Arlo's 3D art (`www/sprites3d/<table>/`, cut out with rembg) and unlocks his
+  pixel art (`www/sprites/<table>/`). `ART_3D` in `art.js` lists the tables with 3D art (all but Asgard so far);
+  Asgard starts on pixel and its 3D button says NOT YET. Both styles get the same colour glow and mild drop shadow.
+  The backgrounds are pixelated only with the pixel art.
+- **Music:** each table has three tunes of its own (`SONGS` in `music.js`: `<table>`, `<table>2`, `<table>3`).
+  The first plays from the start; the arrows show all three, a locked one with its goal. Picking one plays it.
+- **Unlocks:** by the best score on that table, in `CUSTOM_GOALS` in `art.js`: tune 2 at 10,000, pixel art at
+  20,000, tune 3 at 30,000. The test switch (`TEST_ALL_TABLES`) opens them all.
+- The choices are kept in the save: `SAVE.style[table]`, `SAVE.tune[table]` (0, 1 or 2), `SAVE.custSeen`.
 
 ## Design notes
 - The slot layer lives in `Game` (`game.js`): after every clear, `Board.swap` calls `Game.afterClear`, which updates
