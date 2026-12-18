@@ -43,8 +43,10 @@ synthesized in code.
     its own big moment. Its symbols, scenery and music are in; its twist waits until the rest of the game is
     polished (the owner's call) ← **done**.
 11. **Atlantis twist, the Kraken's Grip** (the owner's pick of four ideas) ← **done (this step)**.
-12. The stylish look (Persona / Devil May Cry style menus, after Kingsroad Academy) ← this step
-13. Next: whatever the playtest of the new look asks for.
+12. The stylish look (Persona / Devil May Cry style menus, after Kingsroad Academy) ← done.
+13. **The owner's own symbol art**: hand-made pixel-art pictures for all 54 table symbols, cut from the owner's
+    sheets into `www/sprites/<table>/00.png .. 08.png` ← this step
+14. Next: whatever the playtest of the new art asks for.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -368,6 +370,15 @@ not change.
 - **Effects:** round glowing sparks with the odd four-point twinkle, a soft ring of light where each symbol pops,
   and coins with a rim and a glint.
 
+## The symbol pictures (step 13)
+
+Every table symbol is a picture in `www/sprites/<table>/NN.png` (00-06 the regular symbols, 07 the WILD, 08 the
+SCATTER, in the order of each table's `symNames`). The owner made them in a sprite tool from symbol sheets the game
+drew of itself; they were cut out of those sheets with their white backgrounds removed. `symbolSprite()` in `art.js`
+draws the picture with a soft glow of the symbol's colour and a drop shadow. The power piece keeps the game's own
+glowing halo behind the picture, the cross piece its gold arrows, and the WILD orb is still drawn by the game.
+Until a table's pictures have loaded (or if one can't load), the old drawn symbols stand in, so the game always works.
+
 ## Design notes
 - The slot layer lives in `Game` (`game.js`): after every clear, `Board.swap` calls `Game.afterClear`, which updates
   pips, wild reels, locks and meters, re-spins full reels and pays new lines; it returns a `reels` phase that
@@ -389,6 +400,7 @@ not change.
   save/load), saves. **`CFG`** at the top holds the numbers.
 - `www/art.js`: everything you see: the Egypt symbols (drawn in code), cabinet with chasing lights, the board,
   reels (spinning strips, badges, meters, pips, locks, wild reels, paylines, near misses), SPIN, the paytable, all animation and effects, HUD, input, main loop. Test hook: `window.GODS`.
+- `www/sprites/<table>/NN.png`: the owner's symbol pictures (see The symbol pictures).
 - `www/music.js`: the background music (see Music).
 - `www/audio.js`: every sound, synthesized (swap, pop with rising pitch per cascade, power boom, cross zap, orb
   chord, supernova, shuffle rattle, bell, bad-swap knock, lever, reel clicks, reel stop, tease whine, mini re-spin,

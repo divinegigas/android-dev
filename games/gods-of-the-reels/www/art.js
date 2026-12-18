@@ -1135,6 +1135,26 @@ const ATLANTIS_ART = [
 ];
 const ART = { egypt: SYMBOL_ART, olympus: OLYMPUS_ART, asgard: ASGARD_ART, china: CHINA_ART, japan: JAPAN_ART, atlantis: ATLANTIS_ART };
 
+// Arlo's own pixel-art symbols: sprites/<table>/00.png .. 08.png. Each table's drawn art above stands in until its
+// pictures have loaded (or if one can't load), so the game always has a symbol to show.
+const SYM_IMG = {};
+function loadSymbolArt() {
+  if (typeof Image === 'undefined') return;
+  let timer = 0;
+  const loaded = () => { // once the pictures arrive, redraw every symbol cache with them
+    clearTimeout(timer);
+    timer = setTimeout(() => { for (const k in HUGE) delete HUGE[k]; for (const k in TSPR) delete TSPR[k]; if (SPR) build(); }, 80);
+  };
+  for (const id of Object.keys(THEMES)) {
+    SYM_IMG[id] = [];
+    for (let s = 0; s < NSYM; s++) {
+      const im = new Image(); im.onload = loaded; im.src = 'sprites/' + id + '/' + String(s).padStart(2, '0') + '.png';
+      SYM_IMG[id].push(im);
+    }
+  }
+}
+const symImage = s => { const a = SYM_IMG[THEME.id], im = a && a[s]; return im && im.complete && im.naturalWidth > 0 ? im : null; };
+
 /** One symbol drawn into a new square canvas of n pixels. variant: 'plain' | 'power' | 'cross' | 'big' */
 function symbolSprite(s, n, variant = 'plain') {
   const c = canvas(n, n), x = c.getContext('2d'), col = THEME.sym[s], art = ART[THEME.id];
@@ -1150,6 +1170,20 @@ function symbolSprite(s, n, variant = 'plain') {
     x.fillRect(-n / 2, -n * 0.1, n, n * 0.2);
     x.fillStyle = lin(x, 0, -n / 2, 0, n / 2, ['rgba(255,255,255,0)', 'rgba(255,250,220,0.85)', 'rgba(255,255,255,0)']);
     x.fillRect(-n * 0.1, -n / 2, n * 0.2, n);
+  }
+  const pic = symImage(s);
+  if (pic) { // Arlo's picture: already shaded, so no gloss or added body; just a soft glow and a shadow under it
+    const lay = canvas(n, n), lx = lay.getContext('2d'), m = r * 2 * (variant === 'power' ? 0.94 : 1.12);
+    lx.imageSmoothingEnabled = true; lx.imageSmoothingQuality = 'high';
+    lx.drawImage(pic, (n - m) / 2, (n - m) / 2, m, m);
+    const blur = Math.max(1, n * 0.03);
+    x.save(); x.globalAlpha = variant === 'big' ? 0.45 : 0.3; x.filter = 'blur(' + blur * 2 + 'px)';
+    x.drawImage(tinted(lay, col[0]), -n / 2, -n / 2); x.restore();
+    x.save(); x.globalAlpha = 0.5; x.filter = 'blur(' + blur + 'px)';
+    x.drawImage(tinted(lay, '#000000'), -n / 2, -n / 2 + n * 0.04); x.restore();
+    x.drawImage(lay, -n / 2, -n / 2);
+    if (variant === 'cross') crossArrows(x, n);
+    return c;
   }
   // the symbol on its own layer first, so it can be lit, glossed and outlined in its exact shape
   const lay = canvas(n, n), lx = lay.getContext('2d');
@@ -1172,15 +1206,17 @@ function symbolSprite(s, n, variant = 'plain') {
   x.drawImage(side, -n / 2, -n / 2);
   x.drawImage(edge, -n / 2, -n / 2);
   x.drawImage(lay, -n / 2, -n / 2);
-  if (variant === 'cross') { // four gold arrowheads pointing out along the row and column
-    for (let k = 0; k < 4; k++) {
-      x.save(); x.rotate(k * Math.PI / 2); x.translate(n * 0.43, 0);
-      x.beginPath(); x.moveTo(n * 0.07, 0); x.lineTo(-n * 0.05, -n * 0.08); x.lineTo(-n * 0.05, n * 0.08); x.closePath();
-      x.fillStyle = '#fff6c0'; x.fill(); x.lineWidth = n * 0.025; x.strokeStyle = '#7a4c08'; x.stroke();
-      x.restore();
-    }
-  }
+  if (variant === 'cross') crossArrows(x, n);
   return c;
+}
+/** Four gold arrowheads pointing out along the row and column (the cross piece). x is centred. */
+function crossArrows(x, n) {
+  for (let k = 0; k < 4; k++) {
+    x.save(); x.rotate(k * Math.PI / 2); x.translate(n * 0.43, 0);
+    x.beginPath(); x.moveTo(n * 0.07, 0); x.lineTo(-n * 0.05, -n * 0.08); x.lineTo(-n * 0.05, n * 0.08); x.closePath();
+    x.fillStyle = '#fff6c0'; x.fill(); x.lineWidth = n * 0.025; x.strokeStyle = '#7a4c08'; x.stroke();
+    x.restore();
+  }
 }
 /** A sprite layer grown outwards by rad pixels in one colour: the outline of a sticker. */
 function dilate(src, rad, col) {
@@ -2907,7 +2943,7 @@ function drawHud() {
   button('sound', SAVE.sound ? 'SOUND ON' : 'SOUND OFF', x0 + (bw + gap) * 3, by, bw, bh, SAVE.sound);
   button('vibe', SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', x0 + (bw + gap) * 4, by, bw, bh, SAVE.vibe);
   button('tables', '‹ TABLES', x0 + (bw + gap) * 5, by, bw, bh);
-  text(ctx, 'STEP 12 · THE STYLISH LOOK' + (TEST_ALL_TABLES ? ' · TEST MODE: ALL TABLES OPEN' : ''), L.W / 2, Y(712), 8 * u, { fill: 'rgba(255,255,255,0.75)', spacing: 0.6 * u });
+  text(ctx, 'STEP 13 · YOUR SYMBOL ART' + (TEST_ALL_TABLES ? ' · TEST MODE: ALL TABLES OPEN' : ''), L.W / 2, Y(712), 8 * u, { fill: 'rgba(255,255,255,0.75)', spacing: 0.6 * u });
 }
 /** Game over: the final score counts up, a NEW BEST bursts, then your records and PLAY AGAIN. */
 function drawGameOver() {
@@ -3968,6 +4004,7 @@ resize();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => build());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = 0; saveGame(); } });
 window.addEventListener('pagehide', () => saveGame());
+loadSymbolArt();
 requestAnimationFrame(frame);
 
 // Test hook for headless runs: step the game without real time passing.
