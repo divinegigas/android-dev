@@ -1138,7 +1138,7 @@ const ART = { egypt: SYMBOL_ART, olympus: OLYMPUS_ART, asgard: ASGARD_ART, china
 // Arlo's own symbols: pixel art in sprites/<table>/00.png .. 08.png, and the 3D look in sprites3d/<table>/ for the
 // tables in ART_3D. Each table's drawn art above stands in until its pictures have loaded (or if one can't load), so
 // the game always has a symbol to show. SYM_IMG[style][table][symbol].
-const ART_3D = ['egypt', 'olympus'];
+const ART_3D = ['egypt', 'olympus', 'china', 'japan', 'atlantis'];
 const SYM_IMG = { pixel: {}, '3d': {} };
 /** The art style picked for a table on its customize panel: 'pixel' (the default) or '3d' (only where there's 3D art). */
 function artStyle(id) { return SAVE.style && SAVE.style[id] === '3d' && ART_3D.includes(id) ? '3d' : 'pixel'; }
@@ -3401,7 +3401,7 @@ function drawCustomize(id) {
     const row = s < 5 ? 0 : 1, cols = row ? 4 : 5, c = row ? s - 5 : s, sx = cxp + (c - (cols - 1) / 2) * (n + 6 * u), sy = py + 34 * u + row * 60 * u + Math.sin(t * 2 + s * 0.7) * 1.5 * u;
     ctx.drawImage(spr[s], sx - n / 2, sy - n / 2, n, n);
   }
-  if (!has3d) text(ctx, 'Only Temple of Ra and Mount Olympus have 3D art so far.', cxp, py + ph + 12 * u, 7.5 * u, { fill: UI_INK, weight: 800, shadow: false });
+  if (!has3d) text(ctx, '3D art for this table is still to come.', cxp, py + ph + 12 * u, 7.5 * u, { fill: UI_INK, weight: 800, shadow: false });
   // music
   const tunes = tuneList(), tune = tuneFor(id);
   stTag(ctx, 'MUSIC', x + 16 * u, y + 296 * u, 9 * u, { align: 'left', ang: -0.04, bg: UI_INK, color: UI_WHITE });

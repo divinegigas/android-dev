@@ -48,8 +48,8 @@ synthesized in code.
     sheets into `www/sprites/<table>/00.png .. 08.png` ← this step
 14. Done: release build. The test switch is off (tables unlock by score) and the build-step label is gone from
     the game screen.
-15. Done: a CUSTOMIZE button on each open table picks its art style (pixel or 3D) and its music. 3D art so far for
-    Temple of Ra and Mount Olympus. See "Customize a table" below.
+15. Done: a CUSTOMIZE button on each open table picks its art style (pixel or 3D) and its music. 3D art for every
+    table but Halls of Asgard. See "Customize a table" below.
 16. Next: whatever the playtest asks for.
 
 ## How it plays right now (step 1)
@@ -388,7 +388,8 @@ Until a table's pictures have loaded (or if one can't load), the old drawn symbo
 ## Customize a table (step 15)
 Each open table card has a CUSTOMIZE button that opens a panel for that table:
 - **Art style:** PIXEL (Arlo's pixel art, `www/sprites/<table>/`) or 3D (Arlo's 3D renders, cut out with rembg,
-  `www/sprites3d/<table>/`). `ART_3D` in `art.js` lists the tables with 3D art; on the rest the 3D button says NOT YET.
+  `www/sprites3d/<table>/`). `ART_3D` in `art.js` lists the tables with 3D art (all but Asgard so far); on the rest the
+  3D button says NOT YET.
   Both styles get the same colour glow and mild drop shadow. The backgrounds are pixelated only with the pixel art.
 - **Music:** arrows step through every table's tune (Atlantis's only once Atlantis is open), playing each one as a
   preview. DONE goes back to the current table's tune.
