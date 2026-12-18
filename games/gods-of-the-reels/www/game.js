@@ -74,6 +74,12 @@ const CFG = {
   jackpotPoints: 1500,         // points for filling it (x the number of times it has filled)
   risingSunPoints: 1000, // a whole reel column showing the Ra sun disk (3 WILD reels): RISING SUN! (x the run multiplier in a free spin run)
   jackpotFreeSpins: 3,   // a full Treasure of Ra also gives this many free spins: a FREE SPIN RUN straight after the lightning
+  // ---- more ways to win free spins (besides 3+ SCATTER reels and the Treasure). 0 turns one off.
+  // Not while a free spin run plays (same as scatters: CFG.freeSpinRetrigger). About how often, in a test of random play:
+  chainFreeAt: 5,        // GODS' CHAIN: one move cascades this many times or more ... (about 1 game in 2)
+  chainFreeSpins: 2,     // ... for this many free spins
+  fiveFreeSpins: 1,      // FIVE OF A KIND: a line of 5 in a row (outside a free spin run) (about once a game)
+  orbClashFreeSpins: 3,  // ORB CLASH: swap two WILD ORBS into each other (rare)
 
   // ---- each table's twist (same rules everywhere, plus one or two twists per table; Game.table says which table)
   // TEMPLE OF RA, the Cursed Sarcophagus: a sarcophagus that lands without winning free spins is SEALED. It stays on its
@@ -681,6 +687,7 @@ class Game {
     if (wins.length || scatter || sun.cols.length || seals.sealed.length || frost.frozen.length || frost.grown.length || kings.crowned.length || kings.awoken || kraken.gripped.length) phases.push({ kind: 'reels', before: b.cells.slice(), respins: [], locks: [], wilds: [], charges: [], wins, scatter, points, suns: sun.cols, sunPoints: sun.points, sealed: seals.sealed, unsealed: seals.unsealed, frozen: frost.frozen, grown: frost.grown, crowned: kings.crowned, awoken: kings.awoken, kingsPoints, gripped: kraken.gripped, hostage: kraken.hostage, after: this.reelsSnapshot() });
     this.score += points; this.biggestWin = Math.max(this.biggestWin, points);
     const out = { phases, points, free, total: points };
+    const bonus = this.bonusFreeSpins({ wins }); if (bonus) phases.push(bonus);
     if (this.freeSpins > 0) this.addRun(out);
     out.winTier = CFG.bigWinAt.filter(v => out.total >= v).length;
     this.biggestWin = Math.max(this.biggestWin, out.total);
@@ -1018,12 +1025,30 @@ class Game {
     for (const ph of r.phases) if (ph.created) for (const c of ph.created) this.jackpot += CFG.jackpotWorth[c.p.sp] || 0;
     if (this.jackpot >= this.jackpotTarget) { const jp = this.payJackpot(); r.phases.push(jp); r.jackpot = jp; this.freeSpins += CFG.jackpotFreeSpins; } // ... and its free spins run below
     r.total = r.points + (r.frenzy ? r.frenzy.bonus : 0) + (r.jackpot ? r.jackpot.points : 0);
+    const moveWins = []; for (const ph of r.phases) if (ph.kind === 'reels' && ph.wins) moveWins.push(...ph.wins);
+    const bonus = this.bonusFreeSpins({ chain: r.chain, orbs: !!(pa && pb && pa.sp === ORB && pb.sp === ORB), wins: moveWins });
+    if (bonus) { r.phases.push(bonus); r.bonusFree = bonus; }
     if (this.freeSpins > 0 && !this.over) this.addRun(r); // free spins won by this move play straight away
     r.winTier = CFG.bigWinAt.filter(v => r.total >= v).length;
     this.biggestWin = Math.max(this.biggestWin, r.total);
     if (!this.board.findMove()) this.stuck = true;
     this.checkOver();
     return r;
+  }
+  /**
+   * The other ways to win free spins (CFG.chainFree*, fiveFreeSpins, orbClashFreeSpins): adds them and returns a
+   * 'bonusfs' phase naming what won them, or null. Never while a free spin run is playing.
+   */
+  bonusFreeSpins({ chain = 0, orbs = false, wins = [] }) {
+    if (this.spinFree && !CFG.freeSpinRetrigger) return null;
+    const triggers = [];
+    if (orbs && CFG.orbClashFreeSpins > 0) triggers.push({ id: 'orbs', name: 'ORB CLASH', spins: CFG.orbClashFreeSpins });
+    if (CFG.chainFreeSpins > 0 && chain >= CFG.chainFreeAt) triggers.push({ id: 'chain', name: "GODS' CHAIN", sub: chain + ' CASCADES', spins: CFG.chainFreeSpins });
+    if (CFG.fiveFreeSpins > 0 && wins.some(w => w.count >= 5)) triggers.push({ id: 'five', name: 'FIVE OF A KIND', spins: CFG.fiveFreeSpins });
+    if (!triggers.length) return null;
+    const spins = triggers.reduce((t, x) => t + x.spins, 0);
+    this.freeSpins += spins;
+    return { kind: 'bonusfs', triggers, spins };
   }
   /** The jackpot fills: points, and pieces on the board turn into specials. Returns a 'jackpot' phase. */
   payJackpot() {

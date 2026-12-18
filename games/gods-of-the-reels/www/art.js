@@ -230,6 +230,7 @@ const S = {
   winShow: null,                         // payline wins being celebrated { wins, t0, points }
   timers: [],                            // things to do a little later { at, fn }
   overlay: null,                         // null | 'pays' | 'over'
+  view: 'board',                         // the game's VIEW switch: 'board' (match-3 pieces) or 'reels' (just the slot reels)
   runGiftCells: [], sun: null,           // specials dropped by the free spin run so far (shown on the reels); RISING SUN show
   // the game loop, as shown on screen (catches up with the engine when the move's animation settles)
   hud: { moves: 0, spins: 0, meter: 0 }, meterDisp: 0, meterFx: -10, movesFx: -10, spinsFx: -10,
@@ -1138,7 +1139,7 @@ const ART = { egypt: SYMBOL_ART, olympus: OLYMPUS_ART, asgard: ASGARD_ART, china
 // Arlo's own symbols: pixel art in sprites/<table>/00.png .. 08.png, and the 3D look in sprites3d/<table>/ for the
 // tables in ART_3D. Each table's drawn art above stands in until its pictures have loaded (or if one can't load), so
 // the game always has a symbol to show. SYM_IMG[style][table][symbol].
-const ART_3D = ['egypt', 'olympus', 'china', 'japan', 'atlantis'];
+const ART_3D = ['egypt', 'olympus', 'asgard', 'china', 'japan', 'atlantis'];
 const SYM_IMG = { pixel: {}, '3d': {} };
 /** What unlocks on each table's customize panel, by the best score on that table. Change the numbers here.
  *  Every table starts on its 3D art (pixel art where it has no 3D yet) and its first tune. */
@@ -1592,7 +1593,7 @@ function drawReels() {
       const empty = S.ph && S.ph.kind === 'spin' && S.phT < S.ph.stops[k % REELS_X] + 0.35;
       const bounce = age >= 0 && age < 0.6 ? 1 + 0.08 * Math.sin(age * 22) * Math.exp(-age * 5) : 1;
       const m = n * bounce * (1 + 0.06 * hot);
-      ctx.globalAlpha = empty ? 0.95 : clamp(0.46 + 0.5 * landed + 0.45 * hot, 0, 1);
+      ctx.globalAlpha = empty || S.view === 'reels' ? 0.95 : clamp(0.46 + 0.5 * landed + 0.45 * hot, 0, 1);
       ctx.drawImage(SPR.reel[sym], cxr - m / 2, cyr - m / 2, m, m);
       if (S.rv[k].wild) { // a WILD reel blazes
         ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 + 0.12 * Math.sin(S.now * 5 + k);
@@ -1815,7 +1816,7 @@ const STORM_DUR = 2.8;
 function showBloom(o) {
   S.storm = { t0: S.now, points: o.points, n: o.n };
   banner('FULL BLOOM!', 'PETAL STORM · +' + o.points.toLocaleString('en-US') + ' · ' + o.gifts.length + ' SPECIALS');
-  sfx('jackpot', 0.7, 1.15); later(0.4, () => sfx('bigwin', 0.55)); later(1.0, () => sfx('chime', 0.6)); buzz([40, 30, 40, 30, 160]); MUSIC.duck(STORM_DUR);
+  sfx('jackpot', 0.7, 1.15); sfx('fire', 0.5, 1.4); later(0.4, () => sfx('bigwin', 0.55)); later(1.0, () => sfx('chime', 0.6)); buzz([40, 30, 40, 30, 160]); MUSIC.duck(STORM_DUR);
   S.hype = Math.max(S.hype, S.now + STORM_DUR); S.shake = Math.max(S.shake, 7 * L.u);
   const tx = 40 * L.u, ty = L.by + L.bh + 90 * L.u;
   sparkle(tx, ty, '#ffb8d0', 50); sparkle(tx, ty, '#ffffff', 24); later(0.6, () => coinShower(70));
@@ -1873,7 +1874,7 @@ const KINGS_DUR = 2.9;
 function showKingsWake(o) {
   S.kingsWake = { t0: S.now, points: o.points, spins: o.spins };
   banner('FOUR KINGS AWAKEN!', '+' + o.points.toLocaleString('en-US') + ' · ' + o.spins + ' FREE SPINS');
-  sfx('jackpot', 0.8); later(0.5, () => sfx('bigwin', 0.6)); later(1.1, () => sfx('bell', 0.6)); buzz([60, 40, 60, 40, 220]); MUSIC.duck(KINGS_DUR);
+  sfx('jackpot', 0.8); sfx('fire', 0.8, 0.85); later(0.5, () => sfx('bigwin', 0.6)); later(1.1, () => sfx('bell', 0.6)); buzz([60, 40, 60, 40, 220]); MUSIC.duck(KINGS_DUR);
   S.hype = Math.max(S.hype, S.now + KINGS_DUR); S.shake = Math.max(S.shake, 10 * L.u);
   CFG.kingReels.forEach((k, n) => later(n * 0.12, () => { sparkle(reelCX(k), reelCY(k), '#ffd040', 30); sparkle(reelCX(k), reelCY(k), '#e8282a', 16); }));
   later(0.8, () => { coinShower(110); sparkle(L.bx + L.bw / 2, L.by + L.bh / 2, '#ffe27a', 60); });
@@ -1985,6 +1986,7 @@ function drawReelOverlays() {
       const a = 0.5 + 0.5 * Math.sin(S.now * 4);
       ctx.lineWidth = 2.5 * u; ctx.strokeStyle = `rgba(255,236,150,${0.35 + 0.5 * a})`;
       ctx.setLineDash([4 * u, 3 * u]); ctx.strokeRect(reelX(nm.need) + 3 * u, reelY(nm.need) + 3 * u, rw - 6 * u, rh - 6 * u); ctx.setLineDash([]);
+      if (S.view === 'reels') tag('WORK THIS REEL', reelCX(nm.need), reelY(nm.need) + rh - 12 * u, '#ffe27a');
     }
   }
   drawWins();
@@ -2058,6 +2060,20 @@ function startPhase(ph) {
   else if (ph.kind === 'jackpot') beginJackpot(ph);
   else if (ph.kind === 'gift') beginGift(ph);
   else if (ph.kind === 'favour') beginFavour(ph);
+  else if (ph.kind === 'bonusfs') beginBonusFs(ph);
+}
+/** Free spins won another way than scatters or the Treasure: GODS' CHAIN, FIVE OF A KIND, ORB CLASH. */
+function beginBonusFs(ph) {
+  ph.dur = 1.9;
+  const names = ph.triggers.map(t => t.name).join(' + ');
+  banner('+' + ph.spins + ' FREE SPIN' + (ph.spins > 1 ? 'S' : ''), names);
+  sfx('jackpot', 0.65, 1.2); elemSfx(0.8); later(0.25, () => sfx('bell', 0.6, 1.1)); buzz([40, 30, 40, 30, 120]); MUSIC.duck(1.6);
+  S.shake = Math.max(S.shake, 6 * L.u);
+  ph.triggers.forEach((t, k) => later(0.15 + k * 0.3, () => {
+    floater(t.name + (t.sub ? ' · ' + t.sub : '') + '!', L.W / 2, L.by + L.bh * (0.42 + k * 0.1), '#ffe27a', 18, 1.4);
+    sparkle(L.W / 2, L.by + L.bh * (0.42 + k * 0.1), '#ffe27a', 36);
+  }));
+  coinShower(40);
 }
 /** A full spin: columns stop left to right; a column that could finish a line (or a scatter run) stops slowly. */
 function beginSpin(ph) {
@@ -2143,7 +2159,7 @@ function beginReels(ph) {
   let t = 0;
   if (ph.charges.length) { sfx('charge', 0.45, 1 + 0.1 * ph.charges.length); ph.charges.forEach(k => { S.pipFx[k] = S.now; }); buzz(10); }
   if (ph.wilds.length) {
-    sfx('wildconv', 0.7); buzz([20, 30, 40]); t = 0.55;
+    sfx('wildconv', 0.7); elemSfx(0.55, 1.1); buzz([20, 30, 40]); t = 0.55;
     ph.wilds.forEach(k => { S.reelFx[k] = S.now; floater('WILD REEL!', reelCX(k), reelCY(k), '#ffb84a', 13, 1.3); sparkle(reelCX(k), reelCY(k), '#ffb020', 26); });
   }
   if (ph.locks.length) {
@@ -2187,7 +2203,7 @@ function beginReels(ph) {
     ph.grown.forEach(o => { S.iceGrowFx[o.k] = S.now; sparkle(reelCX(o.k), reelCY(o.k), '#bfe8ff', 24); floater('ICE ×' + CFG.frostSpinMult + '!', reelCX(o.k), reelCY(o.k) - L.cs * 0.5, '#bfe8ff', 16, 1.4); });
   }
   if (ph.gripped && ph.gripped.length) { // the Kraken grabs a reel as the spin lands
-    t = Math.max(t, 1.0); sfx('lock', 0.8, 0.55); later(0.12, () => sfx('mini', 0.5, 0.55)); buzz([60, 30, 100]); S.shake = Math.max(S.shake, 7 * L.u); MUSIC.duck(1.2);
+    t = Math.max(t, 1.0); sfx('lock', 0.8, 0.55); sfx('bubbles', 0.8, 0.8); later(0.12, () => sfx('mini', 0.5, 0.55)); buzz([60, 30, 100]); S.shake = Math.max(S.shake, 7 * L.u); MUSIC.duck(1.2);
     const held = ph.hostage || 0;
     ph.gripped.forEach(k => {
       S.gripFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#a040c0', 28); sparkle(reelCX(k), reelCY(k), '#40f0e0', 14);
@@ -2196,7 +2212,7 @@ function beginReels(ph) {
     });
     S.gripTip = S.now;
   }
-  if (ph.lashed && ph.lashed.length) { sfx('lock', 0.5, 1.4); buzz(20); ph.lashed.forEach(k => { S.lashFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff8ac0', 14); floater('SMACK!', reelCX(k), reelCY(k) - L.cs * 0.6, '#ffb0d8', 12, 0.9); }); S.gripTip = S.now; }
+  if (ph.lashed && ph.lashed.length) { sfx('lock', 0.5, 1.4); sfx('bubbles', 0.45, 1.3); buzz(20); ph.lashed.forEach(k => { S.lashFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff8ac0', 14); floater('SMACK!', reelCX(k), reelCY(k) - L.cs * 0.6, '#ffb0d8', 12, 0.9); }); S.gripTip = S.now; }
   if (ph.freed && ph.freed.length) { // the last hit: the Kraken lets go and sinks away, the prize pays, the reel counts again
     t = Math.max(t, 1.1);
     sfx('jackpot', 0.55, 1.1); later(0.3, () => sfx('bigwin', 0.5)); buzz([40, 20, 40, 20, 140]); S.shake = Math.max(S.shake, 8 * L.u); MUSIC.duck(1.4);
@@ -2254,7 +2270,7 @@ const SUN_DUR = 2.8;
 /** RISING SUN: a reel column full of Ra sun disks. The column becomes a dawn sky and a huge sun rises out of it. */
 function showSun(cols, points) {
   S.sun = { cols, points, t0: S.now };
-  sfx('jackpot', 0.8); later(0.9, () => sfx('bell', 0.6)); buzz([60, 40, 60, 40, 200]); MUSIC.duck(SUN_DUR);
+  sfx('jackpot', 0.8); sfx('fire', 0.8); later(0.9, () => sfx('bell', 0.6)); buzz([60, 40, 60, 40, 200]); MUSIC.duck(SUN_DUR);
   S.hype = Math.max(S.hype, S.now + SUN_DUR); S.shake = Math.max(S.shake, 8 * L.u);
   later(1.0, () => { coinShower(80); cols.forEach(c => sparkle(L.bx + (c + 0.5) * REEL_W * L.cs, L.by + L.bh * 0.4, THEME.burst, 40)); });
 }
@@ -2367,7 +2383,7 @@ function hugeSprite(s) { const n = Math.round(150 * L.u); if (!HUGE[s] || HUGE[s
 function showScatter(sc) {
   MUSIC.duck(2.6);
   banner('FREE SPINS!', '+' + sc.award + ' FREE SPINS · LINE WINS ×' + CFG.freeSpinMult);
-  sfx('scatter', 0.8); buzz([60, 40, 60, 40, 200]);
+  sfx('scatter', 0.8); elemSfx(0.7); buzz([60, 40, 60, 40, 200]);
   sc.reels.forEach(k => { S.reelFx[k] = S.now; sparkle(reelCX(k), reelCY(k), '#ff6ab0', 24); });
   coinShower(120); S.hype = Math.max(S.hype, S.now + 3.5); S.shake = Math.max(S.shake, 10 * L.u);
 }
@@ -2435,11 +2451,11 @@ function beginJackpot(ph) {
   ph.hitAt = ph.transforms.map((_, k) => start + k * gap);
   later(wait, () => {
     S.jp.val = S.jp.target; S.jpShow = { ph, t0: S.now, wait };
-    sfx('jackpot', 0.9); MUSIC.duck(ph.dur - wait); buzz([80, 40, 80, 40, 200]);
+    sfx('jackpot', 0.9); sfx('zap', 0.8, 0.85); elemSfx(0.7); MUSIC.duck(ph.dur - wait); buzz([80, 40, 80, 40, 200]);
     S.hype = Math.max(S.hype, S.now + ph.dur - wait); S.shake = Math.max(S.shake, 10 * L.u);
   });
   ph.transforms.forEach((tr, k) => later(ph.hitAt[k], () => {
-    sfx('thunder', 0.75, rand(0.9, 1.15)); buzz([30, 20, 60]);
+    sfx('zap', 0.8, rand(0.9, 1.15)); buzz([30, 20, 60]);
     S.shake = Math.max(S.shake, 9 * L.u); sparkle(cellX(tr.i), cellY(tr.i), '#fff3b0', 22); burst(cellX(tr.i), cellY(tr.i), tr.p);
   }));
   later(start + ph.transforms.length * gap + 0.2, () => {
@@ -2488,7 +2504,7 @@ function startBigWin(r, then) {
   const tier = r.winTier || 0;
   S.big = { r, tier, t0: S.now, dur: 3.6 + tier * 0.6 + (r.frenzy ? 0.6 : 0) + (r.run ? 0.8 : 0) };
   S.bigThen = then; S.overlay = 'bigwin'; S.sel = -1;
-  sfx('bell', 0.8); later(0.25, () => sfx(tier >= 2 ? 'bigwin' : 'win', 0.8)); buzz([60, 40, 60, 40, 200]);
+  sfx('bell', 0.8); later(0.25, () => sfx(tier >= 2 ? 'bigwin' : 'win', 0.8)); elemSfx(0.6 + 0.1 * tier); if (tier >= 2) later(0.6, () => sfx('zap', 0.7, 0.9)); buzz([60, 40, 60, 40, 200]);
   MUSIC.duck(S.big.dur); coinShower(80 + tier * 50); S.hype = S.now + S.big.dur; S.shake = Math.max(S.shake, (6 + tier * 3) * L.u);
 }
 function endBigWin() {
@@ -2559,10 +2575,10 @@ function beginClear(ph) {
   S.hype = Math.max(S.hype, S.now + 0.4 + chain * 0.25 + (big >= 12 ? 0.6 : 0));
   for (const e of ph.effects) {
     S.fx.push(Object.assign({ t0: S.now }, e));
-    if (e.kind === 'power') { sfx('power', e.size > 1 ? 0.9 : 0.7, e.size > 1 ? 0.8 : 1); S.shake = Math.max(S.shake, (e.size > 1 ? 12 : 7) * L.u); buzz([30, 20, 40]); }
-    if (e.kind === 'cross' || e.kind === 'bigcross') { sfx('cross', 0.6, e.kind === 'bigcross' ? 0.8 : 1); S.shake = Math.max(S.shake, 6 * L.u); buzz([25, 15, 25]); }
-    if (e.kind === 'orb') { sfx('orb', 0.7); S.shake = Math.max(S.shake, 8 * L.u); buzz([20, 20, 20, 20, 60]); }
-    if (e.kind === 'nova') { sfx('nova', 0.9); S.shake = Math.max(S.shake, 18 * L.u); buzz([60, 30, 120]); }
+    if (e.kind === 'power') { sfx('power', e.size > 1 ? 0.9 : 0.7, e.size > 1 ? 0.8 : 1); elemSfx(e.size > 1 ? 0.75 : 0.5, rand(0.95, 1.15)); S.shake = Math.max(S.shake, (e.size > 1 ? 12 : 7) * L.u); buzz([30, 20, 40]); }
+    if (e.kind === 'cross' || e.kind === 'bigcross') { sfx('cross', 0.6, e.kind === 'bigcross' ? 0.8 : 1); elemSfx(0.5, rand(1.05, 1.25)); S.shake = Math.max(S.shake, 6 * L.u); buzz([25, 15, 25]); }
+    if (e.kind === 'orb') { sfx('orb', 0.7); elemSfx(0.7); S.shake = Math.max(S.shake, 8 * L.u); buzz([20, 20, 20, 20, 60]); }
+    if (e.kind === 'nova') { sfx('nova', 0.9); sfx('zap', 0.85, 0.85); elemSfx(0.8, 0.85); S.shake = Math.max(S.shake, 18 * L.u); buzz([60, 30, 120]); }
   }
   if (ph.combo) {
     const label = { 'orb': null, 'orb+orb': 'SUPERNOVA!', 'orb+power': 'POWER STORM!', 'orb+cross': 'CROSSFIRE STORM!', 'power+power': 'MEGA BLAST!', 'cross+cross': 'DOUBLE CROSS!', 'power+cross': 'GRAND CROSS!' }[ph.combo];
@@ -2715,6 +2731,10 @@ function coinShower(n) { // used for big moments
 }
 function floater(s, x, y, col, size, life) { S.floaters.push({ s, x, y, col, size: size * L.u, life, t0: S.now }); }
 function banner(s, sub) { S.banner = { s, sub, t0: S.now }; }
+/** Each table's element, heard over its big moments: lightning (Olympus, Asgard), fire (Ra, the Four Kings' dragon,
+ *  the oni), bubbles (Atlantis). Big hits also crack lightning everywhere (it's the gods' own sound). */
+const ELEMENT = { egypt: 'fire', olympus: 'zap', asgard: 'zap', china: 'fire', japan: 'fire', atlantis: 'bubbles' };
+function elemSfx(gain = 0.7, rate = 1) { sfx(ELEMENT[THEME.id] || 'zap', gain, rate); }
 
 function updateFx(dt) {
   for (const p of S.particles) { p.age += dt; p.vy += 420 * L.u * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.985; }
@@ -2936,9 +2956,14 @@ function drawHud() {
   stTag(ctx, sub, L.W / 2, sy2 + 16 * u, 7.5 * u, { align: 'center', ang: -0.04, bg: UI_INK, color: can ? UI_WHITE : '#a8a6b4' });
   ctx.restore();
   S.buttons.push({ id: 'spin', r: [sx2, sy2 - sh / 2, sw, sh] });
+  // the VIEW switch: the match-3 board, or just the slot reels (to see which reels are worth working on)
+  { const vw = 58 * u, vh = 21 * u, vx = Math.min(L.W - vw - 8 * u, L.W / 2 + sw / 2 + 16 * u), vy = sy2 - vh + 4 * u;
+    button('view:board', 'BOARD', vx, vy, vw, vh, S.view !== 'reels');
+    button('view:reels', 'REELS', vx, vy + vh + 4 * u, vw, vh, S.view === 'reels'); }
   // what to do now
   let prompt = 'Swipe to match · Lines pay 3, 4, 5 in a row from the left', loud = false;
   if (S.confirm && S.confirm.id === 'new') { prompt = 'TAP NEW GAME AGAIN TO START OVER'; loud = true; }
+  else if (S.view === 'reels' && !busy()) { prompt = 'REEL VIEW · DASHED REELS ARE ONE AWAY FROM A LINE · TAP BOARD TO PLAY'; loud = true; }
   else if (S.ph && S.ph.kind === 'spin' && S.ph.moves && S.phT >= S.ph.countAt - 0.2 && S.phT < S.ph.dropAt) { prompt = 'MOVES: ' + CFG.movesBase + ' + EACH REEL\'S SYMBOL (+0 / +1 / +2 · SEE PAYS)'; loud = true; }
   else if (!busy() && !g.over) {
     if (g.spins === 0) { prompt = 'TAP SPIN TO START  ·  THE REELS GIVE YOU MOVES'; loud = true; }
@@ -3071,6 +3096,7 @@ function drawPays() {
     ['Match a reel\'s own symbol in it ' + CFG.lockCharge + '×: it LOCKS (held next spin).', '#e8dcc0'],
     ['Match ' + THEME.wildWord + ': its reel is WILD until next spin.', '#e8dcc0'],
     ['3+ ' + THEME.scatterWord + ' reels: a FREE SPIN RUN that drops specials.', '#e8dcc0'],
+    ['Also free spins: ' + CFG.chainFreeAt + '+ cascades · 5 in a row · ORB + ORB swap.', '#e8dcc0'],
     ['', ''],
     ['HOW YOU GET MOVES', '#ffe27a'],
     ['Every spin: ' + CFG.movesBase + ' move, plus the green +number of the symbol', '#8affc0'],
@@ -3084,7 +3110,7 @@ function drawPays() {
     ['Swap two specials together for a bigger blast.', '#e8dcc0'],
   ];
   if (THEME.twist) { lines2.push(['', '']); THEME.twist.forEach((t2, k) => lines2.push([t2, k ? '#e0b8ff' : '#ffe27a'])); }
-  const step = lines2.length > 17 ? 13.6 : 15;
+  const step = lines2.length > 21 ? 13 : lines2.length > 17 ? 13.6 : 15;
   lines2.forEach(([t2, col], k) => text(ctx, t2, L.W / 2, ty + k * step * u, (col === '#ffe27a' ? 11 : 9) * u, { weight: col === '#ffe27a' ? 900 : 600, fill: col }));
   text(ctx, 'TAP ANYWHERE TO CLOSE', L.W / 2, y0 + h - 16 * u, 9 * u, { weight: 900, fill: '#c8b48a' });
 }
@@ -3138,10 +3164,10 @@ function draw() {
   if (S.run) { ctx.fillStyle = `rgba(200,40,170,${0.16 + 0.05 * Math.sin(S.now * 2)})`; ctx.fillRect(L.bx, L.by, L.bw, L.bh); }
   ctx.save(); ctx.beginPath(); ctx.rect(L.bx, L.by, L.bw, L.bh); ctx.clip();
   drawReels();
-  drawPieces();
+  const reelView = S.view === 'reels';
+  if (!reelView) drawPieces();
   if (S.spinA.some((a, k) => reelFront(k) > 0)) { drawReelsFront(); ctx.drawImage(FRAMES, L.bx, L.by); }
-  drawRunGifts();
-  drawHint(); drawSelection();
+  if (!reelView) { drawRunGifts(); drawHint(); drawSelection(); }
   drawReelOverlays();
   drawTide();
   ctx.restore();
@@ -3580,7 +3606,7 @@ function beginFavour(ph) {
       for (let j = 0; j <= 9; j++) { const f = j / 9; pts.push([x + (x1 - x) * f + (j && j < 9 ? rand(-14, 14) * u : 0), y + (y1 - y) * f]); }
       S.bolts.push({ pts, t0: S.now });
       const rv = S.rv.slice(); rv[k] = ph.after[k]; S.rv = rv;
-      sfx('thunder', 0.8); later(0.05, () => sfx('wildconv', 0.6)); buzz([60, 30, 90]);
+      sfx('zap', 0.9); later(0.05, () => sfx('wildconv', 0.6)); buzz([60, 30, 90]);
       S.shake = Math.max(S.shake, 10 * u); S.flash = S.now; S.reelFx[k] = S.now; S.hitFx[k] = S.now;
       sparkle(x1, y1, '#fff27a', 36); sparkle(x1, y1, '#ffffff', 18);
       floater('WILD!', x1, y1, '#ffe23a', 18, 1.3);
@@ -4013,6 +4039,7 @@ function onDown(x, y) {
   if (b) { S.pressed = b.id; return; }
   if (S.overlay || S.screen !== 'game') return;
   const i = cellAt(x, y);
+  if (i >= 0 && S.view === 'reels') { S.promptFx = S.now; return; } // reel view: look, don't touch (BOARD to play)
   if (i >= 0 && !busy()) S.drag = { i, x, y };
 }
 function onMove(x, y) {
@@ -4074,6 +4101,7 @@ function pressButton(id) {
   else if (id === 'favourno') { S.overlay = null; sfx('pop', 0.4); }
   else if (id === 'again') { if (S.overlay === 'over') { newGame(); showIntro(); } }
   else if (id === 'pays') S.overlay = 'pays';
+  else if (id === 'view:board' || id === 'view:reels') { const v = id.slice(5); if (S.view !== v) { S.view = v; S.sel = -1; S.hint = null; sfx('pop', 0.5, v === 'reels' ? 0.9 : 1.1); buzz(12); } }
   else if (id === 'closepays') S.overlay = null;
   else if (id === 'skipbig') { if (S.big && S.now - S.big.t0 > 0.8) endBigWin(); }
   else if (id === 'new') {

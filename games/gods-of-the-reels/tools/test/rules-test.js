@@ -818,4 +818,21 @@ test('Atlantis twist: the Kraken grips a reel so it can\'t pay; 3 touching match
   const sv = Game.load(JSON.parse(JSON.stringify(s.toSave()))); assert.strictEqual(sv.board.reels[3].grip, 2); assert.strictEqual(sv.krakens, 2);
 });
 
+test("more ways to free spins: GODS' CHAIN, FIVE OF A KIND, ORB CLASH (never during a free spin run)", () => {
+  const { Game, CFG } = G;
+  const g = new Game(3);
+  assert.strictEqual(g.bonusFreeSpins({ chain: CFG.chainFreeAt - 1 }), null);
+  let b = g.bonusFreeSpins({ chain: CFG.chainFreeAt });
+  assert.strictEqual(b.kind, 'bonusfs'); assert.strictEqual(b.spins, CFG.chainFreeSpins); assert.strictEqual(g.freeSpins, CFG.chainFreeSpins);
+  b = g.bonusFreeSpins({ wins: [{ count: 4 }] }); assert.strictEqual(b, null);
+  b = g.bonusFreeSpins({ wins: [{ count: 5 }] }); assert.strictEqual(b.spins, CFG.fiveFreeSpins);
+  b = g.bonusFreeSpins({ orbs: true, chain: 9 }); assert.deepStrictEqual(b.triggers.map(x => x.id), ['orbs', 'chain']);
+  assert.strictEqual(b.spins, CFG.orbClashFreeSpins + CFG.chainFreeSpins);
+  const f = new Game(4); f.spinFree = true; assert.strictEqual(f.bonusFreeSpins({ chain: 20, orbs: true }), null); assert.strictEqual(f.freeSpins, 0);
+  // a spin that lands 5 in a row wins its free spin and plays it straight away
+  const s = slotGame([[0, 0, 0, 0, 0], [1, 2, 3, 4, 5], [2, 3, 4, 5, 6]]);
+  const wins = s.payLines(); const bb = s.bonusFreeSpins({ wins });
+  assert.ok(bb && bb.triggers[0].id === 'five');
+});
+
 console.log(`\n${passed} tests passed`);

@@ -49,8 +49,11 @@ synthesized in code.
 14. Done: release build. The test switch is off (tables unlock by score) and the build-step label is gone from
     the game screen.
 15. Done: a CUSTOMIZE button on each open table picks its art style (3D, or pixel once unlocked) and one of its
-    three tunes (two to unlock). 3D art for every table but Halls of Asgard. See "Customize a table" below.
-16. Next: whatever the playtest asks for.
+    three tunes (two to unlock). 3D art for every table. See "Customize a table" below.
+16. Done: Arlo's playtest tweaks. Asgard 3D art; the pixel raven's border and the Egypt pixel symbols' white edges
+    fixed; three more ways to win free spins; a BOARD / REELS view switch; louder lightning, fire and bubble sounds.
+    See "Playtest tweaks" below.
+17. Next: whatever the playtest asks for.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -389,14 +392,29 @@ Until a table's pictures have loaded (or if one can't load), the old drawn symbo
 Each open table card has a CUSTOMIZE button that opens a panel for that table (a NEW! tag shows on the card when
 something new has unlocked there):
 - **Art style:** every table starts on Arlo's 3D art (`www/sprites3d/<table>/`, cut out with rembg) and unlocks his
-  pixel art (`www/sprites/<table>/`). `ART_3D` in `art.js` lists the tables with 3D art (all but Asgard so far);
-  Asgard starts on pixel and its 3D button says NOT YET. Both styles get the same colour glow and mild drop shadow.
+  pixel art (`www/sprites/<table>/`). `ART_3D` in `art.js` lists the tables with 3D art (all six); a table
+  left out of it starts on pixel and its 3D button says NOT YET. Both styles get the same colour glow and mild drop shadow.
   The backgrounds are pixelated only with the pixel art.
 - **Music:** each table has three tunes of its own (`SONGS` in `music.js`: `<table>`, `<table>2`, `<table>3`).
   The first plays from the start; the arrows show all three, a locked one with its goal. Picking one plays it.
 - **Unlocks:** by the best score on that table, in `CUSTOM_GOALS` in `art.js`: tune 2 at 10,000, pixel art at
   20,000, tune 3 at 30,000. The test switch (`TEST_ALL_TABLES`) opens them all.
 - The choices are kept in the save: `SAVE.style[table]`, `SAVE.tune[table]` (0, 1 or 2), `SAVE.custSeen`.
+
+## Playtest tweaks (step 16)
+- **More ways to win free spins** (besides 3+ scatter reels and the Treasure), in `CFG` in `game.js`, 0 turns one
+  off: GODS' CHAIN (`chainFreeAt` 5+ cascades in one move: `chainFreeSpins` 2), FIVE OF A KIND (any 5-in-a-row
+  line outside a free spin run: `fiveFreeSpins` 1), ORB CLASH (two WILD ORBS swapped together: `orbClashFreeSpins`
+  3). `Game.bonusFreeSpins` adds them and returns a `bonusfs` phase; none while a free spin run plays. In random
+  test play a chain win came about 1 game in 2 and a five of a kind about once a game.
+- **VIEW switch** (BOARD / REELS, beside SPIN): REELS hides the match-3 pieces and shows the slot reels in full,
+  with WORK THIS REEL on the reels that would finish a line. You can't swap in reel view; BOARD goes back.
+- **Sounds:** `zap` (lightning), `fire` and `bubbles` in `audio.js`. Each table has an element (`ELEMENT` in
+  `art.js`: lightning for Olympus and Asgard, fire for Ra, the Four Kings and the Sakura Shrine, bubbles for
+  Atlantis) heard over specials, WILD reels, free spin wins, big wins and the Treasure; the Treasure and Zeus
+  strike with real lightning, the sun and the dragon roar with fire, the Kraken bubbles.
+- **Art:** the white offset edge around the Egypt pixel symbols is cut away; the pixel raven has a moonlit rim and a
+  dark outline; Asgard's 3D symbols are in `www/sprites3d/asgard/`.
 
 ## Design notes
 - The slot layer lives in `Game` (`game.js`): after every clear, `Board.swap` calls `Game.afterClear`, which updates
