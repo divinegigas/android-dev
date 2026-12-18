@@ -48,7 +48,9 @@ synthesized in code.
     sheets into `www/sprites/<table>/00.png .. 08.png` ← this step
 14. Done: release build. The test switch is off (tables unlock by score) and the build-step label is gone from
     the game screen.
-15. Next: whatever the playtest of the APK asks for.
+15. Done: a CUSTOMIZE button on each open table picks its art style (pixel or 3D) and its music. 3D art so far for
+    Temple of Ra and Mount Olympus. See "Customize a table" below.
+16. Next: whatever the playtest asks for.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -382,6 +384,15 @@ with a soft glow of the symbol's colour and a mild drop shadow down and to the r
 backgrounds behind the machine and the menus are made slightly blocky by `pixelate()`. The power piece keeps the game's own
 glowing halo behind the picture, the cross piece its gold arrows, and the WILD orb is still drawn by the game.
 Until a table's pictures have loaded (or if one can't load), the old drawn symbols stand in, so the game always works.
+
+## Customize a table (step 15)
+Each open table card has a CUSTOMIZE button that opens a panel for that table:
+- **Art style:** PIXEL (Arlo's pixel art, `www/sprites/<table>/`) or 3D (Arlo's 3D renders, cut out with rembg,
+  `www/sprites3d/<table>/`). `ART_3D` in `art.js` lists the tables with 3D art; on the rest the 3D button says NOT YET.
+  Both styles get the same colour glow and mild drop shadow. The backgrounds are pixelated only with the pixel art.
+- **Music:** arrows step through every table's tune (Atlantis's only once Atlantis is open), playing each one as a
+  preview. DONE goes back to the current table's tune.
+- The choices are kept in the save: `SAVE.style[table]` and `SAVE.tune[table]` (`artStyle(id)` and `tuneFor(id)`).
 
 ## Design notes
 - The slot layer lives in `Game` (`game.js`): after every clear, `Board.swap` calls `Game.afterClear`, which updates

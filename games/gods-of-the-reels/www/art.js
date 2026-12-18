@@ -355,7 +355,7 @@ function stCutout(c, word, x, y, size, seed, opts = {}) {
 const ST_CACHE = {};
 /** The menu background of a table: its colour, a darker band corner to corner, halftone dots, speed stripes. */
 function stLayer(id) {
-  const key = id + ':' + L.W + 'x' + L.H;
+  const key = id + ':' + artStyle(id) + ':' + L.W + 'x' + L.H;
   if (ST_CACHE[key]) return ST_CACHE[key];
   const T = THEMES[id], W = L.W, H = L.H, u = L.u, c = canvas(W, H), x = c.getContext('2d');
   x.fillStyle = T.main; x.fillRect(0, 0, W, H);
@@ -370,12 +370,12 @@ function stLayer(id) {
   for (let i = 0; i < 5; i++) { const o = H * (0.58 + i * 0.035); x.beginPath(); x.moveTo(0, o); x.lineTo(W, o - H * 0.34); x.stroke(); }
   const vg = x.createRadialGradient(W * 0.5, H * 0.45, H * 0.2, W * 0.5, H * 0.45, H * 0.85);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.35)'); x.fillStyle = vg; x.fillRect(0, 0, W, H);
-  return (ST_CACHE[key] = pixelate(c));
+  return (ST_CACHE[key] = artStyle(id) === 'pixel' ? pixelate(c) : c);
 }
 /** Over the table's scenery while playing: a slash of its colour behind the header, one across the bottom corner,
  *  and halftone dots in the corners. */
 function stPlayLayer(id) {
-  const key = 'play:' + id + ':' + L.W + 'x' + L.H;
+  const key = 'play:' + id + ':' + artStyle(id) + ':' + L.W + 'x' + L.H;
   if (ST_CACHE[key]) return ST_CACHE[key];
   const T = THEMES[id], W = L.W, H = L.H, u = L.u, c = canvas(W, H), x = c.getContext('2d'), top = L.top;
   x.fillStyle = 'rgba(8,8,12,0.35)'; x.fillRect(0, 0, W, H);
@@ -391,7 +391,7 @@ function stPlayLayer(id) {
   x.fillStyle = T.deep; x.beginPath(); x.moveTo(W * 0.35, H); x.lineTo(W * 0.27, H); x.lineTo(W, H - 136 * u); x.lineTo(W, H - 120 * u); x.closePath(); x.fill();
   x.strokeStyle = rgba(T.main, 0.3); x.lineWidth = 2 * u;
   for (let i = 0; i < 4; i++) { const o = H * (0.08 + i * 0.03); x.beginPath(); x.moveTo(W, o); x.lineTo(W * 0.6, o + H * 0.2); x.stroke(); }
-  return (ST_CACHE[key] = pixelate(c));
+  return (ST_CACHE[key] = artStyle(id) === 'pixel' ? pixelate(c) : c);
 }
 /** A broad diagonal band behind a big moment: black, then the colour sweeping across (k: 0..1 to grow in). */
 function stBand(c, cy, h, k, color, ang = -0.1) {
@@ -1135,9 +1135,23 @@ const ATLANTIS_ART = [
 ];
 const ART = { egypt: SYMBOL_ART, olympus: OLYMPUS_ART, asgard: ASGARD_ART, china: CHINA_ART, japan: JAPAN_ART, atlantis: ATLANTIS_ART };
 
-// Arlo's own pixel-art symbols: sprites/<table>/00.png .. 08.png. Each table's drawn art above stands in until its
-// pictures have loaded (or if one can't load), so the game always has a symbol to show.
-const SYM_IMG = {};
+// Arlo's own symbols: pixel art in sprites/<table>/00.png .. 08.png, and the 3D look in sprites3d/<table>/ for the
+// tables in ART_3D. Each table's drawn art above stands in until its pictures have loaded (or if one can't load), so
+// the game always has a symbol to show. SYM_IMG[style][table][symbol].
+const ART_3D = ['egypt', 'olympus'];
+const SYM_IMG = { pixel: {}, '3d': {} };
+/** The art style picked for a table on its customize panel: 'pixel' (the default) or '3d' (only where there's 3D art). */
+function artStyle(id) { return SAVE.style && SAVE.style[id] === '3d' && ART_3D.includes(id) ? '3d' : 'pixel'; }
+/** The tune picked for a table (its own unless another was chosen; the secret tune only once Atlantis is open). */
+function tuneFor(id) {
+  const t = SAVE.tune && SAVE.tune[id];
+  return t && THEMES[t] && (t !== SECRET_TABLE || tableUnlocked(t, SAVE.bests)) ? t : id;
+}
+/** Redraws every symbol and background cache, after the art style changes. */
+function redrawArt() {
+  for (const k in HUGE) delete HUGE[k]; for (const k in TSPR) delete TSPR[k];
+  if (SPR) build();
+}
 function loadSymbolArt() {
   if (typeof Image === 'undefined') return;
   let timer = 0;
@@ -1145,13 +1159,15 @@ function loadSymbolArt() {
     clearTimeout(timer);
     timer = setTimeout(() => { for (const k in HUGE) delete HUGE[k]; for (const k in TSPR) delete TSPR[k]; if (SPR) build(); }, 80);
   };
-  for (const id of Object.keys(THEMES)) {
-    SYM_IMG[id] = [];
+  const load = (style, dir, id) => {
+    SYM_IMG[style][id] = [];
     for (let s = 0; s < NSYM; s++) {
-      const im = new Image(); im.onload = loaded; im.src = 'sprites/' + id + '/' + String(s).padStart(2, '0') + '.png';
-      SYM_IMG[id].push(im);
+      const im = new Image(); im.onload = loaded; im.src = dir + '/' + id + '/' + String(s).padStart(2, '0') + '.png';
+      SYM_IMG[style][id].push(im);
     }
-  }
+  };
+  for (const id of Object.keys(THEMES)) load('pixel', 'sprites', id);
+  for (const id of ART_3D) load('3d', 'sprites3d', id);
 }
 /** Makes a background picture slightly blocky, to match the pixel-art symbols: shrunk, then blown back up unsmoothed. */
 function pixelate(c, b = Math.max(2, Math.round(3 * L.u))) {
@@ -1161,7 +1177,10 @@ function pixelate(c, b = Math.max(2, Math.round(3 * L.u))) {
   x.drawImage(s, 0, 0, c.width, c.height); x.restore();
   return c;
 }
-const symImage = s => { const a = SYM_IMG[THEME.id], im = a && a[s]; return im && im.complete && im.naturalWidth > 0 ? im : null; };
+const symImage = s => {
+  const ok = im => im && im.complete && im.naturalWidth > 0 ? im : null, a = SYM_IMG[artStyle(THEME.id)][THEME.id], p = SYM_IMG.pixel[THEME.id];
+  return ok(a && a[s]) || ok(p && p[s]); // the pixel art stands in while the 3D art loads
+};
 
 /** One symbol drawn into a new square canvas of n pixels. variant: 'plain' | 'power' | 'cross' | 'big' */
 function symbolSprite(s, n, variant = 'plain') {
@@ -1439,7 +1458,7 @@ function backdrop() {
   x.fillStyle = THEME.ground; x.beginPath(); x.moveTo(0, base); for (let k = 0; k <= 10; k++) x.lineTo(L.W * k / 10, base - Math.sin(k * 1.3) * L.H * 0.015); x.lineTo(L.W, L.H); x.lineTo(0, L.H); x.fill();
   const vg = x.createRadialGradient(L.W / 2, L.H * 0.4, L.W * 0.2, L.W / 2, L.H * 0.4, L.H * 0.8);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.28)'); x.fillStyle = vg; x.fillRect(0, 0, L.W, L.H);
-  return pixelate(c);
+  return artStyle(THEME.id) === 'pixel' ? pixelate(c) : c;
 }
 /** The 10 x 9 playfield: 15 bright rounded reel panels, each cell a soft rounded socket for its piece. */
 function boardBg() {
@@ -3263,8 +3282,9 @@ function drawTableCard(id, i, y, h) {
     ctx.restore();
   }
   ctx.restore();
+  if (open) button('cust:' + id, 'CUSTOMIZE', x + w - 80 * u, y + h - 31 * u, 68 * u, 22 * u);
   S.buttons.push({ id: bid, r: [x, y, w, h] });
-  if (open) playPill(bid, tableSaved(id) ? 'CONTINUE' : 'PLAY', '', tcx, y + h - 19 * u, 116 * u, 26 * u);
+  if (open) playPill(bid, tableSaved(id) ? 'CONTINUE' : 'PLAY', '', tcx - 26 * u, y + h - 19 * u, 104 * u, 26 * u);
 }
 let BLURC = null;
 function playPill(id, label, sub, cxp, cyp, w, h) {
@@ -3351,6 +3371,49 @@ function drawTablesScreen() {
   if (list.includes(SECRET_TABLE) && !S.rise && !riseSeen()) startRise();
   drawFx();
   if (S.rise) drawRise();
+  else if (S.cust) drawCustomize(S.cust);
+}
+// ================================================================== customize a table (art style and music)
+/** The tunes a table can play: every table's own, the secret one only once it is open. */
+function tuneList() { return TABLE_ORDER.filter(t => t !== SECRET_TABLE || tableUnlocked(t, SAVE.bests)); }
+function drawCustomize(id) {
+  const u = L.u, t = S.now, T = THEMES[id], x = 20 * u, w = L.W - 40 * u, y = Y(132), h = 452 * u, sk = 10 * u;
+  S.buttons.length = 0; // while the panel is open, only its own buttons answer
+  ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(0, 0, L.W, L.H);
+  ctx.fillStyle = UI_INK; stSlant(ctx, x + 7 * u, y + 7 * u, w, h, sk); ctx.fill();
+  ctx.fillStyle = T.main; stSlant(ctx, x, y, w, h, sk); ctx.fill();
+  ctx.save(); stSlant(ctx, x, y, w, h, sk); ctx.clip(); ctx.fillStyle = T.deep; stSlant(ctx, x - 20 * u, y, w + 40 * u, 58 * u, 0); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = UI_INK; ctx.lineWidth = 2.5 * u; stSlant(ctx, x, y, w, h, sk); ctx.stroke();
+  const cxp = x + w / 2;
+  fitText(ctx, T.table, cxp, y + 24 * u, 22 * u, w - 30 * u, { font: F_TITLE, fill: UI_WHITE, stroke: UI_INK, shade: UI_INK, strokeW: 4 * u });
+  text(ctx, 'CUSTOMIZE THIS TABLE', cxp, y + 45 * u, 8 * u, { fill: T.on, shadow: false, spacing: 1 * u });
+  // art style
+  const style = artStyle(id), has3d = ART_3D.includes(id), bw = (w - 44 * u) / 2;
+  stTag(ctx, 'ART STYLE', x + 16 * u, y + 74 * u, 9 * u, { align: 'left', ang: -0.04, bg: UI_INK, color: UI_WHITE });
+  button('style:pixel', 'PIXEL', x + 16 * u, y + 88 * u, bw, 34 * u, style === 'pixel');
+  button('style:3d', has3d ? '3D' : '3D · NOT YET', x + 28 * u + bw, y + 88 * u, bw, 34 * u, style === '3d');
+  // a look at every symbol in the chosen style
+  const px = x + 16 * u, py = y + 134 * u, pw = w - 32 * u, ph = 128 * u, spr = themeSprites(id);
+  ctx.fillStyle = UI_INK; stSlant(ctx, px, py, pw, ph, 6 * u); ctx.fill();
+  ctx.lineWidth = u; ctx.strokeStyle = 'rgba(255,255,255,0.4)'; stSlant(ctx, px, py, pw, ph, 6 * u); ctx.stroke();
+  const n = 50 * u;
+  for (let s = 0; s < NSYM; s++) {
+    const row = s < 5 ? 0 : 1, cols = row ? 4 : 5, c = row ? s - 5 : s, sx = cxp + (c - (cols - 1) / 2) * (n + 6 * u), sy = py + 34 * u + row * 60 * u + Math.sin(t * 2 + s * 0.7) * 1.5 * u;
+    ctx.drawImage(spr[s], sx - n / 2, sy - n / 2, n, n);
+  }
+  if (!has3d) text(ctx, 'Only Temple of Ra and Mount Olympus have 3D art so far.', cxp, py + ph + 12 * u, 7.5 * u, { fill: UI_INK, weight: 800, shadow: false });
+  // music
+  const tunes = tuneList(), tune = tuneFor(id);
+  stTag(ctx, 'MUSIC', x + 16 * u, y + 296 * u, 9 * u, { align: 'left', ang: -0.04, bg: UI_INK, color: UI_WHITE });
+  const my = y + 310 * u, mh = 38 * u, aw = 40 * u;
+  button('tune:-1', '‹', x + 16 * u, my, aw, mh);
+  button('tune:1', '›', x + w - 16 * u - aw, my, aw, mh);
+  const nx = x + 22 * u + aw, nw = w - 44 * u - aw * 2;
+  ctx.fillStyle = UI_INK; stSlant(ctx, nx, my, nw, mh, 4 * u); ctx.fill();
+  fitText(ctx, THEMES[tune].table, nx + nw / 2, my + 14 * u, 12 * u, nw - 12 * u, { font: F_TITLE, fill: UI_WHITE, shadow: false });
+  text(ctx, tune === id ? "THIS TABLE'S OWN TUNE" : (tunes.indexOf(tune) + 1) + ' OF ' + tunes.length + ' TUNES', nx + nw / 2, my + 29 * u, 7 * u, { fill: THEMES[tune].on, shadow: false, spacing: 0.5 * u });
+  text(ctx, SAVE.music ? 'Playing it now, so you can hear it.' : 'Music is off. Turn it on in a game to hear it.', cxp, my + mh + 12 * u, 7.5 * u, { fill: UI_INK, weight: 800, shadow: false });
+  playPill('custdone', 'DONE', '', cxp, y + h - 34 * u, 140 * u, 34 * u);
 }
 // ================================================================== the secret table rises (Atlantis)
 // The first time the table screen shows Atlantis, the sea floods the screen and the lost city rises.
@@ -3792,7 +3855,7 @@ function setTheme(id) {
     for (const k in HUGE) delete HUGE[k];
     build(); loadGame();
   }
-  SAVE.table = id; saveNow(); MUSIC.setTheme(id);
+  SAVE.table = id; saveNow(); MUSIC.setTheme(tuneFor(id));
 }
 /** The game in progress is kept in the save so leaving the app (or reloading) picks up where you were. */
 function saveGame() {
@@ -3961,6 +4024,20 @@ function onUp(x, y) {
 function pressButton(id) {
   if (id === 'play') { S.screen = 'tables'; sfx('special', 0.5); buzz(15); }
   else if (id === 'rise') finishRise();
+  else if (id.startsWith('cust:')) { const tid = id.slice(5); if (tableUnlocked(tid, SAVE.bests)) { S.cust = tid; MUSIC.setTheme(tuneFor(tid)); sfx('pop', 0.5); buzz(15); } }
+  else if (id.startsWith('style:')) {
+    const tid = S.cust, v = id.slice(6); if (!tid) return;
+    if (v === '3d' && !ART_3D.includes(tid)) { sfx('bad', 0.4); buzz([30, 30]); return; }
+    if (artStyle(tid) === v) return;
+    SAVE.style = SAVE.style || {}; SAVE.style[tid] = v; saveNow(); redrawArt(); sfx('lever', 0.5); buzz(20);
+  }
+  else if (id.startsWith('tune:')) {
+    const tid = S.cust; if (!tid) return;
+    const list = tuneList(), k = (list.indexOf(tuneFor(tid)) + Number(id.slice(5)) + list.length) % list.length, nt = list[k];
+    SAVE.tune = SAVE.tune || {}; if (nt === tid) delete SAVE.tune[tid]; else SAVE.tune[tid] = nt;
+    saveNow(); MUSIC.setTheme(nt); sfx('pop', 0.4);
+  }
+  else if (id === 'custdone') { S.cust = null; MUSIC.setTheme(tuneFor(THEME.id)); sfx('pop', 0.5); }
   else if (id === 'introgo') { sfx('lever', 0.5); buzz(25); startCount(); }
   else if (id === 'back') { S.screen = S.screen === 'intro' ? 'tables' : 'title'; sfx('pop', 0.5); }
   else if (id.startsWith('table:')) {
@@ -4005,7 +4082,7 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 THEME = THEMES[THEMES[SAVE.table] && tableUnlocked(SAVE.table, SAVE.bests) ? SAVE.table : 'egypt'];
-MUSIC.setTheme(THEME.id);
+MUSIC.setTheme(tuneFor(THEME.id));
 loadGame();
 S.screen = 'title';
 window.addEventListener('resize', resize);
