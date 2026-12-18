@@ -43,8 +43,19 @@ synthesized in code.
     its own big moment. Its symbols, scenery and music are in; its twist waits until the rest of the game is
     polished (the owner's call) ← **done**.
 11. **Atlantis twist, the Kraken's Grip** (the owner's pick of four ideas) ← **done (this step)**.
-12. The stylish look (Persona / Devil May Cry style menus, after Kingsroad Academy) ← this step
-13. Next: whatever the playtest of the new look asks for.
+12. The stylish look (Persona / Devil May Cry style menus, after Kingsroad Academy) ← done.
+13. **The owner's own symbol art**: hand-made pixel-art pictures for all 54 table symbols, cut from the owner's
+    sheets into `www/sprites/<table>/00.png .. 08.png` ← this step
+14. Done: release build. The test switch is off (tables unlock by score) and the build-step label is gone from
+    the game screen.
+15. Done: a CUSTOMIZE button on each open table picks its art style (3D, or pixel once unlocked) and one of its
+    three tunes (two to unlock). 3D art for every table. See "Customize a table" below.
+16. Done: Arlo's playtest tweaks. Asgard 3D art; the pixel raven's border and the Egypt pixel symbols' white edges
+    fixed; three more ways to win free spins; a BOARD / REELS view switch; louder lightning, fire and bubble sounds.
+    See "Playtest tweaks" below.
+17. Done: a step-by-step HOW TO PLAY tutorial and one unlock per round (the next table first). Release build with
+    the test switch off. See "How to play and unlocks" below.
+18. Next: whatever the playtest asks for.
 
 ## How it plays right now (step 1)
 The whole machine is on screen: 15 reels, each showing its slot symbol as a big dim picture behind its cells. **Swipe** a symbol onto a neighbour to swap them (or tap one, then tap a
@@ -140,7 +151,7 @@ neighbour). A swap must make a line of 3+ or it bounces back.
 - Locked cards show a padlock, what to score and where, and a progress bar of your best so far (e.g. 12,000 / 20,000).
   Tapping a locked card shakes it. Open cards show your best and what score opens the next table.
 - **‹ TABLES** (bottom row in the game) goes back to the table screen; the game is saved.
-- **Test switch (for playtesting):** `TEST_ALL_TABLES` near `UNLOCKS` in `www/game.js`. While it is `true`, every
+- **Test switch (for playtesting):** `TEST_ALL_TABLES` near `UNLOCKS` in `www/game.js`. It is `false` in release builds. While it is `true`, every
   table is open from the start and the table screen shows **TEST MODE · ALL TABLES OPEN** in the corner. To bring
   the normal unlock scores back, change that one word to `false`. Best scores keep counting either way, so the
   locks fall back exactly where your real scores put them.
@@ -368,6 +379,59 @@ not change.
 - **Effects:** round glowing sparks with the odd four-point twinkle, a soft ring of light where each symbol pops,
   and coins with a rim and a glint.
 
+## The symbol pictures (step 13)
+
+Every table symbol is a picture in `www/sprites/<table>/NN.png` (00-06 the regular symbols, 07 the WILD, 08 the
+SCATTER, in the order of each table's `symNames`). The owner made them in a sprite tool from symbol sheets the game
+drew of itself; they were cut out of those sheets with their white backgrounds removed, including white pockets
+inside a symbol (the ankh's loop, the lyre's strings, coin holes). `symbolSprite()` in `art.js` draws the picture
+with a soft glow of the symbol's colour and a mild drop shadow down and to the right. To match the pixel art, the
+backgrounds behind the machine and the menus are made slightly blocky by `pixelate()`. The power piece keeps the game's own
+glowing halo behind the picture, the cross piece its gold arrows, and the WILD orb is still drawn by the game.
+Until a table's pictures have loaded (or if one can't load), the old drawn symbols stand in, so the game always works.
+
+## Customize a table (step 15)
+Each open table card has a CUSTOMIZE button that opens a panel for that table (a NEW! tag shows on the card when
+something new has unlocked there):
+- **Art style:** every table starts on Arlo's 3D art (`www/sprites3d/<table>/`, cut out with rembg) and unlocks his
+  pixel art (`www/sprites/<table>/`). `ART_3D` in `art.js` lists the tables with 3D art (all six); a table
+  left out of it starts on pixel and its 3D button says NOT YET. Both styles get the same colour glow and mild drop shadow.
+  The backgrounds are pixelated only with the pixel art.
+- **Music:** each table has three tunes of its own (`SONGS` in `music.js`: `<table>`, `<table>2`, `<table>3`).
+  The first plays from the start; the arrows show all three, a locked one with its goal. Picking one plays it.
+- **Unlocks:** by the best score on that table, in `CUSTOM_GOALS` in `art.js`: tune 2 at 10,000, pixel art at
+  20,000, tune 3 at 30,000. The test switch (`TEST_ALL_TABLES`) opens them all.
+- The choices are kept in the save: `SAVE.style[table]`, `SAVE.tune[table]` (0, 1 or 2), `SAVE.custSeen`.
+
+## Playtest tweaks (step 16)
+- **More ways to win free spins** (besides 3+ scatter reels and the Treasure), in `CFG` in `game.js`, 0 turns one
+  off: GODS' CHAIN (`chainFreeAt` 5+ cascades in one move: `chainFreeSpins` 2), FIVE OF A KIND (any 5-in-a-row
+  line outside a free spin run: `fiveFreeSpins` 1), ORB CLASH (two WILD ORBS swapped together: `orbClashFreeSpins`
+  3). `Game.bonusFreeSpins` adds them and returns a `bonusfs` phase; none while a free spin run plays. In random
+  test play a chain win came about 1 game in 2 and a five of a kind about once a game.
+- **VIEW switch** (BOARD / REELS, beside SPIN): REELS hides the match-3 pieces and shows the slot reels in full,
+  with WORK THIS REEL on the reels that would finish a line. You can't swap in reel view; BOARD goes back.
+- **Sounds:** `zap` (lightning), `fire` and `bubbles` in `audio.js`. Each table has an element (`ELEMENT` in
+  `art.js`: lightning for Olympus and Asgard, fire for Ra, the Four Kings and the Sakura Shrine, bubbles for
+  Atlantis) heard over specials, WILD reels, free spin wins, big wins and the Treasure; the Treasure and Zeus
+  strike with real lightning, the sun and the dragon roar with fire, the Kraken bubbles.
+- **Art:** the white offset edge around the Egypt pixel symbols is cut away; the pixel raven has a moonlit rim and a
+  dark outline; Asgard's 3D symbols are in `www/sprites3d/asgard/`.
+
+## How to play and unlocks (step 17)
+- **Tutorial:** `TUT` in `art.js` is 11 steps, each a title, a small live picture (`tutPic`) and two short sentences:
+  the machine, SPIN for moves, swipe to match, re-spin a reel, lines pay, lock and wild, specials, free spins, the
+  treasure, keep spinning, unlock more. It opens by itself before the first game (`SAVE.tutorial` false; saves
+  that already have scores skip it), from HOW TO PLAY on the title screen, and from HELP in the game.
+- **One unlock per round:** scores still EARN unlocks (tables: `UNLOCKS` in `game.js`; a table's second and third
+  tunes and its pixel art: `CUSTOM_GOALS` in `art.js`), but each finished round OPENS only one, worked out by
+  `nextUnlock` in `game.js`: an earned table first (the one after the table you just played, then any other, Atlantis
+  last), then that table's extras, then other tables' extras, each in the order of its goal. The rest come one round
+  at a time after. Open tables are kept in `SAVE.opened`, a table's open extras in `SAVE.got[table]`; older saves keep
+  every table they had already won. A table that is earned but not yet open says OPENS AFTER YOUR NEXT ROUND. The game
+  over screen shows the unlock: NEW TABLE UNLOCKED, or NEW UNLOCK with the tune's name or PIXEL ART (tap it to open
+  that table's CUSTOMIZE).
+
 ## Design notes
 - The slot layer lives in `Game` (`game.js`): after every clear, `Board.swap` calls `Game.afterClear`, which updates
   pips, wild reels, locks and meters, re-spins full reels and pays new lines; it returns a `reels` phase that
@@ -389,6 +453,7 @@ not change.
   save/load), saves. **`CFG`** at the top holds the numbers.
 - `www/art.js`: everything you see: the Egypt symbols (drawn in code), cabinet with chasing lights, the board,
   reels (spinning strips, badges, meters, pips, locks, wild reels, paylines, near misses), SPIN, the paytable, all animation and effects, HUD, input, main loop. Test hook: `window.GODS`.
+- `www/sprites/<table>/NN.png`: the owner's symbol pictures (see The symbol pictures).
 - `www/music.js`: the background music (see Music).
 - `www/audio.js`: every sound, synthesized (swap, pop with rising pitch per cascade, power boom, cross zap, orb
   chord, supernova, shuffle rattle, bell, bad-swap knock, lever, reel clicks, reel stop, tease whine, mini re-spin,

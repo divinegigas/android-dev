@@ -4,7 +4,7 @@
 //
 // SWAPPING IN REAL SOUNDS LATER: every effect is a named buffer in AUDIO.bufs (swap, bad, pop, land, power, cross,
 // orb, special, shuffle, block, nova, lever, tick, stop, tease, mini, lock, charge, wildconv, win, bigwin, scatter,
-// dun1-dun4, chime, bell, coin, thunder, jackpot). Background music is music.js. To use a real file instead, decode it into AUDIO.bufs[name] after
+// dun1-dun4, chime, bell, coin, thunder, jackpot, zap, fire, bubbles). Background music is music.js. To use a real file instead, decode it into AUDIO.bufs[name] after
 // buildSounds() (see loadFile below). Nothing else in the game needs to change.
 
 const AUDIO = { ctx: null, master: null, bufs: {}, ready: false, last: {} };
@@ -308,6 +308,46 @@ function buildSounds() {
       const t = i / r, n = rnd();
       lp += lpCoef(140 + 200 * Math.exp(-t * 3), r) * (n - lp); lp2 += lpCoef(4000, r) * (n - lp2);
       d[i] = lp * 3.2 * Math.exp(-t * 2.6) * (1 + 0.4 * Math.sin(TAU * 7 * t)) + lp2 * 0.9 * Math.exp(-t * 35) + Math.sin(TAU * 52 * t) * 0.4 * Math.exp(-t * 5);
+    }
+  });
+  // ---- the big elemental hits (played over specials, wins and bonuses; each table has its element: elemSfx in art.js)
+  // zap: a lightning strike: a white-hot crack, sizzling crackle, then a rolling rumble
+  B.zap = make(2.4, (d, r) => {
+    let lp = 0, hp = 0, rum = 0, rum2 = 0, prev = 0;
+    const cracks = []; for (let k = 0; k < 14; k++) cracks.push([0.02 + Math.pow(Math.random(), 1.8) * 0.5, 0.3 + Math.random() * 0.7]);
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, n = rnd();
+      hp = n - prev * 0.97; prev = n; // bright hiss
+      lp += lpCoef(2600, r) * (n - lp);
+      rum += lpCoef(90 + 120 * Math.exp(-t * 2), r) * (n - rum); rum2 += lpCoef(60, r) * (rum - rum2);
+      let crack = hp * 1.4 * Math.exp(-t * 28) + lp * 0.9 * Math.exp(-t * 9);
+      for (const [c0, a] of cracks) { const s2 = t - c0; if (s2 > 0 && s2 < 0.03) crack += rnd() * a * (1 - s2 / 0.03); }
+      const roll = rum2 * 9 * Math.min(1, t / 0.08) * Math.exp(-t * 1.5) * (1 + 0.5 * Math.sin(TAU * 3.3 * t) * Math.sin(TAU * 0.9 * t));
+      d[i] = Math.tanh((crack + roll + Math.sin(TAU * 45 * t) * 0.5 * Math.exp(-t * 3)) * 1.3) * 0.95;
+    }
+  });
+  // fire: a fireball: a rushing whoosh that swells into a roar, with spitting crackles
+  B.fire = make(1.9, (d, r) => {
+    let lp = 0, lp2 = 0, bp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r, n = rnd(), sw = Math.min(1, t / 0.25), env = sw * Math.exp(-Math.max(0, t - 0.35) * 2.2);
+      const f = 300 + 1700 * sw * Math.exp(-Math.max(0, t - 0.3) * 1.5);
+      lp += lpCoef(f, r) * (n - lp); lp2 += lpCoef(f * 0.35, r) * (lp - lp2); bp += lpCoef(140, r) * (n - bp);
+      const flicker = 1 + 0.35 * Math.sin(TAU * 11 * t + Math.sin(TAU * 3 * t) * 2);
+      let crk = 0; if (Math.random() < 0.0016 * env) crk = rnd() * 2.2; // spits and pops
+      d[i] = Math.tanh(((lp - lp2) * 2.6 * flicker + bp * 5 + crk) * env * 1.2) * 0.9;
+    }
+  });
+  // bubbles: a burst of bubbles rising (blips that glide up), over a deep watery gulp
+  B.bubbles = make(1.6, (d, r) => {
+    const bub = []; for (let k = 0; k < 26; k++) bub.push([Math.pow(Math.random(), 1.4) * 1.1, 300 + Math.random() * 900, 0.05 + Math.random() * 0.08, 0.15 + Math.random() * 0.25]);
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / r; let v = 0;
+      for (const [b0, f0, len, a] of bub) { const s2 = t - b0; if (s2 > 0 && s2 < len) { const k = s2 / len; v += Math.sin(TAU * f0 * s2 * (1 + 2.2 * k)) * a * Math.sin(Math.PI * k); } }
+      lp += lpCoef(220, r) * (rnd() - lp);
+      const gulp = Math.sin(TAU * (70 + 60 * Math.exp(-t * 6)) * t) * 0.6 * Math.exp(-t * 5) + lp * 2.5 * Math.exp(-t * 3);
+      d[i] = Math.tanh((v + gulp) * 1.1) * 0.9;
     }
   });
   // jackpot: the Treasure of Ra opens: a deep gong, a swelling choir-like chord and a shimmering run up
