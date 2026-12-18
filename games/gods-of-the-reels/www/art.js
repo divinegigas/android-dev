@@ -370,7 +370,7 @@ function stLayer(id) {
   for (let i = 0; i < 5; i++) { const o = H * (0.58 + i * 0.035); x.beginPath(); x.moveTo(0, o); x.lineTo(W, o - H * 0.34); x.stroke(); }
   const vg = x.createRadialGradient(W * 0.5, H * 0.45, H * 0.2, W * 0.5, H * 0.45, H * 0.85);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.35)'); x.fillStyle = vg; x.fillRect(0, 0, W, H);
-  return (ST_CACHE[key] = c);
+  return (ST_CACHE[key] = pixelate(c));
 }
 /** Over the table's scenery while playing: a slash of its colour behind the header, one across the bottom corner,
  *  and halftone dots in the corners. */
@@ -391,7 +391,7 @@ function stPlayLayer(id) {
   x.fillStyle = T.deep; x.beginPath(); x.moveTo(W * 0.35, H); x.lineTo(W * 0.27, H); x.lineTo(W, H - 136 * u); x.lineTo(W, H - 120 * u); x.closePath(); x.fill();
   x.strokeStyle = rgba(T.main, 0.3); x.lineWidth = 2 * u;
   for (let i = 0; i < 4; i++) { const o = H * (0.08 + i * 0.03); x.beginPath(); x.moveTo(W, o); x.lineTo(W * 0.6, o + H * 0.2); x.stroke(); }
-  return (ST_CACHE[key] = c);
+  return (ST_CACHE[key] = pixelate(c));
 }
 /** A broad diagonal band behind a big moment: black, then the colour sweeping across (k: 0..1 to grow in). */
 function stBand(c, cy, h, k, color, ang = -0.1) {
@@ -1153,6 +1153,14 @@ function loadSymbolArt() {
     }
   }
 }
+/** Makes a background picture slightly blocky, to match the pixel-art symbols: shrunk, then blown back up unsmoothed. */
+function pixelate(c, b = Math.max(2, Math.round(3 * L.u))) {
+  const w = Math.max(1, Math.round(c.width / b)), h = Math.max(1, Math.round(c.height / b)), s = canvas(w, h), sx = s.getContext('2d');
+  sx.imageSmoothingEnabled = true; sx.imageSmoothingQuality = 'high'; sx.drawImage(c, 0, 0, w, h);
+  const x = c.getContext('2d'); x.save(); x.clearRect(0, 0, c.width, c.height); x.imageSmoothingEnabled = false;
+  x.drawImage(s, 0, 0, c.width, c.height); x.restore();
+  return c;
+}
 const symImage = s => { const a = SYM_IMG[THEME.id], im = a && a[s]; return im && im.complete && im.naturalWidth > 0 ? im : null; };
 
 /** One symbol drawn into a new square canvas of n pixels. variant: 'plain' | 'power' | 'cross' | 'big' */
@@ -1179,8 +1187,9 @@ function symbolSprite(s, n, variant = 'plain') {
     const blur = Math.max(1, n * 0.03);
     x.save(); x.globalAlpha = variant === 'big' ? 0.45 : 0.3; x.filter = 'blur(' + blur * 2 + 'px)';
     x.drawImage(tinted(lay, col[0]), -n / 2, -n / 2); x.restore();
-    x.save(); x.globalAlpha = 0.5; x.filter = 'blur(' + blur + 'px)';
-    x.drawImage(tinted(lay, '#000000'), -n / 2, -n / 2 + n * 0.04); x.restore();
+    // a mild drop shadow down and to the right, nearly crisp so it suits the pixel art
+    x.save(); x.globalAlpha = 0.42; x.filter = 'blur(' + Math.max(0.5, n * 0.008) + 'px)';
+    x.drawImage(tinted(lay, '#000000'), -n / 2 + n * 0.04, -n / 2 + n * 0.05); x.restore();
     x.drawImage(lay, -n / 2, -n / 2);
     if (variant === 'cross') crossArrows(x, n);
     return c;
@@ -1430,7 +1439,7 @@ function backdrop() {
   x.fillStyle = THEME.ground; x.beginPath(); x.moveTo(0, base); for (let k = 0; k <= 10; k++) x.lineTo(L.W * k / 10, base - Math.sin(k * 1.3) * L.H * 0.015); x.lineTo(L.W, L.H); x.lineTo(0, L.H); x.fill();
   const vg = x.createRadialGradient(L.W / 2, L.H * 0.4, L.W * 0.2, L.W / 2, L.H * 0.4, L.H * 0.8);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.28)'); x.fillStyle = vg; x.fillRect(0, 0, L.W, L.H);
-  return c;
+  return pixelate(c);
 }
 /** The 10 x 9 playfield: 15 bright rounded reel panels, each cell a soft rounded socket for its piece. */
 function boardBg() {

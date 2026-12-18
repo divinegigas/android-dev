@@ -374,8 +374,10 @@ not change.
 
 Every table symbol is a picture in `www/sprites/<table>/NN.png` (00-06 the regular symbols, 07 the WILD, 08 the
 SCATTER, in the order of each table's `symNames`). The owner made them in a sprite tool from symbol sheets the game
-drew of itself; they were cut out of those sheets with their white backgrounds removed. `symbolSprite()` in `art.js`
-draws the picture with a soft glow of the symbol's colour and a drop shadow. The power piece keeps the game's own
+drew of itself; they were cut out of those sheets with their white backgrounds removed, including white pockets
+inside a symbol (the ankh's loop, the lyre's strings, coin holes). `symbolSprite()` in `art.js` draws the picture
+with a soft glow of the symbol's colour and a mild drop shadow down and to the right. To match the pixel art, the
+backgrounds behind the machine and the menus are made slightly blocky by `pixelate()`. The power piece keeps the game's own
 glowing halo behind the picture, the cross piece its gold arrows, and the WILD orb is still drawn by the game.
 Until a table's pictures have loaded (or if one can't load), the old drawn symbols stand in, so the game always works.
 
