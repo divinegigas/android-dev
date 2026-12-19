@@ -2041,6 +2041,7 @@ function drawWins() {
 const TICK = 0.045; // seconds per cell of falling
 function startPhase(ph) {
   S.ph = ph; S.phT = 0;
+  if (ph.points > 0) S.scoreShown = (S.scoreShown || 0) + ph.points; // the score counts up as each win plays, not all at once
   if (ph.run) {
     if (!S.run) { S.run = Object.assign({}, ph.run); S.runGifts = 0; banner('FREE SPIN RUN', ph.run.of + ' SPINS IN A ROW · EVERY WIN DROPS A SPECIAL'); MUSIC.duck(0.5); }
     else if (ph.run.mult > S.run.mult) { // the multiplier climbs
@@ -3204,7 +3205,11 @@ function update(dt) {
     if (S.ph.kind === 'spin' && S.phT < S.ph.stops[REELS_X - 1] && S.phT >= S.ph.nextTick) { sfx('tick', 0.22, rand(0.9, 1.15)); S.ph.nextTick = S.phT + 0.075; }
     if (S.phT >= S.ph.dur) endPhase();
   }
-  const target = S.game.score;
+  // the score shown follows the animation: a move's or spin's points (cascades, line wins, free spins, the treasure)
+  // are added as each of their phases plays; once it all settles it matches the game's score exactly
+  const playing = !!S.ph || S.queue.length > 0;
+  if (!playing || S.scoreShown === undefined) S.scoreShown = S.game.score;
+  const target = playing ? Math.min(S.game.score, S.scoreShown) : S.game.score;
   MUSIC.setMode(S.run || S.frenzyUntil > S.now ? 'free' : 'normal');
   updateFlyers();
   if (S.big && S.now - S.big.t0 > S.big.dur) endBigWin();
@@ -3214,7 +3219,7 @@ function update(dt) {
   const mt = S.hud.meter; S.meterDisp += (mt - S.meterDisp) * Math.min(1, dt * 6);
   if (S.confirm && S.now - S.confirm.t0 > 3) S.confirm = null;
   if (S.disp < target) S.disp = Math.min(target, S.disp + Math.max(dt * 60, (target - S.disp) * Math.min(1, dt * 5)));
-  else S.disp = target;
+  else if (!playing || S.disp > S.game.score) S.disp = target; // never counts down mid-move (only a new game resets it)
   if (!busy() && !S.hint && S.game.canMove() && S.now - S.lastAct > CFG.hintAfter) {
     const all = S.game.board.allMoves();
     S.hint = all.length ? all[(Math.random() * all.length) | 0] : null;
@@ -4020,7 +4025,7 @@ function clearShow() {
 }
 function newGame(seed, test) {
   clearShow();
-  S.game = new Game(seed, THEME.id); S.disp = 0;
+  S.game = new Game(seed, THEME.id); S.disp = 0; S.scoreShown = 0;
   if (test) Object.assign(S.game, test); // tests: e.g. { spinsLeft: 99, movesLeft: 999 }
   S.rv = S.game.reelsSnapshot(); S.meterShown.fill(0); syncHud(); S.meterDisp = 0;
   saveGame();
@@ -4032,7 +4037,7 @@ function loadGame() {
   S.game = Game.load(SAVE.game[THEME.id]) || new Game(undefined, THEME.id);
   if (S.game.over) S.game = new Game(undefined, THEME.id);
   S.game.table = THEME.id;
-  S.rv = S.game.reelsSnapshot(); syncHud(); S.meterDisp = S.hud.meter; S.disp = S.game.score; S.meterShown.fill(0);
+  S.rv = S.game.reelsSnapshot(); syncHud(); S.meterDisp = S.hud.meter; S.disp = S.scoreShown = S.game.score; S.meterShown.fill(0);
 }
 /** Move to another table: its symbols, scenery and music, and its own game in progress. */
 function setTheme(id) {
