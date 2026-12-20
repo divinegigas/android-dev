@@ -268,6 +268,9 @@ function cryptFloor(c) {
     c.fillStyle = m; c.fillRect(x - w, y - w, w * 2, w * 2);
   }
   laneGlow(c, y0, true);
+  // the G-R-A-V-E rollover letters
+  c.font = '18px Creepster'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(239,230,208,0.45)';
+  for (const r of Z.crypt.parts.filter(p => p.type === 'rollover')) c.fillText(r.label, r.x, y0 + r.y + 26);
   // the two chutes: dark troughs that curve in under the flippers
   c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
   for (const pts of [[[32, 690], [32, 730], [70, 764], [112, 790], [124, 830], [128, 960]], [[478, 690], [478, 730], [440, 764], [398, 790], [386, 830], [382, 960]]]) {
@@ -430,6 +433,22 @@ sprite('tilt_button', 120, 46, 4, 'The TILT button on the apron. Frame 1: ready,
   c.strokeStyle = col; c.lineWidth = 3; roundRect(c, -56, -20 + (f === 1 ? 3 : 0), 112, 40, 12); c.stroke();
   c.font = '24px Creepster'; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(f === 3 ? 'TILTED' : 'TILT', 0, 1 + (f === 1 ? 3 : 0));
+});
+sprite('spinner', 44, 14, 8, 'A spinning gate, seen from above, drawn along its line. Frames 1-8: one half-turn, from flat to edge-on and back', (c, f) => {
+  const k = Math.abs(Math.cos(f / 8 * PI));            // how much of the plate faces up
+  c.strokeStyle = '#9aa0ad'; c.lineWidth = 2; c.beginPath(); c.moveTo(-21, 0); c.lineTo(21, 0); c.stroke();
+  c.fillStyle = '#05020a'; c.beginPath(); c.arc(-21, 0, 3, 0, PI * 2); c.arc(21, 0, 3, 0, PI * 2); c.fill();
+  const h = 1 + 5.5 * k;
+  const g = c.createLinearGradient(0, -h, 0, h); g.addColorStop(0, '#d8d0e8'); g.addColorStop(1, '#6a6080');
+  c.fillStyle = g; roundRect(c, -17, -h, 34, h * 2, Math.min(2, h)); c.fill();
+  if (k > 0.45) skull(c, 0, 0, 0.42 * k, 1);
+});
+sprite('wall_kicker', 40, 40, 2, 'A rubber bumper set into a wall (drawn facing right; the game mirrors it for the right wall). Frame 1: idle, 2: kicking', (c, f) => {
+  if (f) glow(c, 20, 'rgba(255,138,30,A)', 0.8);
+  c.fillStyle = '#2a1e3a'; c.beginPath(); c.arc(0, 0, 17, -PI / 2, PI / 2); c.closePath(); c.fill();
+  c.fillStyle = f ? '#ffb060' : '#c03a2a'; c.beginPath(); c.arc(0, 0, 14, -PI / 2, PI / 2); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, 10, -PI / 3, PI / 3); c.stroke();
+  c.fillStyle = '#e6dcc4'; c.beginPath(); c.arc(4, 0, 3.2, 0, PI * 2); c.fill();
 });
 sprite('crypt_hole', 48, 48, 2, 'The Crypt\'s mission hole. Frame 1: dark, 2: lit (holding the ball)', (c, f) => {
   if (f === 1) glow(c, 24, 'rgba(255,138,30,A)', 0.8);

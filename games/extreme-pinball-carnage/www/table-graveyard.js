@@ -33,6 +33,9 @@
  *   lane     a rollover lane sensor
  *   kickback a sensor in an outlane that fires the kickback upgrade
  *   dropBank drop targets that fall away when hit from their `face` side
+ *   rollover a rollover in a set (`group`); roll over every one in the set for its bonus
+ *   kicker   a rubber bumper set into a wall: kicks the ball back off the wall
+ *   spinner  a spinning gate across `points`: the ball passes through it and it spins, scoring per spin
  *   saucer   a kickout hole: catches a ball rolling over it, holds it, kicks it along `kick`
  *            (`upOnly`: only catches a ball moving up the table; `lift`: only works while lit)
  * Each zone also lists its enemies (paths the game moves them along).
@@ -58,18 +61,18 @@ TABLES.graveyard =
       "id": "crypt", "name": "THE CRYPT", "y0": 1920,
       "goal": "KNOCK DOWN ALL 5 ZOMBIES FOR THE JACKPOT",
       "parts": [
-        { "type": "wall", "id": "leftWall", "r": 3, "points": [[10, -10], [10, 705], [13, 722], [22, 736], [32, 748], [100, 788], [112, 806], [114, 1010]] },
+        { "type": "wall", "id": "leftWall", "r": 3, "points": [[10, -10], [10, 700], [11.4, 717.8], [15.8, 733.0], [23.0, 745.4], [33.0, 755.0], [46.0, 762.0], [69.9, 774.1], [88.9, 787.9], [102.9, 803.5], [111.9, 820.9], [116.0, 840.0], [116, 1010]] },
         { "type": "wall", "id": "laneWall", "r": 2, "points": [[500, 1010], [500, -10]] },
         { "type": "wall", "id": "laneOuter", "r": 3, "points": [[534, 1010], [534, -10]] },
-        { "type": "wall", "id": "chuteR", "r": 3, "points": [[500, 705], [497, 722], [488, 736], [478, 748], [410, 788], [398, 806], [396, 1010]] },
+        { "type": "wall", "id": "chuteR", "r": 3, "points": [[500, 700], [498.6, 717.8], [494.2, 733.0], [487.0, 745.4], [477.0, 755.0], [464.0, 762.0], [440.1, 774.1], [421.1, 787.9], [407.1, 803.5], [398.1, 820.9], [394.0, 840.0], [394, 1010]] },
         { "type": "plunger", "id": "plunger", "x0": 502, "x1": 531, "y": 905, "maxPull": 45 },
 
         { "type": "post", "id": "outPostL", "x": 55, "y": 556, "r": 6, "bounce": 0.5, "plain": true },
         { "type": "post", "id": "outPostR", "x": 455, "y": 556, "r": 6, "bounce": 0.5, "plain": true },
-        { "type": "gate", "id": "saveL1", "r": 4, "points": [[55, 562], [55, 710]], "blocks": [1, 0] },
-        { "type": "wall", "id": "saveL2", "r": 4, "points": [[55, 710], [152, 768]] },
-        { "type": "gate", "id": "saveR1", "r": 4, "points": [[455, 562], [455, 710]], "blocks": [-1, 0] },
-        { "type": "wall", "id": "saveR2", "r": 4, "points": [[455, 710], [358, 768]] },
+        { "type": "gate", "id": "saveL1", "r": 4, "points": [[55, 562], [55, 680]], "blocks": [1, 0] },
+        { "type": "wall", "id": "saveL2", "r": 4, "points": [[55, 680], [55, 698], [55.9, 705.4], [58.5, 711.8], [62.9, 716.9], [69, 721], [152, 768]] },
+        { "type": "gate", "id": "saveR1", "r": 4, "points": [[455, 562], [455, 680]], "blocks": [-1, 0] },
+        { "type": "wall", "id": "saveR2", "r": 4, "points": [[455, 680], [455, 698], [454.1, 705.4], [451.5, 711.8], [447.1, 716.9], [441, 721], [358, 768]] },
 
         { "type": "post", "id": "tombL", "x": 108, "y": 222, "r": 12 },
         { "type": "bumper", "id": "cauldronS1", "look": "cauldron", "x": 400, "y": 215, "r": 22 },
@@ -82,6 +85,13 @@ TABLES.graveyard =
         { "type": "dropBank", "id": "zombies", "r": 4, "face": [-1, 0], "targets": [
           [[488, 330], [488, 354]], [[488, 362], [488, 386]], [[488, 394], [488, 418]], [[488, 426], [488, 450]], [[488, 458], [488, 482]] ] },
 
+        { "type": "rollover", "id": "graveG", "group": "grave", "x": 150, "y": 80, "r": 15, "label": "G" },
+        { "type": "rollover", "id": "graveR", "group": "grave", "x": 200, "y": 66, "r": 15, "label": "R" },
+        { "type": "rollover", "id": "graveA", "group": "grave", "x": 255, "y": 60, "r": 15, "label": "A" },
+        { "type": "rollover", "id": "graveV", "group": "grave", "x": 310, "y": 66, "r": 15, "label": "V" },
+        { "type": "rollover", "id": "graveE", "group": "grave", "x": 360, "y": 80, "r": 15, "label": "E" },
+        { "type": "kicker", "id": "wallKickR", "x": 489, "y": 160, "r": 11 },
+        { "type": "spinner", "id": "spinCannon", "points": [[13, 428], [52, 428]] },
         { "type": "saucer", "id": "boneCannon", "x": 33, "y": 370, "r": 16, "hold": 0.7, "kick": [0, -1], "kickSpeed": 1950, "upOnly": true, "cannon": true },
         { "type": "saucer", "id": "cryptHole", "x": 120, "y": 330, "r": 15, "hold": 1.2, "kick": [0.6, 0.8], "kickSpeed": 620 },
         { "type": "kickback", "id": "kickback", "x": 32, "y": 690, "r": 14 },
@@ -100,14 +110,14 @@ TABLES.graveyard =
       "goal": "CLOSE ALL 3 EYES TO LIGHT THE BELL ROPE",
       "parts": [
         { "type": "wall", "id": "leftWall", "r": 3, "points": [[10, -10], [10, 970]] },
-        { "type": "wall", "id": "leftGuide",  "r": 4, "points": [[55, 560], [55, 710], [152, 768]] },
-        { "type": "wall", "id": "rightGuide", "r": 4, "points": [[455, 560], [455, 710], [358, 768]] },
-        { "type": "wall", "id": "rightWall", "r": 3, "points": [[500, -10], [500, 30], [452, 97]] },
+        { "type": "wall", "id": "leftGuide",  "r": 4, "points": [[55, 560], [55, 680], [56.5, 697.3], [61.1, 712.4], [68.8, 725.5], [79.4, 736.4], [93.2, 745.3], [110.0, 752.0], [152, 768]] },
+        { "type": "wall", "id": "rightGuide", "r": 4, "points": [[455, 560], [455, 680], [453.5, 697.3], [448.9, 712.4], [441.2, 725.5], [430.6, 736.4], [416.8, 745.3], [400.0, 752.0], [358, 768]] },
+        { "type": "wall", "id": "rightWall", "r": 3, "points": [[500, -10], [500.0, 30.0], [490.3, 36.3], [481.3, 44.6], [473.0, 54.8], [465.3, 66.9], [458.3, 81.0], [452.0, 97.0]] },
         { "type": "wall", "id": "laneWall",  "r": 2, "points": [[500, 970], [500, 190]] },
         { "type": "wall", "id": "laneOuter", "r": 3, "points": [[534, 970], [534, 190]] },
         { "type": "arc",  "id": "railOuter", "r": 3, "cx": 440, "cy": 190, "radius": 94, "a0": 180, "a1": 360, "segments": 22 },
         { "type": "arc",  "id": "railInner", "r": 2, "cx": 440, "cy": 190, "radius": 60, "a0": 180, "a1": 360, "segments": 16 },
-        { "type": "wall", "id": "railBack",  "r": 3, "points": [[380, 190], [398, 246], [500, 300]] },
+        { "type": "wall", "id": "railBack",  "r": 3, "points": [[380.0, 190.0], [384.5, 214.9], [392.0, 236.6], [402.5, 255.2], [416.0, 270.5], [432.5, 282.7], [452.0, 291.6], [474.5, 297.4], [500.0, 300.0]] },
         { "type": "gate", "id": "railGate",  "r": 2, "points": [[346, 190], [380, 190]], "blocks": [0, 1] },
 
         { "type": "bumper", "id": "candleT", "look": "candle", "x": 100, "y": 240, "r": 24 },
@@ -124,8 +134,10 @@ TABLES.graveyard =
 
         { "type": "saucer", "id": "bellRope", "x": 255, "y": 165, "r": 15, "hold": 0.8, "kick": [0, -1], "kickSpeed": 1500, "lift": true },
 
+        { "type": "kicker", "id": "wallKickR", "x": 489, "y": 430, "r": 11 },
+        { "type": "spinner", "id": "spinTop", "points": [[150, 62], [150, 128]] },
         { "type": "arc",  "id": "cannonCurve", "r": 3, "cx": 95, "cy": 165, "radius": 85, "a0": 180, "a1": 270, "segments": 12 },
-        { "type": "wall", "id": "cannonRoof", "r": 3, "points": [[10, 40], [96, 80]] }
+        { "type": "wall", "id": "cannonRoof", "r": 3, "points": [[10.0, 40.0], [27.4, 41.7], [43.6, 45.3], [58.5, 51.0], [72.2, 58.7], [84.7, 68.3], [96.0, 80.0]] }
       ],
       "enemies": [
         { "kind": "witch", "id": "witch", "cx": 215, "cy": 228, "ax": 135, "ay": 24, "speed": 0.55, "phase": 0 },
@@ -140,8 +152,8 @@ TABLES.graveyard =
         { "type": "arc",  "id": "topArc", "r": 3, "cx": 255, "cy": 270, "radius": 245, "a0": 180, "a1": 360, "segments": 28 },
         { "type": "wall", "id": "leftWall",  "r": 3, "points": [[10, 270], [10, 970]] },
         { "type": "wall", "id": "rightWall", "r": 3, "points": [[500, 270], [500, 970]] },
-        { "type": "wall", "id": "leftGuide",  "r": 4, "points": [[55, 560], [55, 710], [152, 768]] },
-        { "type": "wall", "id": "rightGuide", "r": 4, "points": [[455, 560], [455, 710], [358, 768]] },
+        { "type": "wall", "id": "leftGuide",  "r": 4, "points": [[55, 560], [55, 680], [56.5, 697.3], [61.1, 712.4], [68.8, 725.5], [79.4, 736.4], [93.2, 745.3], [110.0, 752.0], [152, 768]] },
+        { "type": "wall", "id": "rightGuide", "r": 4, "points": [[455, 560], [455, 680], [453.5, 697.3], [448.9, 712.4], [441.2, 725.5], [430.6, 736.4], [416.8, 745.3], [400.0, 752.0], [358, 768]] },
 
         { "type": "arc",  "id": "orbitArc", "r": 3, "cx": 255, "cy": 270, "radius": 205, "a0": 196, "a1": 344, "segments": 24 },
         { "type": "wall", "id": "orbitL", "r": 3, "points": [[58, 213], [58, 262]] },
@@ -152,9 +164,12 @@ TABLES.graveyard =
         { "type": "lane", "id": "laneI", "x": 255, "y": 45, "r": 16, "label": "I" },
         { "type": "lane", "id": "laneP", "x": 398, "y": 92, "r": 16, "label": "P" },
         { "type": "bumper", "id": "bellT", "look": "bell", "x": 255, "y": 335, "r": 22 },
+        { "type": "kicker", "id": "wallKickL", "x": 60, "y": 262, "r": 10 },
+        { "type": "kicker", "id": "wallKickR", "x": 450, "y": 262, "r": 10 },
+        { "type": "spinner", "id": "spinOrbit", "points": [[455, 240], [497, 240]] },
 
-        { "type": "post", "id": "tombL", "x": 96, "y": 262, "r": 12 },
-        { "type": "post", "id": "tombR", "x": 414, "y": 262, "r": 12 },
+        { "type": "post", "id": "tombL", "x": 112, "y": 292, "r": 12 },
+        { "type": "post", "id": "tombR", "x": 398, "y": 292, "r": 12 },
 
         { "type": "bumper", "id": "bellL", "look": "bell", "x": 160, "y": 400, "r": 26 },
         { "type": "bumper", "id": "bellR", "look": "bell", "x": 350, "y": 400, "r": 26 },

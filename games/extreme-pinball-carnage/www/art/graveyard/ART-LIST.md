@@ -21,6 +21,8 @@ Light comes from the top left, and parts are seen from a little above, like a re
 | eye-target.png | 352 x 88 | 4 | Chapel standup target: a big open eye. Frames 1-3: open, looking ahead, left and right; 4: closed (hit) |
 | bone-cannon.png | 224 x 112 | 2 | The Crypt's Bone Cannon: a scoop that fires the ball up into the Chapel. Frame 1: waiting, 2: loaded (holding the ball) |
 | tilt-button.png | 960 x 92 | 4 | The TILT button on the apron. Frame 1: ready, 2: pressed, 3: danger (one more and you tilt), 4: tilted |
+| spinner.png | 704 x 28 | 8 | A spinning gate, seen from above, drawn along its line. Frames 1-8: one half-turn, from flat to edge-on and back |
+| wall-kicker.png | 160 x 80 | 2 | A rubber bumper set into a wall (drawn facing right; the game mirrors it for the right wall). Frame 1: idle, 2: kicking |
 | crypt-hole.png | 192 x 96 | 2 | The Crypt's mission hole. Frame 1: dark, 2: lit (holding the ball) |
 | bell-rope.png | 192 x 96 | 2 | The Chapel's bell rope hole. Frame 1: dark, 2: lit (it throws the ball up into the Bell Tower) |
 | lane-skull.png | 120 x 60 | 2 | Bell Tower rollover lane light. Frame 1: off, 2: lit |

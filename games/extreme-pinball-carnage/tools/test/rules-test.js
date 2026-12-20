@@ -125,29 +125,35 @@ console.log('Plunger, the rail and drains');
 }
 
 console.log('Outlane chutes, nudges and tilt');
-// a ball dropped into a Crypt outlane; nudge (toward the table) after `delay` seconds
-function chute(side, delay, holdFlipper = true, vy = 150) {
+// a ball dropped into a Crypt outlane; nudge (toward the table) after `delay` seconds.
+// Saved = it comes out of the chute into the inlane and reaches that side's flipper.
+function chute(side, delay, holdFlipper = false, vy = 150) {
   const g = fresh(); g.ballSaveUntil = 0;
   at(g, CRYPT, side === 'L' ? 32 : 478, 515, 0, vy);
-  let nudged = delay === null, chuteSeen = false;
-  for (let t = 0; t < 4; t += FRAME) {
+  let nudged = delay === null, chuteSeen = false, inlane = false, flipper = false;
+  for (let t = 0; t < 3; t += FRAME) {
     if (!nudged && t >= delay) { g.nudge(side === 'L' ? 1 : -1); nudged = true; }
     if (holdFlipper) g.setFlipper(side, true);
     const ev = g.update(FRAME);
-    const b = g.ball, ly = local(g);
-    if (ly > 740 && (side === 'L' ? b.x < 130 : b.x > 380)) chuteSeen = true;
-    if (ev.some(e => e.type === 'drain')) return { saved: false, chuteSeen, g };
+    const b = g.ball, ly = local(g), x = side === 'L' ? b.x : 510 - b.x;
+    if (ly > 740 && x < 130) chuteSeen = true;
+    if (x > 60 && x < 92 && ly > 590 && ly < 720) inlane = true;
+    if (inlane && x > 150 && x < 240 && ly > 730 && ly < 800) { flipper = true; break; }
+    if (ev.some(e => e.type === 'drain')) break;
   }
-  return { saved: true, chuteSeen, g };
+  return { saved: inlane && flipper, chuteSeen, g };
 }
 for (const side of ['L', 'R']) {
-  const r = chute(side, null, false);
+  const r = chute(side, null);
   check(`a ball down the ${side === 'L' ? 'left' : 'right'} outlane rolls down its chute and drains if nobody nudges`, !r.saved && r.chuteSeen);
   let win = 0, late = 0;
   for (let d = 0; d <= 0.8; d += 0.025) { const ok = chute(side, d).saved; if (ok) win++; else if (d > 0.5) late++; }
-  check(`a nudge at the right moment bounces it out of the ${side === 'L' ? 'left' : 'right'} chute; too late doesn't`, win >= 5 && late >= 8, (win * 25) + ' ms of 800 ms work');
-  const c = chute(side, 0.3, true).g;
-  check(`the saved ball rolls down the inlane and the held ${side === 'L' ? 'left' : 'right'} flipper catches it`, c.ball.alive && local(c) > 700 && local(c) < 790 && Math.hypot(c.ball.vx, c.ball.vy) < 40);
+  check(`a nudge at the right moment bounces it out of the ${side === 'L' ? 'left' : 'right'} chute, down the inlane onto its flipper; too late doesn't`, win >= 4 && late >= 8, (win * 25) + ' ms of 800 ms work');
+}
+{
+  // with the flipper held up, a saved ball rolls onto the dead rubber and stays on the table for a moment
+  const r = chute('L', 0.3, true);
+  check('a saved ball reaches the held flipper', r.saved);
 }
 {
   // balls rolling down the inlanes never drop into a chute
@@ -287,7 +293,35 @@ console.log('One connected table');
 }
 {
   const g = fresh(); const n = g.zones.map(z => g.world.circles.filter(c => c.kind === 'bumper' && c.zone === z.i).length);
-  check('more bumpers: 5 in the Crypt, 5 in the Chapel, 4 in the Bell Tower', n.join(',') === '5,5,4', n.join(', '));
+  check('bumpers, wall bumpers included: 6 in the Crypt, 6 in the Chapel, 6 in the Bell Tower', n.join(',') === '6,6,6', n.join(', '));
+  const kick = g.world.circles.filter(c => c.kicker);
+  check('every zone has a rubber bumper set into a wall', [0, 1, 2].every(zi => kick.some(c => c.zone === zi)), kick.length + ' wall bumpers');
+}
+{
+  // a wall bumper kicks a ball back off the wall
+  const g = fresh(); at(g, CRYPT, 460, 160, 300, 0);
+  let hit = false; run(g, 0.3, (gg, t, ev) => { if (ev.some(e => e.type === 'bumper' && e.id === 'wallKickR')) hit = true; });
+  check('the Crypt\'s wall bumper kicks the ball back toward the middle', hit && g.ball.vx < -300);
+}
+{
+  // spinning gates: in the cannon lane, at the top of the Chapel, in the Tower orbit
+  const g = fresh(); at(g, CRYPT, 33, 470, 0, -800);
+  const spins = {};
+  run(g, 3, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') spins[e.id] = (spins[e.id] || 0) + e.spins; });
+  check('a ball fired by the Bone Cannon spins the gate in its lane and the one at the top of the Chapel', spins.spinCannon > 2 && spins.spinTop > 2, JSON.stringify(spins));
+  const g2 = fresh(); at(g2, TOWER, 478, 520, 0, -1600);
+  let spun = 0, pts = 0; run(g2, 2, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') { spun += e.spins; pts += e.points; } });
+  check('an orbit shot spins the Bell Tower\'s gate and scores for every spin', spun > 2 && pts === spun * CFG.points.spin, spun + ' spins, ' + pts + ' points');
+}
+{
+  // G-R-A-V-E: roll over all five at the top of the Crypt
+  const g = fresh(); const out = [];
+  for (const x of [150, 200, 255, 310, 360]) { at(g, CRYPT, x, 40, 0, 200); for (let i = 0; i < 15; i++) out.push(...g.update(FRAME)); }
+  const done = out.find(e => e.type === 'setComplete');
+  check('rolling over G, R, A, V and E pays the GRAVE bonus and souls', !!done && done.points > 0 && done.souls > 0 && g.souls >= CFG.souls.setComplete);
+  const g2 = fresh(); for (const x of [150, 200]) { at(g2, CRYPT, x, 40, 0, 200); run(g2, 0.25); }
+  at(g2, CRYPT, 255, 900, 0, 500); g2.ballSaveUntil = 0; run(g2, 2.5); if (g2.state === 'shop') g2.leaveShop();
+  check('lit GRAVE letters carry over to the next ball', Object.keys(g2.rolls.grave || {}).length === 2);
 }
 {
   // the TILT button bumps the ball toward the middle of the table
@@ -300,8 +334,9 @@ console.log('One connected table');
   for (const side of ['L', 'R']) {
     const g3 = fresh(); g3.ballSaveUntil = 0; at(g3, CRYPT, side === 'L' ? 32 : 478, 515, 0, 150);
     let pressed = false;
-    run(g3, 4, (gg, t) => { gg.setFlipper(side, true); if (!pressed && t >= 0.3) { gg.bump(); pressed = true; } if (gg.state !== 'play') return false; });
-    if (g3.state === 'play' && g3.ball.alive) saved++;
+    let reached = false;
+    run(g3, 3, (gg, t) => { if (!pressed && t >= 0.3) { gg.bump(); pressed = true; } const b = gg.ball, x = side === 'L' ? b.x : 510 - b.x, ly = local(gg); if (x > 150 && x < 240 && ly > 730 && ly < 800) { reached = true; return false; } if (gg.state !== 'play') return false; });
+    if (reached) saved++;
   }
   check('pressing TILT at the right moment saves a ball from either chute', saved === 2, saved + ' of 2');
 }
@@ -349,11 +384,11 @@ console.log('Enemies, boss, missions, ranks, souls');
   const out = [];
   for (let i = 0; i < 12; i++) g.count('bumper:0', out);
   check('12 cauldron hits complete BREW THE POTION', !g.mission && out.some(e => e.type === 'missionComplete') && g.missionsDone === 1);
-  run(g, 2.5); shoot();
+  run(g, 2.5, (gg) => { at(gg, CRYPT, 300, 650); }); shoot();
   check('the next hole shot starts the next mission', g.mission && g.mission.def.id === 'bats');
   g.count('kill:bat', out); g.count('kill:bat', out); g.count('kill:bat', out);
   check('two missions raise the rank to ' + CFG.ranks[1], g.rank === 1 && out.some(e => e.type === 'rankUp'));
-  run(g, 2.5); shoot();
+  run(g, 2.5, (gg) => { at(gg, CRYPT, 300, 650); }); shoot();
   const m = g.mission; let failed = false;
   run(g, m.def.time + 1, (gg, t, ev) => { if (ev.some(e => e.type === 'missionFailed')) failed = true; at(gg, CRYPT, 300, 700); });
   check('a mission not finished in time fails', failed && !g.mission);

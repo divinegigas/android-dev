@@ -280,7 +280,9 @@ const Phys = (() => {
       const svy = f.omega * (cx - f.px);
       b.x = c.x + nx * min;
       b.y = c.y + ny * min;
-      const speed = this.bounce(b, nx, ny, this.cfg.flipperBounce, svx, svy, this.cfg.flipperFriction);
+      // a flipper that isn't swinging is dead rubber: the ball barely bounces, so it can be caught
+      const e = Math.abs(f.omega) < 0.5 && this.cfg.flipperRestBounce !== undefined ? this.cfg.flipperRestBounce : this.cfg.flipperBounce;
+      const speed = this.bounce(b, nx, ny, e, svx, svy, this.cfg.flipperFriction);
       b.lastFlip = this.time;
       if (speed > this.cfg.flipperThumpSpeed && this.time - f.lastHitSound > 0.08) {
         f.lastHitSound = this.time;

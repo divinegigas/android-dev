@@ -20,9 +20,9 @@ below; shoot up a side lane (or through the gap between a higher zone's flippers
 
 | Zone | Goal | Also there |
 |---|---|---|
-| **The Bell Tower** (top) | Slay the Bell Lich (the boss) | 4 bell bumpers, bats, an orbit round the top whose R.I.P. rollovers multiply all points for the ball |
-| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 5 skull-candle bumpers, the curved rail from the plunger |
-| **The Crypt** (bottom) | Knock down all 5 zombie targets: the zombie jackpot | 5 cauldron bumpers, walking zombies, bats, the mission hole, the Bone Cannon, an upper-left flipper, the two chutes |
+| **The Bell Tower** (top) | Slay the Bell Lich (the boss) | 4 bell bumpers, 2 wall bumpers, bats, an orbit round the top with a spinning gate and R.I.P. rollovers that multiply all points for the ball |
+| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 5 skull-candle bumpers, a wall bumper, a spinning gate at the top, the curved rail from the plunger |
+| **The Crypt** (bottom) | Knock down all 5 zombie targets: the zombie jackpot | G-R-A-V-E rollovers across the top (all five: a bonus and 2 souls), 5 cauldron bumpers, a wall bumper, walking zombies, bats, the mission hole, the Bone Cannon with a spinning gate in its lane, an upper-left flipper, the two chutes |
 
 - **Launch:** the shooter lane runs up the right side to the Chapel; a curved rail at its top turns the ball round
   and drops it on the Chapel's candles. Every pull, soft or full, makes it.
@@ -30,6 +30,11 @@ below; shoot up a side lane (or through the gap between a higher zone's flippers
   (one-way gates at its ends turn it back into play), lighting R, I and P on the way. The Bone Cannon, a scoop in
   the Crypt's left lane, catches a ball rolling up the lane and fires it straight up; a curve at the top of the
   Chapel's left side turns it into the Chapel.
+- **Curves:** the inlane guides, the chute walls, the back of the plunger rail and the corners at the top of the
+  Chapel are curved. A flipper that isn't swinging is dead rubber (`flipperRestBounce`), so a held flipper can
+  catch a ball rolling onto it at a normal speed.
+- **Spinning gates:** a ball passing through spins the gate; each spin scores. Lit G-R-A-V-E letters stay lit from
+  ball to ball until the set is complete.
 - **Chutes and nudging:** the Crypt's outlanes curve into chutes under the flippers. While a ball is falling down
   one, pressing TILT at the right moment (about a fifth of a second) bounces it out of the chute into the inlane;
   hold that side's flipper up and it catches the ball. Only the Crypt can lose the ball. The first 8

@@ -117,6 +117,22 @@ ART.graveyard =
         46
       ]
     },
+    "spinner": {
+      "file": "spinner.png",
+      "frames": 8,
+      "size": [
+        44,
+        14
+      ]
+    },
+    "wall_kicker": {
+      "file": "wall-kicker.png",
+      "frames": 2,
+      "size": [
+        40,
+        40
+      ]
+    },
     "crypt_hole": {
       "file": "crypt-hole.png",
       "frames": 2,

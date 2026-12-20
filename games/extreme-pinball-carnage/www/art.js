@@ -258,6 +258,9 @@
       const b = game.ball;
       switch (e.type) {
         case 'bumper': { const p = partOf(z, e.id); Sfx.play(p.look === 'bell' ? 'bell' : 'bumper'); buzz(25); popup(p.x, p.y - p.r - 6, '+' + e.points); break; }
+        case 'spinner': { const k = z + '/' + e.id; const q = spinners[k] = spinners[k] || { phase: 0, vel: 0 }; q.vel = Math.min(60, q.vel + e.spins * 6); Sfx.play('spinner', e.spins); buzz(8); if (b) popup(b.x, b.y - 22, '+' + e.points, C.bone); break; }
+        case 'rollover': { Sfx.play('lane'); buzz(6); const p = partOf(z, e.id); popup(p.x, p.y + 26, '+' + e.points, C.bone); break; }
+        case 'setComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('G-R-A-V-E', '+' + e.points.toLocaleString('en-US') + '  +' + e.souls + ' SOULS', 1.8); break;
         case 'sling': Sfx.play('sling'); buzz(20); if (b) popup(b.x, b.y - 20, '+' + e.points, C.bone); break;
         case 'flipperHit': Sfx.play('flipperHit', e.speed); if (e.speed > 400) buzz(18); break;
         case 'post': Sfx.play('post', e.speed); break;
@@ -302,6 +305,9 @@
   // drawZone draws in the zone's own coordinates (0..540 x 0..960); things the physics keeps in
   // whole-table coordinates have the zone's y0 taken off.
   const trail = [];
+  // spinning gates: a spin speed (frames a second) that slows down, and the frame it's on
+  const spinners = {};
+  function spinAll(dt) { for (const k in spinners) { const q = spinners[k]; q.phase = (q.phase + q.vel * dt) % 8; q.vel = Math.max(0, q.vel - dt * (8 + q.vel * 1.2)); } }
   const lit = (zone, id, dur) => { const t = game.hits[table.zones[zone].id + ':' + id]; return t === undefined ? 0 : Math.max(0, 1 - (game.world.time - t) / dur); };
   const tombFrame = (id) => [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 3;
 
@@ -331,6 +337,12 @@
     // lanes, holes, targets
     for (const p of parts) {
       if (p.type === 'lane') spr('lane_skull', game.lit[p.id] ? 1 : 0, p.x, p.y);
+      if (p.type === 'rollover') spr('lane_skull', ((game.rolls || {})[p.group] || {})[p.id] ? 1 : 0, p.x, p.y);
+      if (p.type === 'spinner') {
+        const [[ax, ay], [bx, by]] = p.points, sp = spinners[zi + '/' + p.id];
+        spr('spinner', sp ? Math.floor(sp.phase) : 0, (ax + bx) / 2, (ay + by) / 2, { rot: Math.atan2(by - ay, bx - ax), w: Math.hypot(bx - ax, by - ay) + 4 });
+      }
+      if (p.type === 'kicker') spr('wall_kicker', lit(zi, p.id, 0.15) > 0 ? 1 : 0, p.x, p.y, { flip: p.x > FW / 2 });
       if (p.type === 'saucer') {
         const sc = w.saucers.find(q => q.id === zi + '/' + p.id);
         if (p.cannon) spr('bone_cannon', sc && sc.ball ? 1 : 0, p.x, p.y);
@@ -650,6 +662,7 @@
       handle(game.update(dt));
     }
     tiltPressed = Math.max(0, tiltPressed - dt);
+    spinAll(dt);
     draw(clock, dt);
     requestAnimationFrame(frame);
   }

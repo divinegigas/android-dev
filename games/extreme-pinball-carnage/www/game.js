@@ -34,6 +34,7 @@ const CFG = {
   flipperUpSpeed: 15.2,    // radians/s going up: 52 degrees in ~60 ms (the doc's target)
   flipperDownSpeed: 13,    // radians/s falling back
   flipperBounce: 0.42,     // how much the ball bounces off a flipper (the Bone Flippers upgrade raises it)
+  flipperRestBounce: 0.12, // ...off a flipper that's standing still (held up or down): dead rubber, easy to catch
   flipperFriction: 0.003,  // grip of the flipper rubber
   flipperThumpSpeed: 220,  // ball hits harder than this give a thump (sound + buzz)
 
@@ -80,8 +81,8 @@ const CFG = {
 
   // ---- scoring and souls ----------------------------------------------------------------
   points: { bumper: 100, sling: 10, post: 5, drop: 500, bankCleared: 5000, eye: 750, eyesClosed: 5000,
-            lane: 50, lanesComplete: 2000, saucerIn: 750, zoneUp: 2500, rope: 2500, cannon: 1000, orbit: 1500, rankUp: 10000 },
-  souls: { drop: 1, eye: 1, bankCleared: 3, eyesClosed: 3, mission: 5, rankUp: 3, saucerIn: 1 },
+            lane: 50, lanesComplete: 2000, saucerIn: 750, zoneUp: 2500, rope: 2500, cannon: 1000, orbit: 1500, spin: 100, rollover: 250, setComplete: 7500, rankUp: 10000 },
+  souls: { drop: 1, eye: 1, bankCleared: 3, eyesClosed: 3, mission: 5, rankUp: 3, saucerIn: 1, setComplete: 2 },
   maxMultiplier: 5,        // lighting the Bell Tower's R.I.P. lanes multiplies all points this ball, up to this
   zoneUpGap: 4,            // s before climbing into the same zone scores again
 
@@ -168,6 +169,8 @@ function buildWorld(table, cfg) {
         w.addCircle({ x: p.x, y: p.y + y0, r: p.r, id: gid(p.id), zone: zi, e: p.bounce !== undefined ? p.bounce : cfg.postBounce });
       } else if (p.type === 'bumper') {
         w.addCircle({ x: p.x, y: p.y + y0, r: p.r, id: gid(p.id), zone: zi, kind: 'bumper', e: 0.5 });
+      } else if (p.type === 'kicker') {
+        w.addCircle({ x: p.x, y: p.y + y0, r: p.r, id: gid(p.id), zone: zi, kind: 'bumper', kicker: true, e: 0.5 });
       } else if (p.type === 'eye') {
         w.addCircle({ x: p.x, y: p.y + y0, r: p.r, id: gid(p.id), zone: zi, kind: 'eye', e: 0.55 });
       } else if (p.type === 'flipper') {
@@ -175,6 +178,8 @@ function buildWorld(table, cfg) {
                        rest: p.rest * DEG, up: p.up * DEG });
       } else if (p.type === 'lane') {
         w.addSensor({ kind: 'lane', id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r });
+      } else if (p.type === 'rollover') {
+        w.addSensor({ kind: 'lane', event: 'rollover', group: p.group, id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r });
       } else if (p.type === 'kickback') {
         w.addSensor({ kind: 'lane', event: p.type, id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r });
       } else if (p.type === 'spinner') {
@@ -253,6 +258,7 @@ class Game {
     this.bought = {};
     this.nextBallSave = 0;
     this.hits = {};
+    this.rolls = {};              // lit rollovers by set, kept from ball to ball
     this.toyTime = -9;
     this.shop = null;
     this.state = first ? 'ready' : 'play';
@@ -512,6 +518,24 @@ class Game {
     switch (e.type) {
       case 'bumper': e.points = this.add(P.bumper * this.mods.bumperScore); this.count('bumper:' + z.i, out); break;
       case 'sling': e.points = this.add(P.sling); break;
+      case 'spinner': e.points = this.add(P.spin * e.spins); break;
+      case 'rollover': {
+        // a set of rollovers (the Crypt's G-R-A-V-E): light them all for the set bonus
+        e.points = this.add(P.rollover);
+        const sensor = this.world.sensors.find(q => q.id === e.gid);
+        const group = sensor ? sensor.group : '';
+        this.rolls = this.rolls || {};
+        const set = this.rolls[group] = this.rolls[group] || {};
+        set[e.id] = true;
+        const ids = this.world.sensors.filter(q => q.group === group).map(q => splitId(q.id)[1]);
+        if (ids.every(id => set[id])) {
+          this.rolls[group] = {};
+          out.push(e);
+          out.push({ type: 'setComplete', group, zone: z.i, points: this.add(P.setComplete), souls: this.addSouls(this.cfg.souls.setComplete) });
+          return;
+        }
+        break;
+      }
       case 'post': e.points = this.add(P.post); break;
       case 'drop': {
         e.points = this.add(P.drop); this.addSouls(this.cfg.souls.drop);
