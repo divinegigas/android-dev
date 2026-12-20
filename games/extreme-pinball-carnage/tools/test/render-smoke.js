@@ -70,8 +70,8 @@ const script = (P, shot, ev, W, H) => {
       const b = g.ball;
       if (g.ballWaiting()) { P.pull(0.85); P.step(1 / 60, 10); P.release(); }
       const ly = b ? b.y - Y(g.zone) : 0;
-      P.hold('L', !!b && b.alive && ((ly > 700 && ly < 840 && b.x < 255) || (g.zone < 2 && b.x < 90 && ly > 420 && ly < 500)) && b.vy > 30);
-      P.hold('R', !!b && b.alive && ly > 700 && ly < 840 && b.x > 255 && b.x < 470 && b.vy > 30);
+      P.hold('L', !!b && b.alive && ((ly > 700 && ly < 840 && b.x < 255) || (g.zone === 0 && b.x > 92 && b.x < 150 && ly > 290 && ly < 350)) && b.vy > 30);
+      P.hold('R', !!b && b.alive && ((ly > 700 && ly < 840 && b.x > 255 && b.x < 470) || (g.zone === 1 && b.x > 300 && b.x < 390 && ly > 200 && ly < 270)) && b.vy > 30);
       P.step(1 / 60, 1);
       if (i === shotAt) shot(name);
     }

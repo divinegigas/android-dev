@@ -285,8 +285,19 @@ function cryptFloor(c) {
   const mg2 = c.createLinearGradient(498, 0, 420, 0); mg2.addColorStop(0, 'rgba(70,45,25,0.9)'); mg2.addColorStop(1, 'rgba(70,45,25,0)');
   c.fillStyle = mg2; c.fillRect(420, y0 + 318, 80, 176);
   c.save(); c.translate(445, y0 + 406); c.rotate(PI / 2); c.font = '14px Oswald'; c.fillStyle = 'rgba(239,230,208,0.45)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('RAISE THE DEAD', 0, 0); c.restore();
-  c.fillStyle = 'rgba(80,70,100,0.7)'; roundRect(c, 90, y0 + 300, 60, 60, 8); c.fill();
-  c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.6)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MISSIONS', 120, y0 + 372);
+  { const h = Z.crypt.parts.find(p => p.id === 'cryptHole');
+    c.fillStyle = 'rgba(80,70,100,0.7)'; roundRect(c, h.x - 30, y0 + h.y - 30, 60, 60, 8); c.fill();
+    c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.6)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MISSIONS', h.x, y0 + h.y + 42); }
+  // the dead ground behind the winding left lane and under the mid-left flipper
+  { const outer = Z.crypt.parts.find(p => p.id === 'laneLOuter').points, lw = Z.crypt.parts.find(p => p.id === 'leftWall').points;
+    c.fillStyle = 'rgba(6,3,12,0.82)'; c.beginPath(); c.moveTo(10, y0 + outer[0][1]);
+    for (const [x, y] of outer) c.lineTo(x, y0 + y);
+    for (const [x, y] of lw.filter(q => q[1] <= 440)) c.lineTo(x, y0 + y);
+    c.closePath(); c.fill(); }
+  // the curved right lane: a dark channel
+  { const up = Z.crypt.parts.find(p => p.id === 'laneRUpper').points, low = Z.crypt.parts.find(p => p.id === 'laneRLower').points;
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); up.forEach(([x, y], i) => i ? c.lineTo(x, y0 + y) : c.moveTo(x, y0 + y));
+    for (const [x, y] of low.slice().reverse()) c.lineTo(x, y0 + y); c.closePath(); c.fill(); }
   c.font = '44px Creepster'; c.fillStyle = 'rgba(125,255,58,0.45)'; c.fillText('THE CRYPT', 255, y0 + 610);
   apron(c, y0, 'EXTREME PINBALL CARNAGE');
 }

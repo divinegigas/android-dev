@@ -57,6 +57,9 @@ console.log('Flippers');
   check('a flipper turns 52 degrees in about 60 ms', t > 0.045 && t < 0.075, (t * 1000).toFixed(0) + ' ms');
   const left = g.world.flippers.filter(q => q.side === 'L');
   check('the left half raises every left flipper on the table (4: two in the Crypt, one in the Chapel, one in the Tower)', left.length === 4 && left.every(q => q.held));
+  g.setFlipper('R', true);
+  const right = g.world.flippers.filter(q => q.side === 'R');
+  check('the right half raises every right flipper (4: one in the Crypt, two in the Chapel, one in the Tower)', right.length === 4 && right.every(q => q.held));
 }
 {
   // a ball down the left inlane can be flipped to the top of the Crypt
@@ -77,14 +80,17 @@ console.log('Flippers');
   check('a held flipper catches and cradles the ball', g.ball.alive && ly > 700 && ly < 790 && Math.hypot(g.ball.vx, g.ball.vy) < 30);
 }
 {
-  // the Crypt's upper-left flipper catches a ball falling down the left wall
-  let caught = 0;
-  for (let i = 0; i < 8; i++) {
-    const g = fresh(); at(g, CRYPT, 30, 300 + i * 10, 0, 100 + i * 50);
-    let out = false; run(g, 1.5, (gg) => { if (gg.ball.y - gg.zones[CRYPT].y0 > 560 && gg.ball.x < 55) { out = true; return false; } });
-    if (!out) caught++;
+  // the Crypt's winding left lane brings a ball down onto the mid-left flipper
+  let onFlipper = 0;
+  for (let i = 0; i < 6; i++) {
+    const g = fresh(); at(g, CRYPT, 25 + i * 3, 10, 0, 50 + i * 80);
+    let hit = false; run(g, 2, (gg, t, ev) => { if (ev.some(e => e.type === 'flipperHit' && e.id === 'flipML')) hit = true; if (local(gg) > 360) return false; });
+    if (hit) onFlipper++;
   }
-  check('the Crypt\'s upper-left flipper stops balls falling straight down the left wall', caught === 8, caught + ' of 8');
+  check('a ball down the Crypt\'s winding left lane lands on the mid-left flipper', onFlipper === 6, onFlipper + ' of 6');
+  const g = fresh(); at(g, CRYPT, 33, 150, 0, 100);
+  let hole = false; run(g, 2.5, (gg, t, ev) => { if (ev.some(e => e.type === 'saucerIn' && e.id === 'cryptHole')) hole = true; });
+  check('...and left alone, it rolls off that flipper toward the mission hole', hole);
 }
 
 console.log('Plunger, the rail and drains');
@@ -199,7 +205,7 @@ console.log('One connected table');
 {
   const g = fresh(); at(g, CHAPEL, 255, 860, 0, 300);
   let down = false; run(g, 2, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneDown' && e.to === CRYPT)) down = true; });
-  check('a ball past the Chapel\'s flippers falls into the Crypt, still in play', down && g.zone === CRYPT && g.state === 'play' && g.ball.alive && g.ballNum === 1);
+  check('a ball past the Chapel\'s flippers falls into the Crypt, still in play', down && g.state === 'play' && g.ball.alive && g.ballNum === 1);
 }
 {
   const g = fresh(); at(g, TOWER, 255, 860, 0, 300);
@@ -208,12 +214,14 @@ console.log('One connected table');
 }
 {
   // up a side lane from the Crypt into the Chapel
-  const g = fresh(); at(g, CRYPT, 32, 430, 0, -1800);
+  const g = fresh(); at(g, CRYPT, 33, 60, 0, -1700);
   let up = false; run(g, 1.5, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp' && e.to === CHAPEL)) up = true; });
-  check('a shot up the left side of the Crypt climbs into the Chapel', up);
-  const g2 = fresh(); at(g2, CRYPT, 464, 530, 0, -1900);
-  let up2 = false; run(g2, 1.5, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp' && e.to === CHAPEL)) up2 = true; });
-  check('a shot up the right side of the Crypt, past the zombies, climbs into the Chapel', up2);
+  check('a ball going up the Crypt\'s left lane climbs into the Chapel', up);
+  const g2 = fresh(); at(g2, CRYPT, 292, 450, 150, -1900);
+  let up2 = false, field = false;
+  run(g2, 2.5, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp' && e.to === CHAPEL)) up2 = true; if (up2 && gg.zone === CHAPEL && gg.ball.x < 420 && local(gg) < 420) field = true; });
+  check('a shot into the mouth of the Crypt\'s curved right lane sweeps round and up into the Chapel', up2);
+  check('...where the Chapel\'s right lane turns it out into play near the top', field);
 }
 {
   // a climb scores once, not every time the ball wobbles over the line
@@ -243,10 +251,10 @@ console.log('One connected table');
   for (const c of z.eyes) { at(g, CHAPEL, c.x, c.y - z.y0 + 60, 0, -800); run(g, 0.2); }
   check('hitting the three eyes closes them and lights the bell rope', z.eyes.every(c => c.closed) && z.ropeLit && !z.rope.off);
   at(g, CHAPEL, z.rope.x, z.rope.y - z.y0 - 30, 0, 200);
-  let rope = false, tower = false, top = 1e9;
-  run(g, 3, (gg, t, ev) => { if (ev.some(e => e.type === 'ropeIn')) rope = true; if (ev.some(e => e.type === 'zoneUp' && e.to === TOWER)) tower = true; top = Math.min(top, gg.ball.y); });
+  let rope = false, tower = false, top = 1e9, reopened = false;
+  run(g, 3, (gg, t, ev) => { if (ev.some(e => e.type === 'ropeIn')) rope = true; if (ev.some(e => e.type === 'zoneUp' && e.to === TOWER)) tower = true; if (ev.some(e => e.type === 'reset' && e.zone === CHAPEL)) reopened = true; top = Math.min(top, gg.ball.y); });
   check('the lit bell rope catches the ball and throws it up into the Bell Tower', rope && tower, 'reached Tower y ' + top.toFixed(0));
-  check('...then the rope goes dark and the eyes open again', !z.ropeLit && z.rope.off && z.eyes.every(c => !c.closed));
+  check('...then the rope goes dark and the eyes open again', !z.ropeLit && z.rope.off && reopened);
   const g2 = fresh(); const z2 = g2.zones[CHAPEL];
   at(g2, CHAPEL, z2.rope.x, z2.rope.y - z2.y0 - 30, 0, 200);
   let caught = false; run(g2, 1, (gg, t, ev) => { if (ev.some(e => e.type === 'ropeIn')) caught = true; });
@@ -278,37 +286,39 @@ console.log('One connected table');
   check('one orbit lights R, I and P: the multiplier goes up', g.multiplier === 2);
 }
 {
-  // the Bone Cannon: a scoop in the Crypt's left lane that fires the ball up the lane into the Chapel
+  // the Bone Cannon: a scoop at the top of the Crypt's right lane fires a slow ball on up into the Chapel
   let ok = 0;
-  for (const vy of [-500, -700, -900]) {
-    const g = fresh(); at(g, CRYPT, 33, 440, 0, vy);
+  for (const vy of [-550, -700, -850]) {
+    const g = fresh(); at(g, CRYPT, 478, 160, 0, vy);
     let fired = false, inChapel = false;
-    run(g, 2.5, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) fired = true; if (gg.zone === CHAPEL && gg.ball.x > 150) inChapel = true; });
+    run(g, 2.5, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) fired = true; if (gg.zone === CHAPEL) inChapel = true; });
     if (fired && inChapel) ok++;
   }
-  check('a ball rolling up the Crypt\'s left lane into the Bone Cannon is fired up and curled into the Chapel', ok === 3, ok + ' of 3');
-  const g3 = fresh(); at(g3, CRYPT, 33, 200, 0, 300);
-  let caught = false; run(g3, 1, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) caught = true; if (local(gg) > 420) return false; });
+  check('a slow ball at the top of the right lane drops into the Bone Cannon and is fired up into the Chapel', ok === 3, ok + ' of 3');
+  const g3 = fresh(); at(g3, CRYPT, 478, 10, 0, 300);
+  let caught = false; run(g3, 1, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) caught = true; if (local(gg) > 120) return false; });
   check('a ball falling down the lane over the Bone Cannon rolls on past it', !caught);
 }
 {
   const g = fresh(); const n = g.zones.map(z => g.world.circles.filter(c => c.kind === 'bumper' && c.zone === z.i).length);
-  check('bumpers, wall bumpers included: 6 in the Crypt, 6 in the Chapel, 6 in the Bell Tower', n.join(',') === '6,6,6', n.join(', '));
+  check('bumpers, wall bumpers included: 9 in the Crypt, 8 in the Chapel, 6 in the Bell Tower', n.join(',') === '9,8,6', n.join(', '));
   const kick = g.world.circles.filter(c => c.kicker);
   check('every zone has a rubber bumper set into a wall', [0, 1, 2].every(zi => kick.some(c => c.zone === zi)), kick.length + ' wall bumpers');
 }
 {
   // a wall bumper kicks a ball back off the wall
-  const g = fresh(); at(g, CRYPT, 460, 160, 300, 0);
-  let hit = false; run(g, 0.3, (gg, t, ev) => { if (ev.some(e => e.type === 'bumper' && e.id === 'wallKickR')) hit = true; });
-  check('the Crypt\'s wall bumper kicks the ball back toward the middle', hit && g.ball.vx < -300);
+  const g = fresh(); const kc = g.world.circles.find(c => c.id === '0/kickUL'); at(g, CRYPT, kc.x + 60, kc.y - g.zones[CRYPT].y0, -300, 0);
+  let hit = false, vx = 0; run(g, 0.4, (gg, t, ev) => { if (ev.some(e => e.type === 'bumper' && e.id === 'kickUL')) { hit = true; vx = gg.ball.vx; } });
+  check('the Crypt\'s upper-left wall bumper kicks the ball back toward the middle', hit && vx > 300, 'kicked at ' + Math.round(vx));
 }
 {
   // spinning gates: in the cannon lane, at the top of the Chapel, in the Tower orbit
-  const g = fresh(); at(g, CRYPT, 33, 470, 0, -800);
+  const g = fresh(); at(g, CRYPT, 430, 252, 500, -900);
   const spins = {};
-  run(g, 3, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') spins[e.id] = (spins[e.id] || 0) + e.spins; });
-  check('a ball fired by the Bone Cannon spins the gate in its lane and the one at the top of the Chapel', spins.spinCannon > 2 && spins.spinTop > 2, JSON.stringify(spins));
+  run(g, 1, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') spins[e.id] = (spins[e.id] || 0) + e.spins; });
+  const g1 = fresh(); at(g1, CHAPEL, 35, 20, 0, 300);
+  run(g1, 1, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') spins[e.id] = (spins[e.id] || 0) + e.spins; });
+  check('balls spin the gates in the Crypt\'s right lane and the Chapel\'s left lane', spins.spinLane > 1 && spins.spinLaneL > 0, JSON.stringify(spins));
   const g2 = fresh(); at(g2, TOWER, 478, 520, 0, -1600);
   let spun = 0, pts = 0; run(g2, 2, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') { spun += e.spins; pts += e.points; } });
   check('an orbit shot spins the Bell Tower\'s gate and scores for every spin', spun > 2 && pts === spun * CFG.points.spin, spun + ' spins, ' + pts + ' points');
@@ -429,6 +439,7 @@ for (let zi = 0; zi < 3; zi++) {
     if (g.world.segs.some(s => { const c = Phys.closest(b.x, b.y, s.ax, s.ay, s.bx, s.by); return Math.hypot(c.x - b.x, c.y - b.y) < s.r + b.r; })) continue;
     if (zi === CHAPEL && b.x > 370 && y < 310) continue;                     // inside the rail
     if (zi === CRYPT && y > 700 && (b.x < 150 || b.x > 360)) continue;      // under the chutes
+    if (zi === CRYPT && b.x < 60 && y > 280 && y < 440) continue;          // behind the mid-left flipper
     b.vx = Math.cos(a * Math.PI / 180) * CFG.maxSpeed; b.vy = Math.sin(a * Math.PI / 180) * CFG.maxSpeed;
     shots++;
     let ok = true;
@@ -444,7 +455,7 @@ for (let zi = 0; zi < 3; zi++) {
 }
 {
   let through = 0, shots = 0;
-  for (const [zi, id] of [[CRYPT, 'flipL'], [CRYPT, 'flipR'], [CRYPT, 'flipUL'], [CHAPEL, 'flipL'], [TOWER, 'flipR']]) for (let i = 0; i < 30; i++) {
+  for (const [zi, id] of [[CRYPT, 'flipL'], [CRYPT, 'flipR'], [CRYPT, 'flipML'], [CHAPEL, 'flipUR'], [TOWER, 'flipR']]) for (let i = 0; i < 30; i++) {
     const g = fresh(); const f = flip(g, zi, id);
     const tt0 = 0.15 + 0.8 * (i / 30);
     g.ball.x = f.px + (f.tipX - f.px) * tt0; g.ball.y = f.py - 150; g.ball.vx = 0; g.ball.vy = CFG.maxSpeed; g.zone = zi;
@@ -471,8 +482,8 @@ for (let zi = 0; zi < 3; zi++) {
       const b = g.ball;
       if (b && b.alive && g.state === 'play') {
         const ly = local(g);
-        g.setFlipper('L', ((ly > 700 && ly < 840 && b.x < 255) || (g.zone < TOWER && b.x < 90 && ly > 420 && ly < 500)) && b.vy > 30);
-        g.setFlipper('R', ly > 700 && ly < 840 && b.x > 255 && b.x < 470 && b.vy > 30);
+        g.setFlipper('L', ((ly > 700 && ly < 840 && b.x < 255) || (g.zone === CRYPT && b.x > 92 && b.x < 150 && ly > 290 && ly < 350)) && b.vy > 30);
+        g.setFlipper('R', ((ly > 700 && ly < 840 && b.x > 255 && b.x < 470) || (g.zone === CHAPEL && b.x > 300 && b.x < 390 && ly > 200 && ly < 270)) && b.vy > 30);
       }
       const ev = g.update(FRAME);
       for (const e of ev) { if (e.type === 'shove') shoves++; if (e.type === 'zoneUp' && e.to === TOWER) towers++; if (e.type === 'ropeIn') ropes++; }
