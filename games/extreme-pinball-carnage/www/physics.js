@@ -6,6 +6,8 @@
  *   - circles   (rubber posts and pop bumpers)
  *   - flippers  (tapered capsules turning around a pivot, moved by the player)
  *   - the plunger face at the bottom of the shooter lane
+ * plus drop targets (segments that fall away when hit from the front), sensors the ball
+ * rolls over (rollover lanes, spinners) and saucers that catch the ball and kick it out.
  *
  * Why no ball ever passes through anything ("tunnelling"):
  *   - physics runs on its own fixed clock (CFG.physicsHz = 480 steps a second, 8 per 60 Hz frame);
@@ -37,12 +39,16 @@ const Phys = (() => {
       this.circles = [];    // {x,y,r,e,kind,id,kick?}
       this.flippers = [];   // see addFlipper
       this.plunger = null;  // {x0,x1,y,pull,maxPull}
+      this.sensors = [];    // rollovers {kind:'lane',x,y,r} and spinners {kind:'spinner',ax,ay,bx,by}
+      this.saucers = [];    // {x,y,r,hold,kick:{x,y},kickSpeed}
       this.balls = [];      // {x,y,vx,vy,r,alive,lastFlip,still}
       this.events = [];     // collected by the game each frame: {type, id, speed, ...}
       this.time = 0;
     }
 
     addSeg(s) { this.segs.push(Object.assign({ r: 0, e: this.cfg.wallBounce, kind: 'wall' }, s)); }
+    addSensor(z) { this.sensors.push(Object.assign({ inside: false, side: 0 }, z)); }
+    addSaucer(z) { this.saucers.push(Object.assign({ ball: null, until: 0, lastOut: -9 }, z)); }
     addCircle(c) { this.circles.push(Object.assign({ e: this.cfg.postBounce, kind: 'post', lastHit: -9 }, c)); }
 
     // A flipper: pivot (px,py), length, pivot radius r0, tip radius r1, rest and up angles
@@ -93,6 +99,7 @@ const Phys = (() => {
       // 2. Move the balls, then push them out of anything they overlap.
       for (const b of this.balls) {
         if (!b.alive) continue;
+        if (b.heldBy) { this.holdBall(b); continue; }
         b.vy += cfg.gravity * h;
         const sp = Math.hypot(b.vx, b.vy);
         if (sp > cfg.maxSpeed) { b.vx *= cfg.maxSpeed / sp; b.vy *= cfg.maxSpeed / sp; }
@@ -106,6 +113,8 @@ const Phys = (() => {
           for (const f of this.flippers) this.hitFlipper(b, f);
           if (this.plunger) this.hitPlunger(b, this.plunger);
         }
+        for (const z of this.sensors) this.sense(b, z);
+        for (const z of this.saucers) this.trySaucer(b, z);
       }
     }
 
@@ -129,6 +138,7 @@ const Phys = (() => {
     }
 
     hitSeg(b, s) {
+      if (s.down) return;
       const c = closest(b.x, b.y, s.ax, s.ay, s.bx, s.by);
       let dx = b.x - c.x, dy = b.y - c.y;
       const min = b.r + s.r;
@@ -158,7 +168,52 @@ const Phys = (() => {
           return;
         }
       }
+      if (s.kind === 'drop') {
+        // a drop target only falls when hit squarely from the front, hard enough
+        if (nx * s.face.x + ny * s.face.y > 0.5 && speed > this.cfg.dropMinHit) {
+          s.down = true;
+          this.events.push({ type: 'drop', id: s.id, bank: s.bank, speed });
+        } else if (speed > this.cfg.wallSoundSpeed) this.events.push({ type: 'wall', id: s.id, speed });
+        return;
+      }
       if (speed > this.cfg.wallSoundSpeed) this.events.push({ type: 'wall', id: s.id, speed });
+    }
+
+    // Rollover lanes fire when the ball rolls onto them; spinners fire when the ball crosses
+    // their line, spinning more the faster it goes.
+    sense(b, z) {
+      if (z.kind === 'lane') {
+        const inside = (b.x - z.x) ** 2 + (b.y - z.y) ** 2 < z.r * z.r;
+        if (inside && !z.inside) this.events.push({ type: 'lane', id: z.id });
+        z.inside = inside;
+      } else if (z.kind === 'spinner') {
+        const dx = z.bx - z.ax, dy = z.by - z.ay;
+        const side = Math.sign((b.x - z.ax) * dy - (b.y - z.ay) * dx);
+        const t = ((b.x - z.ax) * dx + (b.y - z.ay) * dy) / (dx * dx + dy * dy);
+        if (z.side && side && side !== z.side && t > -0.05 && t < 1.05) {
+          const speed = Math.hypot(b.vx, b.vy);
+          this.events.push({ type: 'spinner', id: z.id, spins: Math.max(1, Math.round(speed / this.cfg.spinnerSpeedPerSpin)), speed });
+        }
+        if (side) z.side = side;
+      }
+    }
+
+    // A saucer swallows a ball that rolls over its middle, holds it, then kicks it out.
+    trySaucer(b, z) {
+      if (z.ball || this.time - z.lastOut < 0.6) return;
+      const d2 = (b.x - z.x) ** 2 + (b.y - z.y) ** 2;
+      if (d2 > z.r * z.r || Math.hypot(b.vx, b.vy) > this.cfg.saucerMaxSpeed) return;
+      z.ball = b; z.until = this.time + z.hold;
+      b.heldBy = z; b.x = z.x; b.y = z.y; b.vx = 0; b.vy = 0;
+      this.events.push({ type: 'saucerIn', id: z.id });
+    }
+    holdBall(b) {
+      const z = b.heldBy;
+      b.x = z.x; b.y = z.y; b.vx = 0; b.vy = 0;
+      if (this.time < z.until) return;
+      b.heldBy = null; z.ball = null; z.lastOut = this.time;
+      b.vx = z.kick.x * z.kickSpeed; b.vy = z.kick.y * z.kickSpeed;
+      this.events.push({ type: 'saucerOut', id: z.id });
     }
 
     hitCircle(b, c) {

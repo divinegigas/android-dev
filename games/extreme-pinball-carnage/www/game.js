@@ -40,6 +40,11 @@ const CFG = {
   slingMinHit: 50,         // a ball just rolling along the face doesn't fire it
   slingCooldown: 0.12,
 
+  // ---- drop targets, spinner, saucer ---------------------------------------------------
+  dropMinHit: 140,         // units/s: a softer touch than this doesn't knock a zombie down
+  spinnerSpeedPerSpin: 120, // the bat spins once per this much ball speed as it passes
+  saucerMaxSpeed: 950,     // a ball faster than this skips over the saucer
+
   // ---- plunger ------------------------------------------------------------------------
   launchMin: 900,          // launch speed with the tiniest pull (falls back down the lane)
   launchMax: 2350,         // launch speed with a full pull
@@ -49,7 +54,9 @@ const CFG = {
   ballsPerGame: 3,
   drainPause: 1.3,         // s between a drain and the next ball
   stuckTime: 4,            // s of a ball sitting still (not held on a flipper) before a little shove
-  points: { bumper: 100, sling: 10, post: 5, launch: 0 },
+  points: { bumper: 100, sling: 10, post: 5, drop: 250, bankCleared: 2500, lane: 50, lanesComplete: 1000,
+            spinner: 25 /* per spin */, saucerIn: 750 },
+  maxMultiplier: 5,        // lighting all the top lanes raises the bonus multiplier, up to this
   saveKey: 'pinballcarnage.v1',
 };
 
@@ -95,6 +102,17 @@ function buildWorld(table, cfg) {
     } else if (p.type === 'flipper') {
       w.addFlipper({ id: p.id, side: p.side, px: p.px, py: p.py, len: p.len, r0: p.r0, r1: p.r1,
                      rest: p.rest * DEG, up: p.up * DEG });
+    } else if (p.type === 'lane') {
+      w.addSensor({ kind: 'lane', id: p.id, x: p.x, y: p.y, r: p.r });
+    } else if (p.type === 'spinner') {
+      const [[ax, ay], [bx, by]] = p.points;
+      w.addSensor({ kind: 'spinner', id: p.id, ax, ay, bx, by });
+    } else if (p.type === 'saucer') {
+      w.addSaucer({ id: p.id, x: p.x, y: p.y, r: p.r, hold: p.hold, kick: { x: p.kick[0], y: p.kick[1] }, kickSpeed: p.kickSpeed });
+    } else if (p.type === 'dropBank') {
+      p.targets.forEach(([[ax, ay], [bx, by]], i) => {
+        w.addSeg({ ax, ay, bx, by, r: p.r, id: p.id + ':' + i, bank: p.id, kind: 'drop', face: { x: p.face[0], y: p.face[1] }, e: cfg.postBounce });
+      });
     } else if (p.type === 'plunger') {
       w.plunger = { x0: p.x0, x1: p.x1, y: p.y, maxPull: p.maxPull, pull: 0 };
     }
@@ -117,11 +135,22 @@ class Game {
     this.stillTime = 0;
     this.lastPos = null;
     this.hits = {};            // id -> time of last hit, for the art
+    this.laneIds = table.parts.filter(p => p.type === 'lane').map(p => p.id);
+    this.lit = {};             // lane id -> true when lit
+    this.multiplier = 1;
+    this.banks = {};           // bank id -> { segs, resetAt }
+    for (const sg of this.world.segs) if (sg.kind === 'drop') {
+      const b = this.banks[sg.bank] || (this.banks[sg.bank] = { segs: [], resetAt: 0, delay: (table.parts.find(p => p.id === sg.bank) || {}).resetDelay || 1 });
+      b.segs.push(sg);
+    }
+    this.spin = {};            // spinner id -> spins still to show
+    this.toyTime = -9;         // when the theme toy last went off
     this.newGame(true);
   }
 
   newGame(first = false) {
     this.score = 0;
+    for (const b of Object.values(this.banks)) { b.segs.forEach(sg => { sg.down = false; }); b.resetAt = 0; }
     this.ballNum = 1;
     this.state = first ? 'ready' : 'play';
     this.serve();
@@ -133,6 +162,8 @@ class Game {
     this.ball = this.world.addBall(x, y);
     if (this.world.plunger) this.world.plunger.pull = 0;
     this.stillTime = 0;
+    this.multiplier = 1;
+    this.lit = {};
   }
 
   // Is the ball sitting in the shooter lane waiting to be launched?
@@ -144,6 +175,12 @@ class Game {
   setFlipper(side, held) {
     let changed = false;
     for (const f of this.flip[side]) { if (f.held !== held) changed = true; f.held = held; }
+    // like a real table, pressing a flipper moves the lit top lanes along (lane change)
+    if (changed && held && this.laneIds.length > 1 && this.state === 'play') {
+      const ids = this.laneIds, on = ids.map(id => !!this.lit[id]);
+      const n = ids.length;
+      ids.forEach((id, i) => { this.lit[id] = side === 'L' ? on[(i + 1) % n] : on[(i - 1 + n) % n]; });
+    }
     return changed;
   }
 
@@ -190,13 +227,39 @@ class Game {
 
     const w = this.world;
     w.run(dt);
+    const extra = [];
     for (const e of w.events) {
       this.hits[e.id] = w.time;
-      const pts = this.cfg.points[e.type];
+      let pts = this.cfg.points[e.type] || 0;
+      if (e.type === 'spinner') { pts *= e.spins; this.spin[e.id] = (this.spin[e.id] || 0) + e.spins; }
+      if (e.type === 'lane') {
+        this.lit[e.id] = true;
+        if (this.laneIds.every(id => this.lit[id])) {
+          this.lit = {};
+          this.multiplier = Math.min(this.cfg.maxMultiplier, this.multiplier + 1);
+          extra.push({ type: 'lanesComplete', multiplier: this.multiplier, points: this.cfg.points.lanesComplete });
+          this.score += this.cfg.points.lanesComplete;
+        }
+      }
+      if (e.type === 'drop') {
+        const bank = this.banks[e.bank];
+        if (bank && bank.segs.every(sg => sg.down) && !bank.resetAt) {
+          bank.resetAt = w.time + bank.delay;
+          this.toyTime = w.time;
+          extra.push({ type: 'bankCleared', id: e.bank, points: this.cfg.points.bankCleared });
+          this.score += this.cfg.points.bankCleared;
+        }
+      }
+      if (e.type === 'saucerOut') this.toyTime = w.time;
       if (pts) { this.score += pts; e.points = pts; }
       out.push(e);
     }
     w.events.length = 0;
+    out.push(...extra);
+    // cleared banks pop back up after a moment
+    for (const [id, bank] of Object.entries(this.banks)) {
+      if (bank.resetAt && w.time >= bank.resetAt) { bank.resetAt = 0; bank.segs.forEach(sg => { sg.down = false; }); out.push({ type: 'bankReset', id }); }
+    }
 
     const b = this.ball;
     if (b && b.alive) {
@@ -211,7 +274,7 @@ class Game {
       // a ball resting somewhere it can't get out of gets a little shove
       const moved = this.lastPos ? Math.hypot(b.x - this.lastPos.x, b.y - this.lastPos.y) : 99;
       const onHeldFlipper = w.time - b.lastFlip < 0.1 && (this.flip.L.some(f => f.held) || this.flip.R.some(f => f.held));
-      if (moved < 0.5 * dt * 60 && !this.ballWaiting() && !onHeldFlipper) this.stillTime += dt;
+      if (moved < 0.5 * dt * 60 && !this.ballWaiting() && !onHeldFlipper && !b.heldBy) this.stillTime += dt;
       else this.stillTime = 0;
       if (this.stillTime > this.cfg.stuckTime) {
         this.stillTime = 0;

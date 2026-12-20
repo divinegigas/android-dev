@@ -123,6 +123,61 @@ console.log('Bumpers and slingshots');
   check('a ball rolling down the inlane does not fire the slingshot', !kicked);
 }
 
+console.log('Table features');
+{
+  // a slow ball onto the crypt saucer is caught, held, then kicked out toward the flippers
+  const g = fresh(); const z = g.world.saucers[0];
+  g.ball.x = z.x; g.ball.y = z.y - 30; g.ball.vx = 0; g.ball.vy = 100;
+  let inAt = -1, outAt = -1, score = 0;
+  run(g, 2.5, (gg, t, ev) => { for (const e of ev) { if (e.type === 'saucerIn') inAt = t; if (e.type === 'saucerOut') outAt = t; } });
+  check('the crypt saucer catches a slow ball and kicks it out about a second later', inAt >= 0 && outAt - inAt > 0.9 && outAt - inAt < 1.2, 'held ' + (outAt - inAt).toFixed(2) + ' s');
+  check('the saucer scores ' + CFG.points.saucerIn, g.score >= CFG.points.saucerIn);
+}
+{
+  // zombie drop targets: a square hit from the playfield knocks one down; all five clear the bank
+  const g = fresh(); const segs = g.world.segs.filter(sg => sg.kind === 'drop');
+  check('the zombie bank has 5 targets', segs.length === 5);
+  let cleared = false, reset = false;
+  for (const sg of segs) {
+    g.ball.x = 120; g.ball.y = (sg.ay + sg.by) / 2; g.ball.vx = -900; g.ball.vy = 0;
+    run(g, 0.3, (gg, t, ev) => { if (ev.some(e => e.type === 'bankCleared')) cleared = true; });
+  }
+  check('hitting each zombie squarely knocks all 5 down and clears the bank', cleared, segs.filter(sg => sg.down).length + ' down');
+  run(g, 2, (gg, t, ev) => { if (ev.some(e => e.type === 'bankReset')) reset = true; });
+  check('the zombies pop back up after the bank is cleared', reset && segs.every(sg => !sg.down));
+  // a ball rolling down along the bank doesn't knock them over
+  const h = fresh(); h.ball.x = 24 + 4 + 13 + 1; h.ball.y = 360; h.ball.vx = 0; h.ball.vy = 300;
+  run(h, 0.6);
+  check('a ball sliding down along the zombies leaves them standing', h.world.segs.filter(sg => sg.kind === 'drop').every(sg => !sg.down));
+}
+{
+  // top lanes: rolling over all three raises the bonus multiplier; flippers move the lit lanes
+  const g = fresh(); const lanes = g.laneIds.map(id => TABLES.graveyard.parts.find(p => p.id === id));
+  let complete = false;
+  for (const l of lanes) { g.ball.x = l.x; g.ball.y = l.y - 20; g.ball.vx = 0; g.ball.vy = 200; run(g, 0.12, (gg, t, ev) => { if (ev.some(e => e.type === 'lanesComplete')) complete = true; }); }
+  check('rolling through all three top lanes lights R.I.P. and raises the bonus to x2', complete && g.multiplier === 2);
+  g.lit = { laneR: true }; g.setFlipper('R', true);
+  check('a right flipper press moves the lit lane one step right', g.lit.laneI && !g.lit.laneR);
+  g.setFlipper('R', false); g.setFlipper('L', true);
+  check('a left flipper press moves it back', g.lit.laneR && !g.lit.laneI);
+}
+{
+  // the bat spinner spins when a fast ball goes through it
+  const g = fresh(); const sp = TABLES.graveyard.parts.find(p => p.id === 'bat');
+  g.ball.x = (sp.points[0][0] + sp.points[1][0]) / 2; g.ball.y = sp.points[0][1] + 40; g.ball.vx = 0; g.ball.vy = -1200;
+  let spins = 0; run(g, 0.2, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') spins += e.spins; });
+  check('a fast ball through the bat spinner spins it several times', spins >= 5, spins + ' spins');
+}
+{
+  // the upper-right flipper catches a ball falling along the shooter lane wall
+  let drains = 0;
+  for (let i = 0; i < 10; i++) {
+    const g = fresh(); g.ball.x = 485; g.ball.y = 330 + i * 5; g.ball.vx = 0; g.ball.vy = 100 + i * 40;
+    run(g, 2.5, (gg) => { const b = gg.ball; if (!b.alive) return false; if (b.y > 560 && b.x > 459 && b.x < 500) { drains++; return false; } });
+  }
+  check('balls falling down the right side no longer go straight into the right outlane', drains === 0, drains + ' of 10 did');
+}
+
 console.log('Nothing passes through anything');
 {
   // full-speed balls from a grid of spots in every direction, flippers flapping

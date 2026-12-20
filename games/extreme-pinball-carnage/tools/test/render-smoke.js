@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { createCanvas, GlobalFonts } = require('@napi-rs/canvas');
+const { createCanvas, GlobalFonts, Image } = require('@napi-rs/canvas');
 
 const out = process.argv[2] || '/tmp/pinball-shots';
 fs.mkdirSync(out, { recursive: true });
@@ -28,6 +28,8 @@ function run(label, cssW, cssH, script) {
     localStorage: { getItem: () => null, setItem: () => {} },
     navigator: { vibrate: () => true },
     requestAnimationFrame: (fn) => { raf = fn; },
+    // images load straight from the www folder
+    Image,   // loads paths relative to www/ (we chdir there below)
   };
   ctxObj.window = Object.assign(ctxObj, { innerWidth: cssW, innerHeight: cssH, devicePixelRatio: dpr, addEventListener: () => {} });
   ctxObj.document = {
@@ -37,14 +39,18 @@ function run(label, cssW, cssH, script) {
     hidden: false,
   };
   vm.createContext(ctxObj);
-  for (const f of ['physics.js', 'table-graveyard.js', 'game.js', 'audio.js', 'art.js']) {
+  for (const f of ['physics.js', 'table-graveyard.js', 'game.js', 'art/sheets.js', 'audio.js', 'art.js']) {
     vm.runInContext(fs.readFileSync(path.join(www, f), 'utf8'), ctxObj, { filename: f });
   }
   // the scripts' top-level consts aren't on the context object; reach the hook through window
   const P = ctxObj.PINBALL;
+  return new Promise(res => setTimeout(() => {
+  if (!P.ready()) console.log('  sheets did not load');
   const shot = (name) => fs.writeFileSync(path.join(out, `${label}-${name}.png`), main.toBuffer('image/png'));
   const ev = (type, x, y, id = 1) => listeners[type]({ clientX: x, clientY: y, pointerId: id, preventDefault() {} });
   script(P, shot, ev, cssW, cssH);
+  res();
+  }, 300));
 }
 
 const script = (P, shot, ev, W, H) => {
@@ -73,6 +79,9 @@ const script = (P, shot, ev, W, H) => {
   P.step(1 / 60, 70); console.log('  state', g.state, 'ball', g.ballNum); shot('6-game-over');
   P.pause(true); P.step(1 / 60, 1); shot('7-paused');
 };
-run('tall', 393, 852, script);
-run('wide', 360, 640, script);
-console.log('saved to', out);
+process.chdir(www);
+(async () => {
+  await run('tall', 393, 852, script);
+  await run('wide', 360, 640, script);
+  console.log('saved to', out);
+})();

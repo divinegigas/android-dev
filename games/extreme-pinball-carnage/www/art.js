@@ -1,6 +1,7 @@
 /* Extreme Pinball Carnage: everything you see and touch.
- * Placeholder Graveyard art drawn in code, touch and keyboard input, haptics, the main loop,
- * and the test hook window.PINBALL. The final art (stage 4) swaps in sprite sheets.
+ * Draws the table from its five sprite sheets (art/<table>/*.png, laid out in art/sheets.js),
+ * reads touch and keyboard input, buzzes, runs the main loop, and exposes the test hook
+ * window.PINBALL. Swap a sheet for new art and the game picks it up with no code change.
  */
 'use strict';
 
@@ -10,6 +11,7 @@
   const table = TABLES.graveyard;
   const game = new Game(table);
   const FW = table.size[0], FH = table.size[1];
+  const TABLE_ID = 'graveyard';
 
   // ---- palette (from the design doc) ----------------------------------------------------
   const C = {
@@ -36,8 +38,45 @@
     try { navigator.vibrate(pattern); } catch (e) { /* not allowed yet */ }
   }
 
+
+  // ---- sprite sheets -----------------------------------------------------------------
+  const img = {};
+  const loaded = new Set();
+  const SHEET_NAMES = ['background', 'overlay', 'parts', 'toy', 'ui'];
+  const ready = () => loaded.size === SHEET_NAMES.length;
+  function sheetDone(n) { if (loaded.has(n)) return; loaded.add(n); if (ready()) prerender(); }
+  function loadSheets() {
+    for (const n of SHEET_NAMES) {
+      const im = new Image();
+      img[n] = im;
+      im.onload = () => sheetDone(n);
+      im.onerror = () => { im.failed = true; sheetDone(n); };   // a missing sheet just isn't drawn
+      im.src = `art/${TABLE_ID}/${n}.png`;
+    }
+  }
+  const CELL = {};
+  SHEETS.parts.rows.forEach((row, ry) => row.forEach((n, cx) => { CELL[n] = [cx * SHEETS.parts.cell, ry * SHEETS.parts.cell]; }));
+  const D = SHEETS.draw;
+
+  // a cell of parts.png, drawn w x h units at (x, y), turned by rot, anchored at (ax, ay) of the cell
+  function sprite(name, x, y, w, h, rot = 0, ax = 0.5, ay = 0.5, alpha = 1) {
+    const c = CELL[name];
+    if (!c || img.parts.failed) return;
+    const n = SHEETS.parts.cell;
+    ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot); if (alpha !== 1) ctx.globalAlpha = alpha;
+    ctx.drawImage(img.parts, c[0], c[1], n, n, -w * ax, -h * ay, w, h);
+    ctx.restore();
+  }
+  function ui(name, x, y, w, h, alpha = 1) {
+    const r = SHEETS.ui[name];
+    if (!r || img.ui.failed) return;
+    if (alpha !== 1) ctx.globalAlpha = alpha;
+    ctx.drawImage(img.ui, r[0], r[1], r[2], r[3], x, y, w, h);
+    ctx.globalAlpha = 1;
+  }
+
   // ---- screen layout ----------------------------------------------------------------
-  let W = 0, H = 0, dpr = 1, s = 1, ox = 0, oy = 0, barH = 0, bg = null;
+  let W = 0, H = 0, dpr = 1, s = 1, ox = 0, oy = 0, barH = 0, bgCv = null, ovCv = null;
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     const cw = window.innerWidth, ch = window.innerHeight;
@@ -49,220 +88,86 @@
     barH = spare >= 60 ? Math.min(spare, 150) : 0;
     ox = (W - FW * s) / 2;
     oy = (H - (FH + barH) * s) / 2 + barH * s;
-    bg = renderStatic();
+    prerender();
   }
-
-  // ---- shapes ------------------------------------------------------------------------
-  function fieldPath(c) {
-    c.beginPath();
-    c.moveTo(10, 980); c.lineTo(10, 270);
-    c.arc(272, 270, 262, Math.PI, Math.PI * 2);
-    c.lineTo(534, 980); c.closePath();
+  // the background and overlay are scaled once to the screen, so each frame is a plain copy
+  function prerender() {
+    if (!ready() || !W) return;
+    const make = (im) => {
+      if (im.failed) return null;
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(FW * s); cv.height = Math.ceil(FH * s);
+      const c = cv.getContext('2d');
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(im, 0, 0, cv.width, cv.height);
+      return cv;
+    };
+    bgCv = make(img.background); ovCv = make(img.overlay);
   }
   function part(id) { return table.parts.find(p => p.id === id); }
-  function rand(seed) { let x = seed; return () => { x = (x * 16807) % 2147483647; return (x - 1) / 2147483646; }; }
 
-  function tombstone(c, x, y, w, h, alpha) {
-    c.save(); c.globalAlpha = alpha;
-    c.fillStyle = '#3b2d55';
-    c.beginPath();
-    c.moveTo(x - w / 2, y + h / 2); c.lineTo(x - w / 2, y - h / 2 + w / 2);
-    c.arc(x, y - h / 2 + w / 2, w / 2, Math.PI, 0);
-    c.lineTo(x + w / 2, y + h / 2); c.closePath(); c.fill();
-    c.strokeStyle = '#5c4b7d'; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = '#1d1430';
-    c.font = `700 ${w * 0.32}px Oswald, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('RIP', x, y);
-    c.restore();
-  }
-
-  // Everything that never moves, drawn once per resize into an offscreen canvas.
-  function renderStatic() {
-    const cv = document.createElement('canvas');
-    cv.width = Math.ceil(FW * s); cv.height = Math.ceil(FH * s);
-    const c = cv.getContext('2d');
-    c.setTransform(s, 0, 0, s, 0, 0);
-
-    // frame around the playfield
-    const fg = c.createLinearGradient(0, 0, FW, FH);
-    fg.addColorStop(0, '#1b1129'); fg.addColorStop(1, '#0a0612');
-    c.fillStyle = fg; c.fillRect(0, 0, FW, FH);
-
-    c.save();
-    fieldPath(c); c.clip();
-    // floor: midnight sky fading to dark earth
-    const g = c.createLinearGradient(0, 0, 0, FH);
-    g.addColorStop(0, '#2b1a5c'); g.addColorStop(0.35, C.night2); g.addColorStop(0.7, '#1a0f36'); g.addColorStop(1, '#0b0617');
-    c.fillStyle = g; c.fillRect(0, 0, FW, FH);
-    // stars
-    const r = rand(7);
-    for (let i = 0; i < 90; i++) {
-      c.globalAlpha = 0.25 + r() * 0.6; c.fillStyle = '#dfe6ff';
-      const sz = r() * 1.6 + 0.4; c.fillRect(r() * FW, r() * 380, sz, sz);
-    }
-    c.globalAlpha = 1;
-    // the moon, top left, lit like everything else from the top left
-    const mg = c.createRadialGradient(150, 105, 10, 150, 105, 110);
-    mg.addColorStop(0, C.moonGlow + '0.45)'); mg.addColorStop(1, C.moonGlow + '0)');
-    c.fillStyle = mg; c.fillRect(30, 0, 240, 230);
-    c.fillStyle = C.moon; c.beginPath(); c.arc(150, 105, 36, 0, Math.PI * 2); c.fill();
-    c.fillStyle = 'rgba(160,175,215,0.45)';
-    [[138, 95, 8], [160, 118, 6], [163, 92, 4], [140, 120, 4]].forEach(([x, y, rr]) => { c.beginPath(); c.arc(x, y, rr, 0, Math.PI * 2); c.fill(); });
-    // mist bands
-    for (let i = 0; i < 9; i++) {
-      const x = r() * FW, y = 430 + r() * 260, w = 120 + r() * 160;
-      const m = c.createRadialGradient(x, y, 0, x, y, w);
-      m.addColorStop(0, 'rgba(170,190,255,0.10)'); m.addColorStop(1, 'rgba(170,190,255,0)');
-      c.fillStyle = m; c.fillRect(x - w, y - w, w * 2, w * 2);
-    }
-    // painted tombstones on the floor (flat art, not things the ball hits)
-    [[150, 470, 26, 34], [365, 462, 24, 32], [258, 540, 30, 38], [205, 625, 22, 28], [310, 628, 22, 28], [70, 470, 20, 26], [440, 480, 20, 26]]
-      .forEach(([x, y, w, h]) => tombstone(c, x, y, w, h, 0.55));
-    // the open grave, upper middle (home of the zombie arm toy in a later stage)
-    c.save(); c.translate(255, 185);
-    c.fillStyle = '#3a2614'; c.beginPath(); c.ellipse(0, 6, 52, 22, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#050208'; c.fillRect(-34, -8, 68, 26);
-    c.strokeStyle = '#6b4a2a'; c.lineWidth = 3; c.strokeRect(-34, -8, 68, 26);
-    c.fillStyle = 'rgba(125,255,58,0.25)'; c.fillRect(-30, 10, 60, 6);
-    c.restore();
-    // table name
-    c.save(); c.translate(255, 512); c.rotate(-0.05);
-    c.font = '46px Creepster, Oswald, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.shadowColor = C.ooze; c.shadowBlur = 16; c.fillStyle = 'rgba(125,255,58,0.55)';
-    c.fillText('GRAVEYARD', 0, 0); c.restore();
-    // green ooze running down the inlanes and outlanes, with arrow inserts
-    c.lineCap = 'round';
-    [[[32, 560], [32, 860]], [[478, 560], [478, 860]], [[73, 600], [73, 700], [130, 742]], [[437, 600], [437, 700], [380, 742]]].forEach(pts => {
-      c.strokeStyle = 'rgba(125,255,58,0.16)'; c.lineWidth = 22;
-      c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], p[1])); c.stroke();
-      c.strokeStyle = 'rgba(125,255,58,0.35)'; c.lineWidth = 3; c.setLineDash([6, 10]); c.stroke(); c.setLineDash([]);
-    });
-    // shooter lane
-    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(500, 150, 34, 810);
-    c.fillStyle = 'rgba(255,138,30,0.35)';
-    for (let y = 300; y < 860; y += 46) { c.beginPath(); c.moveTo(508, y + 12); c.lineTo(517, y); c.lineTo(526, y + 12); c.lineTo(526, y + 18); c.lineTo(517, y + 6); c.lineTo(508, y + 18); c.closePath(); c.fill(); }
-    // apron below the flippers: thumb room
-    const ag = c.createLinearGradient(0, 820, 0, FH);
-    ag.addColorStop(0, 'rgba(5,2,10,0)'); ag.addColorStop(0.4, 'rgba(5,2,10,0.75)'); ag.addColorStop(1, 'rgba(5,2,10,0.95)');
-    c.fillStyle = ag; c.fillRect(0, 820, FW, FH - 820);
-    c.font = '22px Creepster, Oswald, sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(255,138,30,0.5)';
-    c.fillText('EXTREME PINBALL CARNAGE', 255, 935);
-    c.restore();
-
-    // rim of the playfield
-    c.lineWidth = 7; c.strokeStyle = '#0a0610'; fieldPath(c); c.stroke();
-    c.lineWidth = 3; c.strokeStyle = C.boneDark; fieldPath(c); c.stroke();
-
-    // rails and guides
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    for (const p of table.parts) {
-      if (p.type !== 'wall' && p.type !== 'gate') continue;
-      if (p.id === 'leftWall' || p.id === 'rightWall') continue;
-      const line = () => { c.beginPath(); c.moveTo(p.points[0][0], p.points[0][1]); p.points.slice(1).forEach(q => c.lineTo(q[0], q[1])); };
-      if (p.type === 'gate') { line(); c.strokeStyle = 'rgba(220,220,235,0.6)'; c.lineWidth = 2; c.stroke(); continue; }
-      line(); c.strokeStyle = '#05030a'; c.lineWidth = p.r * 2 + 4; c.stroke();
-      line(); c.strokeStyle = C.bone; c.lineWidth = p.r * 2; c.stroke();
-      line(); c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1; c.stroke();
-    }
-    // static posts
-    for (const p of table.parts) {
-      if (p.type !== 'post') continue;
-      c.fillStyle = '#05030a'; c.beginPath(); c.arc(p.x + 1.5, p.y + 2, p.r + 1.5, 0, Math.PI * 2); c.fill();
-      const pg = c.createRadialGradient(p.x - p.r * 0.4, p.y - p.r * 0.4, 1, p.x, p.y, p.r);
-      pg.addColorStop(0, '#fff8e6'); pg.addColorStop(1, C.boneDark);
-      c.fillStyle = pg; c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = C.oozeDim; c.lineWidth = 2; c.stroke();
-    }
-    return cv;
-  }
-
-  // ---- moving parts ------------------------------------------------------------------
+  // ---- moving and lighting parts -------------------------------------------------------
   const now = () => game.world.time;
   function lit(id, dur) { const t = game.hits[id]; return t === undefined ? 0 : Math.max(0, 1 - (now() - t) / dur); }
+  const slings = table.parts.filter(p => p.type === 'sling').map(p => {
+    const xs = p.points.map(q => q[0]), ys = p.points.map(q => q[1]);
+    return { id: p.id, side: p.points[0][0] < FW / 2 ? 'L' : 'R', x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  });
 
-  function drawSling(p) {
-    const k = lit(p.id, 0.14);
-    const [a, b, c2] = p.points;
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c2[0], c2[1]); ctx.closePath();
-    ctx.fillStyle = C.stone2; ctx.fill();
-    ctx.lineWidth = p.r * 2; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1a1226'; ctx.stroke();
-    // the kicking face: green ooze rubber
-    const f0 = p.points[p.face[0]], f1 = p.points[p.face[1]];
-    // when hit, the rubber bows outward
-    const mx = (f0[0] + f1[0]) / 2, my = (f0[1] + f1[1]) / 2;
-    let nx = -(f1[1] - f0[1]), ny = f1[0] - f0[0]; const l = Math.hypot(nx, ny); nx /= l; ny /= l;
-    if ((b[0] - f0[0]) * nx + (b[1] - f0[1]) * ny > 0) { nx = -nx; ny = -ny; }
-    const bow = k * 8;
-    ctx.beginPath(); ctx.moveTo(f0[0], f0[1]); ctx.quadraticCurveTo(mx + nx * bow, my + ny * bow, f1[0], f1[1]);
-    ctx.strokeStyle = k > 0 ? '#eaffd8' : C.ooze; ctx.lineWidth = p.r * 2; ctx.lineCap = 'round'; ctx.stroke();
-    if (k > 0) { ctx.strokeStyle = `rgba(125,255,58,${0.5 * k})`; ctx.lineWidth = p.r * 2 + 12 * k; ctx.stroke(); }
-  }
-
-  function drawBumper(p, t) {
-    const k = lit(p.id, 0.18);
-    // glow when hit
-    if (k > 0) {
-      const gg = ctx.createRadialGradient(p.x, p.y, p.r * 0.6, p.x, p.y, p.r * (1.6 + k));
-      gg.addColorStop(0, `rgba(125,255,58,${0.55 * k})`); gg.addColorStop(1, 'rgba(125,255,58,0)');
-      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1.6 + k), 0, Math.PI * 2); ctx.fill();
-    }
-    const r = p.r * (1 - 0.06 * k);
-    // shadow, iron pot, rim
-    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(p.x + 3, p.y + 4, r, 0, Math.PI * 2); ctx.fill();
-    const pg = ctx.createRadialGradient(p.x - r * 0.4, p.y - r * 0.5, 2, p.x, p.y, r);
-    pg.addColorStop(0, '#6a6a78'); pg.addColorStop(0.6, C.iron); pg.addColorStop(1, '#0c0c12');
-    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = k > 0 ? '#eaffd8' : '#8a8a99'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, r - 2, 0, Math.PI * 2); ctx.stroke();
-    // bubbling ooze on top
-    const og = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 0.7);
-    og.addColorStop(0, k > 0 ? '#f4ffe8' : '#b6ff7a'); og.addColorStop(1, k > 0 ? C.ooze : C.oozeDim);
-    ctx.fillStyle = og; ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.68, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(230,255,210,0.8)';
-    for (let i = 0; i < 4; i++) {
-      const ph = (t * (0.9 + i * 0.23) + i * 0.37 + p.x * 0.01) % 1;
-      const a = i * 1.7 + p.y * 0.02;
-      const rr = r * 0.4 * (0.3 + 0.7 * ((i * 0.61) % 1));
-      ctx.globalAlpha = 1 - ph;
-      ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr, 1.5 + ph * 3.5, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function flipperOutline(f) {
-    const ang = f.angle, ca = Math.cos(ang), sa = Math.sin(ang);
-    const tx = f.px + ca * f.len, ty = f.py + sa * f.len;
-    // outer tangents of the pivot circle and the tip circle
-    const d = f.len, dr = f.r0 - f.r1;
-    const phi = Math.acos(Math.max(-1, Math.min(1, dr / d)));
-    ctx.beginPath();
-    ctx.arc(f.px, f.py, f.r0, ang + phi, ang - phi + Math.PI * 2, false);
-    ctx.arc(tx, ty, f.r1, ang - phi, ang + phi, false);
-    ctx.closePath();
-  }
   function drawFlipper(f) {
-    ctx.save(); ctx.translate(2.5, 3.5); flipperOutline(f); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fill(); ctx.restore();
-    flipperOutline(f);
-    const g = ctx.createLinearGradient(f.px, f.py - 14, f.px, f.py + 14);
-    g.addColorStop(0, '#fffaf0'); g.addColorStop(1, '#cfc3a6');
-    ctx.fillStyle = g; ctx.fill();
-    ctx.strokeStyle = C.lantern; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.arc(f.px, f.py, 4, 0, Math.PI * 2); ctx.fill();
+    const d = D.flipper, k = f.len / d.len;
+    if (f.side === 'L') sprite(f.held ? 'flipper_L_up' : 'flipper_L_rest', f.px, f.py, d.w * k, d.h * k, f.angle, d.ax, d.ay);
+    else sprite(f.held ? 'flipper_R_up' : 'flipper_R_rest', f.px, f.py, d.w * k, d.h * k, f.angle - Math.PI, 1 - d.ax, d.ay);
   }
-
+  function drawBumper(p) {
+    const k = lit(p.id, 0.2);
+    const name = k > 0.66 ? 'bumper_hit_1' : k > 0.33 ? 'bumper_hit_2' : k > 0 ? 'bumper_hit_3' : 'bumper_idle';
+    sprite(name, p.x, p.y, D.bumper.w * (1 - 0.05 * k), D.bumper.h * (1 - 0.05 * k));
+  }
+  const spinAngle = {};
+  function drawSpinner(p, dt) {
+    const left = game.spin[p.id] || 0;
+    if (left > 0) {
+      const step = Math.min(left, dt * 18);            // spins shown per second
+      game.spin[p.id] = left - step;
+      spinAngle[p.id] = (spinAngle[p.id] || 0) + step * 4;
+    }
+    const [[ax, ay], [bx, by]] = p.points;
+    sprite('spinner_' + (Math.floor(spinAngle[p.id] || 0) % 4), (ax + bx) / 2, (ay + by) / 2, D.spinner.w, D.spinner.h);
+  }
+  let lanesFlash = -9;
+  function drawLanes() {
+    const flash = now() - lanesFlash < 1.2;
+    for (const p of table.parts) {
+      if (p.type !== 'lane') continue;
+      const on = flash ? Math.floor((now() - lanesFlash) * 8) % 2 === 0 : !!game.lit[p.id];
+      sprite(on ? 'lane_on' : 'lane_off', p.x, p.y, D.lane.w, D.lane.h);
+    }
+  }
+  function drawDrops() {
+    for (const sg of game.world.segs) {
+      if (sg.kind !== 'drop') continue;
+      const i = +sg.id.split(':')[1] + 1;
+      const dx = (D.drop.dx || 0) * sg.face.x, dy = (D.drop.dx || 0) * sg.face.y;
+      sprite(`drop_${i}_${sg.down ? 'down' : 'up'}`, (sg.ax + sg.bx) / 2 + dx, (sg.ay + sg.by) / 2 + dy, D.drop.w, D.drop.h);
+    }
+  }
+  function drawSaucers() {
+    for (const z of game.world.saucers) sprite(z.ball || lit(z.id, 0.6) > 0 ? 'saucer_lit' : 'saucer', z.x, z.y, D.saucer.w, D.saucer.h);
+  }
+  function drawToy() {
+    if (img.toy.failed) return;
+    const t = now() - game.toyTime, dur = 1.6;
+    const f = t >= 0 && t < dur ? 1 + Math.min(6, Math.floor(t / dur * 7)) : 0;
+    const n = SHEETS.toy.cell, sx = (f % SHEETS.toy.cols) * n, sy = Math.floor(f / SHEETS.toy.cols) * n;
+    const size = 100;
+    ctx.drawImage(img.toy, sx, sy, n, n, 255 - size / 2, 168 - size / 2, size, size);
+  }
   function drawPlunger() {
     const pl = game.world.plunger; if (!pl) return;
     const top = pl.y + pl.pull * pl.maxPull;
-    const cx = (pl.x0 + pl.x1) / 2;
-    // spring
-    ctx.strokeStyle = '#9aa0ad'; ctx.lineWidth = 2; ctx.beginPath();
-    const coils = 7, y0 = top + 8, y1 = 958;
-    for (let i = 0; i <= coils * 2; i++) { const y = y0 + (y1 - y0) * i / (coils * 2); ctx.lineTo(cx + (i % 2 ? 9 : -9), y); }
-    ctx.stroke();
-    ctx.fillStyle = '#5c6170'; ctx.fillRect(cx - 3, top, 6, 960 - top);
-    ctx.fillStyle = C.lantern; ctx.fillRect(pl.x0 + 1, top, pl.x1 - pl.x0 - 2, 8);
-    ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(pl.x0 + 1, top, pl.x1 - pl.x0 - 2, 2);
+    sprite(pl.pull > 0.05 ? 'plunger_pulled' : 'plunger', (pl.x0 + pl.x1) / 2, top, D.plunger.w, D.plunger.h, 0, 0.5, 0);
   }
-
   const trail = [];
   function drawBall(b) {
     if (!b || !b.alive) return;
@@ -272,11 +177,9 @@
       ctx.fillStyle = `rgba(190,255,160,${0.05 + i * 0.04})`;
       ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, b.r * (0.5 + i * 0.08), 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(b.x + 3, b.y + 4, b.r, 0, Math.PI * 2); ctx.fill();
-    const g = ctx.createRadialGradient(b.x - 4, b.y - 5, 1, b.x, b.y, b.r);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#d5d9e3'); g.addColorStop(0.85, '#6b7080'); g.addColorStop(1, '#3a3d48');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(125,255,58,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(b.x + 3, b.y + 4, b.r, 0, Math.PI * 2); ctx.fill();
+    sprite('ball_glow', b.x, b.y, D.ball_glow.w, D.ball_glow.h, 0, 0.5, 0.5, Math.min(1, 0.35 + sp / 2500));
+    sprite('ball', b.x, b.y, D.ball.w, D.ball.h);
   }
 
   // ---- floating score popups and messages --------------------------------------------
@@ -405,74 +308,79 @@
         case 'gameOver': Sfx.play('gameOver'); overTime = 0; break;
         case 'newBest': Sfx.play('newBest'); break;
         case 'shove': Sfx.play('shove'); break;
+        case 'drop': { Sfx.play('drop'); buzz(10); const sg = game.world.segs.find(q => q.id === e.id); if (sg) popup((sg.ax + sg.bx) / 2 + 30, (sg.ay + sg.by) / 2, '+' + e.points); break; }
+        case 'bankCleared': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('RAISE THE DEAD', '+' + e.points.toLocaleString('en-US'), 1.6); break;
+        case 'lane': { Sfx.play('lane'); buzz(6); const p = part(e.id); popup(p.x, p.y + 22, '+' + e.points, C.bone); break; }
+        case 'lanesComplete': lanesFlash = now(); Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('R.I.P.', 'BONUS x' + e.multiplier + '  +' + e.points, 1.4); break;
+        case 'spinner': { Sfx.play('spinner', e.spins); const p = part(e.id); popup((p.points[0][0] + p.points[1][0]) / 2, p.points[0][1] - 24, '+' + e.points, C.bone); break; }
+        case 'saucerIn': { Sfx.play('saucerIn'); buzz(60); const p = part(e.id); popup(p.x, p.y - 30, '+' + e.points); break; }
+        case 'saucerOut': Sfx.play('saucerOut'); buzz(20); break;
+        case 'bankReset': Sfx.play('reset'); break;
       }
     }
   }
 
+
   // ---- drawing the frame -----------------------------------------------------------------
   function drawHUD(t) {
-    const font = (sz, f = 'Oswald', w = 600) => `${w} ${sz}px ${f}, sans-serif`;
+    const font = (sz, w = 600) => `${w} ${sz}px Oswald, sans-serif`;
+    const mult = game.multiplier > 1 ? '   BONUS x' + game.multiplier : '';
     if (barH > 0) {
       // the top bar above the playfield (taller phones)
       ctx.setTransform(s, 0, 0, s, ox, oy - barH * s);
-      const g = ctx.createLinearGradient(0, 0, 0, barH);
-      g.addColorStop(0, '#1d0f38'); g.addColorStop(1, '#0d0618');
-      ctx.fillStyle = g; ctx.fillRect(-ox / s, 0, W / s, barH);
-      ctx.fillStyle = C.lantern; ctx.fillRect(-ox / s, barH - 3, W / s, 3);
+      ui('topbar_frame', -ox / s, 0, W / s, barH);
       ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
-      const cy = barH / 2;
-      ctx.font = '20px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.lantern;
-      ctx.fillText('EXTREME PINBALL CARNAGE', FW / 2, cy - 38 * Math.min(1, barH / 120));
-      ctx.font = font(46); ctx.fillStyle = C.bone;
+      const k = Math.min(1, barH / 120);
+      const lw = 190 * k, lh = lw * 384 / 1024;
+      ui('logo', FW / 2 - lw / 2, 4, lw, lh);
+      ctx.font = font(40 * Math.max(0.8, k)); ctx.fillStyle = C.bone;
       ctx.shadowColor = C.ooze; ctx.shadowBlur = 10;
-      ctx.fillText(game.score.toLocaleString('en-US'), FW / 2, cy + 6);
+      ctx.fillText(game.score.toLocaleString('en-US'), FW / 2, lh + 8 + 20 * k);
       ctx.shadowBlur = 0;
-      ctx.font = font(17, 'Oswald', 500); ctx.fillStyle = '#b9a9d9';
-      ctx.textAlign = 'left'; ctx.fillText('BALL ' + Math.min(game.ballNum, game.cfg.ballsPerGame) + ' / ' + game.cfg.ballsPerGame, 16, cy + 40 * Math.min(1, barH / 120));
-      ctx.textAlign = 'right'; ctx.fillText('BEST ' + game.best.toLocaleString('en-US'), FW - 16, cy + 40 * Math.min(1, barH / 120));
+      ctx.font = font(16, 500); ctx.fillStyle = '#b9a9d9';
+      ctx.textAlign = 'left'; ctx.fillText('BALL ' + Math.min(game.ballNum, game.cfg.ballsPerGame) + ' / ' + game.cfg.ballsPerGame + mult, 14, barH - 40 * k);
+      ctx.textAlign = 'right'; ctx.fillText('BEST ' + game.best.toLocaleString('en-US'), FW - 14, barH - 40 * k);
     } else {
       // no room for a bar: the score sits on the playfield, under the moon
       ctx.setTransform(s, 0, 0, s, ox, oy);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = font(30); ctx.fillStyle = 'rgba(239,230,208,0.85)';
-      ctx.fillText(game.score.toLocaleString('en-US'), 330, 92);
-      ctx.font = font(13, 'Oswald', 500); ctx.fillStyle = 'rgba(185,169,217,0.85)';
-      ctx.fillText('BALL ' + Math.min(game.ballNum, game.cfg.ballsPerGame) + '/' + game.cfg.ballsPerGame + '   BEST ' + game.best.toLocaleString('en-US'), 330, 116);
+      ctx.font = font(28); ctx.fillStyle = 'rgba(239,230,208,0.9)';
+      ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+      ctx.fillText(game.score.toLocaleString('en-US'), 105, 300);
+      ctx.font = font(12, 500); ctx.fillStyle = 'rgba(205,190,235,0.95)';
+      ctx.fillText('BALL ' + Math.min(game.ballNum, game.cfg.ballsPerGame) + '/' + game.cfg.ballsPerGame + mult + '   BEST ' + game.best.toLocaleString('en-US'), 105, 324);
+      ctx.shadowBlur = 0;
     }
     // pause button
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const r = pauseBtnRect();
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#d8cde8';
     ctx.fillRect(r.x + r.w * 0.34, r.y + r.h * 0.3, r.w * 0.11, r.h * 0.4);
     ctx.fillRect(r.x + r.w * 0.55, r.y + r.h * 0.3, r.w * 0.11, r.h * 0.4);
   }
 
-  function card(x, y, w, h) {
-    ctx.fillStyle = 'rgba(10,5,20,0.86)';
-    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, 14) : ctx.rect(x, y, w, h); ctx.fill();
-    ctx.strokeStyle = C.lantern; ctx.lineWidth = 2; ctx.stroke();
-  }
+  function card(x, y, w, h) { ui('menu_card', x, y, w, h); }
 
   function drawOverlays(t, dt) {
     ctx.setTransform(s, 0, 0, s, ox, oy);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // how to play, until the first launch
     if (game.state === 'ready') {
-      card(40, 205, 430, 225);
-      ctx.font = '30px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.ooze; ctx.fillText('HOW TO PLAY', 255, 236);
-      ctx.font = '600 17px Oswald, sans-serif'; ctx.fillStyle = C.bone;
+      card(36, 300, 438, 250);
+      ui('logo', 175, 312, 160, 60);
+      ctx.font = '600 17px Oswald, sans-serif';
       const lines = [
-        ['LEFT FLIPPER', 'hold the left half of the screen'],
-        ['RIGHT FLIPPER', 'hold the right half'],
+        ['LEFT FLIPPERS', 'hold the left half of the screen'],
+        ['RIGHT FLIPPERS', 'hold the right half'],
         ['LAUNCH', 'pull down on the right half, let go'],
       ];
       lines.forEach(([a, b], i) => {
-        ctx.textAlign = 'right'; ctx.fillStyle = C.lantern; ctx.fillText(a, 190, 278 + i * 34);
-        ctx.textAlign = 'left'; ctx.fillStyle = C.bone; ctx.fillText(b, 202, 278 + i * 34);
+        ctx.textAlign = 'right'; ctx.fillStyle = C.lantern; ctx.fillText(a, 196, 398 + i * 34);
+        ctx.textAlign = 'left'; ctx.fillStyle = C.bone; ctx.fillText(b, 208, 398 + i * 34);
       });
       ctx.textAlign = 'center'; ctx.font = '500 13px Oswald, sans-serif'; ctx.fillStyle = '#b9a9d9';
-      ctx.fillText('Keys: Z or LEFT ARROW, M or RIGHT ARROW, hold SPACE and let go to launch, P to pause', 255, 395);
+      ctx.fillText('Keys: Z or LEFT ARROW, M or RIGHT ARROW, hold SPACE and let go to launch, P to pause', 255, 510);
     }
     // a pull-down hint and power meter by the shooter lane
     if (game.ballWaiting() && game.state !== 'over') {
@@ -483,11 +391,11 @@
         const pg = ctx.createLinearGradient(0, 850, 0, 700);
         pg.addColorStop(0, C.ooze); pg.addColorStop(0.7, C.lantern); pg.addColorStop(1, '#ff3030');
         ctx.fillStyle = pg; ctx.fillRect(480, 848 - 146 * pullShown, 10, 146 * pullShown);
-      } else if (game.state === 'ready' || game.state === 'play') {
+      } else {
         const bob = Math.sin(t * 5) * 6;
         ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 5);
         ctx.fillStyle = C.lantern;
-        ctx.beginPath(); ctx.moveTo(517, 836 + bob); ctx.lineTo(506, 820 + bob); ctx.lineTo(528, 820 + bob); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(518, 836 + bob); ctx.lineTo(507, 820 + bob); ctx.lineTo(529, 820 + bob); ctx.closePath(); ctx.fill();
         ctx.font = '600 15px Oswald, sans-serif'; ctx.textAlign = 'right';
         ctx.fillText('PULL DOWN', 494, 790); ctx.fillText('AND LET GO', 494, 808);
         ctx.globalAlpha = 1; ctx.textAlign = 'center';
@@ -499,7 +407,9 @@
       if (p.t > 0.7) { popups.splice(i, 1); continue; }
       ctx.globalAlpha = 1 - p.t / 0.7;
       ctx.font = '600 20px Oswald, sans-serif'; ctx.fillStyle = p.color;
+      ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
       ctx.fillText(p.text, p.x, p.y - p.t * 40);
+      ctx.shadowBlur = 0;
     }
     ctx.globalAlpha = 1;
     // banners
@@ -510,10 +420,11 @@
         const k = Math.min(1, banner.t * 6), out = Math.max(0, (banner.t - banner.dur + 0.25) / 0.25);
         ctx.globalAlpha = 1 - out;
         ctx.save(); ctx.translate(255, 600); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
-        ctx.font = '54px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.ooze;
-        ctx.shadowColor = '#000'; ctx.shadowBlur = 12;
-        ctx.fillText(banner.text, 0, 0);
-        if (banner.sub) { ctx.font = '600 18px Oswald, sans-serif'; ctx.fillStyle = C.bone; ctx.fillText(banner.sub, 0, 42); }
+        ui('mission_banner', -200, -46, 400, banner.sub ? 104 : 80, 1 - out);
+        ctx.globalAlpha = 1 - out;
+        ctx.font = '46px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.ooze;
+        ctx.fillText(banner.text, 0, banner.sub ? -10 : -6);
+        if (banner.sub) { ctx.font = '600 17px Oswald, sans-serif'; ctx.fillStyle = C.bone; ctx.fillText(banner.sub, 0, 30); }
         ctx.restore(); ctx.globalAlpha = 1;
       }
     }
@@ -524,8 +435,9 @@
       ctx.font = '62px Creepster, Oswald, sans-serif'; ctx.fillStyle = '#ff4a3a'; ctx.fillText('GAME OVER', 255, 385);
       ctx.font = '600 22px Oswald, sans-serif'; ctx.fillStyle = C.bone;
       ctx.fillText('SCORE ' + game.score.toLocaleString('en-US'), 255, 440);
-      ctx.fillStyle = game.score > 0 && game.score >= game.best ? C.ooze : '#b9a9d9';
-      ctx.fillText(game.score > 0 && game.score >= game.best ? 'NEW BEST SCORE!' : 'BEST ' + game.best.toLocaleString('en-US'), 255, 472);
+      const best = game.score > 0 && game.score >= game.best;
+      ctx.fillStyle = best ? C.ooze : '#b9a9d9';
+      ctx.fillText(best ? 'NEW BEST SCORE!' : 'BEST ' + game.best.toLocaleString('en-US'), 255, 472);
       if (overTime > 0.8) {
         ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 4);
         ctx.font = '600 18px Oswald, sans-serif'; ctx.fillStyle = C.lantern; ctx.fillText('TAP TO PLAY AGAIN', 255, 520);
@@ -534,13 +446,14 @@
     }
   }
 
+  let pressedBtn = -1;
   function drawPause() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = 'rgba(5,2,12,0.72)'; ctx.fillRect(0, 0, W, H);
     ctx.setTransform(s, 0, 0, s, ox, oy);
-    card(80, 250, 350, 400);
+    card(80, 230, 350, 430);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '50px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.ooze; ctx.fillText('PAUSED', 255, 300);
+    ctx.font = '50px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.ooze; ctx.fillText('PAUSED', 255, 290);
     const items = [
       ['RESUME', () => setPaused(false)],
       ['SOUND: ' + (settings.sound ? 'ON' : 'OFF'), () => { settings.sound = !settings.sound; Sfx.on = settings.sound; saveSettings(); }],
@@ -548,37 +461,41 @@
       ['NEW GAME', () => { setPaused(false); newGame(); }],
     ];
     menuButtons = items.map(([label, act], i) => {
-      const y = 350 + i * 70;
-      ctx.fillStyle = i === 0 ? '#3b1d0a' : '#1d1430';
-      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(120, y, 270, 52, 10) : ctx.rect(120, y, 270, 52); ctx.fill();
-      ctx.strokeStyle = i === 0 ? C.lantern : '#5c4b7d'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.font = '600 22px Oswald, sans-serif'; ctx.fillStyle = C.bone; ctx.fillText(label, 255, y + 27);
-      return { x: ox + 120 * s, y: oy + y * s, w: 270 * s, h: 52 * s, act };
+      const y = 340 + i * 74;
+      ui(i === pressedBtn || i === 0 ? 'button_pressed' : 'button', 110, y, 290, 60);
+      ctx.font = '600 22px Oswald, sans-serif'; ctx.fillStyle = C.bone; ctx.fillText(label, 255, y + 31);
+      return { x: ox + 110 * s, y: oy + y * s, w: 290 * s, h: 60 * s, act };
     });
   }
 
   function draw(t, dt) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#05020a'; ctx.fillRect(0, 0, W, H);
+    if (!ready()) {
+      ctx.fillStyle = '#7dff3a'; ctx.font = `${24 * dpr}px Creepster, Oswald, sans-serif`; ctx.textAlign = 'center';
+      ctx.fillText('DIGGING UP THE TABLE...', W / 2, H / 2);
+      return;
+    }
     // a little shake when a ball drains
     const sh = shake > 0 ? shake * 4 : 0;
     shake = Math.max(0, shake - dt * 3);
     const jx = sh ? (Math.random() - 0.5) * sh * s : 0, jy = sh ? (Math.random() - 0.5) * sh * s : 0;
-    ctx.drawImage(bg, ox + jx, oy + jy);
+    if (bgCv) ctx.drawImage(bgCv, ox + jx, oy + jy);
     ctx.setTransform(s, 0, 0, s, ox + jx, oy + jy);
-    // which side is held: a faint glow at the edge of the playfield
-    for (const f of game.world.flippers) {
-      if (!f.held) continue;
-      const x = f.side === 'L' ? 10 : 500;
-      const gg = ctx.createLinearGradient(f.side === 'L' ? 10 : 500, 0, f.side === 'L' ? 40 : 470, 0);
-      gg.addColorStop(0, 'rgba(255,138,30,0.18)'); gg.addColorStop(1, 'rgba(255,138,30,0)');
-      ctx.fillStyle = gg; ctx.fillRect(f.side === 'L' ? x : x - 30, 820, 30, 140);
-    }
-    for (const p of table.parts) if (p.type === 'sling') drawSling(p);
-    for (const p of table.parts) if (p.type === 'bumper') drawBumper(p, t);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, FW, FH); ctx.clip();
+    drawToy();
+    drawLanes();
+    drawSaucers();
+    for (const p of table.parts) if (p.type === 'spinner') drawSpinner(p, dt);
+    drawDrops();
+    for (const sl of slings) sprite(`sling_${sl.side}_${lit(sl.id, 0.14) > 0 ? 'hit' : 'idle'}`, sl.x, sl.y, D.sling.w, D.sling.h);
+    for (const p of table.parts) if (p.type === 'bumper') drawBumper(p);
     drawPlunger();
     for (const f of game.world.flippers) drawFlipper(f);
     drawBall(game.ball);
+    ctx.restore();
+    if (ovCv) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(ovCv, ox + jx, oy + jy); }
     drawHUD(t);
     drawOverlays(t, dt);
     if (paused) drawPause();
@@ -601,8 +518,7 @@
   }
 
   resize();
-  // redraw the static art once fonts arrive, so painted text uses the right faces
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { bg = renderStatic(); });
+  loadSheets();
   requestAnimationFrame(frame);
 
   // ---- test hook ----------------------------------------------------------------------
@@ -614,5 +530,6 @@
     release() { launch(); },
     pause(v) { setPaused(v); },
     newGame,
+    ready,
   };
 })();

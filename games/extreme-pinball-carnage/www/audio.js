@@ -62,6 +62,13 @@ const Sfx = (() => {
     gameOver:   { gap: 1,    play: () => { [392, 330, 262, 196].forEach((f, i) => tone('sawtooth', f, f * 0.98, 0.35, 0.18, i * 0.22)); } },
     newBest:    { gap: 1,    play: () => { [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, 0.18, 0.14, 1.0 + i * 0.12)); } },
     shove:      { gap: 0.5,  play: () => noise(0.1, 0.3, 300, 1) },
+    drop:       { gap: 0.04, play: () => { tone('square', 220, 110, 0.1, 0.18); noise(0.05, 0.25, 900, 1); } },
+    lane:       { gap: 0.08, play: () => tone('sine', 880, 1320, 0.08, 0.12) },
+    spinner:    { gap: 0.15, play: (n) => { for (let i = 0; i < Math.min(8, n); i++) tone('triangle', 1400, 1100, 0.025, 0.07, i * 0.045); } },
+    saucerIn:   { gap: 0.3,  play: () => { tone('sawtooth', 200, 60, 0.35, 0.22); noise(0.2, 0.2, 400, 1); } },
+    saucerOut:  { gap: 0.3,  play: () => { noise(0.08, 0.4, 1500, 1); tone('square', 90, 220, 0.12, 0.2); } },
+    reset:      { gap: 0.3,  play: () => { [300, 400, 500].forEach((f, i) => tone('square', f, f, 0.05, 0.08, i * 0.05)); } },
+    bigWin:     { gap: 0.5,  play: () => { [392, 523, 659, 784].forEach((f, i) => tone('square', f, f, 0.14, 0.13, i * 0.09)); tone('sawtooth', 98, 98, 0.5, 0.12, 0.3); } },
   };
 
   function play(name, arg = 0) {
