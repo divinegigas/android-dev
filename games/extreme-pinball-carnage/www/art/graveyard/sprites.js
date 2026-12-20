@@ -4,7 +4,7 @@
  * playfield units; the PNG is drawn at 2 pixels per unit (so a 30 x 30 sprite is a 60 x 60 PNG).
  * 'anchor' (default: the middle) is the point of the frame that sits on the part's position.
  * 'fps' is how fast a looping sprite animates. 'decor' and 'slime' say where the wall eyeballs
- * and the slime streams sit in each zone.
+ * and the slime streams sit in each zone (in that zone's own coordinates).
  * To swap in new art, replace a PNG with one of the same pixel size and frame count.
  * Everything between the first { and the last } is plain JSON.
  */
@@ -109,12 +109,12 @@ ART.graveyard =
         48
       ]
     },
-    "gate": {
-      "file": "gate.png",
+    "bell_rope": {
+      "file": "bell-rope.png",
       "frames": 2,
       "size": [
-        64,
-        30
+        48,
+        48
       ]
     },
     "lane_skull": {
@@ -315,17 +315,12 @@ ART.graveyard =
       [
         "eyeball",
         470,
-        210
+        140
       ],
       [
         "eyeball",
-        30,
-        840
-      ],
-      [
-        "eyeball",
-        480,
-        820
+        255,
+        900
       ]
     ],
     "chapel": [
@@ -337,17 +332,12 @@ ART.graveyard =
       [
         "eyeball",
         470,
-        330
+        380
       ],
       [
         "eyeball",
         120,
-        140
-      ],
-      [
-        "eyeball",
-        390,
-        140
+        120
       ],
       [
         "eyeball",
@@ -383,18 +373,44 @@ ART.graveyard =
       ]
     ]
   },
-  "slime": [
-    [
-      32,
-      560,
-      900
+  "slime": {
+    "crypt": [
+      [
+        32,
+        560,
+        712
+      ],
+      [
+        478,
+        560,
+        712
+      ]
     ],
-    [
-      478,
-      560,
-      900
+    "chapel": [
+      [
+        32,
+        560,
+        960
+      ],
+      [
+        478,
+        560,
+        960
+      ]
+    ],
+    "tower": [
+      [
+        32,
+        560,
+        960
+      ],
+      [
+        478,
+        560,
+        960
+      ]
     ]
-  ]
+  }
 }
 ;
 if (typeof module !== 'undefined' && module.exports) module.exports = ART;

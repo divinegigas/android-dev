@@ -7,9 +7,9 @@ Light comes from the top left, and parts are seen from a little above, like a re
 
 | File | Pixel size (all frames) | Frames | What it is |
 |---|---|---|---|
-| bg-crypt.png | 1080 x 1920 | 1 | The crypt playfield floor: everything that never moves or lights up, rails included |
-| bg-chapel.png | 1080 x 1920 | 1 | The chapel playfield floor: everything that never moves or lights up, rails included |
-| bg-tower.png | 1080 x 1920 | 1 | The tower playfield floor: everything that never moves or lights up, rails included |
+| bg-crypt.png | 1080 x 1920 | 1 | The the crypt part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |
+| bg-chapel.png | 1080 x 1920 | 1 | The the chapel part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |
+| bg-tower.png | 1080 x 1920 | 1 | The the bell tower part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |
 | flipper-left.png | 448 x 88 | 2 | Left flipper, pointing right from its pivot. Frame 1: resting, 2: held up. The pivot sits 15% in from the left |
 | flipper-right.png | 448 x 88 | 2 | Right flipper, pointing left from its pivot. Frame 1: resting, 2: held up. The pivot sits 15% in from the right |
 | sling-left.png | 320 x 300 | 2 | The left slingshot (a gravestone slab with an ooze band). Frame 1: idle, 2: just hit |
@@ -20,7 +20,7 @@ Light comes from the top left, and parts are seen from a little above, like a re
 | zombie-target.png | 176 x 88 | 2 | Crypt drop target: a zombie facing left, toward the playfield. Frame 1: standing, 2: knocked into the mud |
 | eye-target.png | 352 x 88 | 4 | Chapel standup target: a big open eye. Frames 1-3: open, looking ahead, left and right; 4: closed (hit) |
 | crypt-hole.png | 192 x 96 | 2 | The Crypt's mission hole. Frame 1: dark, 2: lit (holding the ball) |
-| gate.png | 256 x 60 | 2 | Iron bars across a zone's exit. Frame 1: shut, 2: open and glowing |
+| bell-rope.png | 192 x 96 | 2 | The Chapel's bell rope hole. Frame 1: dark, 2: lit (it throws the ball up into the Bell Tower) |
 | lane-skull.png | 120 x 60 | 2 | Bell Tower rollover lane light. Frame 1: off, 2: lit |
 | tombstone.png | 204 x 88 | 3 | Rubber posts, drawn as tombstones (three looks: RIP, a cross, cracked) |
 | kickback.png | 120 x 60 | 2 | Left outlane kickback light (from the Kickback upgrade). Frame 1: off, 2: ready |

@@ -44,14 +44,6 @@ function sprite(name, w, h, frames, what, draw, extra = {}) {
   manifest.sprites[name] = Object.assign({ file, frames, size: [w, h] }, extra.anchor ? { anchor } : {}, extra.fps ? { fps: extra.fps } : {});
   listRows.push(`| ${file} | ${fw * frames} x ${fh} | ${frames} | ${what} |`);
 }
-function background(zoneId, draw) {
-  const cv = createCanvas(540 * SC, 960 * SC), c = cv.getContext('2d');
-  c.scale(SC, SC); draw(c);
-  const file = `bg-${zoneId}.png`;
-  fs.writeFileSync(path.join(outDir, file), cv.toBuffer('image/png'));
-  manifest.backgrounds[zoneId] = file;
-  listRows.push(`| ${file} | 1080 x 1920 | 1 | The ${zoneId} playfield floor: everything that never moves or lights up, rails included |`);
-}
 
 // ---- shared drawing helpers -----------------------------------------------------------
 function tombstone(c, x, y, w, h, alpha, label = 'RIP', fill = C.stone) {
@@ -118,180 +110,207 @@ function glow(c, r, color, a) {
 }
 
 // ---- table geometry used by the backgrounds -------------------------------------------
-function zoneParts(z) { return (table.common || []).concat(z.parts); }
-function fieldPath(c, z) {
-  const ps = zoneParts(z);
-  const lw = ps.find(p => p.id === 'leftWall'), arc = ps.find(p => p.type === 'arc'), rw = ps.find(p => p.id === 'rightWall');
+// The backgrounds are painted as one tall picture of the whole table (540 x 2880 units), then cut
+// into one PNG per zone, so the zones join up without a seam.
+const TH = table.height;
+const Z = Object.fromEntries(table.zones.map(z => [z.id, z]));
+// every part on the tall table, with its zone's y0 added
+function allParts() {
+  const out = [];
+  for (const z of table.zones) for (const p of (table.common || []).concat(z.parts)) out.push([p, z.y0 || 0]);
+  return out;
+}
+function fieldPath(c) {
+  const ch = Z.chapel.y0;
   c.beginPath();
-  c.moveTo(lw.points[0][0], 960); c.lineTo(lw.points[1][0], lw.points[1][1]);
-  c.arc(arc.cx, arc.cy, arc.radius, arc.a0 * PI / 180, arc.a1 * PI / 180);
-  c.lineTo(rw.points[1][0], 960); c.closePath();
+  c.moveTo(10, TH); c.lineTo(10, 270);
+  c.arc(255, 270, 245, PI, 2 * PI);
+  c.lineTo(500, ch + 30); c.lineTo(452, ch + 97);
+  c.arc(440, ch + 190, 94, Math.atan2(97 - 190, 452 - 440), 2 * PI);
+  c.lineTo(534, TH); c.closePath();
 }
-function rails(c, z) {
+function railLine(c, p, y0) {
+  c.beginPath();
+  if (p.type === 'arc') { c.arc(p.cx, p.cy + y0, p.radius, p.a0 * PI / 180, p.a1 * PI / 180); return; }
+  c.moveTo(p.points[0][0], p.points[0][1] + y0); p.points.slice(1).forEach(q => c.lineTo(q[0], q[1] + y0));
+}
+function rails(c) {
   c.lineCap = 'round'; c.lineJoin = 'round';
-  for (const p of zoneParts(z)) {
-    if (p.type !== 'wall' || p.id === 'leftWall' || p.id === 'rightWall') continue;
-    const line = () => { c.beginPath(); c.moveTo(p.points[0][0], p.points[0][1]); p.points.slice(1).forEach(q => c.lineTo(q[0], q[1])); };
-    line(); c.strokeStyle = '#05030a'; c.lineWidth = p.r * 2 + 4; c.stroke();
-    line(); c.strokeStyle = C.bone; c.lineWidth = p.r * 2; c.stroke();
-    line(); c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1; c.stroke();
+  for (const [p, y0] of allParts()) {
+    if (p.type !== 'wall' && p.type !== 'arc') continue;
+    railLine(c, p, y0); c.strokeStyle = '#05030a'; c.lineWidth = p.r * 2 + 4; c.stroke();
+    railLine(c, p, y0); c.strokeStyle = C.bone; c.lineWidth = p.r * 2; c.stroke();
+    railLine(c, p, y0); c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1; c.stroke();
   }
-  for (const p of zoneParts(z)) if (p.type === 'gate') {
-    c.strokeStyle = 'rgba(220,220,235,0.6)'; c.lineWidth = 2;
-    c.beginPath(); c.moveTo(p.points[0][0], p.points[0][1]); c.lineTo(p.points[1][0], p.points[1][1]); c.stroke();
+  // one-way gates: thin wire, so they read as something a ball can pass one way
+  for (const [p, y0] of allParts()) if (p.type === 'gate') {
+    railLine(c, p, y0); c.strokeStyle = 'rgba(5,3,10,0.8)'; c.lineWidth = p.r * 2 + 2; c.stroke();
+    railLine(c, p, y0); c.strokeStyle = 'rgba(200,220,235,0.75)'; c.lineWidth = 2; c.setLineDash([5, 4]); c.stroke(); c.setLineDash([]);
   }
 }
-function rim(c, z) {
-  c.lineWidth = 7; c.strokeStyle = '#0a0610'; fieldPath(c, z); c.stroke();
-  c.lineWidth = 3; c.strokeStyle = C.boneDark; fieldPath(c, z); c.stroke();
+function rim(c) {
+  c.lineWidth = 7; c.strokeStyle = '#0a0610'; fieldPath(c); c.stroke();
+  c.lineWidth = 3; c.strokeStyle = C.boneDark; fieldPath(c); c.stroke();
 }
-function rampPocket(c, z, label) {
-  if (!zoneParts(z).find(p => p.id === 'rampWalls')) return;
-  // the mausoleum doorway the gate sits in
-  c.fillStyle = '#05020a'; c.beginPath(); c.moveTo(228, 182); c.lineTo(228, 128); c.lineTo(255, 108); c.lineTo(282, 128); c.lineTo(282, 182); c.closePath(); c.fill();
-  const lg = c.createRadialGradient(255, 150, 2, 255, 150, 30);
-  lg.addColorStop(0, 'rgba(125,255,58,0.35)'); lg.addColorStop(1, 'rgba(125,255,58,0)');
-  c.fillStyle = lg; c.fillRect(225, 105, 60, 80);
-  c.fillStyle = '#4a3c66'; c.fillRect(214, 100, 82, 8);
-  c.beginPath(); c.moveTo(208, 104); c.lineTo(255, 76); c.lineTo(302, 104); c.closePath(); c.fill();
-  c.font = '10px Oswald'; c.fillStyle = 'rgba(239,230,208,0.85)'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(label, 255, 93);
-}
-function apron(c, name) {
-  const ag = c.createLinearGradient(0, 820, 0, 960);
+function apron(c, y0, name) {
+  const ag = c.createLinearGradient(0, y0 + 820, 0, y0 + 960);
   ag.addColorStop(0, 'rgba(5,2,10,0)'); ag.addColorStop(0.4, 'rgba(5,2,10,0.75)'); ag.addColorStop(1, 'rgba(5,2,10,0.95)');
-  c.fillStyle = ag; c.fillRect(0, 820, 540, 140);
+  c.fillStyle = ag; c.fillRect(0, y0 + 820, 540, 140);
   c.font = '20px Creepster'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,138,30,0.55)';
-  c.fillText(name, 255, 942);
+  c.fillText(name, 255, y0 + 942);
 }
-function laneGlow(c) {
+// soft green glow along the outlanes and inlanes of one zone's flipper deck
+function laneGlow(c, y0, crypt) {
   c.lineCap = 'round'; c.lineJoin = 'round';
-  [[[32, 560], [32, 860]], [[478, 560], [478, 860]], [[73, 600], [73, 700], [130, 742]], [[437, 600], [437, 700], [380, 742]]].forEach(pts => {
+  const ends = crypt ? 712 : 960;
+  [[[32, 560], [32, ends]], [[478, 560], [478, ends]], [[73, 600], [73, 700], [130, 742]], [[437, 600], [437, 700], [380, 742]]].forEach(pts => {
     c.strokeStyle = 'rgba(125,255,58,0.10)'; c.lineWidth = 24;
-    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], p[1])); c.stroke();
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1] + y0); pts.slice(1).forEach(p => c.lineTo(p[0], p[1] + y0)); c.stroke();
   });
 }
+// a dark band of fog where one zone gives way to the next, so the floors blend
+function seam(c, y) {
+  const g = c.createLinearGradient(0, y - 90, 0, y + 90);
+  g.addColorStop(0, 'rgba(12,6,22,0)'); g.addColorStop(0.5, 'rgba(12,6,22,0.85)'); g.addColorStop(1, 'rgba(12,6,22,0)');
+  c.fillStyle = g; c.fillRect(0, y - 90, 540, 180);
+  const r = rand(Math.round(y));
+  for (let i = 0; i < 9; i++) {
+    const x = r() * 540, yy = y + (r() - 0.5) * 80, w = 70 + r() * 90;
+    const m = c.createRadialGradient(x, yy, 0, x, yy, w); m.addColorStop(0, 'rgba(170,190,255,0.08)'); m.addColorStop(1, 'rgba(170,190,255,0)');
+    c.fillStyle = m; c.fillRect(x - w, yy - w, w * 2, w * 2);
+  }
+}
 function frameDeco(c, seed) {
-  const fg = c.createLinearGradient(0, 0, 540, 960);
+  const fg = c.createLinearGradient(0, 0, 540, TH);
   fg.addColorStop(0, '#1d1230'); fg.addColorStop(1, '#0a0612');
-  c.fillStyle = fg; c.fillRect(0, 0, 540, 960);
+  c.fillStyle = fg; c.fillRect(0, 0, 540, TH);
   const r = rand(seed);
-  for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(255,255,255,${0.02 + r() * 0.03})`; c.fillRect(r() * 540, r() * 960, 2 + r() * 6, 1 + r() * 3); }
+  for (let i = 0; i < 780; i++) { c.fillStyle = `rgba(255,255,255,${0.02 + r() * 0.03})`; c.fillRect(r() * 540, r() * TH, 2 + r() * 6, 1 + r() * 3); }
 }
 
-// ---- backgrounds ------------------------------------------------------------------------
-const Z = Object.fromEntries(table.zones.map(z => [z.id, z]));
-
-background('crypt', c => {
-  const z = Z.crypt;
-  frameDeco(c, 3);
-  deadTree(c, 30, 150, 1.0); deadTree(c, 515, 140, 0.9, -1);
-  ironFence(c, 0, 120, 120, 26); ironFence(c, 420, 540, 120, 26);
-  c.fillStyle = '#06030c'; batShape(c, 60, 50, 0.9); batShape(c, 470, 60, 0.7);
-  c.save(); fieldPath(c, z); c.clip();
-  const g = c.createLinearGradient(0, 0, 0, 960);
-  g.addColorStop(0, '#2b1a5c'); g.addColorStop(0.35, C.night2); g.addColorStop(0.7, '#1a0f36'); g.addColorStop(1, '#0b0617');
-  c.fillStyle = g; c.fillRect(0, 0, 540, 960);
-  const r = rand(7);
-  for (let i = 0; i < 110; i++) { c.globalAlpha = 0.25 + r() * 0.6; c.fillStyle = '#dfe6ff'; const sz = r() * 1.6 + 0.4; c.fillRect(r() * 540, r() * 260, sz, sz); }
-  c.globalAlpha = 1;
-  const mg = c.createRadialGradient(150, 90, 10, 150, 90, 110);
-  mg.addColorStop(0, 'rgba(150,180,255,0.45)'); mg.addColorStop(1, 'rgba(150,180,255,0)');
-  c.fillStyle = mg; c.fillRect(30, 0, 240, 230);
-  c.fillStyle = C.moon; c.beginPath(); c.arc(150, 90, 34, 0, PI * 2); c.fill();
-  c.fillStyle = 'rgba(160,175,215,0.45)'; [[138, 80, 8], [160, 103, 6], [163, 77, 4]].forEach(([x, y, rr]) => { c.beginPath(); c.arc(x, y, rr, 0, PI * 2); c.fill(); });
-  c.fillStyle = '#1b1038';
-  c.beginPath(); c.moveTo(10, 215); c.quadraticCurveTo(140, 170, 270, 205); c.quadraticCurveTo(400, 240, 534, 190); c.lineTo(534, 960); c.lineTo(10, 960); c.closePath(); c.fill();
-  const mud = c.createLinearGradient(0, 200, 0, 960); mud.addColorStop(0, 'rgba(40,22,30,0)'); mud.addColorStop(1, 'rgba(40,22,30,0.85)');
-  c.fillStyle = mud; c.fillRect(0, 200, 540, 760);
-  const rg = rand(19);
-  for (let i = 0; i < 16; i++) { const x = 60 + rg() * 400, y = 420 + rg() * 360; if ((x > 80 && x < 150 && y > 580) || (x > 360 && x < 440 && y > 580)) continue; tombstone(c, x, y, 16 + rg() * 10, 22 + rg() * 12, 0.35); }
-  for (let i = 0; i < 11; i++) {
-    const x = r() * 540, y = 420 + r() * 300, w = 120 + r() * 160;
-    const m = c.createRadialGradient(x, y, 0, x, y, w); m.addColorStop(0, 'rgba(170,190,255,0.09)'); m.addColorStop(1, 'rgba(170,190,255,0)');
-    c.fillStyle = m; c.fillRect(x - w, y - w, w * 2, w * 2);
-  }
-  laneGlow(c);
-  const mg2 = c.createLinearGradient(498, 0, 420, 0); mg2.addColorStop(0, 'rgba(70,45,25,0.9)'); mg2.addColorStop(1, 'rgba(70,45,25,0)');
-  c.fillStyle = mg2; c.fillRect(420, 318, 80, 176);
-  c.save(); c.translate(445, 406); c.rotate(PI / 2); c.font = '14px Oswald'; c.fillStyle = 'rgba(239,230,208,0.45)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('RAISE THE DEAD', 0, 0); c.restore();
-  c.fillStyle = 'rgba(80,70,100,0.7)'; roundRect(c, 90, 300, 60, 60, 8); c.fill();
-  c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.6)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MISSIONS', 120, 372);
-  c.font = '44px Creepster'; c.fillStyle = 'rgba(125,255,58,0.45)'; c.fillText('THE CRYPT', 255, 610);
-  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(500, 150, 34, 810);
-  c.fillStyle = 'rgba(255,138,30,0.35)';
-  for (let y = 300; y < 860; y += 46) { c.beginPath(); c.moveTo(508, y + 12); c.lineTo(517, y); c.lineTo(526, y + 12); c.lineTo(526, y + 18); c.lineTo(517, y + 6); c.lineTo(508, y + 18); c.closePath(); c.fill(); }
-  rampPocket(c, z, 'TO THE CHAPEL');
-  apron(c, 'EXTREME PINBALL CARNAGE');
-  c.restore();
-  rim(c, z); rails(c, z);
-});
-
-background('chapel', c => {
-  const z = Z.chapel;
-  frameDeco(c, 5);
-  c.fillStyle = '#100a1c'; c.fillRect(506, 200, 34, 760);
-  c.save(); fieldPath(c, z); c.clip();
-  c.fillStyle = '#1e1430'; c.fillRect(0, 0, 540, 960);
+// ---- the three floors, painted on one tall canvas ----------------------------------------------
+function towerFloor(c) {
+  const y0 = Z.tower.y0, z = Z.tower;
+  const g = c.createLinearGradient(0, y0, 0, y0 + 960);
+  g.addColorStop(0, '#1a0a1a'); g.addColorStop(0.4, '#3a1030'); g.addColorStop(1, '#1e1430');
+  c.fillStyle = g; c.fillRect(0, y0, 540, 960);
+  const mg = c.createRadialGradient(400, y0 + 120, 10, 400, y0 + 120, 120); mg.addColorStop(0, 'rgba(255,80,60,0.5)'); mg.addColorStop(1, 'rgba(255,80,60,0)');
+  c.fillStyle = mg; c.fillRect(280, y0, 260, 260);
+  c.fillStyle = '#d8503a'; c.beginPath(); c.arc(400, y0 + 120, 30, 0, PI * 2); c.fill();
+  const r = rand(23);
+  for (let i = 0; i < 18; i++) { c.fillStyle = `rgba(20,10,30,${0.4 + r() * 0.4})`; c.beginPath(); c.ellipse(r() * 540, y0 + 60 + r() * 220, 60 + r() * 60, 14 + r() * 10, 0, 0, PI * 2); c.fill(); }
+  c.strokeStyle = 'rgba(220,200,255,0.75)'; c.lineWidth = 2;
+  for (const [x0, yy] of [[70, 40], [470, 300]]) { c.beginPath(); let x = x0, y = y0 + yy; c.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 40; y += 22 + r() * 14; c.lineTo(x, y); } c.stroke(); }
+  c.fillStyle = 'rgba(10,4,14,0.75)'; c.beginPath(); c.moveTo(195, y0 + 330); c.quadraticCurveTo(200, y0 + 250, 255, y0 + 245); c.quadraticCurveTo(310, y0 + 250, 315, y0 + 330); c.lineTo(330, y0 + 350); c.lineTo(180, y0 + 350); c.closePath(); c.fill();
   c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1.2;
-  for (let y = 260, row = 0; y < 960; y += 44, row++) { c.beginPath(); c.moveTo(0, y); c.lineTo(540, y); c.stroke(); for (let x = (row % 2) * 32; x < 540; x += 64) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 44); c.stroke(); } }
-  // the rose window, with an eye in the middle
-  c.save(); c.translate(255, 190);
+  for (let y = 420; y < 960; y += 40) { c.beginPath(); c.moveTo(0, y0 + y); c.lineTo(540, y0 + y); c.stroke(); }
+  c.font = '24px Creepster'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const l of z.parts.filter(p => p.type === 'lane')) { c.fillStyle = 'rgba(239,230,208,0.4)'; c.fillText(l.label, l.x, y0 + l.y + 34); }
+  laneGlow(c, y0, false);
+  c.font = '40px Creepster'; c.fillStyle = 'rgba(255,90,60,0.5)'; c.fillText('THE BELL TOWER', 255, y0 + 610);
+}
+function chapelFloor(c) {
+  const y0 = Z.chapel.y0;
+  c.fillStyle = '#1e1430'; c.fillRect(0, y0, 540, 960);
+  c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1.2;
+  for (let y = 0, row = 0; y < 960; y += 44, row++) { c.beginPath(); c.moveTo(0, y0 + y); c.lineTo(540, y0 + y); c.stroke(); for (let x = (row % 2) * 32; x < 540; x += 64) { c.beginPath(); c.moveTo(x, y0 + y); c.lineTo(x, y0 + y + 44); c.stroke(); } }
+  // the rose window, with an eye in the middle, behind the bell rope hole
+  c.save(); c.translate(225, y0 + 250);
   const wg = c.createRadialGradient(0, 0, 10, 0, 0, 170); wg.addColorStop(0, 'rgba(180,120,255,0.35)'); wg.addColorStop(1, 'rgba(180,120,255,0)');
   c.fillStyle = wg; c.beginPath(); c.arc(0, 0, 170, 0, PI * 2); c.fill();
   const cols = ['#5a2a8a', '#2f7a18', '#b8501a', '#8a1a2a', '#2a4a8a', '#7a6a1a'];
   for (let ring = 0; ring < 3; ring++) for (let i = 0; i < 12; i++) {
     const r0 = 30 + ring * 38, r1 = r0 + 36, a0 = i * PI / 6 + ring * 0.26, a1 = a0 + PI / 6;
-    c.fillStyle = cols[(i + ring * 2) % cols.length]; c.globalAlpha = 0.5;
+    c.fillStyle = cols[(i + ring * 2) % cols.length]; c.globalAlpha = 0.4;
     c.beginPath(); c.arc(0, 0, r1, a0, a1); c.arc(0, 0, r0, a1, a0, true); c.closePath(); c.fill();
     c.globalAlpha = 1; c.strokeStyle = '#0a0612'; c.lineWidth = 3; c.stroke();
   }
-  eyeball(c, 28, 0, 0.2, false);
+  eyeball(c, 22, 0, 0.2, false);
   c.restore();
   for (const [x, y] of [[90, 640], [420, 640], [80, 540], [430, 540]]) {
-    c.fillStyle = '#e8dcc0'; c.fillRect(x - 4, y - 24, 8, 24);
-    const fg = c.createRadialGradient(x, y - 30, 1, x, y - 30, 16); fg.addColorStop(0, 'rgba(255,200,90,0.9)'); fg.addColorStop(1, 'rgba(255,138,30,0)');
-    c.fillStyle = fg; c.beginPath(); c.arc(x, y - 30, 16, 0, PI * 2); c.fill();
+    c.fillStyle = '#e8dcc0'; c.fillRect(x - 4, y0 + y - 24, 8, 24);
+    const fg = c.createRadialGradient(x, y0 + y - 30, 1, x, y0 + y - 30, 16); fg.addColorStop(0, 'rgba(255,200,90,0.9)'); fg.addColorStop(1, 'rgba(255,138,30,0)');
+    c.fillStyle = fg; c.beginPath(); c.arc(x, y0 + y - 30, 16, 0, PI * 2); c.fill();
   }
   c.fillStyle = 'rgba(10,5,20,0.5)';
-  for (let y = 570; y < 760; y += 36) { c.fillRect(165, y, 70, 10); c.fillRect(275, y, 70, 10); }
-  laneGlow(c);
-  c.font = '44px Creepster'; c.fillStyle = 'rgba(125,255,58,0.45)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('THE CHAPEL', 255, 395);
-  rampPocket(c, z, 'TO THE TOWER');
-  apron(c, 'DRAIN HERE AND YOU FALL TO THE CRYPT');
+  for (let y = 600; y < 760; y += 36) { c.fillRect(175, y0 + y, 60, 10); c.fillRect(275, y0 + y, 60, 10); }
+  // the bell rope hole's label
+  c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.6)'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('BELL ROPE', 255, y0 + 196);
+  // the rail from the shooter lane: a dark channel with chevrons
+  c.save(); c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 32; c.beginPath(); c.arc(440, y0 + 190, 77, PI, 2 * PI); c.stroke(); c.restore();
+  laneGlow(c, y0, false);
+  c.font = '44px Creepster'; c.fillStyle = 'rgba(125,255,58,0.45)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('THE CHAPEL', 255, y0 + 400);
+}
+function cryptFloor(c) {
+  const y0 = Z.crypt.y0;
+  const g = c.createLinearGradient(0, y0, 0, y0 + 960);
+  g.addColorStop(0, '#1e1430'); g.addColorStop(0.3, C.night2); g.addColorStop(0.7, '#1a0f36'); g.addColorStop(1, '#0b0617');
+  c.fillStyle = g; c.fillRect(0, y0, 540, 960);
+  // moon, trees and fence behind the graves
+  const mg = c.createRadialGradient(150, y0 + 110, 10, 150, y0 + 110, 110);
+  mg.addColorStop(0, 'rgba(150,180,255,0.4)'); mg.addColorStop(1, 'rgba(150,180,255,0)');
+  c.fillStyle = mg; c.fillRect(30, y0, 240, 230);
+  c.fillStyle = C.moon; c.beginPath(); c.arc(150, y0 + 110, 30, 0, PI * 2); c.fill();
+  c.fillStyle = 'rgba(160,175,215,0.45)'; [[138, 100, 7], [160, 121, 5], [161, 97, 4]].forEach(([x, y, rr]) => { c.beginPath(); c.arc(x, y0 + y, rr, 0, PI * 2); c.fill(); });
+  deadTree(c, 40, y0 + 250, 1.0); deadTree(c, 470, y0 + 240, 0.9, -1);
+  ironFence(c, 10, 130, y0 + 236, 26); ironFence(c, 380, 500, y0 + 236, 26);
+  c.fillStyle = '#1b1038';
+  c.beginPath(); c.moveTo(10, y0 + 250); c.quadraticCurveTo(140, y0 + 215, 270, y0 + 245); c.quadraticCurveTo(400, y0 + 275, 534, y0 + 230); c.lineTo(534, y0 + 960); c.lineTo(10, y0 + 960); c.closePath(); c.fill();
+  const mud = c.createLinearGradient(0, y0 + 240, 0, y0 + 960); mud.addColorStop(0, 'rgba(40,22,30,0)'); mud.addColorStop(1, 'rgba(40,22,30,0.85)');
+  c.fillStyle = mud; c.fillRect(0, y0 + 240, 540, 720);
+  const rg = rand(19);
+  for (let i = 0; i < 16; i++) { const x = 60 + rg() * 400, y = 420 + rg() * 280; if ((x > 80 && x < 150 && y > 580) || (x > 360 && x < 440 && y > 580)) continue; tombstone(c, x, y0 + y, 16 + rg() * 10, 22 + rg() * 12, 0.35); }
+  const r = rand(7);
+  for (let i = 0; i < 11; i++) {
+    const x = r() * 540, y = y0 + 420 + r() * 300, w = 120 + r() * 160;
+    const m = c.createRadialGradient(x, y, 0, x, y, w); m.addColorStop(0, 'rgba(170,190,255,0.09)'); m.addColorStop(1, 'rgba(170,190,255,0)');
+    c.fillStyle = m; c.fillRect(x - w, y - w, w * 2, w * 2);
+  }
+  laneGlow(c, y0, true);
+  // the two chutes: dark troughs that curve in under the flippers
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const pts of [[[32, 690], [32, 730], [70, 764], [112, 790], [124, 830], [128, 960]], [[478, 690], [478, 730], [440, 764], [398, 790], [386, 830], [382, 960]]]) {
+    c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 30;
+    c.beginPath(); c.moveTo(pts[0][0], y0 + pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], y0 + p[1])); c.stroke();
+    c.strokeStyle = 'rgba(192,32,42,0.25)'; c.lineWidth = 6; c.stroke();
+  }
   c.restore();
-  rim(c, z); rails(c, z);
-});
+  c.font = '9px Oswald'; c.fillStyle = 'rgba(255,138,30,0.75)'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const x of [32, 478]) { c.save(); c.translate(x, y0 + 625); c.rotate(-PI / 2); c.fillText('NUDGE!', 0, 0); c.restore(); }
+  // zombie bank sign and mission hole plate
+  const mg2 = c.createLinearGradient(498, 0, 420, 0); mg2.addColorStop(0, 'rgba(70,45,25,0.9)'); mg2.addColorStop(1, 'rgba(70,45,25,0)');
+  c.fillStyle = mg2; c.fillRect(420, y0 + 318, 80, 176);
+  c.save(); c.translate(445, y0 + 406); c.rotate(PI / 2); c.font = '14px Oswald'; c.fillStyle = 'rgba(239,230,208,0.45)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('RAISE THE DEAD', 0, 0); c.restore();
+  c.fillStyle = 'rgba(80,70,100,0.7)'; roundRect(c, 90, y0 + 300, 60, 60, 8); c.fill();
+  c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.6)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MISSIONS', 120, y0 + 372);
+  c.font = '44px Creepster'; c.fillStyle = 'rgba(125,255,58,0.45)'; c.fillText('THE CRYPT', 255, y0 + 610);
+  apron(c, y0, 'EXTREME PINBALL CARNAGE');
+}
 
-background('tower', c => {
-  const z = Z.tower;
-  frameDeco(c, 9);
-  c.fillStyle = '#100a1c';
-  for (let y = 0; y < 960; y += 60) { c.fillRect(500, y, 40, 40); }
-  c.save(); fieldPath(c, z); c.clip();
-  const g = c.createLinearGradient(0, 0, 0, 960);
-  g.addColorStop(0, '#1a0a1a'); g.addColorStop(0.4, '#3a1030'); g.addColorStop(1, '#120818');
-  c.fillStyle = g; c.fillRect(0, 0, 540, 960);
-  const mg = c.createRadialGradient(400, 120, 10, 400, 120, 120); mg.addColorStop(0, 'rgba(255,80,60,0.5)'); mg.addColorStop(1, 'rgba(255,80,60,0)');
-  c.fillStyle = mg; c.fillRect(280, 0, 260, 260);
-  c.fillStyle = '#d8503a'; c.beginPath(); c.arc(400, 120, 30, 0, PI * 2); c.fill();
-  const r = rand(23);
-  for (let i = 0; i < 18; i++) { c.fillStyle = `rgba(20,10,30,${0.4 + r() * 0.4})`; c.beginPath(); c.ellipse(r() * 540, 60 + r() * 220, 60 + r() * 60, 14 + r() * 10, 0, 0, PI * 2); c.fill(); }
-  c.strokeStyle = 'rgba(220,200,255,0.75)'; c.lineWidth = 2;
-  for (const [x0, y0] of [[70, 40], [470, 300]]) { c.beginPath(); let x = x0, y = y0; c.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 40; y += 22 + r() * 14; c.lineTo(x, y); } c.stroke(); }
-  c.fillStyle = 'rgba(10,4,14,0.75)'; c.beginPath(); c.moveTo(195, 330); c.quadraticCurveTo(200, 250, 255, 245); c.quadraticCurveTo(310, 250, 315, 330); c.lineTo(330, 350); c.lineTo(180, 350); c.closePath(); c.fill();
-  const fl = c.createLinearGradient(0, 360, 0, 960); fl.addColorStop(0, 'rgba(40,30,50,0)'); fl.addColorStop(0.3, 'rgba(40,30,50,0.8)'); fl.addColorStop(1, 'rgba(20,14,26,0.95)');
-  c.fillStyle = fl; c.fillRect(0, 360, 540, 600);
-  c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1.2;
-  for (let y = 420; y < 960; y += 40) { c.beginPath(); c.moveTo(0, y); c.lineTo(540, y); c.stroke(); }
-  c.font = '24px Creepster'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (const l of z.parts.filter(p => p.type === 'lane')) { c.fillStyle = 'rgba(239,230,208,0.4)'; c.fillText(l.label, l.x, l.y + 34); }
-  laneGlow(c);
-  c.font = '40px Creepster'; c.fillStyle = 'rgba(255,90,60,0.5)'; c.fillText('THE BELL TOWER', 255, 610);
-  apron(c, 'DRAIN HERE AND YOU FALL TO THE CHAPEL');
+{
+  const tall = createCanvas(540 * SC, TH * SC), c = tall.getContext('2d');
+  c.scale(SC, SC);
+  frameDeco(c, 3);
+  c.save(); fieldPath(c); c.clip();
+  towerFloor(c); chapelFloor(c); cryptFloor(c);
+  seam(c, Z.chapel.y0); seam(c, Z.crypt.y0);
+  // the shooter lane: dark, with orange arrows pointing up
+  const ch = Z.chapel.y0;
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(500, ch + 190, 34, TH - ch - 190);
+  c.fillStyle = 'rgba(255,138,30,0.35)';
+  for (let y = ch + 240; y < TH - 100; y += 46) { c.beginPath(); c.moveTo(508, y + 12); c.lineTo(517, y); c.lineTo(526, y + 12); c.lineTo(526, y + 18); c.lineTo(517, y + 6); c.lineTo(508, y + 18); c.closePath(); c.fill(); }
   c.restore();
-  rim(c, z); rails(c, z);
-});
+  rim(c); rails(c);
+  for (const z of table.zones) {
+    const cv = createCanvas(540 * SC, 960 * SC), cc = cv.getContext('2d');
+    cc.drawImage(tall, 0, z.y0 * SC, 540 * SC, 960 * SC, 0, 0, 540 * SC, 960 * SC);
+    const file = `bg-${z.id}.png`;
+    fs.writeFileSync(path.join(outDir, file), cv.toBuffer('image/png'));
+    manifest.backgrounds[z.id] = file;
+    listRows.push(`| ${file} | 1080 x 1920 | 1 | The ${z.name.toLowerCase()} part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |`);
+  }
+}
 
 // ---- flippers, slingshots, bumpers -------------------------------------------------------
 const flipper = (c, dir, glowOn) => {
@@ -399,17 +418,16 @@ sprite('crypt_hole', 48, 48, 2, 'The Crypt\'s mission hole. Frame 1: dark, 2: li
   c.fillStyle = g; c.beginPath(); c.arc(0, 0, 14, 0, PI * 2); c.fill();
   c.strokeStyle = f ? '#ffd08a' : '#5c4b7d'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 18, 0, PI * 2); c.stroke();
 });
-sprite('gate', 64, 30, 2, 'Iron bars across a zone\'s exit. Frame 1: shut, 2: open and glowing', (c, f) => {
-  if (f === 0) {
-    c.fillStyle = '#1a1226'; c.fillRect(-26, -6, 52, 12);
-    c.strokeStyle = '#9aa0ad'; c.lineWidth = 3; for (let x = -22; x <= 22; x += 8) { c.beginPath(); c.moveTo(x, -12); c.lineTo(x, 10); c.stroke(); }
-    c.strokeStyle = '#6a6070'; c.lineWidth = 4; c.beginPath(); c.moveTo(-26, 0); c.lineTo(26, 0); c.stroke();
-    c.fillStyle = C.lantern; c.beginPath(); c.arc(0, 0, 4, 0, PI * 2); c.fill();
-  } else {
-    glow(c, 30, 'rgba(125,255,58,A)', 0.8);
-    c.strokeStyle = 'rgba(154,160,173,0.6)'; c.lineWidth = 3; for (const x of [-26, 26]) { c.beginPath(); c.moveTo(x, -12); c.lineTo(x, 10); c.stroke(); }
-    c.fillStyle = '#eaffd8'; c.font = '10px Oswald'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('OPEN', 0, 0);
-  }
+sprite('bell_rope', 48, 48, 2, 'The Chapel\'s bell rope hole. Frame 1: dark, 2: lit (it throws the ball up into the Bell Tower)', (c, f) => {
+  if (f === 1) glow(c, 24, 'rgba(125,255,58,A)', 0.85);
+  c.fillStyle = C.boneDark; c.beginPath(); c.arc(0, 0, 18, 0, PI * 2); c.fill();
+  const g = c.createRadialGradient(-3, -3, 1, 0, 0, 15); g.addColorStop(0, '#000'); g.addColorStop(1, '#1a2a1a');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, 14, 0, PI * 2); c.fill();
+  // a little bell over the hole
+  c.fillStyle = f ? '#eaffd8' : 'rgba(239,230,208,0.35)';
+  c.beginPath(); c.moveTo(-7, 5); c.quadraticCurveTo(-7, -8, 0, -9); c.quadraticCurveTo(7, -8, 7, 5); c.closePath(); c.fill();
+  c.beginPath(); c.arc(0, 7, 2.2, 0, PI * 2); c.fill();
+  c.strokeStyle = f ? C.ooze : '#5c4b7d'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 18, 0, PI * 2); c.stroke();
 });
 sprite('lane_skull', 30, 30, 2, 'Bell Tower rollover lane light. Frame 1: off, 2: lit', (c, f) => {
   const on = f === 1;
@@ -597,11 +615,15 @@ sprite('upgrade_icons', 64, 64, 6, 'Upgrade icons, in order: Bone Flippers, Grav
 
 // ---- where the decor eyeballs and the slime streams sit --------------------------------------
 manifest.decor = {
-  crypt:  [['eyeball', 40, 300], ['eyeball', 470, 210], ['eyeball', 30, 840], ['eyeball', 480, 820]],
-  chapel: [['eyeball', 40, 330], ['eyeball', 470, 330], ['eyeball', 120, 140], ['eyeball', 390, 140], ['eyeball', 30, 840], ['eyeball', 480, 840]],
+  crypt:  [['eyeball', 40, 300], ['eyeball', 470, 140], ['eyeball', 255, 900]],
+  chapel: [['eyeball', 40, 330], ['eyeball', 470, 380], ['eyeball', 120, 120], ['eyeball', 30, 840], ['eyeball', 480, 840]],
   tower:  [['eyeball', 50, 380], ['eyeball', 460, 380], ['eyeball', 30, 840], ['eyeball', 480, 840]],
 };
-manifest.slime = [[32, 560, 900], [478, 560, 900]];
+manifest.slime = {
+  crypt:  [[32, 560, 712], [478, 560, 712]],
+  chapel: [[32, 560, 960], [478, 560, 960]],
+  tower:  [[32, 560, 960], [478, 560, 960]],
+};
 
 // ---- write the lists ---------------------------------------------------------------------------
 fs.writeFileSync(path.join(outDir, 'sprites.js'),
@@ -611,7 +633,7 @@ fs.writeFileSync(path.join(outDir, 'sprites.js'),
  * playfield units; the PNG is drawn at ${SC} pixels per unit (so a 30 x 30 sprite is a 60 x 60 PNG).
  * 'anchor' (default: the middle) is the point of the frame that sits on the part's position.
  * 'fps' is how fast a looping sprite animates. 'decor' and 'slime' say where the wall eyeballs
- * and the slime streams sit in each zone.
+ * and the slime streams sit in each zone (in that zone's own coordinates).
  * To swap in new art, replace a PNG with one of the same pixel size and frame count.
  * Everything between the first { and the last } is plain JSON.
  */

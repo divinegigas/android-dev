@@ -47,7 +47,7 @@ function run(label, cssW, cssH, script) {
   return new Promise(res => setTimeout(() => {
   if (!P.ready()) console.log('  sheets did not load');
   const shot = (name) => fs.writeFileSync(path.join(out, `${label}-${name}.png`), main.toBuffer('image/png'));
-  const ev = (type, x, y, id = 1) => listeners[type]({ clientX: x, clientY: y, pointerId: id, preventDefault() {} });
+  const ev = (type, x, y, id = 1) => listeners[type]({ clientX: x, clientY: y, pointerId: id, timeStamp: Date.now(), preventDefault() {} });
   script(P, shot, ev, cssW, cssH);
   res();
   }, 300));
@@ -55,48 +55,63 @@ function run(label, cssW, cssH, script) {
 
 const script = (P, shot, ev, W, H) => {
   const g = P.game;
+  const Y = (zi) => g.zones[zi].y0;                     // a zone's top on the tall table
+  const put = (x, y, vx = 0, vy = 0) => { const b = g.ball; b.x = x; b.y = y; b.vx = vx; b.vy = vy; b.heldBy = null; };
   P.step(1 / 60, 30); shot('1-start');
   ev('pointerdown', W * 0.8, H * 0.5);
   ev('pointermove', W * 0.8, H * 0.65);
   P.step(1 / 60, 20); shot('2-pulling');
   ev('pointerup', W * 0.8, H * 0.65);
-  P.step(1 / 60, 25); shot('3-launched');
+  P.step(1 / 60, 22); shot('3-launched');
+  P.step(1 / 60, 22); shot('4-in-the-chapel');
   const robot = (frames, shotAt, name) => {
     for (let i = 0; i < frames && g.state !== 'over'; i++) {
       if (g.state === 'shop') return;
       const b = g.ball;
       if (g.ballWaiting()) { P.pull(0.85); P.step(1 / 60, 10); P.release(); }
-      P.hold('L', !!b && b.alive && ((b.y > 700 && b.x < 255) || (b.x < 90 && b.y > 420 && b.y < 500)) && b.vy > 30);
-      P.hold('R', !!b && b.alive && b.y > 700 && b.x > 255 && b.x < 470 && b.vy > 30);
+      const ly = b ? b.y - Y(g.zone) : 0;
+      P.hold('L', !!b && b.alive && ((ly > 700 && ly < 840 && b.x < 255) || (g.zone < 2 && b.x < 90 && ly > 420 && ly < 500)) && b.vy > 30);
+      P.hold('R', !!b && b.alive && ly > 700 && ly < 840 && b.x > 255 && b.x < 470 && b.vy > 30);
       P.step(1 / 60, 1);
       if (i === shotAt) shot(name);
     }
   };
-  robot(240, 200, '4-crypt-play');
-  // open the Crypt gate and send the ball up through it
-  const climb = () => { const z = g.zones[g.zone]; z.rampOpen = true; z.gates.forEach(q => { q.off = true; }); g.ball.x = 255; g.ball.y = 230; g.ball.vx = 0; g.ball.vy = -900; g.ball.heldBy = null; };
-  climb(); P.step(1 / 60, 8); P.step(1 / 60, 14); shot('5-scrolling-up');
-  P.step(1 / 60, 40); shot('6-chapel');
-  robot(200, 150, '7-chapel-play');
-  if (g.zone === 1) { climb(); P.step(1 / 60, 60); shot('8-tower'); robot(240, 160, '9-tower-play'); }
+  robot(200, 150, '5-chapel-play');
+  // drop the ball through the Chapel's flippers: the view follows it down to the Crypt
+  put(255, Y(1) + 850, 0, 300); P.step(1 / 60, 10); shot('6-falling'); P.step(1 / 60, 30);
+  robot(200, 120, '7-crypt-play');
+  // a ball in the left chute, then a nudge (a thumb flick on the left half) saves it
+  P.hold('L', false); P.hold('R', false);
+  put(32, Y(0) + 540, 0, 200); P.step(1 / 60, 6); shot('8-in-the-chute');
+  ev('pointerdown', W * 0.2, H * 0.8, 7); P.step(1 / 60, 1);
+  ev('pointermove', W * 0.2, H * 0.8 - 20, 7); ev('pointermove', W * 0.2, H * 0.8 - 50, 7);
+  P.step(1 / 60, 12); shot('9-nudged-back');
+  ev('pointerup', W * 0.2, H * 0.8 - 50, 7);
+  P.step(1 / 60, 30);
+  // three quick nudges: the tilt warning
+  g.nudges = []; for (let k = 0; k < 3; k++) { g.lastNudge = -9; P.nudge(1); P.step(1 / 60, 3); }
+  P.step(1 / 60, 10); shot('10-tilt-warning');
+  g.nudges = []; g.lastNudge = -9;
+  // up into the Bell Tower
+  put(255, Y(2) + 700, 0, -1300); P.step(1 / 60, 50); shot('11-tower');
+  robot(240, 160, '12-tower-play');
   // lose balls until the shop opens, then show it
-  for (let i = 0; i < 4000 && g.state !== 'shop' && g.state !== 'over'; i++) {
-    if (g.ballWaiting()) { P.pull(0.9); P.step(1 / 60, 5); P.release(); }
-    if (g.ball && g.ball.alive && g.state === 'play' && g.ball.y < 850) { g.ball.x = 255; g.ball.y = 900; g.ball.vy = 500; g.ball.heldBy = null; }
-    g.ballSaveUntil = 0;
-    P.step(1 / 60, 1);
-  }
-  g.souls = 15; P.step(1 / 60, 1); shot('10-shop');
+  const drainAll = (until) => {
+    for (let i = 0; i < 6000 && !until(); i++) {
+      if (g.state === 'shop' && until !== shopOpen) { P.skipShop(); continue; }
+      if (g.ballWaiting()) { P.pull(0.9); P.step(1 / 60, 5); P.release(); }
+      if (g.ball && g.ball.alive && g.state === 'play' && g.ball.y < Y(0) + 850) put(255, Y(0) + 900, 0, 500);
+      g.ballSaveUntil = 0;
+      P.step(1 / 60, 1);
+    }
+  };
+  const shopOpen = () => g.state === 'shop' || g.state === 'over';
+  drainAll(shopOpen);
+  g.souls = 15; P.step(1 / 60, 1); shot('13-shop');
   P.buy(0); P.step(1 / 60, 30);
-  for (let i = 0; i < 6000 && g.state !== 'over'; i++) {
-    if (g.state === 'shop') { P.skipShop(); continue; }
-    if (g.ballWaiting()) { P.pull(0.9); P.step(1 / 60, 5); P.release(); }
-    if (g.ball && g.ball.alive && g.state === 'play' && g.ball.y < 850) { g.ball.x = 255; g.ball.y = 900; g.ball.vy = 500; g.ball.heldBy = null; }
-    g.ballSaveUntil = 0;
-    P.step(1 / 60, 1);
-  }
-  P.step(1 / 60, 70); console.log('  state', g.state, 'ball', g.ballNum, 'score', g.score); shot('11-game-over');
-  P.pause(true); P.step(1 / 60, 1); shot('12-paused');
+  drainAll(() => g.state === 'over');
+  P.step(1 / 60, 70); console.log('  state', g.state, 'ball', g.ballNum, 'score', g.score); shot('14-game-over');
+  P.pause(true); P.step(1 / 60, 1); shot('15-paused');
 };
 process.chdir(www);
 (async () => {

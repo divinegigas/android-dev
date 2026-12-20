@@ -1,7 +1,8 @@
 /* Extreme Pinball Carnage: everything you see and touch.
- * Draws the three Graveyard zones from their art files (art/graveyard/*.png, listed in
- * art/graveyard/sprites.js), scrolls the view between zones, reads touch and keyboard input,
- * buzzes, runs the main loop, and exposes the test hook window.PINBALL.
+ * Draws the tall Graveyard table from its art files (art/graveyard/*.png, listed in
+ * art/graveyard/sprites.js), scrolls the view to the zone the ball is in, reads touch and keyboard
+ * input (flippers, plunger, nudges), buzzes, runs the main loop, and exposes the test hook
+ * window.PINBALL.
  * Swap any PNG for new art of the same size and the game picks it up with no code change.
  */
 'use strict';
@@ -13,7 +14,7 @@
   const table = TABLES[TABLE_ID];
   const ARTDEF = ART[TABLE_ID];
   const game = new Game(table);
-  const FW = table.size[0], FH = table.size[1];
+  const FW = table.size[0], FH = table.size[1];     // the view shows one zone: 540 x 960 units
 
   const C = { ooze: '#7dff3a', bone: '#efe6d0', lantern: '#ff8a1e', soul: '#b8ecff', blood: '#ff3a2a', dim: '#b9a9d9' };
 
@@ -102,9 +103,10 @@
   }
 
   // ---- popups, banners, bursts ------------------------------------------------------------
-  const popups = [];        // { zone, x, y, text, color, t }
-  function popup(zone, x, y, text, color = C.ooze) { popups.push({ zone, x, y, text, color, t: 0 }); if (popups.length > 14) popups.shift(); }
-  const bursts = [];        // { zone, x, y, t, big }
+  // popups and bursts sit in whole-table coordinates
+  const popups = [];        // { x, y, text, color, t }
+  function popup(x, y, text, color = C.ooze) { popups.push({ x, y, text, color, t: 0 }); if (popups.length > 14) popups.shift(); }
+  const bursts = [];        // { x, y, t, big }
   let banner = null;
   const bannerQueue = [];
   function showBanner(text, sub = '', dur = 1.4, color = C.ooze) {
@@ -112,7 +114,8 @@
     if (banner && banner.t < 0.5) bannerQueue.push(b); else banner = b;
   }
   let shake = 0;
-  let camZone = 0;
+  const zoneTop = (i) => game.zones[i].y0;
+  let camY = zoneTop(game.zone);      // the table height at the top of the view
 
   // ---- input -----------------------------------------------------------------------
   const pointers = new Map();
@@ -128,6 +131,13 @@
       if (game.setFlipper(side, on) && on) { Sfx.play('flipper'); buzz(12); }
     }
   }
+  // a nudge: dir +1 bumps the ball right, -1 left, 0 straight up the table
+  function nudge(dir) {
+    const ev = game.nudge(dir);
+    if (ev.length) { shake = Math.max(shake, 0.35); nudgeKick = { dir, t: 0 }; }
+    handle(ev);
+  }
+  let nudgeKick = null;
   function launch() {
     const p = game.release();
     if (p > 0) { Sfx.play('launch', p); buzz(20); }
@@ -144,7 +154,7 @@
     syncFlippers();
   }
   function newGame() {
-    game.newGame(false); trail.length = 0; popups.length = 0; bursts.length = 0; banner = null; bannerQueue.length = 0; camZone = 0;
+    game.newGame(false); trail.length = 0; popups.length = 0; bursts.length = 0; banner = null; bannerQueue.length = 0; camY = zoneTop(game.zone);
     Sfx.play('serve'); showBanner('BALL 1', 'GOOD LUCK, MORTAL');
   }
 
@@ -164,14 +174,28 @@
     if (side === 'R' && game.ballWaiting() && ![...pointers.values()].some(p => p.role === 'plunge')) {
       pointers.set(e.pointerId, { role: 'plunge', y0: e.clientY });
     } else {
-      pointers.set(e.pointerId, { role: side });
+      pointers.set(e.pointerId, { role: side, low: e.clientY, lowT: e.timeStamp, armed: true });
     }
     syncFlippers();
   }, { passive: false });
+  // A quick flick upward with a thumb that's holding a flipper bumps the table: a flick on the
+  // left half bumps the ball right, on the right half left. The flipper stays up meanwhile.
+  const FLICK_PX = 36, FLICK_MS = 160;
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
-    if (!p || p.role !== 'plunge') return;
-    const pl = game.zones[0].world.plunger, before = pl.pull;
+    if (!p) return;
+    if (p.role === 'L' || p.role === 'R') {
+      // track the lowest point of the last FLICK_MS; a rise of FLICK_PX from it is a flick
+      if (e.clientY >= p.low || e.timeStamp - p.lowT > FLICK_MS) { p.low = e.clientY; p.lowT = e.timeStamp; }
+      if (p.armed && p.low - e.clientY > FLICK_PX && e.timeStamp - p.lowT <= FLICK_MS) {
+        p.armed = false;
+        nudge(p.role === 'L' ? 1 : -1);
+      }
+      if (!p.armed && e.clientY > p.low - 8) p.armed = true;          // the thumb settled again: ready for the next flick
+      return;
+    }
+    if (p.role !== 'plunge') return;
+    const pl = game.world.plunger, before = pl.pull;
     game.setPull((e.clientY - p.y0) / Math.max(80, window.innerHeight * 0.2));
     if (Math.abs(pl.pull - before) > 0.08) Sfx.play('pull');
   });
@@ -189,9 +213,10 @@
   const KEY_L = ['KeyZ', 'ArrowLeft', 'ShiftLeft', 'KeyA'];
   const KEY_R = ['KeyM', 'Slash', 'ArrowRight', 'ShiftRight', 'KeyL'];
   const KEY_PULL = ['Space', 'ArrowDown', 'Enter'];
+  const KEY_NUDGE = { KeyX: 1, KeyN: -1, ArrowUp: 0, KeyB: 0 };
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyP' || e.code === 'Escape') { if (game.state !== 'shop') setPaused(!paused); e.preventDefault(); return; }
-    if (e.repeat) { if ([...KEY_L, ...KEY_R, ...KEY_PULL].includes(e.code)) e.preventDefault(); return; }
+    if (e.repeat) { if ([...KEY_L, ...KEY_R, ...KEY_PULL, ...Object.keys(KEY_NUDGE)].includes(e.code)) e.preventDefault(); return; }
     Sfx.init();
     if (paused) { if (KEY_PULL.includes(e.code)) setPaused(false); e.preventDefault(); return; }
     if (game.state === 'shop') {
@@ -204,6 +229,7 @@
     if (KEY_L.includes(e.code)) { keys.L = true; syncFlippers(); e.preventDefault(); }
     else if (KEY_R.includes(e.code)) { keys.R = true; syncFlippers(); e.preventDefault(); }
     else if (KEY_PULL.includes(e.code)) { if (game.ballWaiting()) { keys.pull = true; keyPullAmt = 0; } e.preventDefault(); }
+    else if (e.code in KEY_NUDGE) { nudge(KEY_NUDGE[e.code]); e.preventDefault(); }
   });
   window.addEventListener('keyup', (e) => {
     if (KEY_L.includes(e.code)) { keys.L = false; syncFlippers(); }
@@ -222,35 +248,45 @@
   function skipShop() { game.leaveShop(); Sfx.play('serve'); showBanner('BALL ' + game.ballNum, game.ballNum === game.cfg.ballsPerGame ? 'LAST BALL' : ''); }
 
   // ---- events from the game: sound, buzz, popups, banners ------------------------------------
-  function partOf(zone, id) { const z = table.zones[zone]; return (table.common || []).concat(z.parts).find(p => p.id === id); }
+  // a part of zone `zone`, with its position moved onto the whole table
+  function partOf(zone, id) {
+    const z = table.zones[zone]; if (!z) return null;
+    const p = (table.common || []).concat(z.parts).find(q => q.id === id);
+    return p && Object.assign({}, p, { y: (p.y || 0) + (z.y0 || 0) });
+  }
   function handle(events) {
     for (const e of events) {
-      const z = e.zone !== undefined ? e.zone : game.zone;
+      const z = e.zone !== undefined && e.zone >= 0 ? e.zone : game.zone;
       const b = game.ball;
       switch (e.type) {
-        case 'bumper': { const p = partOf(z, e.id); Sfx.play(p.look === 'bell' ? 'bell' : 'bumper'); buzz(25); popup(z, p.x, p.y - p.r - 6, '+' + e.points); break; }
-        case 'sling': Sfx.play('sling'); buzz(20); if (b) popup(z, b.x, b.y - 20, '+' + e.points, C.bone); break;
+        case 'bumper': { const p = partOf(z, e.id); Sfx.play(p.look === 'bell' ? 'bell' : 'bumper'); buzz(25); popup(p.x, p.y - p.r - 6, '+' + e.points); break; }
+        case 'sling': Sfx.play('sling'); buzz(20); if (b) popup(b.x, b.y - 20, '+' + e.points, C.bone); break;
         case 'flipperHit': Sfx.play('flipperHit', e.speed); if (e.speed > 400) buzz(18); break;
         case 'post': Sfx.play('post', e.speed); break;
         case 'wall': Sfx.play('wall', e.speed); break;
-        case 'drop': { Sfx.play('drop'); buzz(10); const sg = game.zones[z].world.segs.find(q => q.id === e.id); if (sg) popup(z, sg.ax - 34, (sg.ay + sg.by) / 2, '+' + e.points); break; }
-        case 'eye': { Sfx.play('drop'); buzz(10); const p = partOf(z, e.id); popup(z, p.x, p.y - 30, '+' + e.points); break; }
-        case 'bankCleared': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('THE GATE IS OPEN', 'SHOOT UP THE MIDDLE TO THE CHAPEL', 2.0); break;
-        case 'eyesClosed': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('THE TOWER AWAITS', 'SHOOT UP THE MIDDLE TO THE BELL TOWER', 2.0); break;
-        case 'lane': { Sfx.play('lane'); buzz(6); const p = partOf(z, e.id); popup(z, p.x, p.y + 24, '+' + e.points, C.bone); break; }
+        case 'drop': { Sfx.play('drop'); buzz(10); const sg = game.world.segs.find(q => q.id === e.gid); if (sg) popup(sg.ax - 34, (sg.ay + sg.by) / 2, '+' + e.points); break; }
+        case 'eye': { Sfx.play('drop'); buzz(10); const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); break; }
+        case 'bankCleared': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('ZOMBIE JACKPOT', '+' + e.points.toLocaleString('en-US') + '  +' + e.souls + ' SOULS', 2.0); break;
+        case 'eyesClosed': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('THE BELL ROPE IS LIT', 'SHOOT THE HOLE UNDER THE TOWER', 2.2); break;
+        case 'ropeIn': Sfx.play('bell'); buzz([30, 40, 30]); showBanner('RING THE BELL!', 'UP TO THE BELL TOWER', 1.4, C.lantern); { const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); } break;
+        case 'reset': Sfx.play('reset'); break;
+        case 'lane': { Sfx.play('lane'); buzz(6); const p = partOf(z, e.id); popup(p.x, p.y + 24, '+' + e.points, C.bone); break; }
         case 'lanesComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('R.I.P.', 'ALL POINTS x' + e.multiplier + ' THIS BALL', 1.6); break;
         case 'kickbackFired': Sfx.play('saucerOut'); buzz(40); showBanner('KICKBACK!', '', 0.9, C.lantern); break;
-        case 'saucerIn': { Sfx.play('saucerIn'); buzz(60); const p = partOf(z, e.id); popup(z, p.x, p.y - 30, '+' + e.points); break; }
-        case 'saucerOut': Sfx.play('saucerOut'); buzz(20); break;
+        case 'saucerIn': { Sfx.play('saucerIn'); buzz(60); const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); break; }
+        case 'saucerOut': Sfx.play(e.id === 'bellRope' ? 'launch' : 'saucerOut', 0.8); buzz(20); break;
         case 'missionStart': Sfx.play('missionStart'); buzz([20, 40, 20]); showBanner(e.name, e.goal.toUpperCase() + ' IN ' + e.time + ' S', 2.2, C.lantern); break;
         case 'missionComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('MISSION COMPLETE', e.name + '  +' + e.points.toLocaleString('en-US'), 2.0); break;
         case 'missionFailed': Sfx.play('fail'); showBanner('MISSION FAILED', e.name, 1.4, C.blood); break;
         case 'rankUp': Sfx.play('rankUp'); buzz([40, 80, 40]); showBanner('RANK UP!', e.rank, 2.2, C.lantern); break;
-        case 'zoneUp': Sfx.play('zoneUp'); buzz([15, 30, 15, 30, 15]); showBanner(e.name, table.zones[e.to].goal, 2.2); break;
-        case 'zoneDown': Sfx.play('zoneDown'); buzz(60); showBanner('YOU FELL', 'BACK TO ' + e.name, 1.3, C.blood); break;
-        case 'enemyHit': Sfx.play(e.kind === 'boss' ? 'bossHit' : 'enemyHit'); buzz(e.kind === 'boss' ? 40 : 18); popup(z, e.x, e.y - 30, '+' + e.points, C.bone); if (e.kind === 'boss') shake = 0.5; break;
-        case 'enemyKill': Sfx.play('kill'); buzz(30); bursts.push({ zone: z, x: e.x, y: e.y, t: 0 }); popup(z, e.x, e.y - 12, '+' + e.souls + ' SOUL' + (e.souls > 1 ? 'S' : ''), C.soul); break;
-        case 'bossDefeated': Sfx.play('bossDown'); buzz([80, 60, 80, 60, 150]); shake = 1.5; bursts.push({ zone: z, x: e.x, y: e.y, t: 0, big: true });
+        case 'zoneUp': Sfx.play('zoneUp'); buzz([15, 30, 15]); if (e.points) showBanner(e.name, table.zones[e.to].goal, 1.8); break;
+        case 'zoneDown': Sfx.play('zoneDown'); break;
+        case 'nudge': Sfx.play('shove'); buzz(35); break;
+        case 'tiltWarning': Sfx.play('fail'); buzz([60, 60, 60]); showBanner('DANGER', 'ONE MORE NUDGE AND YOU TILT', 1.4, C.blood); break;
+        case 'tilt': Sfx.play('drain'); buzz(300); shake = 1.2; showBanner('TILT', 'FLIPPERS ARE DEAD THIS BALL', 2.4, C.blood); break;
+        case 'enemyHit': Sfx.play(e.kind === 'boss' ? 'bossHit' : 'enemyHit'); buzz(e.kind === 'boss' ? 40 : 18); popup(e.x, e.y - 30, '+' + e.points, C.bone); if (e.kind === 'boss') shake = 0.5; break;
+        case 'enemyKill': Sfx.play('kill'); buzz(30); bursts.push({ x: e.x, y: e.y, t: 0 }); popup(e.x, e.y - 12, '+' + e.souls + ' SOUL' + (e.souls > 1 ? 'S' : ''), C.soul); break;
+        case 'bossDefeated': Sfx.play('bossDown'); buzz([80, 60, 80, 60, 150]); shake = 1.5; bursts.push({ x: e.x, y: e.y, t: 0, big: true });
           showBanner('THE LICH FALLS', '+' + e.points.toLocaleString('en-US') + '  +' + e.souls + ' SOULS', 2.6, C.lantern); break;
         case 'ballSaved': Sfx.play('serve'); buzz(40); showBanner('BALL SAVED', 'BACK ON THE PLUNGER', 1.4); break;
         case 'drain': Sfx.play('drain'); buzz(150); shake = 1; showBanner(e.last ? 'LAST BALL LOST' : 'BALL LOST', e.last ? '' : 'THE DEAD CLAIM ANOTHER', 1.2, C.blood); break;
@@ -263,20 +299,22 @@
   }
 
   // ---- drawing one zone ------------------------------------------------------------------------
+  // drawZone draws in the zone's own coordinates (0..540 x 0..960); things the physics keeps in
+  // whole-table coordinates have the zone's y0 taken off.
   const trail = [];
-  const lit = (zone, id, dur) => { const t = game.hits[table.zones[zone].id + ':' + id]; return t === undefined ? 0 : Math.max(0, 1 - (game.zones[zone].world.time - t) / dur); };
+  const lit = (zone, id, dur) => { const t = game.hits[table.zones[zone].id + ':' + id]; return t === undefined ? 0 : Math.max(0, 1 - (game.world.time - t) / dur); };
   const tombFrame = (id) => [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 3;
 
   function drawZone(zi, t) {
-    const Z = game.zones[zi], def = Z.def, w = Z.world;
+    const Z = game.zones[zi], def = Z.def, w = game.world, y0 = Z.y0;
     const parts = (table.common || []).concat(def.parts);
     // flowing slime down the outlanes
     const tile = ARTDEF.sprites.slime;
     if (tile && img.slime && !img.slime.failed) {
-      for (const [x, y0, y1] of ARTDEF.slime) {
-        ctx.save(); ctx.beginPath(); ctx.rect(x - tile.size[0] / 2, y0, tile.size[0], y1 - y0); ctx.clip();
+      for (const [x, ya, yb] of ((ARTDEF.slime || {})[def.id] || [])) {
+        ctx.save(); ctx.beginPath(); ctx.rect(x - tile.size[0] / 2, ya, tile.size[0], yb - ya); ctx.clip();
         const off = (t * 40) % tile.size[1];
-        for (let y = y0 - tile.size[1] + off; y < y1; y += tile.size[1]) spr('slime', 0, x, y + tile.size[1] / 2, { alpha: 0.75 });
+        for (let y = ya - tile.size[1] + off; y < yb; y += tile.size[1]) spr('slime', 0, x, y + tile.size[1] / 2, { alpha: 0.75 });
         ctx.restore();
       }
     }
@@ -287,17 +325,19 @@
       const f = since >= 0 && since < dur ? 1 + Math.min(6, Math.floor(since / dur * 7)) : 0;
       spr('grave_arm', f, 255, 668, { scale: 0.85 });
     }
-    // the gate at the top of the zone
-    if (Z.gates.length) spr('gate', Z.rampOpen ? 1 : 0, 255, 182, { alpha: Z.rampOpen ? 0.6 + 0.4 * Math.sin(t * 6) : 1 });
     // lanes, holes, targets
     for (const p of parts) {
-      if (p.type === 'lane') spr('lane_skull', game.lit[p.id] && zi === game.zone ? 1 : 0, p.x, p.y);
-      if (p.type === 'saucer') spr('crypt_hole', w.saucers.some(sc => sc.id === p.id && sc.ball) || game.mission ? 1 : 0, p.x, p.y);
+      if (p.type === 'lane') spr('lane_skull', game.lit[p.id] ? 1 : 0, p.x, p.y);
+      if (p.type === 'saucer') {
+        const sc = w.saucers.find(q => q.id === zi + '/' + p.id);
+        if (p.lift) spr('bell_rope', sc && !sc.off ? 1 : 0, p.x, p.y, { scale: sc && !sc.off ? 1 + 0.08 * Math.sin(t * 8) : 1 });
+        else spr('crypt_hole', (sc && sc.ball) || game.mission ? 1 : 0, p.x, p.y);
+      }
       if (p.type === 'kickback' && game.mods.kickback) spr('kickback', game.kickbackReady ? 1 : 0, p.x, p.y);
-      if (p.type === 'post') spr('tombstone', tombFrame(p.id), p.x, p.y - 6, { scale: p.r / 12 * 0.9 });
+      if (p.type === 'post' && !p.plain) spr('tombstone', tombFrame(p.id), p.x, p.y - 6, { scale: p.r / 12 * 0.9 });
     }
-    for (const sg of Z.drops) spr('zombie_target', sg.down ? 1 : 0, (sg.ax + sg.bx) / 2 - 12, (sg.ay + sg.by) / 2);
-    for (const c of Z.eyes) spr('eye_target', c.closed ? 3 : loopFrame('eye_target', t * 0.25, c.x * 0.1) % 3, c.x, c.y, { scale: lit(zi, c.id, 0.2) > 0 ? 1.12 : 1 });
+    for (const sg of Z.drops) spr('zombie_target', sg.down ? 1 : 0, (sg.ax + sg.bx) / 2 - 12, (sg.ay + sg.by) / 2 - y0);
+    for (const c of Z.eyes) spr('eye_target', c.closed ? 3 : loopFrame('eye_target', t * 0.25, c.x * 0.1) % 3, c.x, c.y - y0, { scale: lit(zi, c.id.slice(c.id.indexOf('/') + 1), 0.2) > 0 ? 1.12 : 1 });
     // slingshots
     for (const p of parts.filter(q => q.type === 'sling')) {
       const xs = p.points.map(q => q[0]), ys = p.points.map(q => q[1]);
@@ -313,50 +353,57 @@
     // enemies
     for (const en of Z.enemies) {
       if (!en.alive) continue;
+      const ex = en.x, ey = en.y - y0;
       const hurt = game.clock - en.hurtAt < 0.15;
       const born = Math.min(1, (game.clock - (en.bornAt || -9)) / 0.4);
       if (en.kind === 'boss') {
         const f = hurt ? 2 : en.hp <= en.maxHp / 3 ? 3 : loopFrame('lich', t) % 2;
-        spr('lich', f, en.x, en.y, { scale: born, alpha: born });
+        spr('lich', f, ex, ey, { scale: born, alpha: born });
         // health bar
-        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(en.x - 40, en.y - 66, 80, 8);
-        ctx.fillStyle = en.hp <= en.maxHp / 3 ? C.blood : C.ooze; ctx.fillRect(en.x - 39, en.y - 65, 78 * Math.max(0, en.hp) / en.maxHp, 6);
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(ex - 40, ey - 66, 80, 8);
+        ctx.fillStyle = en.hp <= en.maxHp / 3 ? C.blood : C.ooze; ctx.fillRect(ex - 39, ey - 65, 78 * Math.max(0, en.hp) / en.maxHp, 6);
       } else {
         const name = en.kind === 'zombie' ? 'zombie' : en.kind === 'witch' ? 'witch' : 'bat';
         const big = { bat: 1.25, witch: 1.3, zombie: 1.15 }[name];
-        spr(name, loopFrame(name, t, en.phase * 3), en.x, en.y, { flip: en.dir < 0 && name !== 'bat', scale: born * big, alpha: hurt ? 0.5 + 0.5 * Math.sin(t * 60) : born });
-        if (en.maxHp > 1 && en.hp < en.maxHp) { ctx.fillStyle = C.blood; ctx.fillRect(en.x - 10, en.y - en.r - 12, 20 * en.hp / en.maxHp, 3); }
+        spr(name, loopFrame(name, t, en.phase * 3), ex, ey, { flip: en.dir < 0 && name !== 'bat', scale: born * big, alpha: hurt ? 0.5 + 0.5 * Math.sin(t * 60) : born });
+        if (en.maxHp > 1 && en.hp < en.maxHp) { ctx.fillStyle = C.blood; ctx.fillRect(ex - 10, ey - en.r - 12, 20 * en.hp / en.maxHp, 3); }
       }
     }
     // plunger and ball-save light (Crypt)
-    if (w.plunger) {
+    if (def.parts.some(p => p.type === 'plunger')) {
       const pl = w.plunger;
-      spr('plunger', pl.pull > 0.05 ? 1 : 0, (pl.x0 + pl.x1) / 2, pl.y + pl.pull * pl.maxPull);
+      spr('plunger', pl.pull > 0.05 ? 1 : 0, (pl.x0 + pl.x1) / 2, pl.y - y0 + pl.pull * pl.maxPull);
       spr('ballsave', game.ballSaveOn() ? 1 : 0, 255, 905, { alpha: game.ballSaveOn() ? 0.75 + 0.25 * Math.sin(t * 10) : 1 });
     }
-    // flippers
+    // flippers (dark when the table has tilted)
     for (const f of w.flippers) {
-      const k = f.len / 78;
-      if (f.side === 'L') spr('flipper_left', f.held ? 1 : 0, f.px, f.py, { rot: f.angle, scale: k });
-      else spr('flipper_right', f.held ? 1 : 0, f.px, f.py, { rot: f.angle - Math.PI, scale: k });
+      if (f.zone !== zi) continue;
+      const k = f.len / 78, o = { rot: f.side === 'L' ? f.angle : f.angle - Math.PI, scale: k, alpha: game.tilted ? 0.45 : 1 };
+      spr(f.side === 'L' ? 'flipper_left' : 'flipper_right', f.held ? 1 : 0, f.px, f.py - y0, o);
     }
-    // the ball
-    if (zi === game.zone && !game.move) {
-      const b = game.ball;
-      if (b && b.alive) {
-        trail.push({ x: b.x, y: b.y }); if (trail.length > 6) trail.shift();
-        const sp = Math.hypot(b.vx, b.vy);
-        if (sp > 900) for (let i = 0; i < trail.length - 1; i++) {
-          ctx.fillStyle = `rgba(190,255,160,${0.05 + i * 0.04})`;
-          ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, b.r * (0.5 + i * 0.08), 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(b.x + 3, b.y + 4, b.r, 0, Math.PI * 2); ctx.fill();
-        spr('ball_glow', 0, b.x, b.y, { alpha: Math.min(1, 0.3 + sp / 2500) });
-        spr('ball', 0, b.x, b.y, { alpha: b.heldBy && !b.heldBy.id ? 0.6 + 0.4 * Math.sin(t * 20) : 1 });
+  }
+
+  // the ball, bursts and popups, drawn over every zone in whole-table coordinates
+  function drawBall(t) {
+    const b = game.ball;
+    if (b && b.alive) {
+      trail.push({ x: b.x, y: b.y }); if (trail.length > 6) trail.shift();
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp > 900) for (let i = 0; i < trail.length - 1; i++) {
+        ctx.fillStyle = `rgba(190,255,160,${0.05 + i * 0.04})`;
+        ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, b.r * (0.5 + i * 0.08), 0, Math.PI * 2); ctx.fill();
       }
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(b.x + 3, b.y + 4, b.r, 0, Math.PI * 2); ctx.fill();
+      spr('ball_glow', 0, b.x, b.y, { alpha: Math.min(1, 0.3 + sp / 2500) });
+      spr('ball', 0, b.x, b.y, { alpha: b.heldBy ? 0.6 + 0.4 * Math.sin(t * 20) : 1 });
     }
-    // bursts and popups that belong to this zone
-    for (const bu of bursts) if (bu.zone === zi) spr('poof', Math.floor(bu.t * 14), bu.x, bu.y, { scale: bu.big ? 2.2 : 1 });
+    for (const bu of bursts) spr('poof', Math.floor(bu.t * 14), bu.x, bu.y, { scale: bu.big ? 2.2 : 1 });
+    for (const p of popups) {
+      ctx.globalAlpha = 1 - p.t / 0.8;
+      ctx.font = font(19); ctx.fillStyle = p.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#000'; ctx.shadowBlur = 4; ctx.fillText(p.text, p.x, p.y - p.t * 40); ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+    }
   }
 
   // ---- HUD -----------------------------------------------------------------------------------
@@ -374,7 +421,10 @@
     } else {
       ctx.font = font(12, 500); ctx.fillStyle = C.dim; ctx.textAlign = 'center';
       const z = game.zones[game.zone];
-      const goal = game.zone === 0 && !z.rampOpen ? 'HOLE = MISSION  \u00b7  5 ZOMBIES OPEN THE GATE' : z.rampOpen ? 'THE GATE IS OPEN: SHOOT UP THE MIDDLE' : z.def.goal;
+      const danger = game.tiltDanger();
+      let goal = z.def.id === 'crypt' ? 'HOLE = MISSION  \u00b7  5 ZOMBIES = JACKPOT' : z.ropeLit ? 'THE BELL ROPE IS LIT: SHOOT THE HOLE' : z.def.goal;
+      if (game.tilted) { goal = 'TILT'; ctx.fillStyle = C.blood; }
+      else if (danger >= game.cfg.tiltWarnAt) { goal = 'DANGER: NO MORE NUDGES FOR A FEW SECONDS'; ctx.fillStyle = C.blood; }
       ctx.fillText(goal, x + width / 2, y + 1);
     }
   }
@@ -435,28 +485,29 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     menuButtons = [];
     if (game.state === 'ready') {
-      card(30, 270, 450, 300);
+      card(30, 262, 450, 330);
       spr('logo', 0, 255, 320, { scale: 0.62 });
       ctx.font = font(16);
       const lines = [['FLIPPERS', 'hold the left or right half of the screen'], ['LAUNCH', 'pull down on the right half, let go'],
-        ['CLIMB', 'clear each zone\'s goal, shoot through its gate'], ['MISSIONS', 'shoot the Crypt hole, beat the clock'],
-        ['SOULS', 'kill monsters, spend souls between balls']];
+        ['NUDGE', 'flick a thumb up fast: bumps the ball'], ['CHUTES', 'nudge a ball in a side chute back in'],
+        ['CLIMB', 'shoot up the sides to the zone above'], ['SOULS', 'kill monsters, spend souls between balls']];
       lines.forEach(([a, b], i) => {
         ctx.textAlign = 'right'; ctx.fillStyle = C.lantern; ctx.fillText(a, 140, 380 + i * 30);
         ctx.textAlign = 'left'; ctx.fillStyle = C.bone; ctx.fillText(b, 150, 380 + i * 30);
       });
       ctx.textAlign = 'center'; ctx.font = font(12, 500); ctx.fillStyle = C.dim;
-      ctx.fillText('Keys: Z / LEFT and M / RIGHT flip, hold SPACE and let go to launch, P pauses', 255, 545);
+      ctx.fillText('Keys: Z and M flip, hold SPACE to launch, X and N nudge, P pauses', 255, 570);
     }
-    if (game.ballWaiting() && game.state !== 'over' && !game.move) {
-      const pull = game.zones[0].world.plunger.pull;
+    const onPlungerZone = Math.abs(camY - zoneTop(game.zoneAt(table.serve[1]))) < 2;
+    if (game.ballWaiting() && game.state !== 'over' && onPlungerZone) {
+      const pull = game.world.plunger.pull;
       pullShown += (pull - pullShown) * Math.min(1, dt * 20);
       if (pull > 0.01) {
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(478, 700, 14, 150);
         const pg = ctx.createLinearGradient(0, 850, 0, 700);
         pg.addColorStop(0, C.ooze); pg.addColorStop(0.7, C.lantern); pg.addColorStop(1, '#ff3030');
         ctx.fillStyle = pg; ctx.fillRect(480, 848 - 146 * pullShown, 10, 146 * pullShown);
-      } else if (camZone === 0) {
+      } else {
         const bob = Math.sin(t * 5) * 6;
         ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 5);
         ctx.fillStyle = C.lantern;
@@ -541,33 +592,33 @@
       ctx.fillText('DIGGING UP THE TABLE...', W / 2, H / 2);
       return;
     }
-    // the camera: glide between zones while the ball moves, otherwise sit on the ball's zone
-    if (game.move) {
-      const k = Math.min(1, game.move.t / game.cfg.zoneMoveTime), e = k * k * (3 - 2 * k);
-      camZone = game.move.from + (game.move.to - game.move.from) * e;
-    } else camZone += (game.zone - camZone) * Math.min(1, dt * 12);
+    // the camera: sits on the zone the ball is in, and scrolls when the ball changes zone
+    camY += (zoneTop(game.zone) - camY) * Math.min(1, dt / Math.max(0.05, game.cfg.zoneScrollTime) * 4);
+    if (Math.abs(zoneTop(game.zone) - camY) < 0.5) camY = zoneTop(game.zone);
     const sh = shake > 0 ? shake * 4 : 0;
     shake = Math.max(0, shake - dt * 3);
-    const jx = sh ? (Math.random() - 0.5) * sh * s : 0, jy = sh ? (Math.random() - 0.5) * sh * s : 0;
+    let jx = sh ? (Math.random() - 0.5) * sh * s : 0, jy = sh ? (Math.random() - 0.5) * sh * s : 0;
+    if (nudgeKick) { nudgeKick.t += dt; const k = Math.max(0, 1 - nudgeKick.t / 0.15); jx -= nudgeKick.dir * 6 * k * s; jy += (nudgeKick.dir ? 2 : 6) * k * s; if (k <= 0) nudgeKick = null; }
+    const viewTop = oy - barH * s, viewH = (FH + barH) * s;
     for (let zi = 0; zi < game.zones.length; zi++) {
-      const off = (camZone - zi) * FH;               // a higher zone sits above the current one
-      if (Math.abs(off) >= FH) continue;
+      const off = game.zones[zi].y0 - camY;          // where this zone's top sits in the view
+      if (off >= FH || off + FH <= -barH) continue;
       const zy = oy + off * s + jy;
       const bg = bgCv[table.zones[zi].id];
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.save(); ctx.beginPath(); ctx.rect(ox, Math.max(oy - barH * s, zy), FW * s, FH * s); ctx.clip();
+      ctx.save(); ctx.beginPath();
+      const top = Math.max(viewTop, zy), bottom = Math.min(viewTop + viewH, zy + FH * s);
+      ctx.rect(ox, top, FW * s, bottom - top); ctx.clip();
       if (bg) ctx.drawImage(bg, ox + jx, zy);
       ctx.setTransform(s, 0, 0, s, ox + jx, zy);
       drawZone(zi, t);
-      // popups for this zone
-      for (const p of popups) if (p.zone === zi) {
-        ctx.globalAlpha = 1 - p.t / 0.8;
-        ctx.font = font(19); ctx.fillStyle = p.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.shadowColor = '#000'; ctx.shadowBlur = 4; ctx.fillText(p.text, p.x, p.y - p.t * 40); ctx.shadowBlur = 0;
-        ctx.globalAlpha = 1;
-      }
       ctx.restore();
     }
+    ctx.save();
+    ctx.beginPath(); ctx.rect(ox, viewTop, FW * s, viewH); ctx.clip();
+    ctx.setTransform(s, 0, 0, s, ox + jx, oy - camY * s + jy);
+    drawBall(t);
+    ctx.restore();
     for (let i = popups.length - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 0.8) popups.splice(i, 1); }
     for (let i = bursts.length - 1; i >= 0; i--) { bursts[i].t += dt; if (bursts[i].t > 0.45) bursts.splice(i, 1); }
     drawHUD(t);
@@ -601,6 +652,7 @@
     step(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) { clock += dt; handle(game.update(dt)); if (i < n - 1) draw(clock, dt); } draw(clock, dt); },
     hold(side, on) { keys[side] = on; syncFlippers(); },
     pull(p) { game.setPull(p); },
+    nudge(dir) { nudge(dir); },
     release() { launch(); },
     pause(v) { setPaused(v); },
     buy(i) { buyUpgrade(i); },

@@ -1,10 +1,13 @@
 /* Extreme Pinball Carnage: the game (no drawing here).
  *
- * The Graveyard is three stacked zones (Crypt, Chapel, Bell Tower), each a playfield with its
- * own flippers. Clear a zone's goal to open the gate at its top and climb; drain in a higher
- * zone and you drop a zone; drain in the Crypt and the ball is lost. Enemies (bats, walking
- * zombies, the witch, the Bell Lich) move around and take hits. The Crypt's hole starts timed
- * missions that raise your rank. Enemies and goals give souls, which buy one upgrade between balls.
+ * The Graveyard is one tall table with three zones stacked on it (Crypt at the bottom, Chapel in
+ * the middle, Bell Tower on top), each with its own flippers. The plunger shoots the ball into the
+ * Chapel. Shoot up a side lane or through a higher zone's flippers to climb; get past a zone's
+ * flippers and the ball falls into the zone below; only the Crypt can lose the ball, and its two
+ * outlane chutes can be saved with a nudge. Nudge too often and the table tilts. Enemies (bats,
+ * walking zombies, the witch, the Bell Lich) move around and take hits. The Crypt's hole starts
+ * timed missions that raise your rank. Enemies and jackpots give souls, which buy one upgrade
+ * between balls.
  *
  * All the numbers to tweak are in CFG below.
  */
@@ -16,7 +19,7 @@ const CFG = {
   maxStepsPerFrame: 24,    // after a hiccup, catch up at most this many steps (3 frames)
 
   // ---- the ball ---------------------------------------------------------------------
-  ballRadius: 13,          // units (each zone is 540 x 960)
+  ballRadius: 13,          // units (the table is 540 wide, each zone 960 tall)
   gravity: 1250,           // units/s^2 down the table: feels like a real table tilted ~6.5 degrees
   maxSpeed: 2600,          // units/s; keeps the ball readable (and under ~5.5 units per step)
   restSpeed: 30,           // hits slower than this don't bounce, so the ball can settle and roll
@@ -46,13 +49,22 @@ const CFG = {
   saucerMaxSpeed: 950,     // a ball faster than this skips over a saucer
 
   // ---- plunger ------------------------------------------------------------------------
-  launchMin: 900,
-  launchMax: 2350,
+  launchMin: 2300,         // even a soft pull gets the ball round the rail into the Chapel
+  launchMax: 2600,
   keyPullTime: 0.9,
 
-  // ---- zones --------------------------------------------------------------------------
-  zoneMoveTime: 0.7,       // s the view takes to scroll to the next zone
-  arriveHold: 0.5,         // s a ball arriving from below waits before it's kicked into play
+  // ---- nudging and tilt -------------------------------------------------------------------
+  nudgeSide: 360,          // units/s a nudge pushes the ball sideways
+  nudgeUp: 360,            // ...and up the table
+  nudgeCooldown: 0.35,     // s before the next nudge does anything
+  tiltWindow: 10,          // s nudges are remembered for
+  tiltWarnAt: 3,           // this many nudges inside the window: TILT WARNING
+  tiltAt: 4,               // this many: TILT (flippers die until the ball drains)
+
+  // ---- zones and jackpots -------------------------------------------------------------------
+  zoneScrollTime: 0.3,     // s the view takes to scroll to the ball's zone
+  bankResetTime: 1.5,      // s after the zombie jackpot before the targets stand back up
+  eyesResetTime: 2,        // s after the bell rope before the eyes open again
 
   // ---- enemies ------------------------------------------------------------------------
   // r: size, hp: hits to kill, souls and points when killed, respawn: seconds until it's back
@@ -68,9 +80,10 @@ const CFG = {
 
   // ---- scoring and souls ----------------------------------------------------------------
   points: { bumper: 100, sling: 10, post: 5, drop: 500, bankCleared: 5000, eye: 750, eyesClosed: 5000,
-            lane: 50, lanesComplete: 2000, saucerIn: 750, zoneUp: 2500, rankUp: 10000 },
+            lane: 50, lanesComplete: 2000, saucerIn: 750, zoneUp: 2500, rope: 2500, rankUp: 10000 },
   souls: { drop: 1, eye: 1, bankCleared: 3, eyesClosed: 3, mission: 5, rankUp: 3, saucerIn: 1 },
   maxMultiplier: 5,        // lighting the Bell Tower's R.I.P. lanes multiplies all points this ball, up to this
+  zoneUpGap: 4,            // s before climbing into the same zone scores again
 
   // ---- missions (started at the Crypt hole) and ranks ---------------------------------------
   missionsPerRank: 2,
@@ -79,7 +92,7 @@ const CFG = {
     { id: 'bats',   name: 'BAT SWARM',        goal: 'Kill 3 bats',                     count: 'kill:bat',   need: 3,  time: 45 },
     { id: 'raise',  name: 'RAISE THE DEAD',   goal: 'Knock down all 5 zombie targets', count: 'bankCleared', need: 1, time: 40 },
     { id: 'ghouls', name: 'GHOUL GRINDER',    goal: 'Smash 2 walking zombies',         count: 'kill:zombie', need: 2, time: 45 },
-    { id: 'climb',  name: 'CLIMB THE CHAPEL', goal: 'Ride the gate up to the Chapel',  count: 'enter:1',    need: 1,  time: 60 },
+    { id: 'climb',  name: 'STORM THE TOWER',  goal: 'Get the ball up to the Bell Tower', count: 'enter:2',   need: 1,  time: 60 },
     { id: 'witch',  name: 'WITCH HUNT',       goal: 'Hit the witch 3 times',           count: 'hit:witch',  need: 3,  time: 60 },
     { id: 'eyes',   name: 'EYES OF THE DEAD', goal: 'Close all 3 eyes in the Chapel',  count: 'eyesClosed', need: 1,  time: 60 },
     { id: 'lich',   name: 'SLAY THE LICH',    goal: 'Hit the Bell Lich 4 times',       count: 'hit:boss',   need: 4,  time: 75 },
@@ -109,65 +122,77 @@ const CFG = {
 
 const DEG = Math.PI / 180;
 
-// Turn one zone's layout (plus the table's common parts) into a physics world.
-function buildWorld(table, zone, cfg) {
+// Which zone a part's id belongs to: physics ids are "zone/part" (zone is its index).
+function splitId(gid) {
+  const k = String(gid).indexOf('/');
+  return k < 0 ? [-1, String(gid)] : [Number(gid.slice(0, k)), gid.slice(k + 1)];
+}
+
+// Turn the whole table (every zone's parts, moved to its place on the tall table) into one
+// physics world.
+function buildWorld(table, cfg) {
   const w = new Phys.World(cfg);
-  for (const p of (table.common || []).concat(zone.parts)) {
-    if (p.type === 'wall' || p.type === 'gate' || p.type === 'rampGate') {
-      for (let i = 0; i + 1 < p.points.length; i++) {
-        const [ax, ay] = p.points[i], [bx, by] = p.points[i + 1];
-        const s = { ax, ay, bx, by, r: p.r || 0, id: p.id };
-        if (p.type === 'gate') s.oneway = { x: p.blocks[0], y: p.blocks[1] };
-        if (p.type === 'rampGate') s.rampGate = true;
-        w.addSeg(s);
+  table.zones.forEach((zone, zi) => {
+    const y0 = zone.y0 || 0;
+    const gid = (id) => zi + '/' + id;
+    for (const p of (table.common || []).concat(zone.parts)) {
+      if (p.type === 'wall' || p.type === 'gate') {
+        for (let i = 0; i + 1 < p.points.length; i++) {
+          const [ax, ay] = p.points[i], [bx, by] = p.points[i + 1];
+          const s = { ax, ay: ay + y0, bx, by: by + y0, r: p.r || 0, id: gid(p.id), zone: zi };
+          if (p.type === 'gate') s.oneway = { x: p.blocks[0], y: p.blocks[1] };
+          w.addSeg(s);
+        }
+      } else if (p.type === 'arc') {
+        const n = p.segments || 24;
+        for (let i = 0; i < n; i++) {
+          const a = (p.a0 + (p.a1 - p.a0) * i / n) * DEG, b = (p.a0 + (p.a1 - p.a0) * (i + 1) / n) * DEG;
+          w.addSeg({ ax: p.cx + Math.cos(a) * p.radius, ay: y0 + p.cy + Math.sin(a) * p.radius,
+                     bx: p.cx + Math.cos(b) * p.radius, by: y0 + p.cy + Math.sin(b) * p.radius, r: p.r || 0, id: gid(p.id), zone: zi });
+        }
+      } else if (p.type === 'sling') {
+        const pts = p.points;
+        const [fa, fb] = p.face;
+        const other = pts[3 - fa - fb];
+        let nx = -(pts[fb][1] - pts[fa][1]), ny = pts[fb][0] - pts[fa][0];
+        const l = Math.hypot(nx, ny); nx /= l; ny /= l;
+        if ((other[0] - pts[fa][0]) * nx + (other[1] - pts[fa][1]) * ny > 0) { nx = -nx; ny = -ny; }
+        for (let i = 0; i < 3; i++) {
+          const j = (i + 1) % 3;
+          const isFace = (i === fa && j === fb) || (i === fb && j === fa);
+          const s = { ax: pts[i][0], ay: pts[i][1] + y0, bx: pts[j][0], by: pts[j][1] + y0, r: p.r || 0, id: gid(p.id), zone: zi };
+          if (isFace) { s.kind = 'sling'; s.face = { x: nx, y: ny }; s.e = cfg.postBounce; }
+          w.addSeg(s);
+        }
+      } else if (p.type === 'post') {
+        w.addCircle({ x: p.x, y: p.y + y0, r: p.r, id: gid(p.id), zone: zi, e: p.bounce !== undefined ? p.bounce : cfg.postBounce });
+      } else if (p.type === 'bumper') {
+        w.addCircle({ x: p.x, y: p.y + y0, r: p.r, id: gid(p.id), zone: zi, kind: 'bumper', e: 0.5 });
+      } else if (p.type === 'eye') {
+        w.addCircle({ x: p.x, y: p.y + y0, r: p.r, id: gid(p.id), zone: zi, kind: 'eye', e: 0.55 });
+      } else if (p.type === 'flipper') {
+        w.addFlipper({ id: gid(p.id), zone: zi, side: p.side, px: p.px, py: p.py + y0, len: p.len, r0: p.r0, r1: p.r1,
+                       rest: p.rest * DEG, up: p.up * DEG });
+      } else if (p.type === 'lane') {
+        w.addSensor({ kind: 'lane', id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r });
+      } else if (p.type === 'kickback') {
+        w.addSensor({ kind: 'lane', event: p.type, id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r });
+      } else if (p.type === 'spinner') {
+        const [[ax, ay], [bx, by]] = p.points;
+        w.addSensor({ kind: 'spinner', id: gid(p.id), zone: zi, ax, ay: ay + y0, bx, by: by + y0 });
+      } else if (p.type === 'saucer') {
+        w.addSaucer({ id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r, hold: p.hold, kick: { x: p.kick[0], y: p.kick[1] },
+                      kickSpeed: p.kickSpeed, lift: !!p.lift, off: !!p.lift });
+      } else if (p.type === 'dropBank') {
+        p.targets.forEach(([[ax, ay], [bx, by]], i) => {
+          w.addSeg({ ax, ay: ay + y0, bx, by: by + y0, r: p.r, id: gid(p.id + ':' + i), zone: zi, bank: p.id, kind: 'drop',
+                     face: { x: p.face[0], y: p.face[1] }, e: cfg.postBounce });
+        });
+      } else if (p.type === 'plunger') {
+        w.plunger = { x0: p.x0, x1: p.x1, y: p.y + y0, maxPull: p.maxPull, pull: 0 };
       }
-    } else if (p.type === 'arc') {
-      const n = p.segments || 24;
-      for (let i = 0; i < n; i++) {
-        const a = (p.a0 + (p.a1 - p.a0) * i / n) * DEG, b = (p.a0 + (p.a1 - p.a0) * (i + 1) / n) * DEG;
-        w.addSeg({ ax: p.cx + Math.cos(a) * p.radius, ay: p.cy + Math.sin(a) * p.radius,
-                   bx: p.cx + Math.cos(b) * p.radius, by: p.cy + Math.sin(b) * p.radius, r: p.r || 0, id: p.id });
-      }
-    } else if (p.type === 'sling') {
-      const pts = p.points;
-      const [fa, fb] = p.face;
-      const other = pts[3 - fa - fb];
-      let nx = -(pts[fb][1] - pts[fa][1]), ny = pts[fb][0] - pts[fa][0];
-      const l = Math.hypot(nx, ny); nx /= l; ny /= l;
-      if ((other[0] - pts[fa][0]) * nx + (other[1] - pts[fa][1]) * ny > 0) { nx = -nx; ny = -ny; }
-      for (let i = 0; i < 3; i++) {
-        const j = (i + 1) % 3;
-        const isFace = (i === fa && j === fb) || (i === fb && j === fa);
-        const s = { ax: pts[i][0], ay: pts[i][1], bx: pts[j][0], by: pts[j][1], r: p.r || 0, id: p.id };
-        if (isFace) { s.kind = 'sling'; s.face = { x: nx, y: ny }; s.e = cfg.postBounce; }
-        w.addSeg(s);
-      }
-    } else if (p.type === 'post') {
-      w.addCircle({ x: p.x, y: p.y, r: p.r, id: p.id, e: p.bounce !== undefined ? p.bounce : cfg.postBounce });
-    } else if (p.type === 'bumper') {
-      w.addCircle({ x: p.x, y: p.y, r: p.r, id: p.id, kind: 'bumper', e: 0.5 });
-    } else if (p.type === 'eye') {
-      w.addCircle({ x: p.x, y: p.y, r: p.r, id: p.id, kind: 'eye', e: 0.55 });
-    } else if (p.type === 'flipper') {
-      w.addFlipper({ id: p.id, side: p.side, px: p.px, py: p.py, len: p.len, r0: p.r0, r1: p.r1,
-                     rest: p.rest * DEG, up: p.up * DEG });
-    } else if (p.type === 'lane') {
-      w.addSensor({ kind: 'lane', id: p.id, x: p.x, y: p.y, r: p.r });
-    } else if (p.type === 'ramp' || p.type === 'kickback') {
-      w.addSensor({ kind: 'lane', event: p.type, id: p.id, x: p.x, y: p.y, r: p.r });
-    } else if (p.type === 'spinner') {
-      const [[ax, ay], [bx, by]] = p.points;
-      w.addSensor({ kind: 'spinner', id: p.id, ax, ay, bx, by });
-    } else if (p.type === 'saucer') {
-      w.addSaucer({ id: p.id, x: p.x, y: p.y, r: p.r, hold: p.hold, kick: { x: p.kick[0], y: p.kick[1] }, kickSpeed: p.kickSpeed });
-    } else if (p.type === 'dropBank') {
-      p.targets.forEach(([[ax, ay], [bx, by]], i) => {
-        w.addSeg({ ax, ay, bx, by, r: p.r, id: p.id + ':' + i, bank: p.id, kind: 'drop', face: { x: p.face[0], y: p.face[1] }, e: cfg.postBounce });
-      });
-    } else if (p.type === 'plunger') {
-      w.plunger = { x0: p.x0, x1: p.x1, y: p.y, maxPull: p.maxPull, pull: 0 };
     }
-  }
+  });
   return w;
 }
 
@@ -175,32 +200,47 @@ class Game {
   constructor(table, cfg = CFG) {
     this.table = table;
     this.cfg = Object.assign({}, cfg);        // upgrades change this game's copy only
+    this.world = buildWorld(table, this.cfg);
+    const w = this.world;
     this.zones = table.zones.map((def, i) => {
-      const world = buildWorld(table, def, this.cfg);
-      const z = { i, def, world, enemies: [], rampOpen: false };
+      const y0 = def.y0 || 0;
+      const z = { i, def, y0, world: w, enemies: [], resetAt: 0, ropeLit: false };
       for (const e of def.enemies || []) {
         const k = this.cfg.enemies[e.kind];
-        const en = Object.assign({ zone: i, r: k.r, hp: k.hp, maxHp: k.hp, alive: true, x: e.cx || e.x0, y: e.cy || e.y,
-          vx: 0, vy: 0, e: k.bounce, kick: k.kick, hurtAt: -9, lastDmg: -9, respawnAt: 0, dir: 1 }, e);
+        const en = Object.assign({}, e, { id: i + '/' + e.id, pid: e.id, zone: i, r: k.r, hp: k.hp, maxHp: k.hp, alive: true,
+          vx: 0, vy: 0, e: k.bounce, kick: k.kick, hurtAt: -9, lastDmg: -9, respawnAt: 0, dir: 1 });
+        if (en.cy !== undefined) en.cy += y0;
+        if (en.y !== undefined) en.y += y0;
+        en.x = e.cx !== undefined ? e.cx : e.x0;
+        if (en.y === undefined) en.y = en.cy;
         z.enemies.push(en);
-        world.movers.push(en);
+        w.movers.push(en);
       }
-      z.gates = world.segs.filter(s => s.rampGate);
-      z.drops = world.segs.filter(s => s.kind === 'drop');
-      z.eyes = world.circles.filter(c => c.kind === 'eye');
+      z.drops = w.segs.filter(s => s.kind === 'drop' && s.zone === i);
+      z.eyes = w.circles.filter(c => c.kind === 'eye' && c.zone === i);
+      z.rope = w.saucers.find(q => q.lift && q.zone === i) || null;
       return z;
     });
+    this.towerZone = this.zones.findIndex(z => z.def.parts.some(p => p.type === 'lane'));
     this.best = this.loadBest();
     this.clock = 0;
     this.newGame(true);
   }
 
-  get world() { return this.zones[this.zone].world; }
+  // which zone a height on the table is in
+  zoneAt(y) {
+    for (const z of this.zones) if (y >= z.y0 && y < z.y0 + this.table.size[1]) return z.i;
+    return y < 0 ? this.zones.reduce((a, z) => z.y0 < this.zones[a].y0 ? z.i : a, 0) : 0;
+  }
 
   newGame(first = false) {
     this.cfg = Object.assign({}, CFG);
-    for (const z of this.zones) { this.setCfg(z.world); z.rampOpen = false; z.drops.forEach(d => { d.down = false; }); z.eyes.forEach(e => { e.closed = false; }); }
-    for (const z of this.zones) for (const en of z.enemies) { en.alive = true; en.hp = en.maxHp = this.cfg.enemies[en.kind].hp; }
+    this.world.cfg = this.cfg;
+    for (const z of this.zones) {
+      z.drops.forEach(d => { d.down = false; }); z.eyes.forEach(e => { e.closed = false; });
+      z.resetAt = 0; z.ropeLit = false; if (z.rope) z.rope.off = true;
+      for (const en of z.enemies) { en.alive = true; en.hp = en.maxHp = this.cfg.enemies[en.kind].hp; }
+    }
     this.score = 0;
     this.ballNum = 1;
     this.souls = 0;
@@ -218,16 +258,17 @@ class Game {
     this.state = first ? 'ready' : 'play';
     this.serve();
   }
-  setCfg(world) { world.cfg = this.cfg; }
 
-  // Put a fresh ball on the Crypt's plunger.
+  // Put a fresh ball on the plunger at the bottom of the shooter lane.
   serve() {
-    for (const z of this.zones) z.world.balls.length = 0;
-    this.zone = 0;
-    this.move = null;
+    const w = this.world;
+    w.balls.length = 0;
+    for (const sc of w.saucers) sc.ball = null;
     const [x, y] = this.table.serve;
-    this.ball = this.world.addBall(x, y);
-    if (this.world.plunger) this.world.plunger.pull = 0;
+    this.ball = w.addBall(x, y);
+    if (w.plunger) w.plunger.pull = 0;
+    this.zone = this.zoneAt(y);
+    this.enteredAt = {};
     this.stillTime = 0;
     this.lastPos = null;
     this.multiplier = 1;
@@ -236,17 +277,23 @@ class Game {
     this.ballSaveLen = this.nextBallSave || this.cfg.ballSaveTime;
     this.nextBallSave = 0;
     this.ballSaveUntil = 0;        // starts when the ball is launched
+    this.nudges = [];
+    this.lastNudge = -9;
+    this.tilted = false;
+    this.warned = false;
+    for (const f of w.flippers) f.held = false;
   }
 
   ballWaiting() {
     const b = this.ball, lane = this.table.shooterLane;
-    return this.zone === 0 && !this.move && !!b && b.alive && b.x > lane.x0 && b.x < lane.x1 && b.y > lane.waitAbove;
+    return !!b && b.alive && b.x > lane.x0 && b.x < lane.x1 && b.y > lane.waitAbove;
   }
-  ballSaveOn() { return this.clock < this.ballSaveUntil; }
+  ballSaveOn() { return !this.tilted && this.clock < this.ballSaveUntil; }
 
   setFlipper(side, held) {
+    if (this.tilted) held = false;
     let changed = false;
-    for (const z of this.zones) for (const f of z.world.flippers) if (f.side === side) { if (f.held !== held) changed = true; f.held = held; }
+    for (const f of this.world.flippers) if (f.side === side) { if (f.held !== held) changed = true; f.held = held; }
     // lane change: a flipper press moves the Bell Tower's lit lanes along
     const laneIds = this.laneIds();
     if (changed && held && laneIds.length > 1 && this.state === 'play') {
@@ -255,14 +302,14 @@ class Game {
     }
     return changed;
   }
-  laneIds() { return this.zones[this.zone].def.parts.filter(p => p.type === 'lane').map(p => p.id); }
+  laneIds() { return this.towerZone < 0 ? [] : this.zones[this.towerZone].def.parts.filter(p => p.type === 'lane').map(p => p.id); }
 
   setPull(p) {
-    const pl = this.zones[0].world.plunger;
+    const pl = this.world.plunger;
     if (pl) pl.pull = this.ballWaiting() ? Math.max(0, Math.min(1, p)) : 0;
   }
   release() {
-    const pl = this.zones[0].world.plunger;
+    const pl = this.world.plunger;
     if (!pl) return 0;
     const p = pl.pull;
     pl.pull = 0;
@@ -274,12 +321,40 @@ class Game {
     return p;
   }
 
+  // ---- nudging: bump the table. dir +1 pushes the ball right, -1 left, 0 straight up the table.
+  // Returns this nudge's events (nudge, tiltWarning, tilt).
+  nudge(dir) {
+    const out = [];
+    const b = this.ball;
+    if (this.state !== 'play' || this.tilted || !b || !b.alive || this.ballWaiting()) return out;
+    if (this.clock - this.lastNudge < this.cfg.nudgeCooldown) return out;
+    this.lastNudge = this.clock;
+    this.nudges = this.nudges.filter(t => this.clock - t < this.cfg.tiltWindow);
+    this.nudges.push(this.clock);
+    if (!b.heldBy) {
+      b.vx += dir * this.cfg.nudgeSide;
+      b.vy -= this.cfg.nudgeUp;
+    }
+    out.push({ type: 'nudge', dir });
+    const n = this.nudges.length;
+    if (n >= this.cfg.tiltAt) {
+      this.tilted = true;
+      for (const f of this.world.flippers) f.held = false;
+      this.kickbackReady = false;
+      out.push({ type: 'tilt' });
+    } else if (n >= this.cfg.tiltWarnAt) {
+      out.push({ type: 'tiltWarning' });
+    }
+    return out;
+  }
+  tiltDanger() { return this.nudges.filter(t => this.clock - t < this.cfg.tiltWindow).length; }
+
   // ---- scoring helpers ----------------------------------------------------------------
-  add(points) { const p = Math.round(points * this.multiplier); this.score += p; return p; }
-  addSouls(n) { const s = n * this.mods.soulMult; this.souls += s; return s; }
+  add(points) { if (this.tilted) return 0; const p = Math.round(points * this.multiplier); this.score += p; return p; }
+  addSouls(n) { if (this.tilted) return 0; const s = n * this.mods.soulMult; this.souls += s; return s; }
   count(key, out, n = 1) {
     const m = this.mission;
-    if (!m || m.def.count !== key) return;
+    if (!m || m.def.count !== key || this.tilted) return;
     m.got += n;
     if (m.got >= m.def.need) {
       const pts = this.add(this.cfg.missionPoints * (m.index + 1));
@@ -298,30 +373,24 @@ class Game {
     out.push({ type: 'rankUp', rank: this.cfg.ranks[this.rank], points: pts });
   }
 
-  // ---- moving between zones -------------------------------------------------------------
-  startMove(to, out) {
-    const from = this.zone;
-    this.world.balls.length = 0;
-    this.move = { from, to, t: 0 };
-    this.state = 'move';
-    out.push({ type: to > from ? 'zoneUp' : 'zoneDown', from, to, name: this.zones[to].def.name });
-  }
-  finishMove(out) {
-    const { from, to } = this.move;
-    this.move = null;
+  // ---- following the ball from zone to zone ------------------------------------------------
+  trackZone(out) {
+    const b = this.ball;
+    if (!b || !b.alive) return;
+    const h = this.table.zoneHysteresis || 0, cur = this.zones[this.zone];
+    const top = cur.y0 - h, bottom = cur.y0 + this.table.size[1] + h;
+    if (b.y >= top && b.y < bottom) return;
+    const to = this.zoneAt(b.y), from = this.zone;
+    if (to === from) return;
     this.zone = to;
-    this.state = 'play';
-    const def = this.zones[to].def;
-    if (to > from) {
-      const [x, y, dx, dy, sp] = def.arrive;
-      this.ball = this.world.addBall(x, y);
-      this.ball.heldBy = { x, y, until: this.world.time + this.cfg.arriveHold, kick: { x: dx, y: dy }, kickSpeed: sp, ball: this.ball, lastOut: 0 };
+    if (this.zones[to].y0 < this.zones[from].y0) {
+      const fresh = this.clock - (this.enteredAt[to] || -99) > this.cfg.zoneUpGap;
+      this.enteredAt[to] = this.clock;
+      out.push({ type: 'zoneUp', from, to, name: this.zones[to].def.name, points: fresh ? this.add(this.cfg.points.zoneUp) : 0 });
       this.count('enter:' + to, out);
     } else {
-      const [x, y, vx, vy] = def.dropIn;
-      this.ball = this.world.addBall(x, y, vx, vy);
+      out.push({ type: 'zoneDown', from, to, name: this.zones[to].def.name });
     }
-    this.stillTime = 0; this.lastPos = null;
   }
 
   // ---- enemies ------------------------------------------------------------------------
@@ -329,14 +398,14 @@ class Game {
     const t = this.clock;
     for (const z of this.zones) for (const en of z.enemies) {
       if (!en.alive) {
-        if (t >= en.respawnAt && !this.overlapsBall(z, en)) { en.alive = true; en.hp = en.maxHp; en.bornAt = t; }
+        if (t >= en.respawnAt && !this.overlapsBall(en)) { en.alive = true; en.hp = en.maxHp; en.bornAt = t; }
         else continue;
       }
       const ox = en.x, oy = en.y;
       const w = (en.speed || 1) * 2, ph = en.phase || 0;
       if (en.kind === 'zombie') {
         const L = en.x1 - en.x0, d = ((t * en.speed + ph * L) % (2 * L) + 2 * L) % (2 * L);
-        en.x = en.x0 + (d < L ? d : 2 * L - d); en.y = en.y; en.dir = d < L ? 1 : -1;
+        en.x = en.x0 + (d < L ? d : 2 * L - d); en.dir = d < L ? 1 : -1;
       } else if (en.kind === 'bat') {
         en.x = en.cx + en.ax * Math.sin(w * t + ph); en.y = en.cy + en.ay * Math.sin(2 * (w * t + ph));
       } else if (en.kind === 'witch') {
@@ -348,17 +417,17 @@ class Game {
       en.vx = dt > 0 ? (en.x - ox) / dt : 0; en.vy = dt > 0 ? (en.y - oy) / dt : 0;
     }
   }
-  overlapsBall(z, en) {
+  overlapsBall(en) {
     const b = this.ball;
-    return z.i === this.zone && b && b.alive && Math.hypot(b.x - en.x, b.y - en.y) < b.r + en.r + 10;
+    return b && b.alive && Math.hypot(b.x - en.x, b.y - en.y) < b.r + en.r + 10;
   }
   hitEnemy(en, speed, out) {
     const k = this.cfg.enemies[en.kind];
     const min = en.kind === 'boss' ? this.cfg.bossMinHit : this.cfg.enemyMinHit;
-    if (speed < min || this.clock - en.lastDmg < this.cfg.enemyHitCooldown) return;
+    if (speed < min || this.clock - en.lastDmg < this.cfg.enemyHitCooldown || this.tilted) return;
     en.lastDmg = this.clock; en.hurtAt = this.clock;
     en.hp -= this.mods.hexDamage;
-    out.push({ type: 'enemyHit', id: en.id, kind: en.kind, x: en.x, y: en.y, points: this.add(k.hitPoints), hp: Math.max(0, en.hp), maxHp: en.maxHp });
+    out.push({ type: 'enemyHit', id: en.pid, zone: en.zone, kind: en.kind, x: en.x, y: en.y, points: this.add(k.hitPoints), hp: Math.max(0, en.hp), maxHp: en.maxHp });
     this.count('hit:' + en.kind, out);
     if (en.hp > 0) return;
     en.alive = false;
@@ -367,10 +436,10 @@ class Game {
     if (en.kind === 'boss') {
       this.bossKills++;
       en.maxHp = k.hp + k.hpGrow * this.bossKills;
-      out.push({ type: 'bossDefeated', id: en.id, x: en.x, y: en.y, points: this.add(k.points * this.bossKills), souls });
+      out.push({ type: 'bossDefeated', id: en.pid, zone: en.zone, x: en.x, y: en.y, points: this.add(k.points * this.bossKills), souls });
       this.rankUp(out);
     } else {
-      out.push({ type: 'enemyKill', id: en.id, kind: en.kind, x: en.x, y: en.y, points: this.add(k.points), souls });
+      out.push({ type: 'enemyKill', id: en.pid, zone: en.zone, kind: en.kind, x: en.x, y: en.y, points: this.add(k.points), souls });
     }
     this.count('kill:' + en.kind, out);
   }
@@ -395,30 +464,33 @@ class Game {
       return out;
     }
     this.moveEnemies(dt);
-    if (this.state === 'move') {
-      this.move.t += dt;
-      if (this.move.t >= this.cfg.zoneMoveTime) this.finishMove(out);
-      return out;
-    }
 
     // mission clock
     if (this.mission) {
       this.mission.left -= dt;
       if (this.mission.left <= 0) { out.push({ type: 'missionFailed', name: this.mission.def.name }); this.mission = null; }
     }
+    // jackpot targets standing back up
+    for (const z of this.zones) if (z.resetAt && this.clock >= z.resetAt) {
+      z.resetAt = 0;
+      z.drops.forEach(d => { d.down = false; }); z.eyes.forEach(c => { c.closed = false; });
+      out.push({ type: 'reset', zone: z.i });
+    }
 
-    const z = this.zones[this.zone], w = z.world;
+    const w = this.world;
     w.run(dt);
     for (const e of w.events) {
-      this.hits[z.def.id + ':' + e.id] = w.time;
-      this.handleEvent(z, e, out);
+      const [zi, pid] = splitId(e.id);
+      e.gid = e.id; e.id = pid; e.zone = zi;
+      if (zi >= 0) this.hits[this.zones[zi].def.id + ':' + pid] = w.time;
+      this.handleEvent(this.zones[zi] || this.zones[this.zone], e, out);
     }
     w.events.length = 0;
-    if (this.move) return out;
 
     const b = this.ball;
     if (b && b.alive) {
       if (b.y > this.table.drainY) { this.drain(out); return out; }
+      this.trackZone(out);
       const moved = this.lastPos ? Math.hypot(b.x - this.lastPos.x, b.y - this.lastPos.y) : 99;
       const onHeldFlipper = w.time - b.lastFlip < 0.1 && w.flippers.some(f => f.held);
       if (moved < 0.5 * dt * 60 && !this.ballWaiting() && !onHeldFlipper && !b.heldBy) this.stillTime += dt;
@@ -435,44 +507,36 @@ class Game {
 
   handleEvent(z, e, out) {
     const P = this.cfg.points;
-    e.zone = z.i;
     switch (e.type) {
       case 'bumper': e.points = this.add(P.bumper * this.mods.bumperScore); this.count('bumper:' + z.i, out); break;
       case 'sling': e.points = this.add(P.sling); break;
       case 'post': e.points = this.add(P.post); break;
       case 'drop': {
         e.points = this.add(P.drop); this.addSouls(this.cfg.souls.drop);
-        if (z.drops.every(d => d.down) && !z.rampOpen) {
-          z.rampOpen = true; z.gates.forEach(g => { g.off = true; });
+        if (z.drops.every(d => d.down) && !z.resetAt) {
+          z.resetAt = this.clock + this.cfg.bankResetTime;
           this.toyTime = this.clock;
+          out.push(e);
           out.push({ type: 'bankCleared', zone: z.i, points: this.add(P.bankCleared), souls: this.addSouls(this.cfg.souls.bankCleared) });
           this.count('bankCleared', out);
+          return;
         }
         break;
       }
       case 'eye': {
-        const eye = z.eyes.find(c => c.id === e.id);
+        const eye = z.eyes.find(c => c.id === e.gid);
         if (!eye || eye.closed) { e.type = 'post'; break; }
         eye.closed = true;
         e.points = this.add(P.eye); this.addSouls(this.cfg.souls.eye);
-        if (z.eyes.every(c => c.closed) && !z.rampOpen) {
-          z.rampOpen = true; z.gates.forEach(g => { g.off = true; });
+        if (z.eyes.every(c => c.closed) && !z.ropeLit) {
+          z.ropeLit = true; if (z.rope) z.rope.off = false;
+          out.push(e);
           out.push({ type: 'eyesClosed', zone: z.i, points: this.add(P.eyesClosed), souls: this.addSouls(this.cfg.souls.eyesClosed) });
           this.count('eyesClosed', out);
+          return;
         }
         break;
       }
-      case 'ramp':
-        if (z.rampOpen && this.zone < this.zones.length - 1) {
-          // the climb uses up the open gate: the goal resets behind you
-          z.rampOpen = false; z.gates.forEach(g => { g.off = false; });
-          z.drops.forEach(d => { d.down = false; }); z.eyes.forEach(c => { c.closed = false; });
-          out.push(e);
-          e.points = this.add(P.zoneUp);
-          this.startMove(this.zone + 1, out);
-          return;
-        }
-        return;
       case 'lane': {
         e.points = this.add(P.lane);
         this.lit[e.id] = true;
@@ -480,31 +544,44 @@ class Game {
         if (ids.length && ids.every(id => this.lit[id])) {
           this.lit = {};
           this.multiplier = Math.min(this.cfg.maxMultiplier, this.multiplier + 1);
+          out.push(e);
           out.push({ type: 'lanesComplete', multiplier: this.multiplier, points: this.add(P.lanesComplete) });
+          return;
         }
         break;
       }
       case 'kickback':
-        if (this.kickbackReady && this.ball) {
+        if (this.kickbackReady && this.ball && !this.tilted) {
           this.kickbackReady = false;
           this.ball.vx = 0; this.ball.vy = -1750;
           out.push({ type: 'kickbackFired' });
         }
         return;
       case 'saucerIn': {
+        const sc = this.world.saucers.find(q => q.id === e.gid);
+        if (sc && sc.lift) {
+          // the bell rope: rings, then throws the ball straight up into the Bell Tower
+          e.type = 'ropeIn';
+          e.points = this.add(P.rope);
+          z.ropeLit = false; sc.off = true;
+          z.resetAt = this.clock + this.cfg.eyesResetTime;
+          break;
+        }
         e.points = this.add(P.saucerIn); this.addSouls(this.cfg.souls.saucerIn);
         this.toyTime = this.clock;
-        if (!this.mission) {
+        if (!this.mission && !this.tilted) {
           const index = this.nextMission % this.cfg.missions.length;
           const def = this.cfg.missions[index];
           this.nextMission++;
           this.mission = { def, index, got: 0, left: def.time };
+          out.push(e);
           out.push({ type: 'missionStart', name: def.name, goal: def.goal, time: def.time });
+          return;
         }
         break;
       }
       case 'mover': {
-        const en = z.enemies.find(q => q.id === e.id);
+        const en = z.enemies.find(q => q.id === e.gid);
         if (en) this.hitEnemy(en, e.speed, out);
         return;
       }
@@ -514,12 +591,12 @@ class Game {
 
   drain(out) {
     const b = this.ball;
-    if (this.zone > 0) { this.startMove(this.zone - 1, out); return; }
     if (this.ballSaveOn()) {
       // ball save: the ball goes back on the plunger, same ball
       this.world.balls.length = 0;
       const [x, y] = this.table.serve;
       this.ball = this.world.addBall(x, y);
+      this.zone = this.zoneAt(y);
       this.ballSaveUntil = this.clock + 0.001;      // used up; the next launch doesn't restart it
       out.push({ type: 'ballSaved' });
       return;
@@ -528,7 +605,7 @@ class Game {
     if (this.mission) { out.push({ type: 'missionFailed', name: this.mission.def.name }); this.mission = null; }
     this.state = 'lost';
     this.timer = this.cfg.drainPause;
-    out.push({ type: 'drain', last: this.ballNum >= this.cfg.ballsPerGame });
+    out.push({ type: 'drain', last: this.ballNum >= this.cfg.ballsPerGame, tilted: this.tilted });
   }
 
   // ---- the upgrade shop between balls ----------------------------------------------------
@@ -570,4 +647,4 @@ class Game {
   }
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { CFG, Game, buildWorld };
+if (typeof module !== 'undefined' && module.exports) module.exports = { CFG, Game, buildWorld, splitId };

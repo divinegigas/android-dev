@@ -38,7 +38,7 @@ const check = (name, ok, info = '') => { console.log((ok ? '  ok   ' : '  FAIL '
     await touch('touchEnd', []);
     await page.waitForTimeout(500);
     const st = await page.evaluate(() => ({ state: PINBALL.game.state, y: PINBALL.game.ball.y }));
-    check(label + ': letting go launches the ball', st.state === 'play' && st.y < 700, 'ball y ' + st.y.toFixed(0));
+    check(label + ': letting go launches the ball', st.state === 'play' && st.y < 2600, 'ball y ' + st.y.toFixed(0));
     await page.screenshot({ path: path.join(out, label + '-3-in-play.png') });
 
     // two fingers: both flippers up at once
@@ -78,7 +78,7 @@ const check = (name, ok, info = '') => { console.log((ok ? '  ok   ' : '  FAIL '
         if (g.state === 'shop') { PINBALL.skipShop(); continue; }
         g.ballSaveUntil = 0;
         if (g.ballWaiting()) { PINBALL.pull(0.9); PINBALL.step(1 / 60, 5); PINBALL.release(); }
-        if (g.ball && g.ball.alive && g.state === 'play' && g.ball.y < 850) { g.ball.x = 255; g.ball.y = 900; g.ball.vy = 500; }
+        if (g.ball && g.ball.alive && g.state === 'play' && g.ball.y < 2770) { g.ball.x = 255; g.ball.y = 2820; g.ball.vy = 500; }
         PINBALL.step(1 / 60, 1);
       }
     });

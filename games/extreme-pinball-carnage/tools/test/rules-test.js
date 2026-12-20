@@ -1,7 +1,8 @@
 // Physics and rules tests for Extreme Pinball Carnage (run with Node from the game folder):
 //   node tools/test/rules-test.js
-// Flipper feel, plunger, drains, nothing passing through anything, and the Graveyard's three
-// zones: climbing and falling, zone goals, enemies, the boss, missions, ranks, souls and upgrades.
+// Flipper feel, the plunger and the rail into the Chapel, drains, the outlane chutes and nudge
+// saves, tilt, nothing passing through anything, and the Graveyard's connected zones: climbing and
+// falling, jackpots, the bell rope, enemies, the boss, missions, ranks, souls and upgrades.
 'use strict';
 const path = require('path');
 const www = path.join(__dirname, '..', '..', 'www');
@@ -16,163 +17,265 @@ function check(name, ok, info = '') {
   else { fails++; console.log('  FAIL ' + name + (info ? '  (' + info + ')' : '')); }
 }
 const FRAME = 1 / 60;
+const CRYPT = 0, CHAPEL = 1, TOWER = 2;
 // a game in play; `quiet` sends every enemy away so physics checks aren't knocked about
 function fresh(quiet = true) {
   const g = new Game(T); g.state = 'play';
   if (quiet) for (const z of g.zones) for (const en of z.enemies) { en.alive = false; en.respawnAt = Infinity; }
   return g;
 }
-// put the ball in zone z (as if it had just climbed there, minus the wait)
-function inZone(g, z) { if (g.zone === z) return; for (const q of g.zones) q.world.balls.length = 0; g.zone = z; g.ball = g.world.addBall(255, 600); }
+// put the ball at (x, y) in zone zi's own coordinates
+function at(g, zi, x, y, vx = 0, vy = 0) {
+  const b = g.ball; b.heldBy = null; b.x = x; b.y = g.zones[zi].y0 + y; b.vx = vx; b.vy = vy;
+  for (const sc of g.world.saucers) if (sc.ball === b) sc.ball = null;
+  g.zone = zi; g.lastPos = null;
+  return b;
+}
+const local = (g, b = g.ball) => b.y - g.zones[g.zone].y0;
 function run(g, seconds, each) {
   for (let t = 0; t < seconds; t += FRAME) { const ev = g.update(FRAME); if (each && each(g, t, ev) === false) break; }
 }
-const flip = (g, id) => g.world.flippers.find(f => f.id === id);
-// Is the ball inside the current zone's outer walls?
+const flip = (g, zi, id) => g.world.flippers.find(f => f.id === zi + '/' + id);
+// Is the ball inside the table's outer walls (and out of the shooter lane)?
 function inside(g, b) {
-  const arc = g.zones[g.zone].def.parts.find(p => p.type === 'arc');
-  const right = arc.cx + arc.radius;
-  if (b.x < 10 + 3 + b.r - 1.5 || b.x > right - 3 - b.r + 1.5) return false;
-  if (b.y < arc.cy) { const d = Math.hypot(b.x - arc.cx, b.y - arc.cy); if (d > arc.radius - 3 - b.r + 1.5) return false; }
-  return Number.isFinite(b.x) && Number.isFinite(b.y);
+  if (!Number.isFinite(b.x) || !Number.isFinite(b.y)) return false;
+  // the curved rail from the shooter lane into the Chapel counts as on the table
+  const ch = T.zones[1].y0, rd = Math.hypot(b.x - 440, b.y - ch - 190);
+  if (b.y < ch + 190 && rd > 60 && rd < 94) return true;
+  if (b.x > 500 && b.x < 534 && b.y > ch + 150) return true;
+  if (b.x < 10 + 3 + b.r - 1.5 || b.x > 500 - 2 - b.r + 1.5) return false;
+  if (b.y < 270) { const d = Math.hypot(b.x - 255, b.y - 270); if (d > 245 - 3 - b.r + 1.5) return false; }
+  return b.y > 0 && b.y < T.drainY + 40;
 }
 
 console.log('Flippers');
 {
-  const g = fresh(); const f = flip(g, 'flipL');
+  const g = fresh(); const f = flip(g, CRYPT, 'flipL');
   g.setFlipper('L', true);
   let t = 0;
   while (Math.abs(f.angle - f.up) > 1e-6 && t < 0.5) { g.world.run(1 / 480); t += 1 / 480; }
   check('a flipper turns 52 degrees in about 60 ms', t > 0.045 && t < 0.075, (t * 1000).toFixed(0) + ' ms');
-  check('the left half raises both left flippers in the Crypt (lower and upper)', g.world.flippers.filter(q => q.side === 'L').every(q => q.held) && !!flip(g, 'flipUL'));
+  const left = g.world.flippers.filter(q => q.side === 'L');
+  check('the left half raises every left flipper on the table (5: two in the Crypt, two in the Chapel, one in the Tower)', left.length === 5 && left.every(q => q.held));
 }
 {
   // a ball down the left inlane can be flipped to the top of the Crypt
   let best = 999;
   for (let delay = 0.7; delay <= 1.0; delay += 0.02) {
-    const g = fresh(); g.ball.x = 75; g.ball.y = 600; g.ball.vx = 0; g.ball.vy = 0;
+    const g = fresh(); at(g, CRYPT, 75, 600);
     let top = 999, fired = false;
-    run(g, 2.5, (gg, t) => { if (!fired && t > delay) { gg.setFlipper('L', true); fired = true; } if (gg.ball.alive && gg.zone === 0) top = Math.min(top, gg.ball.y); });
+    run(g, 2.5, (gg, t) => { if (!fired && t > delay) { gg.setFlipper('L', true); fired = true; } if (gg.ball.alive) top = Math.min(top, gg.ball.y - gg.zones[CRYPT].y0); });
     best = Math.min(best, top);
   }
-  check('a ball down the inlane can be flipped to the top of the table', best < 250, 'highest y ' + best.toFixed(0));
+  check('a ball down the inlane can be flipped up past the top of the Crypt', best < 0, 'highest Crypt y ' + best.toFixed(0));
 }
 {
   const g = fresh(); g.setFlipper('L', true); run(g, 0.1);
-  g.ball.x = 215; g.ball.y = 700; g.ball.vx = 0; g.ball.vy = 0;
+  at(g, CRYPT, 215, 700);
   run(g, 2.5);
-  check('a held flipper catches and cradles the ball', g.ball.alive && g.ball.y > 700 && g.ball.y < 790 && Math.hypot(g.ball.vx, g.ball.vy) < 30);
+  const ly = local(g);
+  check('a held flipper catches and cradles the ball', g.ball.alive && ly > 700 && ly < 790 && Math.hypot(g.ball.vx, g.ball.vy) < 30);
 }
 {
-  // the upper-left flipper catches a ball falling down the left wall
+  // the Crypt's upper-left flipper catches a ball falling down the left wall
   let caught = 0;
   for (let i = 0; i < 8; i++) {
-    const g = fresh(); g.ball.x = 30; g.ball.y = 300 + i * 10; g.ball.vx = 0; g.ball.vy = 100 + i * 50;
-    let out = false; run(g, 1.5, (gg) => { if (gg.ball.y > 560 && gg.ball.x < 55) { out = true; return false; } });
+    const g = fresh(); at(g, CRYPT, 30, 300 + i * 10, 0, 100 + i * 50);
+    let out = false; run(g, 1.5, (gg) => { if (local(gg) > 560 && gg.ball.x < 55) { out = true; return false; } });
     if (!out) caught++;
   }
-  check('the upper-left flipper stops balls falling straight down the left wall into the outlane', caught === 8, caught + ' of 8');
+  check('the Crypt\'s upper-left flipper stops balls falling straight down the left wall', caught === 8, caught + ' of 8');
 }
 
-console.log('Plunger and drains');
-for (const p of [1, 0.7, 0.5]) {
-  const g = fresh(); run(g, 0.5);
-  g.setPull(p); run(g, 0.3); g.release();
-  let entered = false, back = false;
-  run(g, 3, (gg, t, ev) => {
-    if (ev.some(e => e.type === 'drain' || e.type === 'ballSaved' || e.type === 'zoneUp')) return false;
-    if (gg.ball.x < 480) entered = true;
-    if (entered && gg.ball.x > 502 && gg.ball.y > 300) back = true;
-  });
-  check('pull ' + p + ' sends the ball into the Crypt and the gate keeps it out of the lane', entered && !back);
+console.log('Plunger, the rail and drains');
+{
+  let good = 0, n = 0;
+  for (let p = 0.05; p <= 1.001; p += 0.05) {
+    const g = fresh(); run(g, 0.3);
+    g.setPull(p); run(g, 0.2); g.release(); n++;
+    let inChapel = false, backInLane = false;
+    run(g, 2.5, (gg) => {
+      const b = gg.ball;
+      if (gg.zone === CHAPEL && b.x < 480 && local(gg) > 200) inChapel = true;
+      if (inChapel && b.x > 502) backInLane = true;
+    });
+    if (inChapel && !backInLane) good++;
+  }
+  check('every plunger pull, soft to full, sends the ball round the rail into the Chapel', good === n, good + ' of ' + n);
 }
 {
-  const g = fresh(); run(g, 0.5); g.setPull(0.05); run(g, 0.2); g.release();
-  let entered = false; run(g, 3, (gg) => { if (gg.ball.x < 480) entered = true; });
-  check('a tiny pull falls back down the lane', !entered && g.ballWaiting());
+  // a ball thrown up into the mouth of the rail from below can't climb back into the shooter lane
+  let snuck = 0;
+  for (let x = 348; x <= 378; x += 6) {
+    const g = fresh(); at(g, CHAPEL, x, 300, 0, -1600);
+    run(g, 1.5, (gg) => { if (gg.ball.x > 502) { snuck++; return false; } });
+  }
+  check('the rail\'s one-way gate stops balls going back up into the shooter lane', snuck === 0, snuck + ' got in');
 }
 {
-  const g = fresh(); g.ball.x = 255; g.ball.y = 600; g.ball.vx = 0; g.ball.vy = 0;
+  const g = fresh(); at(g, CRYPT, 255, 600);
   let drained = false; run(g, 3, (gg, t, ev) => { if (ev.some(e => e.type === 'drain')) { drained = true; return false; } });
   check('a ball down the middle of the Crypt is lost', drained && g.state === 'lost');
 }
 {
   const g = fresh(); run(g, 0.3); g.setPull(1); run(g, 0.2); g.release(); run(g, 0.3);
-  g.ball.x = 255; g.ball.y = 900; g.ball.vx = 0; g.ball.vy = 400;
+  at(g, CRYPT, 255, 900, 0, 400);
   let saved = false; run(g, 1, (gg, t, ev) => { if (ev.some(e => e.type === 'ballSaved')) { saved = true; return false; } });
   check('a drain in the first seconds of a ball is saved: the ball goes back on the plunger', saved && g.ballWaiting() && g.state === 'play');
 }
-{
-  // the right outlane is closed off in the Crypt: balls down the right side reach the right inlane
-  let outlane = 0;
-  for (let i = 0; i < 10; i++) {
-    const g = fresh(); g.ball.x = 485; g.ball.y = 500 + i * 3; g.ball.vx = 0; g.ball.vy = 100 + i * 40;
-    run(g, 2, (gg) => { const b = gg.ball; if (!b.alive) return false; if (b.y > 580 && b.x > 459) { outlane++; return false; } });
+
+console.log('Outlane chutes, nudges and tilt');
+// a ball dropped into a Crypt outlane; nudge (toward the table) after `delay` seconds
+function chute(side, delay, holdFlipper = true, vy = 150) {
+  const g = fresh(); g.ballSaveUntil = 0;
+  at(g, CRYPT, side === 'L' ? 32 : 478, 515, 0, vy);
+  let nudged = delay === null, chuteSeen = false;
+  for (let t = 0; t < 4; t += FRAME) {
+    if (!nudged && t >= delay) { g.nudge(side === 'L' ? 1 : -1); nudged = true; }
+    if (holdFlipper) g.setFlipper(side, true);
+    const ev = g.update(FRAME);
+    const b = g.ball, ly = local(g);
+    if (ly > 740 && (side === 'L' ? b.x < 130 : b.x > 380)) chuteSeen = true;
+    if (ev.some(e => e.type === 'drain')) return { saved: false, chuteSeen, g };
   }
-  check('balls falling down the right side of the Crypt don\'t drop into a right outlane', outlane === 0, outlane + ' of 10 did');
+  return { saved: true, chuteSeen, g };
+}
+for (const side of ['L', 'R']) {
+  const r = chute(side, null, false);
+  check(`a ball down the ${side === 'L' ? 'left' : 'right'} outlane rolls down its chute and drains if nobody nudges`, !r.saved && r.chuteSeen);
+  let win = 0, late = 0;
+  for (let d = 0; d <= 0.8; d += 0.025) { const ok = chute(side, d).saved; if (ok) win++; else if (d > 0.5) late++; }
+  check(`a nudge at the right moment bounces it out of the ${side === 'L' ? 'left' : 'right'} chute; too late doesn't`, win >= 5 && late >= 8, (win * 25) + ' ms of 800 ms work');
+  const c = chute(side, 0.3, true).g;
+  check(`the saved ball rolls down the inlane and the held ${side === 'L' ? 'left' : 'right'} flipper catches it`, c.ball.alive && local(c) > 700 && local(c) < 790 && Math.hypot(c.ball.vx, c.ball.vy) < 40);
+}
+{
+  // balls rolling down the inlanes never drop into a chute
+  let leaks = 0, n = 0;
+  for (const side of ['L', 'R']) for (let x0 = 62; x0 <= 86; x0 += 8) for (let vy = 0; vy <= 900; vy += 300) for (let vx = -300; vx <= 300; vx += 300) {
+    const g = fresh(); at(g, CRYPT, side === 'L' ? x0 : 510 - x0, 600, side === 'L' ? vx : -vx, vy); n++;
+    run(g, 1.5, (gg) => {
+      const b = gg.ball, ly = local(gg);
+      const inChute = side === 'L' ? (b.x < 50 && ly > 600) || (ly > 760 && b.x < 128 && ly < 820) : (b.x > 460 && ly > 600) || (ly > 760 && b.x > 382 && ly < 820);
+      if (inChute) { leaks++; return false; }
+      if (gg.state !== 'play') return false;
+    });
+  }
+  check('balls rolling down the inlanes never drop into a chute', leaks === 0, n + ' balls, ' + leaks + ' leaked');
+}
+{
+  const g = fresh(); at(g, CRYPT, 255, 300, 0, 0);
+  const vx = g.ball.vx, ev1 = g.nudge(1);
+  check('a nudge bumps the ball sideways and up the table', ev1.some(e => e.type === 'nudge') && g.ball.vx > vx + 300 && g.ball.vy < -300);
+  check('a second nudge straight away does nothing', g.nudge(1).length === 0);
+  run(g, 0.4); g.nudge(-1); run(g, 0.4);
+  const ev3 = g.nudge(0);
+  check('the third nudge inside 10 seconds gives the tilt warning', ev3.some(e => e.type === 'tiltWarning') && !g.tilted);
+  run(g, 0.4); g.ball.y = Math.min(g.ball.y, g.zones[CRYPT].y0 + 600);
+  const ev4 = g.nudge(1);
+  check('the fourth tilts the table: flippers dead, no points', ev4.some(e => e.type === 'tilt') && g.tilted && !g.setFlipper('L', true) && g.world.flippers.every(f => !f.held) && g.add(1000) === 0);
+  g.ballSaveUntil = g.clock + 10;
+  at(g, CRYPT, 255, 900, 0, 400);
+  run(g, 1);
+  check('a tilted ball is lost even inside ball save', g.state === 'lost');
+  run(g, 2.5); if (g.state === 'shop') g.leaveShop();
+  check('the next ball starts untilted', !g.tilted && g.tiltDanger() === 0);
+}
+{
+  const g = fresh(); at(g, CRYPT, 255, 300);
+  for (let k = 0; k < 2; k++) { g.nudge(1); run(g, 0.4); }
+  run(g, CFG.tiltWindow + 0.5, (gg) => { at(gg, CRYPT, 255, 300); });
+  const ev = g.nudge(1);
+  check('nudges are forgotten after 10 seconds', !ev.some(e => e.type === 'tiltWarning') && g.tiltDanger() === 1);
 }
 
-console.log('Zones');
+console.log('One connected table');
 {
-  // the Crypt gate is shut until all five zombie targets are down
-  const g = fresh(); const z = g.zones[0];
-  g.ball.x = 255; g.ball.y = 240; g.ball.vx = 0; g.ball.vy = -900;
-  let up = false; run(g, 0.8, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp')) up = true; });
-  check('a shot up the middle bounces off the shut Crypt gate', !up && g.zone === 0);
+  const g = fresh(); at(g, CHAPEL, 255, 860, 0, 300);
+  let down = false; run(g, 2, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneDown' && e.to === CRYPT)) down = true; });
+  check('a ball past the Chapel\'s flippers falls into the Crypt, still in play', down && g.zone === CRYPT && g.state === 'play' && g.ball.alive && g.ballNum === 1);
+}
+{
+  const g = fresh(); at(g, TOWER, 255, 860, 0, 300);
+  let down = false; run(g, 1.5, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneDown' && e.to === CHAPEL)) down = true; });
+  check('a ball past the Tower\'s flippers falls into the Chapel', down && g.zone === CHAPEL);
+}
+{
+  // up a side lane from the Crypt into the Chapel
+  const g = fresh(); at(g, CRYPT, 32, 430, 0, -1800);
+  let up = false; run(g, 1.5, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp' && e.to === CHAPEL)) up = true; });
+  check('a shot up the left side of the Crypt climbs into the Chapel', up);
+  const g2 = fresh(); at(g2, CRYPT, 464, 530, 0, -1900);
+  let up2 = false; run(g2, 1.5, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp' && e.to === CHAPEL)) up2 = true; });
+  check('a shot up the right side of the Crypt, past the zombies, climbs into the Chapel', up2);
+}
+{
+  // a climb scores once, not every time the ball wobbles over the line
+  const g = fresh(); let pts = 0;
+  for (let k = 0; k < 3; k++) {
+    at(g, CRYPT, 255, 40); g.zone = CRYPT;
+    at(g, CHAPEL, 32, 900, 0, -100); g.zone = CRYPT;
+    for (const e of g.update(FRAME)) if (e.type === 'zoneUp') pts += e.points;
+  }
+  check('climbing into a zone scores, but not again within a few seconds', pts === CFG.points.zoneUp, pts + ' points');
+}
+{
+  // the Crypt jackpot: knock down all five zombies
+  const g = fresh(); const z = g.zones[CRYPT];
+  let jack = false;
   for (const sg of z.drops) {
-    g.ball.x = 420; g.ball.y = (sg.ay + sg.by) / 2; g.ball.vx = 900; g.ball.vy = 0; g.ball.heldBy = null;
-    run(g, 0.25);
+    at(g, CRYPT, 420, (sg.ay + sg.by) / 2 - z.y0, 900, 0);
+    run(g, 0.2, (gg, t, ev) => { if (ev.some(e => e.type === 'bankCleared')) jack = true; });
   }
-  check('knocking down all 5 zombies opens the Crypt gate', z.rampOpen && z.gates.every(q => q.off), z.drops.filter(d => d.down).length + ' down');
-  g.ball.x = 255; g.ball.y = 240; g.ball.vx = 0; g.ball.vy = -900; g.ball.heldBy = null;
-  let moved = false; run(g, 2, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp')) moved = true; });
-  check('a shot through the open gate climbs to the Chapel', moved && g.zone === 1 && g.state === 'play');
-  check('the climb shuts the Crypt gate and stands the zombies back up', !z.rampOpen && z.drops.every(d => !d.down));
-  // falling back down
-  const b = g.ball; b.heldBy = null; b.x = 255; b.y = 850; b.vx = 0; b.vy = 500;
-  let down = false; run(g, 2, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneDown')) down = true; });
-  check('draining in the Chapel drops the ball into the Crypt, not out of the game', down && g.zone === 0 && g.state === 'play' && g.ball.alive && g.ballNum === 1);
+  check('knocking down all 5 zombie targets pays the zombie jackpot', jack, z.drops.filter(d => d.down).length + ' down');
+  run(g, CFG.bankResetTime + 0.3, (gg) => { at(gg, CRYPT, 300, 650); });
+  check('...and the zombies stand back up', z.drops.every(d => !d.down));
 }
 {
-  // Chapel: close the three eyes, climb to the Bell Tower
-  const g = fresh(); inZone(g, 1); const z = g.zones[1];
-  for (const c of z.eyes) { g.ball.heldBy = null; g.ball.x = c.x; g.ball.y = c.y + 60; g.ball.vx = 0; g.ball.vy = -800; run(g, 0.2); }
-  check('hitting the three eyes closes them and opens the Chapel gate', z.eyes.every(c => c.closed) && z.rampOpen);
-  g.ball.heldBy = null; g.ball.x = 255; g.ball.y = 240; g.ball.vx = 0; g.ball.vy = -900;
-  run(g, 2);
-  check('a shot through the open gate climbs to the Bell Tower', g.zone === 2);
+  // the Chapel: close the three eyes, the bell rope lights, the rope throws the ball up into the Tower
+  const g = fresh(); const z = g.zones[CHAPEL];
+  for (const c of z.eyes) { at(g, CHAPEL, c.x, c.y - z.y0 + 60, 0, -800); run(g, 0.2); }
+  check('hitting the three eyes closes them and lights the bell rope', z.eyes.every(c => c.closed) && z.ropeLit && !z.rope.off);
+  at(g, CHAPEL, z.rope.x, z.rope.y - z.y0 - 30, 0, 200);
+  let rope = false, tower = false, top = 1e9;
+  run(g, 3, (gg, t, ev) => { if (ev.some(e => e.type === 'ropeIn')) rope = true; if (ev.some(e => e.type === 'zoneUp' && e.to === TOWER)) tower = true; top = Math.min(top, gg.ball.y); });
+  check('the lit bell rope catches the ball and throws it up into the Bell Tower', rope && tower, 'reached Tower y ' + top.toFixed(0));
+  check('...then the rope goes dark and the eyes open again', !z.ropeLit && z.rope.off && z.eyes.every(c => !c.closed));
+  const g2 = fresh(); const z2 = g2.zones[CHAPEL];
+  at(g2, CHAPEL, z2.rope.x, z2.rope.y - z2.y0 - 30, 0, 200);
+  let caught = false; run(g2, 1, (gg, t, ev) => { if (ev.some(e => e.type === 'ropeIn')) caught = true; });
+  check('the unlit bell rope lets the ball roll over it', !caught);
 }
 {
-  // the arrival kick from below heads into the zone, not straight back down
-  for (const zi of [1, 2]) {
-    const g = fresh(); g.move = { from: zi - 1, to: zi, t: 0 }; g.state = 'move'; g.zones[zi - 1].world.balls.length = 0;
-    let top = 999;
-    run(g, CFG.zoneMoveTime + CFG.arriveHold + 0.6, (gg) => { if (gg.zone === zi && gg.ball.alive) top = Math.min(top, gg.ball.y); });
-    check(`a ball arriving in ${T.zones[zi].name} is held, then kicked up the table`, g.zone === zi && top < 520, 'reached y ' + top.toFixed(0));
-  }
+  // the STORM THE TOWER mission counts a climb into the Tower
+  const g = fresh(); const out = [];
+  g.mission = { def: CFG.missions.find(m => m.id === 'climb'), index: 4, got: 0, left: 60 };
+  at(g, TOWER, 32, 900, 0, -300); g.zone = CHAPEL;
+  out.push(...g.update(FRAME));
+  check('getting the ball up to the Bell Tower completes STORM THE TOWER', out.some(e => e.type === 'missionComplete'));
 }
 
 console.log('Enemies, boss, missions, ranks, souls');
 {
-  const g = fresh(false); const bat = g.zones[0].enemies.find(e => e.kind === 'bat');
+  const g = fresh(false); const bat = g.zones[CRYPT].enemies.find(e => e.kind === 'bat');
   run(g, 0.05);
   const souls = g.souls;
-  g.ball.x = bat.x; g.ball.y = bat.y + 30; g.ball.vx = 0; g.ball.vy = -900;
+  g.ball.heldBy = null; g.ball.x = bat.x; g.ball.y = bat.y + 30; g.ball.vx = 0; g.ball.vy = -900; g.zone = CRYPT;
   let killed = false; run(g, 0.2, (gg, t, ev) => { if (ev.some(e => e.type === 'enemyKill' && e.kind === 'bat')) killed = true; });
   check('a hard hit kills a bat and pays a soul', killed && !bat.alive && g.souls > souls);
-  run(g, CFG.enemies.bat.respawn + 1);
+  run(g, CFG.enemies.bat.respawn + 1, (gg) => { at(gg, CRYPT, 300, 700); });
   check('the bat comes back after a few seconds', bat.alive);
 }
 {
-  const g = fresh(false); const zom = g.zones[0].enemies.find(e => e.kind === 'zombie');
+  const g = fresh(false); const zom = g.zones[CRYPT].enemies.find(e => e.kind === 'zombie');
   g.mods.hexDamage = 1; zom.lastDmg = -9;
   g.hitEnemy(zom, 900, []); check('a walking zombie takes 2 hits', zom.alive && zom.hp === 1);
   g.clock += 1; g.hitEnemy(zom, 900, []); check('...and dies on the second', !zom.alive);
-  const z2 = g.zones[0].enemies.find(e => e.kind === 'zombie' && e !== zom); g.clock += 1;
+  const z2 = g.zones[CRYPT].enemies.find(e => e.kind === 'zombie' && e !== zom); g.clock += 1;
   g.hitEnemy(z2, 60, []); check('a soft touch doesn\'t hurt an enemy', z2.hp === z2.maxHp);
 }
 {
-  const g = fresh(false); const lich = g.zones[2].enemies.find(e => e.kind === 'boss');
+  const g = fresh(false); const lich = g.zones[TOWER].enemies.find(e => e.kind === 'boss');
   const out = [];
   let hits = 0;
   while (lich.alive && hits < 20) { g.clock += 1; g.hitEnemy(lich, 900, out); hits++; }
@@ -181,9 +284,15 @@ console.log('Enemies, boss, missions, ranks, souls');
     out.some(e => e.type === 'bossDefeated') && g.rank === 1 && lich.maxHp === CFG.enemies.boss.hp + CFG.enemies.boss.hpGrow);
 }
 {
+  // the enemies are where the layout puts them on the tall table
+  const g = fresh(false); run(g, 0.1);
+  const where = g.zones.every(z => z.enemies.every(en => en.y >= z.y0 && en.y < z.y0 + 960));
+  check('every enemy moves inside its own zone', where);
+}
+{
   // missions: the Crypt hole starts one; finishing it in time pays; two raise the rank
-  const g = fresh(); const hole = g.world.saucers[0];
-  const shoot = () => { g.ball.heldBy = null; g.ball.x = hole.x; g.ball.y = hole.y - 30; g.ball.vx = 0; g.ball.vy = 100; run(g, 0.4); };
+  const g = fresh(); const hole = g.world.saucers.find(q => q.id === '0/cryptHole');
+  const shoot = () => { at(g, CRYPT, hole.x, hole.y - g.zones[CRYPT].y0 - 30, 0, 100); run(g, 0.4); };
   shoot();
   check('the Crypt hole starts the first mission', g.mission && g.mission.def.id === 'potion');
   const out = [];
@@ -195,26 +304,26 @@ console.log('Enemies, boss, missions, ranks, souls');
   check('two missions raise the rank to ' + CFG.ranks[1], g.rank === 1 && out.some(e => e.type === 'rankUp'));
   run(g, 2.5); shoot();
   const m = g.mission; let failed = false;
-  run(g, m.def.time + 1, (gg, t, ev) => { if (ev.some(e => e.type === 'missionFailed')) failed = true; gg.ball.x = 300; gg.ball.y = 700; gg.ball.vx = 0; gg.ball.vy = 0; gg.ball.heldBy = null; });
+  run(g, m.def.time + 1, (gg, t, ev) => { if (ev.some(e => e.type === 'missionFailed')) failed = true; at(gg, CRYPT, 300, 700); });
   check('a mission not finished in time fails', failed && !g.mission);
 }
 {
   // between balls: the shop, upgrades and their effects
   const g = fresh(); g.souls = 40;
-  g.ball.x = 255; g.ball.y = 900; g.ball.vy = 500; g.ballSaveUntil = 0;
+  at(g, CRYPT, 255, 900, 0, 500); g.ballSaveUntil = 0;
   run(g, 2.5);
   check('losing a ball (with balls left) opens the upgrade shop', g.state === 'shop' && g.shop.offers.length === 3);
   const before = g.cfg.flipperBounce;
   g.shop.offers[0] = CFG.upgrades.find(u => u.id === 'flippers');
   check('buying an upgrade spends souls and serves the next ball', g.buy(0) && g.souls === 30 && g.state === 'play' && g.ballNum === 2 && g.ballWaiting());
   check('Bone Flippers make the flippers hit harder', g.cfg.flipperBounce > before);
-  g.ball.x = 255; g.ball.y = 900; g.ball.vy = 500; g.ballSaveUntil = 0; run(g, 2.5);
+  at(g, CRYPT, 255, 900, 0, 500); g.ballSaveUntil = 0; run(g, 2.5);
   g.shop.offers[0] = CFG.upgrades.find(u => u.id === 'kickback');
   g.buy(0); run(g, 0.3);
-  g.ball.x = 32; g.ball.y = 640; g.ball.vx = 0; g.ball.vy = 300; g.ballSaveUntil = 0;
+  at(g, CRYPT, 32, 640, 0, 300); g.ballSaveUntil = 0;
   let fired = false; run(g, 0.5, (gg, t, ev) => { if (ev.some(e => e.type === 'kickbackFired')) fired = true; });
-  check('the Kickback upgrade saves a ball from the left outlane', fired && g.ball.alive && g.ball.y < 700);
-  g.ball.x = 255; g.ball.y = 900; g.ball.vy = 500; g.ballSaveUntil = 0; run(g, 2.5);
+  check('the Kickback upgrade saves a ball from the left outlane', fired && g.ball.alive && local(g) < 700);
+  at(g, CRYPT, 255, 900, 0, 500); g.ballSaveUntil = 0; run(g, 2.5);
   check('losing the last ball ends the game', g.state === 'over');
 }
 {
@@ -226,29 +335,33 @@ console.log('Enemies, boss, missions, ranks, souls');
 console.log('Nothing passes through anything');
 for (let zi = 0; zi < 3; zi++) {
   let escapes = 0, shots = 0;
-  for (let x = 40; x <= 480; x += 40) for (let y = 120; y <= 760; y += 80) for (let a = 0; a < 360; a += 45) {
-    const g = fresh(false); inZone(g, zi);
-    const b = g.ball; b.x = x; b.y = y;
+  for (let x = 40; x <= 480; x += 40) for (let y = 40; y <= 920; y += 80) for (let a = 0; a < 360; a += 45) {
+    const g = fresh(false); const b = at(g, zi, x, y);
     if (!inside(g, b)) continue;
+    // skip starting spots inside a solid part
+    if (g.world.circles.some(c => Math.hypot(c.x - b.x, c.y - b.y) < c.r + b.r)) continue;
+    if (g.world.segs.some(s => { const c = Phys.closest(b.x, b.y, s.ax, s.ay, s.bx, s.by); return Math.hypot(c.x - b.x, c.y - b.y) < s.r + b.r; })) continue;
+    if (zi === CHAPEL && b.x > 370 && y < 310) continue;                     // inside the rail
+    if (zi === CRYPT && y > 700 && (b.x < 150 || b.x > 360)) continue;      // under the chutes
     b.vx = Math.cos(a * Math.PI / 180) * CFG.maxSpeed; b.vy = Math.sin(a * Math.PI / 180) * CFG.maxSpeed;
     shots++;
     let ok = true;
     run(g, 0.8, (gg, t) => {
       const fl = Math.floor(t * 12) % 2 === 0;
       gg.setFlipper('L', fl); gg.setFlipper('R', !fl);
-      if (gg.zone !== zi || !gg.ball.alive || gg.state !== 'play') return false;
+      if (!gg.ball.alive || gg.state !== 'play') return false;
       if (!inside(gg, gg.ball)) { ok = false; return false; }
     });
     if (!ok) { escapes++; if (escapes < 4) console.log('    escaped in zone', zi, 'from', x, y, 'angle', a, 'at', g.ball.x.toFixed(1), g.ball.y.toFixed(1)); }
   }
-  check(`full-speed balls stay inside ${T.zones[zi].name}'s walls`, escapes === 0, shots + ' shots');
+  check(`full-speed balls fired around ${T.zones[zi].name} stay on the table`, escapes === 0, shots + ' shots');
 }
 {
   let through = 0, shots = 0;
-  for (const id of ['flipL', 'flipR', 'flipUL']) for (let i = 0; i < 30; i++) {
-    const g = fresh(); const f = flip(g, id);
+  for (const [zi, id] of [[CRYPT, 'flipL'], [CRYPT, 'flipR'], [CRYPT, 'flipUL'], [CHAPEL, 'flipUL'], [TOWER, 'flipR']]) for (let i = 0; i < 30; i++) {
+    const g = fresh(); const f = flip(g, zi, id);
     const tt0 = 0.15 + 0.8 * (i / 30);
-    g.ball.x = f.px + (f.tipX - f.px) * tt0; g.ball.y = f.py - 150; g.ball.vx = 0; g.ball.vy = CFG.maxSpeed;
+    g.ball.x = f.px + (f.tipX - f.px) * tt0; g.ball.y = f.py - 150; g.ball.vx = 0; g.ball.vy = CFG.maxSpeed; g.zone = zi;
     g.setFlipper(f.side, i % 2 === 0);
     shots++;
     let crossed = false;
@@ -261,26 +374,28 @@ for (let zi = 0; zi < 3; zi++) {
   check('full-speed balls never pass through a flipper', through === 0, shots + ' shots');
 }
 {
-  // robot games across all zones: the ball always stays on the table, games end, nothing gets stuck for long
-  let bad = 0, shoves = 0, games = 0, score = 0, climbs = 0;
+  // robot games: the ball always stays on the table, games end, nothing gets stuck for long
+  let bad = 0, shoves = 0, games = 0, score = 0, towers = 0, ropes = 0;
   for (let k = 0; k < 20; k++) {
     const g = new Game(T); games++;
     let pullT = 0;
-    for (let t = 0; t < 300 && g.state !== 'over'; t += FRAME) {
+    for (let t = 0; t < 400 && g.state !== 'over'; t += FRAME) {
       if (g.state === 'shop') { if (!g.buy(k % 3)) g.leaveShop(); continue; }
-      if (g.ballWaiting()) { pullT += FRAME; g.setPull(Math.min(1, pullT)); if (pullT > 0.5 + (k % 5) * 0.1) { g.release(); pullT = 0; } }
+      if (g.ballWaiting()) { pullT += FRAME; g.setPull(Math.min(1, pullT)); if (pullT > 0.3 + (k % 5) * 0.15) { g.release(); pullT = 0; } }
       const b = g.ball;
       if (b && b.alive && g.state === 'play') {
-        g.setFlipper('L', (b.y > 700 && b.x < 255 && b.vy > 30) || (b.x < 90 && b.y > 420 && b.y < 500 && b.vy > 30));
-        g.setFlipper('R', b.y > 700 && b.x > 255 && b.x < 470 && b.vy > 30);
+        const ly = local(g);
+        g.setFlipper('L', ((ly > 700 && ly < 840 && b.x < 255) || (g.zone < TOWER && b.x < 90 && ly > 420 && ly < 500)) && b.vy > 30);
+        g.setFlipper('R', ly > 700 && ly < 840 && b.x > 255 && b.x < 470 && b.vy > 30);
       }
       const ev = g.update(FRAME);
-      for (const e of ev) { if (e.type === 'shove') shoves++; if (e.type === 'zoneUp') climbs++; }
-      if (b && b.alive && g.state === 'play' && !inside(g, b)) { bad++; console.log('    off the table in zone', g.zone, b.x.toFixed(1), b.y.toFixed(1)); break; }
+      for (const e of ev) { if (e.type === 'shove') shoves++; if (e.type === 'zoneUp' && e.to === TOWER) towers++; if (e.type === 'ropeIn') ropes++; }
+      const bb = g.ball;
+      if (bb && bb.alive && g.state === 'play' && !g.ballWaiting() && bb.x < 500 && !inside(g, bb)) { bad++; console.log('    off the table in zone', g.zone, bb.x.toFixed(1), bb.y.toFixed(1)); break; }
     }
     score += g.score;
   }
-  check('20 robot games: the ball always stays on the table', bad === 0, 'average score ' + Math.round(score / games) + ', ' + climbs + ' climbs, ' + shoves + ' stuck-ball shoves');
+  check('20 robot games: the ball always stays on the table', bad === 0, 'average score ' + Math.round(score / games) + ', ' + towers + ' trips to the Tower, ' + ropes + ' bell ropes, ' + shoves + ' stuck-ball shoves');
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

@@ -202,7 +202,7 @@ const Phys = (() => {
 
     // A saucer swallows a ball that rolls over its middle, holds it, then kicks it out.
     trySaucer(b, z) {
-      if (z.ball || this.time - z.lastOut < 0.6) return;
+      if (z.off || z.ball || this.time - z.lastOut < 0.6) return;
       const d2 = (b.x - z.x) ** 2 + (b.y - z.y) ** 2;
       if (d2 > z.r * z.r || Math.hypot(b.vx, b.vy) > this.cfg.saucerMaxSpeed) return;
       z.ball = b; z.until = this.time + z.hold;
