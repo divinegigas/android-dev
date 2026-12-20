@@ -20,17 +20,21 @@ below; shoot up a side lane (or through the gap between a higher zone's flippers
 
 | Zone | Goal | Also there |
 |---|---|---|
-| **The Bell Tower** (top) | Slay the Bell Lich (the boss) | Bell bumpers, bats, R.I.P. lanes that multiply all points for the ball |
-| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 3 skull-candle bumpers, an upper-left flipper |
-| **The Crypt** (bottom) | Knock down all 5 zombie targets: the zombie jackpot | 3 cauldron bumpers, walking zombies, bats, the mission hole, an upper-left flipper, the two chutes |
+| **The Bell Tower** (top) | Slay the Bell Lich (the boss) | 4 bell bumpers, bats, an orbit round the top whose R.I.P. rollovers multiply all points for the ball |
+| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 5 skull-candle bumpers, the curved rail from the plunger |
+| **The Crypt** (bottom) | Knock down all 5 zombie targets: the zombie jackpot | 5 cauldron bumpers, walking zombies, bats, the mission hole, the Bone Cannon, an upper-left flipper, the two chutes |
 
 - **Launch:** the shooter lane runs up the right side to the Chapel; a curved rail at its top turns the ball round
   and drops it on the Chapel's candles. Every pull, soft or full, makes it.
+- **Loops:** the Bell Tower's orbit carries a ball shot up either side round the top and back out the other side
+  (one-way gates at its ends turn it back into play), lighting R, I and P on the way. The Bone Cannon, a scoop in
+  the Crypt's left lane, catches a ball rolling up the lane and fires it straight up; a curve at the top of the
+  Chapel's left side turns it into the Chapel.
 - **Chutes and nudging:** the Crypt's outlanes curve into chutes under the flippers. While a ball is falling down
-  one, a nudge toward the table at the right moment (about a fifth of a second) bounces it out of the chute into
-  the inlane; hold that side's flipper up and it catches the ball. Only the Crypt can lose the ball. The first 8
+  one, pressing TILT at the right moment (about a fifth of a second) bounces it out of the chute into the inlane;
+  hold that side's flipper up and it catches the ball. Only the Crypt can lose the ball. The first 8
   seconds of each ball have a ball save.
-- **Tilt:** 3 nudges inside 10 seconds gives a DANGER warning; a 4th tilts the table: flippers dead and no points
+- **Tilt:** the TILT button bumps the table, pushing the ball toward the middle and up. 3 bumps inside 10 seconds gives a DANGER warning; a 4th tilts the table: flippers dead and no points
   until the ball drains, and no ball save. The next ball starts clean.
 - **Monsters:** bats (1 hit), walking zombies (2 hits), the witch (2 hits) and the Bell Lich (8 hits, then 4 more
   each time it comes back). A soft touch just bumps them. Killed monsters come back after a few seconds.
@@ -46,22 +50,21 @@ below; shoot up a side lane (or through the gap between a higher zone's flippers
 
 | Touch | Keyboard | Does |
 |---|---|---|
-| Hold the left half of the screen | Z, Left arrow, Left Shift | Every left flipper up |
+| Hold the left half of the screen | Z, Left arrow, Left Shift | Every left flipper up (two in the Crypt, one in each other zone) |
 | Hold the right half | M, Right arrow, Right Shift | Every right flipper up |
-| Quick upward flick of a thumb on the left half (the flipper stays up) | X | Nudge: bumps the ball right and up |
-| Quick upward flick on the right half | N | Nudge: bumps the ball left and up |
-| | Up arrow or B | Nudge straight up |
+| Tap the TILT button on the apron (bottom middle) | T, Up arrow or B | Bump the table: the ball goes toward the middle and up |
+| | X / N | Bump the ball right / left |
 | Ball waiting in the shooter lane: finger on the right half, pull down, let go | Hold Space (or Down) and let go | Launch; the further the pull, the harder |
 | Tap an upgrade card | 1, 2, 3; Space keeps your souls | Buy an upgrade between balls |
 | Pause button (top corner) | P or Esc | Pause menu: resume, sound, buzz, new game |
 
-A flick is a rise of about 36 screen pixels within 160 ms (`FLICK_PX` and `FLICK_MS` in `art.js`); the nudge
-strength, cooldown and tilt counts are in `CFG` in `game.js`.
+The bump strength, cooldown and tilt counts are in `CFG` in `game.js`; the button's place is `TILT_BTN` in `art.js`.
 
 ## Art: one PNG per thing
 
 Every picture is its own PNG in `www/art/graveyard/`, so each can be exported and swapped on its own: the three zone
-backgrounds (cut from one tall picture, so their edges must keep matching), flippers, slingshots, cauldrons, candles,
+backgrounds (cut from one tall picture, so their edges must keep matching), the three frames (the art around each
+zone's edges and corners, transparent elsewhere), the TILT button, the Bone Cannon, flippers, slingshots, cauldrons, candles,
 bells, zombie targets, eyes, the mission hole, the bell rope hole,
 tombstones, bats, walking zombies, the witch, the Lich, the burst when a monster dies, souls, the ball, the plunger,
 flowing slime, wall eyeballs, the grave with the zombie arm, and the menus. Frames of an animation sit side by side.
@@ -89,7 +92,7 @@ every file in that folder, final art included.
   zones, jackpots, the bell rope, nudges and tilt, enemies, missions, the shop.
 - `www/audio.js`: placeholder sound effects, synthesized in code.
 - `www/art.js`: draws the table from the art files, scrolls the view to the ball's zone, touch and keyboard input
-  (flippers, plunger, flick nudges), browser
+  (flippers, plunger, the TILT button), browser
   vibration, the main loop, and the test hook `window.PINBALL`.
 - `tools/test/rules-test.js`: physics and rules tests (run with Node), including full-speed shots in every zone,
   the chute save timing, inlane balls never leaking into a chute, and 20 robot-played games.

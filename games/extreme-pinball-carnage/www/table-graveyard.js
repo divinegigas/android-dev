@@ -22,7 +22,8 @@
  *   wall     a rail through `points`; `r` is its half-thickness
  *   arc      a curved rail: centre (cx, cy), radius, from angle a0 to a1 in degrees
  *   gate     a one-way rail: it only stops balls on its `blocks` side that move toward it
- *            (the chute walls are gates: a nudged ball can pass out of the chute, never in)
+ *            (the chute walls are gates: a nudged ball can pass out of the chute, never in;
+ *            the orbit gates let a ball up into the Tower's orbit and turn it back into play)
  *   post     a round rubber post (drawn as a tombstone)
  *   bumper   a pop bumper; `look` names its sprite (cauldron, candle, bell)
  *   eye      a standup target: an open eye that closes when hit
@@ -33,6 +34,7 @@
  *   kickback a sensor in an outlane that fires the kickback upgrade
  *   dropBank drop targets that fall away when hit from their `face` side
  *   saucer   a kickout hole: catches a ball rolling over it, holds it, kicks it along `kick`
+ *            (`upOnly`: only catches a ball moving up the table; `lift`: only works while lit)
  * Each zone also lists its enemies (paths the game moves them along).
  */
 var TABLES = typeof TABLES !== 'undefined' ? TABLES : {};
@@ -70,8 +72,8 @@ TABLES.graveyard =
         { "type": "wall", "id": "saveR2", "r": 4, "points": [[455, 710], [358, 768]] },
 
         { "type": "post", "id": "tombL", "x": 108, "y": 222, "r": 12 },
-        { "type": "post", "id": "tombR", "x": 402, "y": 222, "r": 12 },
-        { "type": "post", "id": "tombC", "x": 255, "y": 120, "r": 12 },
+        { "type": "bumper", "id": "cauldronS1", "look": "cauldron", "x": 400, "y": 215, "r": 22 },
+        { "type": "bumper", "id": "cauldronS2", "look": "cauldron", "x": 128, "y": 445, "r": 22 },
 
         { "type": "bumper", "id": "cauldronL", "look": "cauldron", "x": 190, "y": 300, "r": 28 },
         { "type": "bumper", "id": "cauldronR", "look": "cauldron", "x": 320, "y": 300, "r": 28 },
@@ -80,6 +82,7 @@ TABLES.graveyard =
         { "type": "dropBank", "id": "zombies", "r": 4, "face": [-1, 0], "targets": [
           [[488, 330], [488, 354]], [[488, 362], [488, 386]], [[488, 394], [488, 418]], [[488, 426], [488, 450]], [[488, 458], [488, 482]] ] },
 
+        { "type": "saucer", "id": "boneCannon", "x": 33, "y": 370, "r": 16, "hold": 0.7, "kick": [0, -1], "kickSpeed": 1950, "upOnly": true, "cannon": true },
         { "type": "saucer", "id": "cryptHole", "x": 120, "y": 330, "r": 15, "hold": 1.2, "kick": [0.6, 0.8], "kickSpeed": 620 },
         { "type": "kickback", "id": "kickback", "x": 32, "y": 690, "r": 14 },
 
@@ -107,7 +110,7 @@ TABLES.graveyard =
         { "type": "wall", "id": "railBack",  "r": 3, "points": [[380, 190], [398, 246], [500, 300]] },
         { "type": "gate", "id": "railGate",  "r": 2, "points": [[346, 190], [380, 190]], "blocks": [0, 1] },
 
-        { "type": "post", "id": "tombL", "x": 96, "y": 236, "r": 12 },
+        { "type": "bumper", "id": "candleT", "look": "candle", "x": 100, "y": 240, "r": 24 },
         { "type": "post", "id": "tombR", "x": 300, "y": 120, "r": 12 },
 
         { "type": "eye", "id": "eye1", "x": 130, "y": 330, "r": 18 },
@@ -116,11 +119,13 @@ TABLES.graveyard =
 
         { "type": "bumper", "id": "candleL", "look": "candle", "x": 150, "y": 455, "r": 26 },
         { "type": "bumper", "id": "candleR", "look": "candle", "x": 375, "y": 470, "r": 26 },
-        { "type": "bumper", "id": "candleB", "look": "candle", "x": 250, "y": 515, "r": 26 },
+        { "type": "bumper", "id": "candleB", "look": "candle", "x": 255, "y": 525, "r": 26 },
+        { "type": "bumper", "id": "candleC", "look": "candle", "x": 412, "y": 380, "r": 22 },
 
         { "type": "saucer", "id": "bellRope", "x": 255, "y": 165, "r": 15, "hold": 0.8, "kick": [0, -1], "kickSpeed": 1500, "lift": true },
 
-        { "type": "flipper", "id": "flipUL", "side": "L", "px": 22, "py": 472, "len": 62, "r0": 10, "r1": 6, "rest": 30, "up": -22 }
+        { "type": "arc",  "id": "cannonCurve", "r": 3, "cx": 95, "cy": 165, "radius": 85, "a0": 180, "a1": 270, "segments": 12 },
+        { "type": "wall", "id": "cannonRoof", "r": 3, "points": [[10, 40], [96, 80]] }
       ],
       "enemies": [
         { "kind": "witch", "id": "witch", "cx": 215, "cy": 228, "ax": 135, "ay": 24, "speed": 0.55, "phase": 0 },
@@ -138,16 +143,18 @@ TABLES.graveyard =
         { "type": "wall", "id": "leftGuide",  "r": 4, "points": [[55, 560], [55, 710], [152, 768]] },
         { "type": "wall", "id": "rightGuide", "r": 4, "points": [[455, 560], [455, 710], [358, 768]] },
 
-        { "type": "wall", "id": "laneDiv1", "r": 3, "points": [[195, 60], [195, 102]] },
-        { "type": "wall", "id": "laneDiv2", "r": 3, "points": [[235, 60], [235, 102]] },
-        { "type": "wall", "id": "laneDiv3", "r": 3, "points": [[275, 60], [275, 102]] },
-        { "type": "wall", "id": "laneDiv4", "r": 3, "points": [[315, 60], [315, 102]] },
-        { "type": "lane", "id": "laneR", "x": 215, "y": 82, "r": 10, "label": "R" },
-        { "type": "lane", "id": "laneI", "x": 255, "y": 82, "r": 10, "label": "I" },
-        { "type": "lane", "id": "laneP", "x": 295, "y": 82, "r": 10, "label": "P" },
+        { "type": "arc",  "id": "orbitArc", "r": 3, "cx": 255, "cy": 270, "radius": 205, "a0": 196, "a1": 344, "segments": 24 },
+        { "type": "wall", "id": "orbitL", "r": 3, "points": [[58, 213], [58, 262]] },
+        { "type": "wall", "id": "orbitR", "r": 3, "points": [[452, 213], [452, 262]] },
+        { "type": "gate", "id": "orbitGateL", "r": 3, "points": [[10, 296], [74, 352]], "blocks": [0.658, -0.753] },
+        { "type": "gate", "id": "orbitGateR", "r": 3, "points": [[500, 296], [436, 352]], "blocks": [-0.658, -0.753] },
+        { "type": "lane", "id": "laneR", "x": 112, "y": 92, "r": 16, "label": "R" },
+        { "type": "lane", "id": "laneI", "x": 255, "y": 45, "r": 16, "label": "I" },
+        { "type": "lane", "id": "laneP", "x": 398, "y": 92, "r": 16, "label": "P" },
+        { "type": "bumper", "id": "bellT", "look": "bell", "x": 255, "y": 335, "r": 22 },
 
-        { "type": "post", "id": "tombL", "x": 92, "y": 250, "r": 12 },
-        { "type": "post", "id": "tombR", "x": 418, "y": 250, "r": 12 },
+        { "type": "post", "id": "tombL", "x": 96, "y": 262, "r": 12 },
+        { "type": "post", "id": "tombR", "x": 414, "y": 262, "r": 12 },
 
         { "type": "bumper", "id": "bellL", "look": "bell", "x": 160, "y": 400, "r": 26 },
         { "type": "bumper", "id": "bellR", "look": "bell", "x": 350, "y": 400, "r": 26 },
@@ -155,7 +162,7 @@ TABLES.graveyard =
       ],
       "enemies": [
         { "kind": "boss", "id": "lich", "cx": 255, "cy": 205, "ax": 110, "ay": 12, "speed": 0.55, "phase": 0 },
-        { "kind": "bat", "id": "bat1", "cx": 255, "cy": 320, "ax": 170, "ay": 35, "speed": 1.0, "phase": 0 },
+        { "kind": "bat", "id": "bat1", "cx": 255, "cy": 395, "ax": 160, "ay": 30, "speed": 1.0, "phase": 0 },
         { "kind": "bat", "id": "bat2", "cx": 255, "cy": 570, "ax": 150, "ay": 30, "speed": 0.8, "phase": 2.5 }
       ]
     }

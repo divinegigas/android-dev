@@ -82,11 +82,14 @@ const script = (P, shot, ev, W, H) => {
   robot(200, 120, '7-crypt-play');
   // a ball in the left chute, then a nudge (a thumb flick on the left half) saves it
   P.hold('L', false); P.hold('R', false);
-  put(32, Y(0) + 540, 0, 200); P.step(1 / 60, 6); shot('8-in-the-chute');
-  ev('pointerdown', W * 0.2, H * 0.8, 7); P.step(1 / 60, 1);
-  ev('pointermove', W * 0.2, H * 0.8 - 20, 7); ev('pointermove', W * 0.2, H * 0.8 - 50, 7);
+  put(32, Y(0) + 540, 0, 200); P.step(1 / 60, 10); shot('8-in-the-chute');
+  // hold the left flipper and press the TILT button on the apron
+  P.hold('L', true);
+  const tb = P.tiltButton(), dpr = 2;      // the button rect is in canvas pixels (this harness draws at 2x)
+  ev('pointerdown', (tb.x + tb.w / 2) / dpr, (tb.y + tb.h / 2) / dpr, 7); P.step(1 / 60, 1);
+  ev('pointerup', (tb.x + tb.w / 2) / dpr, (tb.y + tb.h / 2) / dpr, 7);
   P.step(1 / 60, 12); shot('9-nudged-back');
-  ev('pointerup', W * 0.2, H * 0.8 - 50, 7);
+  P.hold('L', false);
   P.step(1 / 60, 30);
   // three quick nudges: the tilt warning
   g.nudges = []; for (let k = 0; k < 3; k++) { g.lastNudge = -9; P.nudge(1); P.step(1 / 60, 3); }

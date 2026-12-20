@@ -411,6 +411,26 @@ sprite('eye_target', 44, 44, 4, 'Chapel standup target: a big open eye. Frames 1
   c.fillStyle = '#4a1a2a'; c.beginPath(); c.arc(0, 0, 20, 0, PI * 2); c.fill();
   eyeball(c, 17, [0, -0.8, 0.8, 0][f], 0.1, f === 3);
 });
+sprite('bone_cannon', 56, 56, 2, 'The Crypt\'s Bone Cannon: a scoop that fires the ball up into the Chapel. Frame 1: waiting, 2: loaded (holding the ball)', (c, f) => {
+  if (f === 1) glow(c, 28, 'rgba(255,138,30,A)', 0.9);
+  // crossed bones under a skull-mouthed barrel pointing up the table
+  bone(c, -20, 16, 20, -4, 4); bone(c, 20, 16, -20, -4, 4);
+  c.fillStyle = '#3a3448'; roundRect(c, -12, -26, 24, 34, 5); c.fill();
+  c.fillStyle = '#5a5070'; c.fillRect(-14, -26, 28, 6);
+  c.fillStyle = '#05020a'; c.beginPath(); c.arc(0, 0, 14, 0, PI * 2); c.fill();
+  c.strokeStyle = f ? '#ffd08a' : '#7a6a90'; c.lineWidth = 2.5; c.beginPath(); c.arc(0, 0, 15, 0, PI * 2); c.stroke();
+  c.fillStyle = f ? '#ffd08a' : 'rgba(239,230,208,0.6)';
+  c.beginPath(); c.moveTo(0, -22); c.lineTo(-6, -14); c.lineTo(6, -14); c.closePath(); c.fill();
+});
+sprite('tilt_button', 120, 46, 4, 'The TILT button on the apron. Frame 1: ready, 2: pressed, 3: danger (one more and you tilt), 4: tilted', (c, f) => {
+  const col = [C.lantern, '#ffd08a', '#ff3a2a', '#5a4a5a'][f];
+  c.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(c, -56, -19 + 3, 112, 40, 12); c.fill();
+  const g = c.createLinearGradient(0, -20, 0, 20); g.addColorStop(0, f === 1 ? '#3a2410' : '#2a1838'); g.addColorStop(1, '#120a1c');
+  c.fillStyle = g; roundRect(c, -56, -20 + (f === 1 ? 3 : 0), 112, 40, 12); c.fill();
+  c.strokeStyle = col; c.lineWidth = 3; roundRect(c, -56, -20 + (f === 1 ? 3 : 0), 112, 40, 12); c.stroke();
+  c.font = '24px Creepster'; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(f === 3 ? 'TILTED' : 'TILT', 0, 1 + (f === 1 ? 3 : 0));
+});
 sprite('crypt_hole', 48, 48, 2, 'The Crypt\'s mission hole. Frame 1: dark, 2: lit (holding the ball)', (c, f) => {
   if (f === 1) glow(c, 24, 'rgba(255,138,30,A)', 0.8);
   c.fillStyle = C.boneDark; c.beginPath(); c.arc(0, 0, 18, 0, PI * 2); c.fill();
@@ -611,6 +631,141 @@ sprite('upgrade_icons', 64, 64, 6, 'Upgrade icons, in order: Bone Flippers, Grav
   if (f === 4) { c.strokeStyle = '#c070ff'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i <= 5; i++) { const a = -PI / 2 + i * 4 * PI / 5; c.lineTo(Math.cos(a) * 18, Math.sin(a) * 18); } c.stroke(); }
   if (f === 5) { c.fillStyle = C.blood; c.beginPath(); c.moveTo(0, -20); c.quadraticCurveTo(14, 0, 10, 10); c.arc(0, 8, 10, 0.2, PI - 0.2); c.quadraticCurveTo(-14, 0, 0, -20); c.fill(); }
   c.restore();
+});
+
+// ---- the art around each zone: one transparent PNG per zone, drawn over the floor --------------
+// It sits along the walls, in the corners the ball can't reach, and across the top of each zone.
+function frame(zoneId, what, draw) {
+  const cv = createCanvas(540 * SC, 960 * SC), c = cv.getContext('2d');
+  c.scale(SC, SC); draw(c);
+  const file = `frame-${zoneId}.png`;
+  fs.writeFileSync(path.join(outDir, file), cv.toBuffer('image/png'));
+  manifest.frames = manifest.frames || {};
+  manifest.frames[zoneId] = file;
+  listRows.push(`| ${file} | 1080 x 1920 | 1 | ${what} (transparent except the art; drawn over that zone's floor, under everything that moves) |`);
+}
+function skull(c, x, y, s, a = 1) {
+  c.save(); c.translate(x, y); c.scale(s, s); c.globalAlpha *= a;
+  c.fillStyle = '#e6dcc4'; c.beginPath(); c.arc(0, -2, 8, PI, 0); c.lineTo(6, 6); c.lineTo(-6, 6); c.closePath(); c.fill();
+  c.fillRect(-4, 5, 8, 4);
+  c.fillStyle = '#1a1022'; c.beginPath(); c.arc(-3.2, -1, 2.4, 0, PI * 2); c.arc(3.2, -1, 2.4, 0, PI * 2); c.fill();
+  c.beginPath(); c.moveTo(0, 2); c.lineTo(-1.3, 4.5); c.lineTo(1.3, 4.5); c.closePath(); c.fill();
+  c.strokeStyle = '#1a1022'; c.lineWidth = 0.8; for (let i = -2; i <= 2; i += 2) { c.beginPath(); c.moveTo(i, 6.5); c.lineTo(i, 9); c.stroke(); }
+  c.restore();
+}
+function bone(c, x1, y1, x2, y2, w) {
+  c.save(); c.strokeStyle = '#d8ccb0'; c.lineCap = 'round'; c.lineWidth = w;
+  c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+  c.fillStyle = '#d8ccb0';
+  const a = Math.atan2(y2 - y1, x2 - x1), n = [Math.cos(a + PI / 2), Math.sin(a + PI / 2)];
+  for (const [x, y] of [[x1, y1], [x2, y2]]) for (const k of [-1, 1]) { c.beginPath(); c.arc(x + n[0] * k * w * 0.55, y + n[1] * k * w * 0.55, w * 0.7, 0, PI * 2); c.fill(); }
+  c.restore();
+}
+function pillar(c, x, y, w, h, tint = '#3b2d55') {
+  const g = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+  g.addColorStop(0, '#120a1c'); g.addColorStop(0.45, tint); g.addColorStop(1, '#0c0614');
+  c.fillStyle = g; c.fillRect(x - w / 2, y, w, h);
+  c.fillStyle = '#4a3c66'; c.fillRect(x - w / 2 - 3, y, w + 6, 6); c.fillRect(x - w / 2 - 3, y + h - 6, w + 6, 6);
+  c.strokeStyle = 'rgba(0,0,0,0.4)'; c.lineWidth = 1;
+  for (let yy = y + 16; yy < y + h - 8; yy += 18) { c.beginPath(); c.moveTo(x - w / 2, yy); c.lineTo(x + w / 2, yy); c.stroke(); }
+}
+function gargoyle(c, x, y, s, flip = 1) {
+  c.save(); c.translate(x, y); c.scale(s * flip, s);
+  c.fillStyle = '#2a2236';
+  c.beginPath(); c.moveTo(-14, 18); c.lineTo(-10, 0); c.quadraticCurveTo(-8, -14, 2, -16); c.lineTo(10, -22); c.lineTo(9, -13);
+  c.quadraticCurveTo(16, -8, 14, 2); c.lineTo(18, 6); c.lineTo(12, 8); c.lineTo(12, 18); c.closePath(); c.fill();
+  // a wing
+  c.beginPath(); c.moveTo(-8, -4); c.quadraticCurveTo(-30, -26, -34, -8); c.lineTo(-26, -10); c.lineTo(-24, 0); c.lineTo(-16, -4); c.closePath(); c.fill();
+  c.fillStyle = '#ff8a1e'; c.beginPath(); c.arc(8, -10, 1.8, 0, PI * 2); c.fill();
+  c.strokeStyle = '#4a3c66'; c.lineWidth = 1; c.beginPath(); c.moveTo(-14, 18); c.lineTo(12, 18); c.stroke();
+  c.restore();
+}
+function candleStick(c, x, y, h = 20) {
+  c.fillStyle = '#e8dcc0'; c.fillRect(x - 3, y - h, 6, h);
+  c.fillStyle = 'rgba(200,190,170,0.8)'; c.fillRect(x - 5, y - 2, 10, 4);
+  const fg = c.createRadialGradient(x, y - h - 5, 1, x, y - h - 5, 12); fg.addColorStop(0, 'rgba(255,200,90,0.95)'); fg.addColorStop(1, 'rgba(255,138,30,0)');
+  c.fillStyle = fg; c.beginPath(); c.arc(x, y - h - 5, 12, 0, PI * 2); c.fill();
+  c.fillStyle = '#fff3c0'; c.beginPath(); c.ellipse(x, y - h - 4, 2, 4, 0, 0, PI * 2); c.fill();
+}
+function chain(c, x, y0, y1) {
+  c.save(); c.strokeStyle = '#6a6474'; c.lineWidth = 1.6;
+  for (let y = y0, i = 0; y < y1; y += 7, i++) { c.beginPath(); if (i % 2) c.ellipse(x, y, 1.6, 4, 0, 0, PI * 2); else c.ellipse(x, y, 3.2, 4, 0, 0, PI * 2); c.stroke(); }
+  c.restore();
+}
+function ivy(c, x, y0, y1, seed) {
+  const r = rand(seed);
+  c.save(); c.strokeStyle = '#1f4a14'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y0);
+  for (let y = y0; y < y1; y += 10) c.lineTo(x + (r() - 0.5) * 6, y); c.stroke();
+  for (let y = y0; y < y1; y += 14) { c.fillStyle = r() > 0.5 ? '#2f7a18' : '#235c12'; c.beginPath(); c.ellipse(x + (r() - 0.5) * 10, y, 4, 2.5, r() * PI, 0, PI * 2); c.fill(); }
+  c.restore();
+}
+// a carved band across the top of a zone, with the zone's name on a small plaque in the corner
+function zoneBand(c, name, tint) {
+  const g = c.createLinearGradient(0, 0, 0, 26); g.addColorStop(0, 'rgba(8,4,14,0.85)'); g.addColorStop(1, 'rgba(8,4,14,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 540, 26);
+  c.fillStyle = tint; c.fillRect(0, 0, 540, 3);
+  for (let x = 18; x < 540; x += 36) { c.fillStyle = 'rgba(239,230,208,0.25)'; c.beginPath(); c.moveTo(x - 6, 3); c.lineTo(x, 11); c.lineTo(x + 6, 3); c.closePath(); c.fill(); }
+}
+function plaque(c, x, y, text, color) {
+  c.fillStyle = 'rgba(20,12,30,0.9)'; roundRect(c, x - 46, y - 10, 92, 20, 4); c.fill();
+  c.strokeStyle = color; c.lineWidth = 1.2; roundRect(c, x - 46, y - 10, 92, 20, 4); c.stroke();
+  c.font = '11px Oswald'; c.fillStyle = color; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x, y + 1);
+}
+
+frame('tower', 'Art around the Bell Tower: gargoyles and bells in the top corners, chains and ivy down the walls', c => {
+  // the dark corners above the curved top rail
+  for (const fl of [1, -1]) {
+    c.save(); if (fl < 0) { c.translate(540, 0); c.scale(-1, 1); }
+    c.fillStyle = 'rgba(10,6,16,0.92)'; c.beginPath(); c.moveTo(0, 0); c.lineTo(150, 0); c.quadraticCurveTo(40, 40, 8, 200); c.lineTo(0, 200); c.closePath(); c.fill();
+    c.fillStyle = '#241935'; for (let y = 8; y < 150; y += 20) for (let x = (y / 20 % 2) * 10; x < 100 - y * 0.6; x += 20) c.fillRect(x, y, 18, 18);
+    c.restore();
+  }
+  gargoyle(c, 34, 66, 1.3, 1); gargoyle(c, 506, 66, 1.3, -1);
+  // two bells hanging in the corners
+  for (const x of [92, 448]) {
+    chain(c, x, 0, 20);
+    c.fillStyle = '#8a6a2a'; c.beginPath(); c.moveTo(x - 13, 40); c.quadraticCurveTo(x - 13, 18, x, 18); c.quadraticCurveTo(x + 13, 18, x + 13, 40); c.lineTo(x + 16, 44); c.lineTo(x - 16, 44); c.closePath(); c.fill();
+    c.fillStyle = '#c9a24a'; c.fillRect(x - 13, 34, 26, 3);
+  }
+  ivy(c, 6, 260, 940, 31); ivy(c, 506, 280, 940, 37);
+  chain(c, 6, 120, 250); chain(c, 534, 120, 250);
+  plaque(c, 470, 948, 'BELL TOWER', 'rgba(255,90,60,0.85)');
+});
+frame('chapel', 'Art around the Chapel: stone pillars with candles down the walls, a gargoyle inside the rail\'s curve, a stained-glass band at the top', c => {
+  zoneBand(c, 'THE CHAPEL', 'rgba(180,120,255,0.7)');
+  // stained glass shards along the top band
+  const cols = ['#5a2a8a', '#2f7a18', '#b8501a', '#8a1a2a', '#2a4a8a'];
+  for (let x = 12, i = 0; x < 330; x += 22, i++) { c.fillStyle = cols[i % cols.length]; c.globalAlpha = 0.55; c.beginPath(); c.moveTo(x, 4); c.lineTo(x + 18, 4); c.lineTo(x + 9, 16); c.closePath(); c.fill(); }
+  c.globalAlpha = 1;
+  // candles on little ledges along the left wall
+  for (const y of [120, 380, 620, 860]) { c.fillStyle = '#4a3c66'; c.fillRect(0, y, 14, 5); candleStick(c, 7, y, 14); }
+  // inside the rail's curve and the corner under it: a gargoyle on a pillar
+  pillar(c, 440, 214, 30, 40);
+  gargoyle(c, 440, 196, 0.9, -1);
+  c.save(); c.translate(440, 190); c.fillStyle = 'rgba(180,120,255,0.18)'; c.beginPath(); c.arc(0, 0, 52, PI, 2 * PI); c.fill(); c.restore();
+  skull(c, 470, 274, 1.1, 0.8); skull(c, 420, 262, 0.9, 0.7);
+  ivy(c, 506, 320, 950, 41);
+  plaque(c, 470, 948, 'CHAPEL', 'rgba(180,120,255,0.9)');
+});
+frame('crypt', 'Art around the Crypt: bone columns down the walls, skull piles beside the chutes, an iron arch across the top', c => {
+  zoneBand(c, 'THE CRYPT', 'rgba(125,255,58,0.6)');
+  // an iron arch over the top of the Crypt
+  c.strokeStyle = 'rgba(30,26,40,0.95)'; c.lineWidth = 6; c.beginPath(); c.moveTo(12, 70); c.quadraticCurveTo(255, -40, 498, 70); c.stroke();
+  c.strokeStyle = 'rgba(120,110,140,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(12, 70); c.quadraticCurveTo(255, -40, 498, 70); c.stroke();
+  for (let i = 1; i < 12; i++) { const t = i / 12, x = (1 - t) * (1 - t) * 12 + 2 * (1 - t) * t * 255 + t * t * 498, y = (1 - t) * (1 - t) * 70 + 2 * (1 - t) * t * -40 + t * t * 70; c.fillStyle = 'rgba(30,26,40,0.95)'; c.beginPath(); c.moveTo(x - 3, y); c.lineTo(x, y - 9); c.lineTo(x + 3, y); c.closePath(); c.fill(); }
+  // bones stacked down the left wall
+  for (let y = 90; y < 700; y += 46) { bone(c, 2, y, 12, y + 30, 3); skull(c, 7, y + 38, 0.55, 0.85); }
+  // the dead corners under the chutes: piles of skulls and bones
+  for (const fl of [1, -1]) {
+    c.save(); if (fl < 0) { c.translate(510, 0); c.scale(-1, 1); }
+    c.fillStyle = 'rgba(8,4,12,0.8)'; c.beginPath(); c.moveTo(10, 812); c.lineTo(96, 862); c.lineTo(100, 960); c.lineTo(10, 960); c.closePath(); c.fill();
+    const r = rand(fl > 0 ? 51 : 53);
+    for (let i = 0; i < 9; i++) { const x = 22 + r() * 64, y = 880 + r() * 70; if (y - 870 < (x - 10) * 0.55) continue; bone(c, x - 8, y + 4, x + 8, y - 2, 2.2); }
+    skull(c, 34, 900, 1.2); skull(c, 58, 916, 1.0); skull(c, 28, 930, 0.9); skull(c, 72, 936, 1.1);
+    candleStick(c, 46, 880, 16);
+    c.restore();
+  }
+  plaque(c, 470, 70, 'THE CRYPT', 'rgba(125,255,58,0.85)');
 });
 
 // ---- where the decor eyeballs and the slime streams sit --------------------------------------

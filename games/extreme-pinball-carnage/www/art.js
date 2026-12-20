@@ -40,6 +40,7 @@
   const img = {};
   const loaded = new Set();
   const files = Object.entries(ARTDEF.backgrounds).map(([k, f]) => ['bg:' + k, f])
+    .concat(Object.entries(ARTDEF.frames || {}).map(([k, f]) => ['frame:' + k, f]))
     .concat(Object.entries(ARTDEF.sprites).map(([k, d]) => [k, d.file]));
   const ready = () => loaded.size === files.length;
   function fileDone(k) { if (loaded.has(k)) return; loaded.add(k); if (ready()) prerender(); }
@@ -142,6 +143,15 @@
     const p = game.release();
     if (p > 0) { Sfx.play('launch', p); buzz(20); }
   }
+  // the TILT button sits on the apron, between and below the flippers
+  const TILT_BTN = { x: 195, y: 900, w: 120, h: 46 };
+  let tiltPressed = 0;
+  function tiltBtnRect() { return { x: ox + TILT_BTN.x * s, y: oy + TILT_BTN.y * s, w: TILT_BTN.w * s, h: TILT_BTN.h * s }; }
+  function nudgeBump() {
+    const ev = game.bump();
+    if (ev.length) { shake = Math.max(shake, 0.35); const n = ev.find(q => q.type === 'nudge'); nudgeKick = { dir: n ? n.dir : 0, t: 0 }; }
+    handle(ev);
+  }
   function pauseBtnRect() {
     const size = 40 * dpr;
     if (barH > 0) return { x: W - size - 8 * dpr, y: oy - barH * s + 8 * dpr, w: size, h: size };
@@ -168,32 +178,20 @@
       return;
     }
     if (inRect(px, py, pauseBtnRect())) { setPaused(true); return; }
+    if (game.state === 'play' && inRect(px, py, tiltBtnRect())) { tiltPressed = 0.15; nudgeBump(); return; }
     if (game.state === 'over') { if (overTime > 0.8) newGame(); return; }
     const side = e.clientX < window.innerWidth / 2 ? 'L' : 'R';
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
     if (side === 'R' && game.ballWaiting() && ![...pointers.values()].some(p => p.role === 'plunge')) {
       pointers.set(e.pointerId, { role: 'plunge', y0: e.clientY });
     } else {
-      pointers.set(e.pointerId, { role: side, low: e.clientY, lowT: e.timeStamp, armed: true });
+      pointers.set(e.pointerId, { role: side });
     }
     syncFlippers();
   }, { passive: false });
-  // A quick flick upward with a thumb that's holding a flipper bumps the table: a flick on the
-  // left half bumps the ball right, on the right half left. The flipper stays up meanwhile.
-  const FLICK_PX = 36, FLICK_MS = 160;
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) return;
-    if (p.role === 'L' || p.role === 'R') {
-      // track the lowest point of the last FLICK_MS; a rise of FLICK_PX from it is a flick
-      if (e.clientY >= p.low || e.timeStamp - p.lowT > FLICK_MS) { p.low = e.clientY; p.lowT = e.timeStamp; }
-      if (p.armed && p.low - e.clientY > FLICK_PX && e.timeStamp - p.lowT <= FLICK_MS) {
-        p.armed = false;
-        nudge(p.role === 'L' ? 1 : -1);
-      }
-      if (!p.armed && e.clientY > p.low - 8) p.armed = true;          // the thumb settled again: ready for the next flick
-      return;
-    }
     if (p.role !== 'plunge') return;
     const pl = game.world.plunger, before = pl.pull;
     game.setPull((e.clientY - p.y0) / Math.max(80, window.innerHeight * 0.2));
@@ -213,7 +211,7 @@
   const KEY_L = ['KeyZ', 'ArrowLeft', 'ShiftLeft', 'KeyA'];
   const KEY_R = ['KeyM', 'Slash', 'ArrowRight', 'ShiftRight', 'KeyL'];
   const KEY_PULL = ['Space', 'ArrowDown', 'Enter'];
-  const KEY_NUDGE = { KeyX: 1, KeyN: -1, ArrowUp: 0, KeyB: 0 };
+  const KEY_NUDGE = { KeyX: 1, KeyN: -1, ArrowUp: 'bump', KeyB: 'bump', KeyT: 'bump' };   // 'bump' = the TILT button
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyP' || e.code === 'Escape') { if (game.state !== 'shop') setPaused(!paused); e.preventDefault(); return; }
     if (e.repeat) { if ([...KEY_L, ...KEY_R, ...KEY_PULL, ...Object.keys(KEY_NUDGE)].includes(e.code)) e.preventDefault(); return; }
@@ -229,7 +227,7 @@
     if (KEY_L.includes(e.code)) { keys.L = true; syncFlippers(); e.preventDefault(); }
     else if (KEY_R.includes(e.code)) { keys.R = true; syncFlippers(); e.preventDefault(); }
     else if (KEY_PULL.includes(e.code)) { if (game.ballWaiting()) { keys.pull = true; keyPullAmt = 0; } e.preventDefault(); }
-    else if (e.code in KEY_NUDGE) { nudge(KEY_NUDGE[e.code]); e.preventDefault(); }
+    else if (e.code in KEY_NUDGE) { if (KEY_NUDGE[e.code] === 'bump') { tiltPressed = 0.15; nudgeBump(); } else nudge(KEY_NUDGE[e.code]); e.preventDefault(); }
   });
   window.addEventListener('keyup', (e) => {
     if (KEY_L.includes(e.code)) { keys.L = false; syncFlippers(); }
@@ -270,11 +268,13 @@
         case 'eyesClosed': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('THE BELL ROPE IS LIT', 'SHOOT THE HOLE UNDER THE TOWER', 2.2); break;
         case 'ropeIn': Sfx.play('bell'); buzz([30, 40, 30]); showBanner('RING THE BELL!', 'UP TO THE BELL TOWER', 1.4, C.lantern); { const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); } break;
         case 'reset': Sfx.play('reset'); break;
+        case 'cannonIn': Sfx.play('saucerIn'); buzz([20, 30, 60]); showBanner('BONE CANNON', 'FIRE!', 0.9, C.lantern); { const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); } break;
+        case 'orbit': Sfx.play('spinner'); buzz([10, 20, 10]); showBanner('ORBIT!', '+' + e.points.toLocaleString('en-US'), 0.9); break;
         case 'lane': { Sfx.play('lane'); buzz(6); const p = partOf(z, e.id); popup(p.x, p.y + 24, '+' + e.points, C.bone); break; }
         case 'lanesComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('R.I.P.', 'ALL POINTS x' + e.multiplier + ' THIS BALL', 1.6); break;
         case 'kickbackFired': Sfx.play('saucerOut'); buzz(40); showBanner('KICKBACK!', '', 0.9, C.lantern); break;
         case 'saucerIn': { Sfx.play('saucerIn'); buzz(60); const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); break; }
-        case 'saucerOut': Sfx.play(e.id === 'bellRope' ? 'launch' : 'saucerOut', 0.8); buzz(20); break;
+        case 'saucerOut': Sfx.play(e.id === 'bellRope' || e.id === 'boneCannon' ? 'launch' : 'saucerOut', 0.8); buzz(e.id === 'boneCannon' ? 60 : 20); if (e.id === 'boneCannon') shake = Math.max(shake, 0.5); break;
         case 'missionStart': Sfx.play('missionStart'); buzz([20, 40, 20]); showBanner(e.name, e.goal.toUpperCase() + ' IN ' + e.time + ' S', 2.2, C.lantern); break;
         case 'missionComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('MISSION COMPLETE', e.name + '  +' + e.points.toLocaleString('en-US'), 2.0); break;
         case 'missionFailed': Sfx.play('fail'); showBanner('MISSION FAILED', e.name, 1.4, C.blood); break;
@@ -318,6 +318,9 @@
         ctx.restore();
       }
     }
+    // the zone's frame: the artwork around its edges (one PNG per zone, see ART-LIST.md)
+    const fr = img['frame:' + def.id];
+    if (fr && !fr.failed && fr.width) ctx.drawImage(fr, 0, 0, FW, FH);
     for (const [name, x, y] of (ARTDEF.decor[def.id] || [])) spr(name, loopFrame(name, t, x * 0.13), x, y);
     if (def.id === 'crypt') {
       const dur = 1.6;
@@ -330,7 +333,8 @@
       if (p.type === 'lane') spr('lane_skull', game.lit[p.id] ? 1 : 0, p.x, p.y);
       if (p.type === 'saucer') {
         const sc = w.saucers.find(q => q.id === zi + '/' + p.id);
-        if (p.lift) spr('bell_rope', sc && !sc.off ? 1 : 0, p.x, p.y, { scale: sc && !sc.off ? 1 + 0.08 * Math.sin(t * 8) : 1 });
+        if (p.cannon) spr('bone_cannon', sc && sc.ball ? 1 : 0, p.x, p.y);
+        else if (p.lift) spr('bell_rope', sc && !sc.off ? 1 : 0, p.x, p.y, { scale: sc && !sc.off ? 1 + 0.08 * Math.sin(t * 8) : 1 });
         else spr('crypt_hole', (sc && sc.ball) || game.mission ? 1 : 0, p.x, p.y);
       }
       if (p.type === 'kickback' && game.mods.kickback) spr('kickback', game.kickbackReady ? 1 : 0, p.x, p.y);
@@ -463,6 +467,13 @@
       ctx.shadowBlur = 0;
       missionLine(60, 878, FW - 120);
     }
+    // the TILT button
+    if (game.state === 'play' || game.state === 'ready') {
+      ctx.setTransform(s, 0, 0, s, ox, oy);
+      const danger = game.tilted || game.tiltDanger() >= game.cfg.tiltWarnAt;
+      const f = game.tilted ? 3 : tiltPressed > 0 ? 1 : danger ? 2 : 0;
+      spr('tilt_button', f, TILT_BTN.x + TILT_BTN.w / 2, TILT_BTN.y + TILT_BTN.h / 2);
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const r = pauseBtnRect();
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, 0, Math.PI * 2); ctx.fill();
@@ -489,14 +500,14 @@
       spr('logo', 0, 255, 320, { scale: 0.62 });
       ctx.font = font(16);
       const lines = [['FLIPPERS', 'hold the left or right half of the screen'], ['LAUNCH', 'pull down on the right half, let go'],
-        ['NUDGE', 'flick a thumb up fast: bumps the ball'], ['CHUTES', 'nudge a ball in a side chute back in'],
+        ['TILT', 'the button at the bottom bumps the table'], ['CHUTES', 'bump a ball in a side chute back in'],
         ['CLIMB', 'shoot up the sides to the zone above'], ['SOULS', 'kill monsters, spend souls between balls']];
       lines.forEach(([a, b], i) => {
         ctx.textAlign = 'right'; ctx.fillStyle = C.lantern; ctx.fillText(a, 140, 380 + i * 30);
         ctx.textAlign = 'left'; ctx.fillStyle = C.bone; ctx.fillText(b, 150, 380 + i * 30);
       });
       ctx.textAlign = 'center'; ctx.font = font(12, 500); ctx.fillStyle = C.dim;
-      ctx.fillText('Keys: Z and M flip, hold SPACE to launch, X and N nudge, P pauses', 255, 570);
+      ctx.fillText('Keys: Z and M flip, hold SPACE to launch, T bumps (X / N to one side), P pauses', 255, 570);
     }
     const onPlungerZone = Math.abs(camY - zoneTop(game.zoneAt(table.serve[1]))) < 2;
     if (game.ballWaiting() && game.state !== 'over' && onPlungerZone) {
@@ -638,6 +649,7 @@
       }
       handle(game.update(dt));
     }
+    tiltPressed = Math.max(0, tiltPressed - dt);
     draw(clock, dt);
     requestAnimationFrame(frame);
   }
@@ -653,6 +665,8 @@
     hold(side, on) { keys[side] = on; syncFlippers(); },
     pull(p) { game.setPull(p); },
     nudge(dir) { nudge(dir); },
+    bump() { nudgeBump(); },
+    tiltButton: () => tiltBtnRect(),
     release() { launch(); },
     pause(v) { setPaused(v); },
     buy(i) { buyUpgrade(i); },

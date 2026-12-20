@@ -80,7 +80,7 @@ const CFG = {
 
   // ---- scoring and souls ----------------------------------------------------------------
   points: { bumper: 100, sling: 10, post: 5, drop: 500, bankCleared: 5000, eye: 750, eyesClosed: 5000,
-            lane: 50, lanesComplete: 2000, saucerIn: 750, zoneUp: 2500, rope: 2500, rankUp: 10000 },
+            lane: 50, lanesComplete: 2000, saucerIn: 750, zoneUp: 2500, rope: 2500, cannon: 1000, orbit: 1500, rankUp: 10000 },
   souls: { drop: 1, eye: 1, bankCleared: 3, eyesClosed: 3, mission: 5, rankUp: 3, saucerIn: 1 },
   maxMultiplier: 5,        // lighting the Bell Tower's R.I.P. lanes multiplies all points this ball, up to this
   zoneUpGap: 4,            // s before climbing into the same zone scores again
@@ -182,7 +182,7 @@ function buildWorld(table, cfg) {
         w.addSensor({ kind: 'spinner', id: gid(p.id), zone: zi, ax, ay: ay + y0, bx, by: by + y0 });
       } else if (p.type === 'saucer') {
         w.addSaucer({ id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r, hold: p.hold, kick: { x: p.kick[0], y: p.kick[1] },
-                      kickSpeed: p.kickSpeed, lift: !!p.lift, off: !!p.lift });
+                      kickSpeed: p.kickSpeed, lift: !!p.lift, off: !!p.lift, upOnly: !!p.upOnly, cannon: !!p.cannon });
       } else if (p.type === 'dropBank') {
         p.targets.forEach(([[ax, ay], [bx, by]], i) => {
           w.addSeg({ ax, ay: ay + y0, bx, by: by + y0, r: p.r, id: gid(p.id + ':' + i), zone: zi, bank: p.id, kind: 'drop',
@@ -347,6 +347,8 @@ class Game {
     }
     return out;
   }
+  // the on-screen TILT button: bump the table so the ball goes toward the middle of the table
+  bump() { const b = this.ball; return this.nudge(!b ? 0 : b.x < this.table.size[0] / 2 - 15 ? 1 : b.x > this.table.size[0] / 2 + 15 ? -1 : 0); }
   tiltDanger() { return this.nudges.filter(t => this.clock - t < this.cfg.tiltWindow).length; }
 
   // ---- scoring helpers ----------------------------------------------------------------
@@ -539,6 +541,17 @@ class Game {
       }
       case 'lane': {
         e.points = this.add(P.lane);
+        // a full orbit: in one side of the Tower's orbit and out the other inside 1.5 s
+        const ids0 = this.laneIds(), first = ids0[0], last = ids0[ids0.length - 1];
+        this.laneAt = this.laneAt || {};
+        this.laneAt[e.id] = this.clock;
+        if ((e.id === first || e.id === last) && ids0.length > 1) {
+          const other = e.id === first ? last : first;
+          if (this.clock - (this.laneAt[other] || -9) < 1.5) {
+            this.laneAt[other] = -9;
+            out.push({ type: 'orbit', zone: z.i, points: this.add(P.orbit) });
+          }
+        }
         this.lit[e.id] = true;
         const ids = this.laneIds();
         if (ids.length && ids.every(id => this.lit[id])) {
@@ -559,6 +572,12 @@ class Game {
         return;
       case 'saucerIn': {
         const sc = this.world.saucers.find(q => q.id === e.gid);
+        if (sc && sc.cannon) {
+          // the Bone Cannon: a scoop that fires the ball straight up the table into the Chapel
+          e.type = 'cannonIn';
+          e.points = this.add(P.cannon);
+          break;
+        }
         if (sc && sc.lift) {
           // the bell rope: rings, then throws the ball straight up into the Bell Tower
           e.type = 'ropeIn';

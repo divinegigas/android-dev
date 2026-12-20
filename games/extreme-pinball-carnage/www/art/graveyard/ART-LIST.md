@@ -19,6 +19,8 @@ Light comes from the top left, and parts are seen from a little above, like a re
 | bell.png | 480 x 132 | 4 | Bell Tower pop bumper: a cracked iron bell. Frame 1: still, 2-3: swinging, 4: flash |
 | zombie-target.png | 176 x 88 | 2 | Crypt drop target: a zombie facing left, toward the playfield. Frame 1: standing, 2: knocked into the mud |
 | eye-target.png | 352 x 88 | 4 | Chapel standup target: a big open eye. Frames 1-3: open, looking ahead, left and right; 4: closed (hit) |
+| bone-cannon.png | 224 x 112 | 2 | The Crypt's Bone Cannon: a scoop that fires the ball up into the Chapel. Frame 1: waiting, 2: loaded (holding the ball) |
+| tilt-button.png | 960 x 92 | 4 | The TILT button on the apron. Frame 1: ready, 2: pressed, 3: danger (one more and you tilt), 4: tilted |
 | crypt-hole.png | 192 x 96 | 2 | The Crypt's mission hole. Frame 1: dark, 2: lit (holding the ball) |
 | bell-rope.png | 192 x 96 | 2 | The Chapel's bell rope hole. Frame 1: dark, 2: lit (it throws the ball up into the Bell Tower) |
 | lane-skull.png | 120 x 60 | 2 | Bell Tower rollover lane light. Frame 1: off, 2: lit |
@@ -43,6 +45,9 @@ Light comes from the top left, and parts are seen from a little above, like a re
 | banner.png | 800 x 180 | 1 | Banner behind big messages (BALL LOST, MISSION COMPLETE...) |
 | topbar.png | 1080 x 300 | 1 | Top bar above the table on tall phones (stretched to the screen width) |
 | upgrade-icons.png | 768 x 128 | 6 | Upgrade icons, in order: Bone Flippers, Grave Ward, Kickback, Soul Surge, Heavy Hex, Bloody Bumpers |
+| frame-tower.png | 1080 x 1920 | 1 | Art around the Bell Tower: gargoyles and bells in the top corners, chains and ivy down the walls (transparent except the art; drawn over that zone's floor, under everything that moves) |
+| frame-chapel.png | 1080 x 1920 | 1 | Art around the Chapel: stone pillars with candles down the walls, a gargoyle inside the rail's curve, a stained-glass band at the top (transparent except the art; drawn over that zone's floor, under everything that moves) |
+| frame-crypt.png | 1080 x 1920 | 1 | Art around the Crypt: bone columns down the walls, skull piles beside the chutes, an iron arch across the top (transparent except the art; drawn over that zone's floor, under everything that moves) |
 
 How big each sprite is drawn, its anchor point and its animation speed are in `sprites.js` in this folder,
 along with where the wall eyeballs and the slime streams sit.

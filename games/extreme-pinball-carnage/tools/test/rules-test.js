@@ -56,7 +56,7 @@ console.log('Flippers');
   while (Math.abs(f.angle - f.up) > 1e-6 && t < 0.5) { g.world.run(1 / 480); t += 1 / 480; }
   check('a flipper turns 52 degrees in about 60 ms', t > 0.045 && t < 0.075, (t * 1000).toFixed(0) + ' ms');
   const left = g.world.flippers.filter(q => q.side === 'L');
-  check('the left half raises every left flipper on the table (5: two in the Crypt, two in the Chapel, one in the Tower)', left.length === 5 && left.every(q => q.held));
+  check('the left half raises every left flipper on the table (4: two in the Crypt, one in the Chapel, one in the Tower)', left.length === 4 && left.every(q => q.held));
 }
 {
   // a ball down the left inlane can be flipped to the top of the Crypt
@@ -81,7 +81,7 @@ console.log('Flippers');
   let caught = 0;
   for (let i = 0; i < 8; i++) {
     const g = fresh(); at(g, CRYPT, 30, 300 + i * 10, 0, 100 + i * 50);
-    let out = false; run(g, 1.5, (gg) => { if (local(gg) > 560 && gg.ball.x < 55) { out = true; return false; } });
+    let out = false; run(g, 1.5, (gg) => { if (gg.ball.y - gg.zones[CRYPT].y0 > 560 && gg.ball.x < 55) { out = true; return false; } });
     if (!out) caught++;
   }
   check('the Crypt\'s upper-left flipper stops balls falling straight down the left wall', caught === 8, caught + ' of 8');
@@ -255,6 +255,57 @@ console.log('One connected table');
   check('getting the ball up to the Bell Tower completes STORM THE TOWER', out.some(e => e.type === 'missionComplete'));
 }
 
+{
+  // the Bell Tower's orbit: up one side, round the top, out the other side and back into play
+  let loops = 0, back = 0;
+  for (const side of ['L', 'R']) for (const vy of [-1400, -1600, -1900]) {
+    const g = fresh(); at(g, TOWER, side === 'L' ? 32 : 478, 520, 0, vy);
+    let orbit = false;
+    run(g, 2.5, (gg, t, ev) => { if (ev.some(e => e.type === 'orbit')) orbit = true; });
+    if (orbit) loops++;
+    if (orbit && g.zone === TOWER || (orbit && g.ball.x > 60 && g.ball.x < 450)) back++;
+  }
+  check('a hard shot up either side of the Bell Tower goes all the way round its orbit', loops === 6, loops + ' of 6');
+  check('...and the orbit lets the ball back out into play instead of trapping it', back === 6, back + ' of 6');
+  const g = fresh(); at(g, TOWER, 32, 520, 0, -1600);
+  run(g, 2.5);
+  check('one orbit lights R, I and P: the multiplier goes up', g.multiplier === 2);
+}
+{
+  // the Bone Cannon: a scoop in the Crypt's left lane that fires the ball up the lane into the Chapel
+  let ok = 0;
+  for (const vy of [-500, -700, -900]) {
+    const g = fresh(); at(g, CRYPT, 33, 440, 0, vy);
+    let fired = false, inChapel = false;
+    run(g, 2.5, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) fired = true; if (gg.zone === CHAPEL && gg.ball.x > 150) inChapel = true; });
+    if (fired && inChapel) ok++;
+  }
+  check('a ball rolling up the Crypt\'s left lane into the Bone Cannon is fired up and curled into the Chapel', ok === 3, ok + ' of 3');
+  const g3 = fresh(); at(g3, CRYPT, 33, 200, 0, 300);
+  let caught = false; run(g3, 1, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) caught = true; if (local(gg) > 420) return false; });
+  check('a ball falling down the lane over the Bone Cannon rolls on past it', !caught);
+}
+{
+  const g = fresh(); const n = g.zones.map(z => g.world.circles.filter(c => c.kind === 'bumper' && c.zone === z.i).length);
+  check('more bumpers: 5 in the Crypt, 5 in the Chapel, 4 in the Bell Tower', n.join(',') === '5,5,4', n.join(', '));
+}
+{
+  // the TILT button bumps the ball toward the middle of the table
+  const g = fresh(); at(g, CRYPT, 32, 600, 0, 300);
+  const e1 = g.bump();
+  const g2 = fresh(); at(g2, CRYPT, 478, 600, 0, 300);
+  const e2 = g2.bump();
+  check('the TILT button bumps a ball on the left to the right, and on the right to the left', e1[0] && e1[0].dir === 1 && e2[0] && e2[0].dir === -1);
+  let saved = 0;
+  for (const side of ['L', 'R']) {
+    const g3 = fresh(); g3.ballSaveUntil = 0; at(g3, CRYPT, side === 'L' ? 32 : 478, 515, 0, 150);
+    let pressed = false;
+    run(g3, 4, (gg, t) => { gg.setFlipper(side, true); if (!pressed && t >= 0.3) { gg.bump(); pressed = true; } if (gg.state !== 'play') return false; });
+    if (g3.state === 'play' && g3.ball.alive) saved++;
+  }
+  check('pressing TILT at the right moment saves a ball from either chute', saved === 2, saved + ' of 2');
+}
+
 console.log('Enemies, boss, missions, ranks, souls');
 {
   const g = fresh(false); const bat = g.zones[CRYPT].enemies.find(e => e.kind === 'bat');
@@ -358,7 +409,7 @@ for (let zi = 0; zi < 3; zi++) {
 }
 {
   let through = 0, shots = 0;
-  for (const [zi, id] of [[CRYPT, 'flipL'], [CRYPT, 'flipR'], [CRYPT, 'flipUL'], [CHAPEL, 'flipUL'], [TOWER, 'flipR']]) for (let i = 0; i < 30; i++) {
+  for (const [zi, id] of [[CRYPT, 'flipL'], [CRYPT, 'flipR'], [CRYPT, 'flipUL'], [CHAPEL, 'flipL'], [TOWER, 'flipR']]) for (let i = 0; i < 30; i++) {
     const g = fresh(); const f = flip(g, zi, id);
     const tt0 = 0.15 + 0.8 * (i / 30);
     g.ball.x = f.px + (f.tipX - f.px) * tt0; g.ball.y = f.py - 150; g.ball.vx = 0; g.ball.vy = CFG.maxSpeed; g.zone = zi;

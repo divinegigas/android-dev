@@ -101,6 +101,22 @@ ART.graveyard =
         44
       ]
     },
+    "bone_cannon": {
+      "file": "bone-cannon.png",
+      "frames": 2,
+      "size": [
+        56,
+        56
+      ]
+    },
+    "tilt_button": {
+      "file": "tilt-button.png",
+      "frames": 4,
+      "size": [
+        120,
+        46
+      ]
+    },
     "crypt_hole": {
       "file": "crypt-hole.png",
       "frames": 2,
@@ -372,6 +388,11 @@ ART.graveyard =
         840
       ]
     ]
+  },
+  "frames": {
+    "tower": "frame-tower.png",
+    "chapel": "frame-chapel.png",
+    "crypt": "frame-crypt.png"
   },
   "slime": {
     "crypt": [
