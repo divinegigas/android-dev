@@ -8,6 +8,7 @@ How this repo works (for people and for Claude): see [CLAUDE.md](CLAUDE.md).
 | Game | What it is | Folder |
 |---|---|---|
 | **Hellfire Klondike** | Klondike solitaire with a gothic rock style, style ranks and an over-the-top victory | [games/hellfire-klondike](games/hellfire-klondike) |
+| **Extreme Pinball Carnage** | Portrait pinball with four campy horror and action tables (stage 1: the Graveyard physics sandbox, web only so far) | [games/extreme-pinball-carnage](games/extreme-pinball-carnage) |
 
 ## Install a game on your Android phone
 
