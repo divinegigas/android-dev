@@ -1,7 +1,8 @@
 // Plays Extreme Pinball Carnage in headless Chromium and saves screenshots to <folder>.
 //   node tools/test/flow-smoke.js /tmp/pinball-shots
 // Covers: how-to-play card, plunger pull by touch drag, launch, both flippers held with two
-// fingers at once (multi-touch), bumpers, drain, game over, pause menu, and a 16:9 phone.
+// fingers at once (multi-touch), play in the Crypt, drains (skipping the upgrade shop), game over,
+// pause menu, and a 16:9 phone. (Not run in this cloud computer, which has no Chromium; see render-smoke.js.)
 'use strict';
 const path = require('path');
 const fs = require('fs');
@@ -73,7 +74,9 @@ const check = (name, ok, info = '') => { console.log((ok ? '  ok   ' : '  FAIL '
     // drain the rest: force game over
     await page.evaluate(() => {
       const g = PINBALL.game; PINBALL.hold('L', false); PINBALL.hold('R', false);
-      for (let i = 0; i < 2000 && g.state !== 'over'; i++) {
+      for (let i = 0; i < 6000 && g.state !== 'over'; i++) {
+        if (g.state === 'shop') { PINBALL.skipShop(); continue; }
+        g.ballSaveUntil = 0;
         if (g.ballWaiting()) { PINBALL.pull(0.9); PINBALL.step(1 / 60, 5); PINBALL.release(); }
         if (g.ball && g.ball.alive && g.state === 'play' && g.ball.y < 850) { g.ball.x = 255; g.ball.y = 900; g.ball.vy = 500; }
         PINBALL.step(1 / 60, 1);

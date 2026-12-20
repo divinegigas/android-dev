@@ -68,6 +68,17 @@ const Sfx = (() => {
     saucerIn:   { gap: 0.3,  play: () => { tone('sawtooth', 200, 60, 0.35, 0.22); noise(0.2, 0.2, 400, 1); } },
     saucerOut:  { gap: 0.3,  play: () => { noise(0.08, 0.4, 1500, 1); tone('square', 90, 220, 0.12, 0.2); } },
     reset:      { gap: 0.3,  play: () => { [300, 400, 500].forEach((f, i) => tone('square', f, f, 0.05, 0.08, i * 0.05)); } },
+    bell:       { gap: 0.05, play: () => { tone('sine', 660, 640, 0.5, 0.18); tone('sine', 1320, 1300, 0.3, 0.06); tone('square', 90, 60, 0.12, 0.15); } },
+    missionStart: { gap: 0.5, play: () => { [262, 330, 392].forEach((f, i) => tone('sawtooth', f, f, 0.12, 0.12, i * 0.1)); } },
+    fail:       { gap: 0.5,  play: () => { tone('sawtooth', 220, 110, 0.5, 0.18); } },
+    rankUp:     { gap: 0.5,  play: () => { [392, 494, 587, 784, 988].forEach((f, i) => tone('square', f, f, 0.16, 0.13, i * 0.09)); } },
+    zoneUp:     { gap: 0.5,  play: () => { tone('sawtooth', 120, 900, 0.6, 0.18); noise(0.5, 0.2, 2000, 0.5); } },
+    zoneDown:   { gap: 0.5,  play: () => { tone('sawtooth', 700, 90, 0.6, 0.18); } },
+    enemyHit:   { gap: 0.05, play: () => { noise(0.06, 0.4, 700, 1.5); tone('square', 300, 150, 0.08, 0.14); } },
+    bossHit:    { gap: 0.08, play: () => { noise(0.12, 0.5, 400, 1); tone('sawtooth', 110, 55, 0.3, 0.25); tone('sine', 660, 640, 0.4, 0.1); } },
+    kill:       { gap: 0.05, play: () => { noise(0.2, 0.4, 1200, 0.8); tone('square', 600, 1200, 0.15, 0.12); } },
+    bossDown:   { gap: 1,    play: () => { [330, 262, 220, 165].forEach((f, i) => tone('sawtooth', f, f * 0.98, 0.4, 0.2, i * 0.15)); [523, 659, 784, 1047, 1319].forEach((f, i) => tone('square', f, f, 0.2, 0.13, 0.8 + i * 0.1)); } },
+    shop:       { gap: 1,    play: () => { [392, 330, 392, 494].forEach((f, i) => tone('triangle', f, f, 0.15, 0.12, i * 0.12)); } },
     bigWin:     { gap: 0.5,  play: () => { [392, 523, 659, 784].forEach((f, i) => tone('square', f, f, 0.14, 0.13, i * 0.09)); tone('sawtooth', 98, 98, 0.5, 0.12, 0.3); } },
   };
 

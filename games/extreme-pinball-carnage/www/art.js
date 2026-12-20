@@ -1,24 +1,21 @@
 /* Extreme Pinball Carnage: everything you see and touch.
- * Draws the table from its five sprite sheets (art/<table>/*.png, laid out in art/sheets.js),
- * reads touch and keyboard input, buzzes, runs the main loop, and exposes the test hook
- * window.PINBALL. Swap a sheet for new art and the game picks it up with no code change.
+ * Draws the three Graveyard zones from their art files (art/graveyard/*.png, listed in
+ * art/graveyard/sprites.js), scrolls the view between zones, reads touch and keyboard input,
+ * buzzes, runs the main loop, and exposes the test hook window.PINBALL.
+ * Swap any PNG for new art of the same size and the game picks it up with no code change.
  */
 'use strict';
 
 (() => {
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
-  const table = TABLES.graveyard;
+  const TABLE_ID = 'graveyard';
+  const table = TABLES[TABLE_ID];
+  const ARTDEF = ART[TABLE_ID];
   const game = new Game(table);
   const FW = table.size[0], FH = table.size[1];
-  const TABLE_ID = 'graveyard';
 
-  // ---- palette (from the design doc) ----------------------------------------------------
-  const C = {
-    night: '#170c30', night2: '#2a1650', moon: '#e9f0ff', moonGlow: 'rgba(150,180,255,',
-    ooze: '#7dff3a', oozeDim: '#2f7a18', bone: '#efe6d0', boneDark: '#9c927c', lantern: '#ff8a1e',
-    stone: '#0d0716', stone2: '#241935', iron: '#2c2c36',
-  };
+  const C = { ooze: '#7dff3a', bone: '#efe6d0', lantern: '#ff8a1e', soul: '#b8ecff', blood: '#ff3a2a', dim: '#b9a9d9' };
 
   // ---- settings --------------------------------------------------------------------------
   const SKEY = 'pinballcarnage.settings.v1';
@@ -27,56 +24,55 @@
   Sfx.on = settings.sound;
 
   // ---- haptics -----------------------------------------------------------------------
-  // Stage 1 uses the browser's on/off vibration. Stage 2 (the first APK) moves this to
-  // Android's native vibration with real strength control, per the design doc's table.
+  // The browser's on/off vibration for now; the first APK (stage 2) moves this to Android's
+  // native vibration with real strength control, per the design doc.
   let lastBuzz = 0;
   function buzz(pattern) {
     if (!settings.buzz || !navigator.vibrate) return;
     const now = performance.now();
-    if (now - lastBuzz < 15) return;           // at most one buzz every 15 ms
+    if (now - lastBuzz < 15) return;
     lastBuzz = now;
     try { navigator.vibrate(pattern); } catch (e) { /* not allowed yet */ }
   }
 
-
-  // ---- sprite sheets -----------------------------------------------------------------
+  // ---- art files ------------------------------------------------------------------------
   const img = {};
   const loaded = new Set();
-  const SHEET_NAMES = ['background', 'overlay', 'parts', 'toy', 'ui'];
-  const ready = () => loaded.size === SHEET_NAMES.length;
-  function sheetDone(n) { if (loaded.has(n)) return; loaded.add(n); if (ready()) prerender(); }
-  function loadSheets() {
-    for (const n of SHEET_NAMES) {
+  const files = Object.entries(ARTDEF.backgrounds).map(([k, f]) => ['bg:' + k, f])
+    .concat(Object.entries(ARTDEF.sprites).map(([k, d]) => [k, d.file]));
+  const ready = () => loaded.size === files.length;
+  function fileDone(k) { if (loaded.has(k)) return; loaded.add(k); if (ready()) prerender(); }
+  function loadArt() {
+    for (const [k, f] of files) {
       const im = new Image();
-      img[n] = im;
-      im.onload = () => sheetDone(n);
-      im.onerror = () => { im.failed = true; sheetDone(n); };   // a missing sheet just isn't drawn
-      im.src = `art/${TABLE_ID}/${n}.png`;
+      img[k] = im;
+      im.onload = () => fileDone(k);
+      im.onerror = () => { im.failed = true; fileDone(k); };   // a missing picture just isn't drawn
+      im.src = `art/${TABLE_ID}/${f}`;
     }
   }
-  const CELL = {};
-  SHEETS.parts.rows.forEach((row, ry) => row.forEach((n, cx) => { CELL[n] = [cx * SHEETS.parts.cell, ry * SHEETS.parts.cell]; }));
-  const D = SHEETS.draw;
-
-  // a cell of parts.png, drawn w x h units at (x, y), turned by rot, anchored at (ax, ay) of the cell
-  function sprite(name, x, y, w, h, rot = 0, ax = 0.5, ay = 0.5, alpha = 1) {
-    const c = CELL[name];
-    if (!c || img.parts.failed) return;
-    const n = SHEETS.parts.cell;
-    ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot); if (alpha !== 1) ctx.globalAlpha = alpha;
-    ctx.drawImage(img.parts, c[0], c[1], n, n, -w * ax, -h * ay, w, h);
+  // Draw frame `frame` of sprite `name` at (x, y). o: { w, h, rot, flip, alpha, scale }
+  function spr(name, frame, x, y, o = {}) {
+    const d = ARTDEF.sprites[name], im = img[name];
+    if (!d || !im || im.failed || !im.width) return;
+    const fw = im.width / d.frames, fh = im.height;
+    const f = ((frame | 0) % d.frames + d.frames) % d.frames;
+    const k = o.scale || 1;
+    const w = (o.w || d.size[0]) * k, h = (o.h || d.size[1]) * k;
+    const [ax, ay] = d.anchor || [0.5, 0.5];
+    ctx.save(); ctx.translate(x, y);
+    if (o.rot) ctx.rotate(o.rot);
+    if (o.flip) ctx.scale(-1, 1);
+    if (o.alpha !== undefined) ctx.globalAlpha *= o.alpha;
+    ctx.drawImage(im, f * fw, 0, fw, fh, -w * ax, -h * ay, w, h);
     ctx.restore();
   }
-  function ui(name, x, y, w, h, alpha = 1) {
-    const r = SHEETS.ui[name];
-    if (!r || img.ui.failed) return;
-    if (alpha !== 1) ctx.globalAlpha = alpha;
-    ctx.drawImage(img.ui, r[0], r[1], r[2], r[3], x, y, w, h);
-    ctx.globalAlpha = 1;
-  }
+  // a looping sprite's frame from the clock
+  const loopFrame = (name, t, offset = 0) => Math.floor(t * (ARTDEF.sprites[name].fps || 6) + offset);
 
   // ---- screen layout ----------------------------------------------------------------
-  let W = 0, H = 0, dpr = 1, s = 1, ox = 0, oy = 0, barH = 0, bgCv = null, ovCv = null;
+  let W = 0, H = 0, dpr = 1, s = 1, ox = 0, oy = 0, barH = 0;
+  const bgCv = {};
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     const cw = window.innerWidth, ch = window.innerHeight;
@@ -84,122 +80,50 @@
     W = canvas.width = Math.round(cw * dpr);
     H = canvas.height = Math.round(ch * dpr);
     s = Math.min(W / FW, H / FH);
-    const spare = H / s - FH;                    // units of height left over (taller phones)
+    const spare = H / s - FH;
     barH = spare >= 60 ? Math.min(spare, 150) : 0;
     ox = (W - FW * s) / 2;
     oy = (H - (FH + barH) * s) / 2 + barH * s;
     prerender();
   }
-  // the background and overlay are scaled once to the screen, so each frame is a plain copy
+  // backgrounds are scaled once to the screen, so each frame is a plain copy
   function prerender() {
     if (!ready() || !W) return;
-    const make = (im) => {
-      if (im.failed) return null;
+    for (const z of table.zones) {
+      const im = img['bg:' + z.id];
+      if (!im || im.failed) continue;
       const cv = document.createElement('canvas');
       cv.width = Math.ceil(FW * s); cv.height = Math.ceil(FH * s);
       const c = cv.getContext('2d');
       c.imageSmoothingQuality = 'high';
       c.drawImage(im, 0, 0, cv.width, cv.height);
-      return cv;
-    };
-    bgCv = make(img.background); ovCv = make(img.overlay);
-  }
-  function part(id) { return table.parts.find(p => p.id === id); }
-
-  // ---- moving and lighting parts -------------------------------------------------------
-  const now = () => game.world.time;
-  function lit(id, dur) { const t = game.hits[id]; return t === undefined ? 0 : Math.max(0, 1 - (now() - t) / dur); }
-  const slings = table.parts.filter(p => p.type === 'sling').map(p => {
-    const xs = p.points.map(q => q[0]), ys = p.points.map(q => q[1]);
-    return { id: p.id, side: p.points[0][0] < FW / 2 ? 'L' : 'R', x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-  });
-
-  function drawFlipper(f) {
-    const d = D.flipper, k = f.len / d.len;
-    if (f.side === 'L') sprite(f.held ? 'flipper_L_up' : 'flipper_L_rest', f.px, f.py, d.w * k, d.h * k, f.angle, d.ax, d.ay);
-    else sprite(f.held ? 'flipper_R_up' : 'flipper_R_rest', f.px, f.py, d.w * k, d.h * k, f.angle - Math.PI, 1 - d.ax, d.ay);
-  }
-  function drawBumper(p) {
-    const k = lit(p.id, 0.2);
-    const name = k > 0.66 ? 'bumper_hit_1' : k > 0.33 ? 'bumper_hit_2' : k > 0 ? 'bumper_hit_3' : 'bumper_idle';
-    sprite(name, p.x, p.y, D.bumper.w * (1 - 0.05 * k), D.bumper.h * (1 - 0.05 * k));
-  }
-  const spinAngle = {};
-  function drawSpinner(p, dt) {
-    const left = game.spin[p.id] || 0;
-    if (left > 0) {
-      const step = Math.min(left, dt * 18);            // spins shown per second
-      game.spin[p.id] = left - step;
-      spinAngle[p.id] = (spinAngle[p.id] || 0) + step * 4;
+      bgCv[z.id] = cv;
     }
-    const [[ax, ay], [bx, by]] = p.points;
-    sprite('spinner_' + (Math.floor(spinAngle[p.id] || 0) % 4), (ax + bx) / 2, (ay + by) / 2, D.spinner.w, D.spinner.h);
-  }
-  let lanesFlash = -9;
-  function drawLanes() {
-    const flash = now() - lanesFlash < 1.2;
-    for (const p of table.parts) {
-      if (p.type !== 'lane') continue;
-      const on = flash ? Math.floor((now() - lanesFlash) * 8) % 2 === 0 : !!game.lit[p.id];
-      sprite(on ? 'lane_on' : 'lane_off', p.x, p.y, D.lane.w, D.lane.h);
-    }
-  }
-  function drawDrops() {
-    for (const sg of game.world.segs) {
-      if (sg.kind !== 'drop') continue;
-      const i = +sg.id.split(':')[1] + 1;
-      const dx = (D.drop.dx || 0) * sg.face.x, dy = (D.drop.dx || 0) * sg.face.y;
-      sprite(`drop_${i}_${sg.down ? 'down' : 'up'}`, (sg.ax + sg.bx) / 2 + dx, (sg.ay + sg.by) / 2 + dy, D.drop.w, D.drop.h);
-    }
-  }
-  function drawSaucers() {
-    for (const z of game.world.saucers) sprite(z.ball || lit(z.id, 0.6) > 0 ? 'saucer_lit' : 'saucer', z.x, z.y, D.saucer.w, D.saucer.h);
-  }
-  function drawToy() {
-    if (img.toy.failed) return;
-    const t = now() - game.toyTime, dur = 1.6;
-    const f = t >= 0 && t < dur ? 1 + Math.min(6, Math.floor(t / dur * 7)) : 0;
-    const n = SHEETS.toy.cell, sx = (f % SHEETS.toy.cols) * n, sy = Math.floor(f / SHEETS.toy.cols) * n;
-    const size = 100;
-    ctx.drawImage(img.toy, sx, sy, n, n, 255 - size / 2, 168 - size / 2, size, size);
-  }
-  function drawPlunger() {
-    const pl = game.world.plunger; if (!pl) return;
-    const top = pl.y + pl.pull * pl.maxPull;
-    sprite(pl.pull > 0.05 ? 'plunger_pulled' : 'plunger', (pl.x0 + pl.x1) / 2, top, D.plunger.w, D.plunger.h, 0, 0.5, 0);
-  }
-  const trail = [];
-  function drawBall(b) {
-    if (!b || !b.alive) return;
-    trail.push({ x: b.x, y: b.y }); if (trail.length > 6) trail.shift();
-    const sp = Math.hypot(b.vx, b.vy);
-    if (sp > 900) for (let i = 0; i < trail.length - 1; i++) {
-      ctx.fillStyle = `rgba(190,255,160,${0.05 + i * 0.04})`;
-      ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, b.r * (0.5 + i * 0.08), 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(b.x + 3, b.y + 4, b.r, 0, Math.PI * 2); ctx.fill();
-    sprite('ball_glow', b.x, b.y, D.ball_glow.w, D.ball_glow.h, 0, 0.5, 0.5, Math.min(1, 0.35 + sp / 2500));
-    sprite('ball', b.x, b.y, D.ball.w, D.ball.h);
   }
 
-  // ---- floating score popups and messages --------------------------------------------
-  const popups = [];
-  function popup(x, y, text, color = C.ooze) { popups.push({ x, y, text, color, t: 0 }); if (popups.length > 12) popups.shift(); }
-  let banner = null;   // {text, sub, t, dur}
-  function showBanner(text, sub = '', dur = 1.4) { banner = { text, sub, t: 0, dur }; }
+  // ---- popups, banners, bursts ------------------------------------------------------------
+  const popups = [];        // { zone, x, y, text, color, t }
+  function popup(zone, x, y, text, color = C.ooze) { popups.push({ zone, x, y, text, color, t: 0 }); if (popups.length > 14) popups.shift(); }
+  const bursts = [];        // { zone, x, y, t, big }
+  let banner = null;
+  const bannerQueue = [];
+  function showBanner(text, sub = '', dur = 1.4, color = C.ooze) {
+    const b = { text, sub, t: 0, dur, color };
+    if (banner && banner.t < 0.5) bannerQueue.push(b); else banner = b;
+  }
   let shake = 0;
+  let camZone = 0;
 
   // ---- input -----------------------------------------------------------------------
-  const pointers = new Map();   // pointerId -> { role: 'L' | 'R' | 'plunge', y0 }
+  const pointers = new Map();
   const keys = { L: false, R: false, pull: false };
-  let keyPullAmt = 0;
-  let paused = false;
-  let pullShown = 0;
+  let keyPullAmt = 0, paused = false, pullShown = 0, overTime = 0;
+  let menuButtons = [];
 
   function syncFlippers() {
     let L = keys.L, R = keys.R;
     for (const p of pointers.values()) { if (p.role === 'L') L = true; if (p.role === 'R') R = true; }
-    if (paused || game.state === 'over') { L = false; R = false; }
+    if (paused || game.state === 'over' || game.state === 'shop') { L = false; R = false; }
     for (const [side, on] of [['L', L], ['R', R]]) {
       if (game.setFlipper(side, on) && on) { Sfx.play('flipper'); buzz(12); }
     }
@@ -208,28 +132,27 @@
     const p = game.release();
     if (p > 0) { Sfx.play('launch', p); buzz(20); }
   }
-
-  // screen rectangles (device pixels) of the pause button and the pause menu buttons
   function pauseBtnRect() {
-    const size = 44 * dpr;
-    if (barH > 0) return { x: W - size - 8 * dpr, y: oy - barH * s + (barH * s - size) / 2, w: size, h: size };
+    const size = 40 * dpr;
+    if (barH > 0) return { x: W - size - 8 * dpr, y: oy - barH * s + 8 * dpr, w: size, h: size };
     return { x: ox + 4 * dpr, y: oy + 4 * dpr, w: size, h: size };
   }
   function inRect(px, py, r) { return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h; }
-  let menuButtons = [];
-
   function setPaused(v) {
     paused = v;
     if (paused) { pointers.clear(); keys.L = keys.R = keys.pull = false; game.setPull(0); }
     syncFlippers();
   }
-  function newGame() { game.newGame(false); trail.length = 0; popups.length = 0; Sfx.play('serve'); showBanner('BALL 1', 'GOOD LUCK, MORTAL'); }
+  function newGame() {
+    game.newGame(false); trail.length = 0; popups.length = 0; bursts.length = 0; banner = null; bannerQueue.length = 0; camZone = 0;
+    Sfx.play('serve'); showBanner('BALL 1', 'GOOD LUCK, MORTAL');
+  }
 
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     Sfx.init();
     const px = e.clientX * dpr, py = e.clientY * dpr;
-    if (paused) {
+    if (paused || game.state === 'shop') {
       const b = menuButtons.find(m => inRect(px, py, m));
       if (b) b.act();
       return;
@@ -245,16 +168,13 @@
     }
     syncFlippers();
   }, { passive: false });
-
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (!p || p.role !== 'plunge') return;
-    const pull = (e.clientY - p.y0) / Math.max(80, window.innerHeight * 0.2);
-    const before = game.world.plunger.pull;
-    game.setPull(pull);
-    if (Math.abs(game.world.plunger.pull - before) > 0.08) Sfx.play('pull');
+    const pl = game.zones[0].world.plunger, before = pl.pull;
+    game.setPull((e.clientY - p.y0) / Math.max(80, window.innerHeight * 0.2));
+    if (Math.abs(pl.pull - before) > 0.08) Sfx.play('pull');
   });
-
   function endPointer(e, cancelled) {
     const p = pointers.get(e.pointerId);
     if (!p) return;
@@ -270,10 +190,16 @@
   const KEY_R = ['KeyM', 'Slash', 'ArrowRight', 'ShiftRight', 'KeyL'];
   const KEY_PULL = ['Space', 'ArrowDown', 'Enter'];
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyP' || e.code === 'Escape') { setPaused(!paused); e.preventDefault(); return; }
+    if (e.code === 'KeyP' || e.code === 'Escape') { if (game.state !== 'shop') setPaused(!paused); e.preventDefault(); return; }
     if (e.repeat) { if ([...KEY_L, ...KEY_R, ...KEY_PULL].includes(e.code)) e.preventDefault(); return; }
     Sfx.init();
     if (paused) { if (KEY_PULL.includes(e.code)) setPaused(false); e.preventDefault(); return; }
+    if (game.state === 'shop') {
+      const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+      if (n >= 0) buyUpgrade(n);
+      else if (KEY_PULL.includes(e.code)) skipShop();
+      e.preventDefault(); return;
+    }
     if (game.state === 'over' && KEY_PULL.includes(e.code)) { if (overTime > 0.8) newGame(); e.preventDefault(); return; }
     if (KEY_L.includes(e.code)) { keys.L = true; syncFlippers(); e.preventDefault(); }
     else if (KEY_R.includes(e.code)) { keys.R = true; syncFlippers(); e.preventDefault(); }
@@ -284,74 +210,209 @@
     else if (KEY_R.includes(e.code)) { keys.R = false; syncFlippers(); }
     else if (KEY_PULL.includes(e.code) && keys.pull) { keys.pull = false; launch(); }
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && !paused) setPaused(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && !paused && game.state !== 'shop') setPaused(true); });
   window.addEventListener('resize', resize);
 
-  // ---- events from the game: sound, buzz, popups ----------------------------------------
-  let overTime = 0;
+  function buyUpgrade(i) {
+    const u = game.shop && game.shop.offers[i];
+    if (!u) return;
+    if (game.buy(i)) { Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner(u.name, 'BALL ' + game.ballNum, 1.6); }
+    else Sfx.play('reset');
+  }
+  function skipShop() { game.leaveShop(); Sfx.play('serve'); showBanner('BALL ' + game.ballNum, game.ballNum === game.cfg.ballsPerGame ? 'LAST BALL' : ''); }
+
+  // ---- events from the game: sound, buzz, popups, banners ------------------------------------
+  function partOf(zone, id) { const z = table.zones[zone]; return (table.common || []).concat(z.parts).find(p => p.id === id); }
   function handle(events) {
     for (const e of events) {
+      const z = e.zone !== undefined ? e.zone : game.zone;
+      const b = game.ball;
       switch (e.type) {
-        case 'bumper': {
-          const p = part(e.id); Sfx.play('bumper'); buzz(25);
-          popup(p.x, p.y - p.r - 6, '+' + e.points); break;
-        }
-        case 'sling': Sfx.play('sling'); buzz(20); if (game.ball) popup(game.ball.x, game.ball.y - 20, '+' + e.points, C.bone); break;
+        case 'bumper': { const p = partOf(z, e.id); Sfx.play(p.look === 'bell' ? 'bell' : 'bumper'); buzz(25); popup(z, p.x, p.y - p.r - 6, '+' + e.points); break; }
+        case 'sling': Sfx.play('sling'); buzz(20); if (b) popup(z, b.x, b.y - 20, '+' + e.points, C.bone); break;
         case 'flipperHit': Sfx.play('flipperHit', e.speed); if (e.speed > 400) buzz(18); break;
         case 'post': Sfx.play('post', e.speed); break;
         case 'wall': Sfx.play('wall', e.speed); break;
-        case 'drain':
-          Sfx.play('drain'); buzz(150); shake = 1;
-          showBanner(e.last ? 'LAST BALL LOST' : 'BALL LOST', e.last ? '' : 'THE DEAD CLAIM ANOTHER', 1.2);
-          break;
-        case 'serve': Sfx.play('serve'); showBanner('BALL ' + game.ballNum, game.ballNum === game.cfg.ballsPerGame ? 'LAST BALL' : ''); break;
+        case 'drop': { Sfx.play('drop'); buzz(10); const sg = game.zones[z].world.segs.find(q => q.id === e.id); if (sg) popup(z, sg.ax - 34, (sg.ay + sg.by) / 2, '+' + e.points); break; }
+        case 'eye': { Sfx.play('drop'); buzz(10); const p = partOf(z, e.id); popup(z, p.x, p.y - 30, '+' + e.points); break; }
+        case 'bankCleared': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('THE GATE IS OPEN', 'SHOOT UP THE MIDDLE TO THE CHAPEL', 2.0); break;
+        case 'eyesClosed': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('THE TOWER AWAITS', 'SHOOT UP THE MIDDLE TO THE BELL TOWER', 2.0); break;
+        case 'lane': { Sfx.play('lane'); buzz(6); const p = partOf(z, e.id); popup(z, p.x, p.y + 24, '+' + e.points, C.bone); break; }
+        case 'lanesComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('R.I.P.', 'ALL POINTS x' + e.multiplier + ' THIS BALL', 1.6); break;
+        case 'kickbackFired': Sfx.play('saucerOut'); buzz(40); showBanner('KICKBACK!', '', 0.9, C.lantern); break;
+        case 'saucerIn': { Sfx.play('saucerIn'); buzz(60); const p = partOf(z, e.id); popup(z, p.x, p.y - 30, '+' + e.points); break; }
+        case 'saucerOut': Sfx.play('saucerOut'); buzz(20); break;
+        case 'missionStart': Sfx.play('missionStart'); buzz([20, 40, 20]); showBanner(e.name, e.goal.toUpperCase() + ' IN ' + e.time + ' S', 2.2, C.lantern); break;
+        case 'missionComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('MISSION COMPLETE', e.name + '  +' + e.points.toLocaleString('en-US'), 2.0); break;
+        case 'missionFailed': Sfx.play('fail'); showBanner('MISSION FAILED', e.name, 1.4, C.blood); break;
+        case 'rankUp': Sfx.play('rankUp'); buzz([40, 80, 40]); showBanner('RANK UP!', e.rank, 2.2, C.lantern); break;
+        case 'zoneUp': Sfx.play('zoneUp'); buzz([15, 30, 15, 30, 15]); showBanner(e.name, table.zones[e.to].goal, 2.2); break;
+        case 'zoneDown': Sfx.play('zoneDown'); buzz(60); showBanner('YOU FELL', 'BACK TO ' + e.name, 1.3, C.blood); break;
+        case 'enemyHit': Sfx.play(e.kind === 'boss' ? 'bossHit' : 'enemyHit'); buzz(e.kind === 'boss' ? 40 : 18); popup(z, e.x, e.y - 30, '+' + e.points, C.bone); if (e.kind === 'boss') shake = 0.5; break;
+        case 'enemyKill': Sfx.play('kill'); buzz(30); bursts.push({ zone: z, x: e.x, y: e.y, t: 0 }); popup(z, e.x, e.y - 12, '+' + e.souls + ' SOUL' + (e.souls > 1 ? 'S' : ''), C.soul); break;
+        case 'bossDefeated': Sfx.play('bossDown'); buzz([80, 60, 80, 60, 150]); shake = 1.5; bursts.push({ zone: z, x: e.x, y: e.y, t: 0, big: true });
+          showBanner('THE LICH FALLS', '+' + e.points.toLocaleString('en-US') + '  +' + e.souls + ' SOULS', 2.6, C.lantern); break;
+        case 'ballSaved': Sfx.play('serve'); buzz(40); showBanner('BALL SAVED', 'BACK ON THE PLUNGER', 1.4); break;
+        case 'drain': Sfx.play('drain'); buzz(150); shake = 1; showBanner(e.last ? 'LAST BALL LOST' : 'BALL LOST', e.last ? '' : 'THE DEAD CLAIM ANOTHER', 1.2, C.blood); break;
+        case 'shop': Sfx.play('shop'); break;
         case 'gameOver': Sfx.play('gameOver'); overTime = 0; break;
         case 'newBest': Sfx.play('newBest'); break;
         case 'shove': Sfx.play('shove'); break;
-        case 'drop': { Sfx.play('drop'); buzz(10); const sg = game.world.segs.find(q => q.id === e.id); if (sg) popup((sg.ax + sg.bx) / 2 + 30, (sg.ay + sg.by) / 2, '+' + e.points); break; }
-        case 'bankCleared': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('RAISE THE DEAD', '+' + e.points.toLocaleString('en-US'), 1.6); break;
-        case 'lane': { Sfx.play('lane'); buzz(6); const p = part(e.id); popup(p.x, p.y + 22, '+' + e.points, C.bone); break; }
-        case 'lanesComplete': lanesFlash = now(); Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('R.I.P.', 'BONUS x' + e.multiplier + '  +' + e.points, 1.4); break;
-        case 'spinner': { Sfx.play('spinner', e.spins); const p = part(e.id); popup((p.points[0][0] + p.points[1][0]) / 2, p.points[0][1] - 24, '+' + e.points, C.bone); break; }
-        case 'saucerIn': { Sfx.play('saucerIn'); buzz(60); const p = part(e.id); popup(p.x, p.y - 30, '+' + e.points); break; }
-        case 'saucerOut': Sfx.play('saucerOut'); buzz(20); break;
-        case 'bankReset': Sfx.play('reset'); break;
       }
     }
   }
 
+  // ---- drawing one zone ------------------------------------------------------------------------
+  const trail = [];
+  const lit = (zone, id, dur) => { const t = game.hits[table.zones[zone].id + ':' + id]; return t === undefined ? 0 : Math.max(0, 1 - (game.zones[zone].world.time - t) / dur); };
+  const tombFrame = (id) => [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 3;
 
-  // ---- drawing the frame -----------------------------------------------------------------
-  function drawHUD(t) {
-    const font = (sz, w = 600) => `${w} ${sz}px Oswald, sans-serif`;
-    const mult = game.multiplier > 1 ? '   BONUS x' + game.multiplier : '';
-    if (barH > 0) {
-      // the top bar above the playfield (taller phones)
-      ctx.setTransform(s, 0, 0, s, ox, oy - barH * s);
-      ui('topbar_frame', -ox / s, 0, W / s, barH);
-      ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
-      const k = Math.min(1, barH / 120);
-      const lw = 190 * k, lh = lw * 384 / 1024;
-      ui('logo', FW / 2 - lw / 2, 4, lw, lh);
-      ctx.font = font(40 * Math.max(0.8, k)); ctx.fillStyle = C.bone;
-      ctx.shadowColor = C.ooze; ctx.shadowBlur = 10;
-      ctx.fillText(game.score.toLocaleString('en-US'), FW / 2, lh + 8 + 20 * k);
-      ctx.shadowBlur = 0;
-      ctx.font = font(16, 500); ctx.fillStyle = '#b9a9d9';
-      ctx.textAlign = 'left'; ctx.fillText('BALL ' + Math.min(game.ballNum, game.cfg.ballsPerGame) + ' / ' + game.cfg.ballsPerGame + mult, 14, barH - 40 * k);
-      ctx.textAlign = 'right'; ctx.fillText('BEST ' + game.best.toLocaleString('en-US'), FW - 14, barH - 40 * k);
-    } else {
-      // no room for a bar: the score sits on the playfield, under the moon
-      ctx.setTransform(s, 0, 0, s, ox, oy);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = font(28); ctx.fillStyle = 'rgba(239,230,208,0.9)';
-      ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
-      ctx.fillText(game.score.toLocaleString('en-US'), 105, 300);
-      ctx.font = font(12, 500); ctx.fillStyle = 'rgba(205,190,235,0.95)';
-      ctx.fillText('BALL ' + Math.min(game.ballNum, game.cfg.ballsPerGame) + '/' + game.cfg.ballsPerGame + mult + '   BEST ' + game.best.toLocaleString('en-US'), 105, 324);
-      ctx.shadowBlur = 0;
+  function drawZone(zi, t) {
+    const Z = game.zones[zi], def = Z.def, w = Z.world;
+    const parts = (table.common || []).concat(def.parts);
+    // flowing slime down the outlanes
+    const tile = ARTDEF.sprites.slime;
+    if (tile && img.slime && !img.slime.failed) {
+      for (const [x, y0, y1] of ARTDEF.slime) {
+        ctx.save(); ctx.beginPath(); ctx.rect(x - tile.size[0] / 2, y0, tile.size[0], y1 - y0); ctx.clip();
+        const off = (t * 40) % tile.size[1];
+        for (let y = y0 - tile.size[1] + off; y < y1; y += tile.size[1]) spr('slime', 0, x, y + tile.size[1] / 2, { alpha: 0.75 });
+        ctx.restore();
+      }
     }
-    // pause button
+    for (const [name, x, y] of (ARTDEF.decor[def.id] || [])) spr(name, loopFrame(name, t, x * 0.13), x, y);
+    if (def.id === 'crypt') {
+      const dur = 1.6;
+      const since = game.clock - game.toyTime;
+      const f = since >= 0 && since < dur ? 1 + Math.min(6, Math.floor(since / dur * 7)) : 0;
+      spr('grave_arm', f, 255, 668, { scale: 0.85 });
+    }
+    // the gate at the top of the zone
+    if (Z.gates.length) spr('gate', Z.rampOpen ? 1 : 0, 255, 182, { alpha: Z.rampOpen ? 0.6 + 0.4 * Math.sin(t * 6) : 1 });
+    // lanes, holes, targets
+    for (const p of parts) {
+      if (p.type === 'lane') spr('lane_skull', game.lit[p.id] && zi === game.zone ? 1 : 0, p.x, p.y);
+      if (p.type === 'saucer') spr('crypt_hole', w.saucers.some(sc => sc.id === p.id && sc.ball) || game.mission ? 1 : 0, p.x, p.y);
+      if (p.type === 'kickback' && game.mods.kickback) spr('kickback', game.kickbackReady ? 1 : 0, p.x, p.y);
+      if (p.type === 'post') spr('tombstone', tombFrame(p.id), p.x, p.y - 6, { scale: p.r / 12 * 0.9 });
+    }
+    for (const sg of Z.drops) spr('zombie_target', sg.down ? 1 : 0, (sg.ax + sg.bx) / 2 - 12, (sg.ay + sg.by) / 2);
+    for (const c of Z.eyes) spr('eye_target', c.closed ? 3 : loopFrame('eye_target', t * 0.25, c.x * 0.1) % 3, c.x, c.y, { scale: lit(zi, c.id, 0.2) > 0 ? 1.12 : 1 });
+    // slingshots
+    for (const p of parts.filter(q => q.type === 'sling')) {
+      const xs = p.points.map(q => q[0]), ys = p.points.map(q => q[1]);
+      spr(p.points[0][0] < FW / 2 ? 'sling_left' : 'sling_right', lit(zi, p.id, 0.14) > 0 ? 1 : 0,
+        (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2);
+    }
+    // bumpers
+    for (const p of parts.filter(q => q.type === 'bumper')) {
+      const k = lit(zi, p.id, 0.22);
+      const f = k > 0 ? (k > 0.5 ? (p.look === 'bell' ? 3 : 2) : (p.look === 'bell' ? 1 + Math.floor(t * 12) % 2 : 3)) : (p.look === 'bell' ? 0 : loopFrame(p.look, t, p.x * 0.05) % 2);
+      spr(p.look, f, p.x, p.y, { scale: 1 - 0.05 * k });
+    }
+    // enemies
+    for (const en of Z.enemies) {
+      if (!en.alive) continue;
+      const hurt = game.clock - en.hurtAt < 0.15;
+      const born = Math.min(1, (game.clock - (en.bornAt || -9)) / 0.4);
+      if (en.kind === 'boss') {
+        const f = hurt ? 2 : en.hp <= en.maxHp / 3 ? 3 : loopFrame('lich', t) % 2;
+        spr('lich', f, en.x, en.y, { scale: born, alpha: born });
+        // health bar
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(en.x - 40, en.y - 66, 80, 8);
+        ctx.fillStyle = en.hp <= en.maxHp / 3 ? C.blood : C.ooze; ctx.fillRect(en.x - 39, en.y - 65, 78 * Math.max(0, en.hp) / en.maxHp, 6);
+      } else {
+        const name = en.kind === 'zombie' ? 'zombie' : en.kind === 'witch' ? 'witch' : 'bat';
+        const big = { bat: 1.25, witch: 1.3, zombie: 1.15 }[name];
+        spr(name, loopFrame(name, t, en.phase * 3), en.x, en.y, { flip: en.dir < 0 && name !== 'bat', scale: born * big, alpha: hurt ? 0.5 + 0.5 * Math.sin(t * 60) : born });
+        if (en.maxHp > 1 && en.hp < en.maxHp) { ctx.fillStyle = C.blood; ctx.fillRect(en.x - 10, en.y - en.r - 12, 20 * en.hp / en.maxHp, 3); }
+      }
+    }
+    // plunger and ball-save light (Crypt)
+    if (w.plunger) {
+      const pl = w.plunger;
+      spr('plunger', pl.pull > 0.05 ? 1 : 0, (pl.x0 + pl.x1) / 2, pl.y + pl.pull * pl.maxPull);
+      spr('ballsave', game.ballSaveOn() ? 1 : 0, 255, 905, { alpha: game.ballSaveOn() ? 0.75 + 0.25 * Math.sin(t * 10) : 1 });
+    }
+    // flippers
+    for (const f of w.flippers) {
+      const k = f.len / 78;
+      if (f.side === 'L') spr('flipper_left', f.held ? 1 : 0, f.px, f.py, { rot: f.angle, scale: k });
+      else spr('flipper_right', f.held ? 1 : 0, f.px, f.py, { rot: f.angle - Math.PI, scale: k });
+    }
+    // the ball
+    if (zi === game.zone && !game.move) {
+      const b = game.ball;
+      if (b && b.alive) {
+        trail.push({ x: b.x, y: b.y }); if (trail.length > 6) trail.shift();
+        const sp = Math.hypot(b.vx, b.vy);
+        if (sp > 900) for (let i = 0; i < trail.length - 1; i++) {
+          ctx.fillStyle = `rgba(190,255,160,${0.05 + i * 0.04})`;
+          ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, b.r * (0.5 + i * 0.08), 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(b.x + 3, b.y + 4, b.r, 0, Math.PI * 2); ctx.fill();
+        spr('ball_glow', 0, b.x, b.y, { alpha: Math.min(1, 0.3 + sp / 2500) });
+        spr('ball', 0, b.x, b.y, { alpha: b.heldBy && !b.heldBy.id ? 0.6 + 0.4 * Math.sin(t * 20) : 1 });
+      }
+    }
+    // bursts and popups that belong to this zone
+    for (const bu of bursts) if (bu.zone === zi) spr('poof', Math.floor(bu.t * 14), bu.x, bu.y, { scale: bu.big ? 2.2 : 1 });
+  }
+
+  // ---- HUD -----------------------------------------------------------------------------------
+  const font = (sz, w = 600) => `${w} ${sz}px Oswald, sans-serif`;
+  function missionLine(x, y, width) {
+    const m = game.mission;
+    ctx.textBaseline = 'middle';
+    if (m) {
+      const k = Math.max(0, m.left / m.def.time);
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x, y - 9, width, 18);
+      ctx.fillStyle = k < 0.25 ? C.blood : C.lantern; ctx.fillRect(x, y - 9, width * k, 18);
+      ctx.font = font(13); ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
+      ctx.fillText(m.def.name + ': ' + m.def.goal.toUpperCase() + '  ' + (m.got) + '/' + m.def.need, x + 6, y + 1);
+      ctx.textAlign = 'right'; ctx.fillText(Math.ceil(m.left) + 's', x + width - 6, y + 1);
+    } else {
+      ctx.font = font(12, 500); ctx.fillStyle = C.dim; ctx.textAlign = 'center';
+      const z = game.zones[game.zone];
+      const goal = game.zone === 0 && !z.rampOpen ? 'HOLE = MISSION  \u00b7  5 ZOMBIES OPEN THE GATE' : z.rampOpen ? 'THE GATE IS OPEN: SHOOT UP THE MIDDLE' : z.def.goal;
+      ctx.fillText(goal, x + width / 2, y + 1);
+    }
+  }
+  function drawHUD(t) {
+    const zoneName = game.zones[game.zone].def.name;
+    const rank = game.cfg.ranks[game.rank];
+    if (barH > 0) {
+      ctx.setTransform(s, 0, 0, s, ox, oy - barH * s);
+      spr('topbar', 0, FW / 2, barH / 2, { w: W / s + 4, h: barH });
+      const k = Math.min(1, barH / 130);
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      ctx.font = font(36 * Math.max(0.85, k)); ctx.fillStyle = C.bone; ctx.shadowColor = C.ooze; ctx.shadowBlur = 10;
+      ctx.fillText(game.score.toLocaleString('en-US'), FW / 2, 30 * k + 6);
+      ctx.shadowBlur = 0;
+      ctx.font = font(14, 500); ctx.fillStyle = C.dim;
+      ctx.fillText(zoneName + '  \u00b7  ' + rank + (game.multiplier > 1 ? '  \u00b7  x' + game.multiplier : ''), FW / 2, 62 * k + 6);
+      ctx.textAlign = 'left'; ctx.font = font(15, 500);
+      ctx.fillText('BALL ' + Math.min(game.ballNum, game.cfg.ballsPerGame) + '/' + game.cfg.ballsPerGame, 12, 18);
+      spr('soul', loopFrame('soul', t), 20, 42);
+      ctx.fillStyle = C.soul; ctx.fillText(String(game.souls), 34, 42);
+      // which zone you're in: three stacked blocks
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i === game.zone ? C.ooze : 'rgba(185,169,217,0.25)';
+        ctx.fillRect(FW - 104, 40 - i * 10, 22, 7);
+      }
+      ctx.textAlign = 'right'; ctx.fillStyle = C.dim; ctx.font = font(11, 500); ctx.fillText('BEST ' + game.best.toLocaleString('en-US'), FW - 110, 30);
+      missionLine(10, barH - 26 * Math.max(0.7, k), FW - 20);
+    } else {
+      // no room for a bar: score in the top corners, mission line on the apron
+      ctx.setTransform(s, 0, 0, s, ox, oy);
+      ctx.textBaseline = 'middle'; ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+      ctx.textAlign = 'right'; ctx.font = font(22); ctx.fillStyle = C.bone; ctx.fillText(game.score.toLocaleString('en-US'), FW - 8, 18);
+      ctx.font = font(11, 500); ctx.fillStyle = C.dim;
+      ctx.fillText('BALL ' + Math.min(game.ballNum, game.cfg.ballsPerGame) + '/' + game.cfg.ballsPerGame + '  ' + rank, FW - 8, 38);
+      ctx.textAlign = 'left'; spr('soul', loopFrame('soul', t), 74, 22); ctx.font = font(16); ctx.fillStyle = C.soul; ctx.fillText(String(game.souls), 88, 23);
+      ctx.shadowBlur = 0;
+      missionLine(60, 878, FW - 120);
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const r = pauseBtnRect();
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, 0, Math.PI * 2); ctx.fill();
@@ -360,142 +421,155 @@
     ctx.fillRect(r.x + r.w * 0.55, r.y + r.h * 0.3, r.w * 0.11, r.h * 0.4);
   }
 
-  function card(x, y, w, h) { ui('menu_card', x, y, w, h); }
-
+  // ---- overlays: hints, popups, banners, menus ---------------------------------------------------
+  function card(x, y, w, h) { spr('card', 0, x + w / 2, y + h / 2, { w, h }); }
+  function button(label, x, y, w, h, hot, act, sub) {
+    spr('button', hot ? 1 : 0, x + w / 2, y + h / 2, { w, h });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = font(sub ? 18 : 21); ctx.fillStyle = C.bone; ctx.fillText(label, x + w / 2, y + h / 2 + (sub ? -8 : 1));
+    if (sub) { ctx.font = font(12, 500); ctx.fillStyle = C.dim; ctx.fillText(sub, x + w / 2, y + h / 2 + 13); }
+    menuButtons.push({ x: ox + x * s, y: oy + y * s, w: w * s, h: h * s, act });
+  }
   function drawOverlays(t, dt) {
     ctx.setTransform(s, 0, 0, s, ox, oy);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    // how to play, until the first launch
+    menuButtons = [];
     if (game.state === 'ready') {
-      card(36, 300, 438, 250);
-      ui('logo', 175, 312, 160, 60);
-      ctx.font = '600 17px Oswald, sans-serif';
-      const lines = [
-        ['LEFT FLIPPERS', 'hold the left half of the screen'],
-        ['RIGHT FLIPPERS', 'hold the right half'],
-        ['LAUNCH', 'pull down on the right half, let go'],
-      ];
+      card(30, 270, 450, 300);
+      spr('logo', 0, 255, 320, { scale: 0.62 });
+      ctx.font = font(16);
+      const lines = [['FLIPPERS', 'hold the left or right half of the screen'], ['LAUNCH', 'pull down on the right half, let go'],
+        ['CLIMB', 'clear each zone\'s goal, shoot through its gate'], ['MISSIONS', 'shoot the Crypt hole, beat the clock'],
+        ['SOULS', 'kill monsters, spend souls between balls']];
       lines.forEach(([a, b], i) => {
-        ctx.textAlign = 'right'; ctx.fillStyle = C.lantern; ctx.fillText(a, 196, 398 + i * 34);
-        ctx.textAlign = 'left'; ctx.fillStyle = C.bone; ctx.fillText(b, 208, 398 + i * 34);
+        ctx.textAlign = 'right'; ctx.fillStyle = C.lantern; ctx.fillText(a, 140, 380 + i * 30);
+        ctx.textAlign = 'left'; ctx.fillStyle = C.bone; ctx.fillText(b, 150, 380 + i * 30);
       });
-      ctx.textAlign = 'center'; ctx.font = '500 13px Oswald, sans-serif'; ctx.fillStyle = '#b9a9d9';
-      ctx.fillText('Keys: Z or LEFT ARROW, M or RIGHT ARROW, hold SPACE and let go to launch, P to pause', 255, 510);
+      ctx.textAlign = 'center'; ctx.font = font(12, 500); ctx.fillStyle = C.dim;
+      ctx.fillText('Keys: Z / LEFT and M / RIGHT flip, hold SPACE and let go to launch, P pauses', 255, 545);
     }
-    // a pull-down hint and power meter by the shooter lane
-    if (game.ballWaiting() && game.state !== 'over') {
-      const pull = game.world.plunger.pull;
+    if (game.ballWaiting() && game.state !== 'over' && !game.move) {
+      const pull = game.zones[0].world.plunger.pull;
       pullShown += (pull - pullShown) * Math.min(1, dt * 20);
       if (pull > 0.01) {
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(478, 700, 14, 150);
         const pg = ctx.createLinearGradient(0, 850, 0, 700);
         pg.addColorStop(0, C.ooze); pg.addColorStop(0.7, C.lantern); pg.addColorStop(1, '#ff3030');
         ctx.fillStyle = pg; ctx.fillRect(480, 848 - 146 * pullShown, 10, 146 * pullShown);
-      } else {
+      } else if (camZone === 0) {
         const bob = Math.sin(t * 5) * 6;
         ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 5);
         ctx.fillStyle = C.lantern;
         ctx.beginPath(); ctx.moveTo(518, 836 + bob); ctx.lineTo(507, 820 + bob); ctx.lineTo(529, 820 + bob); ctx.closePath(); ctx.fill();
-        ctx.font = '600 15px Oswald, sans-serif'; ctx.textAlign = 'right';
+        ctx.font = font(15); ctx.textAlign = 'right';
         ctx.fillText('PULL DOWN', 494, 790); ctx.fillText('AND LET GO', 494, 808);
         ctx.globalAlpha = 1; ctx.textAlign = 'center';
       }
     }
-    // score popups
-    for (let i = popups.length - 1; i >= 0; i--) {
-      const p = popups[i]; p.t += dt;
-      if (p.t > 0.7) { popups.splice(i, 1); continue; }
-      ctx.globalAlpha = 1 - p.t / 0.7;
-      ctx.font = '600 20px Oswald, sans-serif'; ctx.fillStyle = p.color;
-      ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
-      ctx.fillText(p.text, p.x, p.y - p.t * 40);
-      ctx.shadowBlur = 0;
-    }
-    ctx.globalAlpha = 1;
     // banners
     if (banner) {
       banner.t += dt;
-      if (banner.t > banner.dur) banner = null;
+      if (banner.t > banner.dur) banner = bannerQueue.shift() || null;
       else {
         const k = Math.min(1, banner.t * 6), out = Math.max(0, (banner.t - banner.dur + 0.25) / 0.25);
-        ctx.globalAlpha = 1 - out;
-        ctx.save(); ctx.translate(255, 600); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
-        ui('mission_banner', -200, -46, 400, banner.sub ? 104 : 80, 1 - out);
-        ctx.globalAlpha = 1 - out;
-        ctx.font = '46px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.ooze;
-        ctx.fillText(banner.text, 0, banner.sub ? -10 : -6);
-        if (banner.sub) { ctx.font = '600 17px Oswald, sans-serif'; ctx.fillStyle = C.bone; ctx.fillText(banner.sub, 0, 30); }
-        ctx.restore(); ctx.globalAlpha = 1;
+        ctx.save(); ctx.globalAlpha = 1 - out; ctx.translate(255, 640); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
+        spr('banner', 0, 0, 0, { w: 440, h: banner.sub ? 96 : 76 });
+        ctx.font = '40px Creepster, Oswald, sans-serif'; ctx.fillStyle = banner.color;
+        ctx.fillText(banner.text, 0, banner.sub ? -12 : -2);
+        if (banner.sub) { ctx.font = font(15); ctx.fillStyle = C.bone; ctx.fillText(banner.sub.length > 52 ? banner.sub.slice(0, 50) + '...' : banner.sub, 0, 26); }
+        ctx.restore();
       }
     }
-    // game over
+    if (game.state === 'shop') drawShop(t);
     if (game.state === 'over') {
       overTime += dt;
-      card(55, 330, 400, 230);
-      ctx.font = '62px Creepster, Oswald, sans-serif'; ctx.fillStyle = '#ff4a3a'; ctx.fillText('GAME OVER', 255, 385);
-      ctx.font = '600 22px Oswald, sans-serif'; ctx.fillStyle = C.bone;
-      ctx.fillText('SCORE ' + game.score.toLocaleString('en-US'), 255, 440);
+      card(45, 320, 420, 260);
+      ctx.font = '60px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.blood; ctx.fillText('GAME OVER', 255, 375);
+      ctx.font = font(22); ctx.fillStyle = C.bone; ctx.fillText('SCORE ' + game.score.toLocaleString('en-US'), 255, 428);
+      ctx.font = font(16, 500); ctx.fillStyle = C.lantern; ctx.fillText('RANK: ' + game.cfg.ranks[game.rank], 255, 458);
       const best = game.score > 0 && game.score >= game.best;
-      ctx.fillStyle = best ? C.ooze : '#b9a9d9';
-      ctx.fillText(best ? 'NEW BEST SCORE!' : 'BEST ' + game.best.toLocaleString('en-US'), 255, 472);
-      if (overTime > 0.8) {
-        ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 4);
-        ctx.font = '600 18px Oswald, sans-serif'; ctx.fillStyle = C.lantern; ctx.fillText('TAP TO PLAY AGAIN', 255, 520);
-        ctx.globalAlpha = 1;
-      }
+      ctx.fillStyle = best ? C.ooze : C.dim; ctx.font = font(18);
+      ctx.fillText(best ? 'NEW BEST SCORE!' : 'BEST ' + game.best.toLocaleString('en-US'), 255, 492);
+      if (overTime > 0.8) { ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 4); ctx.fillStyle = C.lantern; ctx.fillText('TAP TO PLAY AGAIN', 255, 540); ctx.globalAlpha = 1; }
     }
   }
-
-  let pressedBtn = -1;
+  function drawShop(t) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = 'rgba(5,2,12,0.7)'; ctx.fillRect(0, 0, W, H);
+    ctx.setTransform(s, 0, 0, s, ox, oy);
+    card(20, 150, 470, 640);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '40px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.ooze; ctx.fillText('SPEND YOUR SOULS', 255, 200);
+    spr('soul', loopFrame('soul', t), 215, 244, { scale: 1.3 });
+    ctx.font = font(24); ctx.fillStyle = C.soul; ctx.textAlign = 'left'; ctx.fillText(game.souls + ' SOULS', 232, 245);
+    ctx.textAlign = 'center'; ctx.font = font(13, 500); ctx.fillStyle = C.dim;
+    ctx.fillText('Pick one upgrade for the rest of the game, or keep your souls for later', 255, 274);
+    game.shop.offers.forEach((u, i) => {
+      const y = 300 + i * 120, can = game.souls >= u.cost;
+      ctx.globalAlpha = can ? 1 : 0.45;
+      button('', 45, y, 420, 104, can, () => buyUpgrade(i));
+      const iconIndex = game.cfg.upgrades.findIndex(q => q.id === u.id);
+      spr('upgrade_icons', iconIndex, 95, y + 52, { scale: 1.1 });
+      ctx.textAlign = 'left'; ctx.font = font(22); ctx.fillStyle = C.bone; ctx.fillText(u.name, 140, y + 34);
+      ctx.font = font(14, 500); ctx.fillStyle = C.dim; ctx.fillText(u.text, 140, y + 62);
+      ctx.textAlign = 'right'; ctx.font = font(20); ctx.fillStyle = can ? C.soul : C.blood; ctx.fillText(u.cost + '', 440, y + 34);
+      spr('soul', 0, 452, y + 34, { scale: 0.7 });
+      ctx.globalAlpha = 1;
+    });
+    button('KEEP MY SOULS', 110, 680, 290, 60, false, skipShop, 'NEXT BALL');
+  }
   function drawPause() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = 'rgba(5,2,12,0.72)'; ctx.fillRect(0, 0, W, H);
     ctx.setTransform(s, 0, 0, s, ox, oy);
+    menuButtons = [];
     card(80, 230, 350, 430);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '50px Creepster, Oswald, sans-serif'; ctx.fillStyle = C.ooze; ctx.fillText('PAUSED', 255, 290);
-    const items = [
-      ['RESUME', () => setPaused(false)],
-      ['SOUND: ' + (settings.sound ? 'ON' : 'OFF'), () => { settings.sound = !settings.sound; Sfx.on = settings.sound; saveSettings(); }],
-      ['BUZZ: ' + (settings.buzz ? 'ON' : 'OFF'), () => { settings.buzz = !settings.buzz; saveSettings(); if (settings.buzz) buzz(25); }],
-      ['NEW GAME', () => { setPaused(false); newGame(); }],
-    ];
-    menuButtons = items.map(([label, act], i) => {
-      const y = 340 + i * 74;
-      ui(i === pressedBtn || i === 0 ? 'button_pressed' : 'button', 110, y, 290, 60);
-      ctx.font = '600 22px Oswald, sans-serif'; ctx.fillStyle = C.bone; ctx.fillText(label, 255, y + 31);
-      return { x: ox + 110 * s, y: oy + y * s, w: 290 * s, h: 60 * s, act };
-    });
+    button('RESUME', 110, 340, 290, 60, true, () => setPaused(false));
+    button('SOUND: ' + (settings.sound ? 'ON' : 'OFF'), 110, 414, 290, 60, false, () => { settings.sound = !settings.sound; Sfx.on = settings.sound; saveSettings(); });
+    button('BUZZ: ' + (settings.buzz ? 'ON' : 'OFF'), 110, 488, 290, 60, false, () => { settings.buzz = !settings.buzz; saveSettings(); if (settings.buzz) buzz(25); });
+    button('NEW GAME', 110, 562, 290, 60, false, () => { setPaused(false); newGame(); });
   }
 
+  // ---- the frame -------------------------------------------------------------------------------
   function draw(t, dt) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#05020a'; ctx.fillRect(0, 0, W, H);
     if (!ready()) {
-      ctx.fillStyle = '#7dff3a'; ctx.font = `${24 * dpr}px Creepster, Oswald, sans-serif`; ctx.textAlign = 'center';
+      ctx.fillStyle = C.ooze; ctx.font = `${24 * dpr}px Creepster, Oswald, sans-serif`; ctx.textAlign = 'center';
       ctx.fillText('DIGGING UP THE TABLE...', W / 2, H / 2);
       return;
     }
-    // a little shake when a ball drains
+    // the camera: glide between zones while the ball moves, otherwise sit on the ball's zone
+    if (game.move) {
+      const k = Math.min(1, game.move.t / game.cfg.zoneMoveTime), e = k * k * (3 - 2 * k);
+      camZone = game.move.from + (game.move.to - game.move.from) * e;
+    } else camZone += (game.zone - camZone) * Math.min(1, dt * 12);
     const sh = shake > 0 ? shake * 4 : 0;
     shake = Math.max(0, shake - dt * 3);
     const jx = sh ? (Math.random() - 0.5) * sh * s : 0, jy = sh ? (Math.random() - 0.5) * sh * s : 0;
-    if (bgCv) ctx.drawImage(bgCv, ox + jx, oy + jy);
-    ctx.setTransform(s, 0, 0, s, ox + jx, oy + jy);
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, FW, FH); ctx.clip();
-    drawToy();
-    drawLanes();
-    drawSaucers();
-    for (const p of table.parts) if (p.type === 'spinner') drawSpinner(p, dt);
-    drawDrops();
-    for (const sl of slings) sprite(`sling_${sl.side}_${lit(sl.id, 0.14) > 0 ? 'hit' : 'idle'}`, sl.x, sl.y, D.sling.w, D.sling.h);
-    for (const p of table.parts) if (p.type === 'bumper') drawBumper(p);
-    drawPlunger();
-    for (const f of game.world.flippers) drawFlipper(f);
-    drawBall(game.ball);
-    ctx.restore();
-    if (ovCv) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(ovCv, ox + jx, oy + jy); }
+    for (let zi = 0; zi < game.zones.length; zi++) {
+      const off = (camZone - zi) * FH;               // a higher zone sits above the current one
+      if (Math.abs(off) >= FH) continue;
+      const zy = oy + off * s + jy;
+      const bg = bgCv[table.zones[zi].id];
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.save(); ctx.beginPath(); ctx.rect(ox, Math.max(oy - barH * s, zy), FW * s, FH * s); ctx.clip();
+      if (bg) ctx.drawImage(bg, ox + jx, zy);
+      ctx.setTransform(s, 0, 0, s, ox + jx, zy);
+      drawZone(zi, t);
+      // popups for this zone
+      for (const p of popups) if (p.zone === zi) {
+        ctx.globalAlpha = 1 - p.t / 0.8;
+        ctx.font = font(19); ctx.fillStyle = p.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = '#000'; ctx.shadowBlur = 4; ctx.fillText(p.text, p.x, p.y - p.t * 40); ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+    }
+    for (let i = popups.length - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 0.8) popups.splice(i, 1); }
+    for (let i = bursts.length - 1; i >= 0; i--) { bursts[i].t += dt; if (bursts[i].t > 0.45) bursts.splice(i, 1); }
     drawHUD(t);
     drawOverlays(t, dt);
     if (paused) drawPause();
@@ -518,18 +592,19 @@
   }
 
   resize();
-  loadSheets();
+  loadArt();
   requestAnimationFrame(frame);
 
   // ---- test hook ----------------------------------------------------------------------
   window.PINBALL = {
-    game, settings,
-    step(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) handle(game.update(dt)); draw(clock, dt); },
+    game, settings, ready,
+    step(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) { clock += dt; handle(game.update(dt)); if (i < n - 1) draw(clock, dt); } draw(clock, dt); },
     hold(side, on) { keys[side] = on; syncFlippers(); },
     pull(p) { game.setPull(p); },
     release() { launch(); },
     pause(v) { setPaused(v); },
+    buy(i) { buyUpgrade(i); },
+    skipShop,
     newGame,
-    ready,
   };
 })();

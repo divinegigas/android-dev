@@ -1,9 +1,8 @@
-// Draws the placeholder art for a table into the five sprite sheets the game reads:
-//   www/art/<table>/background.png, overlay.png, parts.png, toy.png, ui.png
-// Run from the game folder (needs @napi-rs/canvas, which this cloud computer has):
-//   NODE_PATH=/opt/node-tools/node_modules node tools/make-placeholder-art.js graveyard
-// Final art replaces these files one by one with no code change (see www/art/sheets.js).
-// Careful: running this again overwrites the sheets, final art included.
+// Draws the Graveyard's placeholder art: one PNG per thing, so any one can be swapped for new art.
+//   NODE_PATH=/opt/node-tools/node_modules node tools/make-placeholder-art.js
+// Writes www/art/graveyard/*.png, the list www/art/graveyard/sprites.js (names, files, sizes,
+// frames) and the plain-language list www/art/graveyard/ART-LIST.md.
+// Careful: running this again overwrites every file in that folder, final art included.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -11,49 +10,62 @@ const { createCanvas, GlobalFonts } = require('@napi-rs/canvas');
 
 const root = path.join(__dirname, '..');
 const www = path.join(root, 'www');
-const tableId = process.argv[2] || 'graveyard';
-const TABLES = require(path.join(www, `table-${tableId}.js`));
-const SHEETS = require(path.join(www, 'art', 'sheets.js'));
-const table = TABLES[tableId];
-const outDir = path.join(www, 'art', tableId);
+const TABLES = require(path.join(www, 'table-graveyard.js'));
+const table = TABLES.graveyard;
+const outDir = path.join(www, 'art', 'graveyard');
 fs.mkdirSync(outDir, { recursive: true });
 GlobalFonts.registerFromPath(path.join(www, 'fonts', 'Creepster.woff2'), 'Creepster');
 GlobalFonts.registerFromPath(path.join(www, 'fonts', 'Oswald.woff2'), 'Oswald');
 
-const PI = Math.PI;
+const PI = Math.PI, SC = 2;           // art is drawn at 2 pixels per playfield unit
 const C = {
   ooze: '#7dff3a', oozeDim: '#2f7a18', bone: '#efe6d0', boneDark: '#9c927c', lantern: '#ff8a1e',
-  night2: '#2a1650', moon: '#e9f0ff', iron: '#2c2c36', stone: '#3b2d55', stone2: '#241935',
+  night2: '#2a1650', moon: '#e9f0ff', iron: '#2c2c36', stone: '#3b2d55', stone2: '#241935', skin: '#8fbf6a', blood: '#c0202a',
 };
-const parts = (type) => table.parts.filter(p => p.type === type);
-const part = (id) => table.parts.find(p => p.id === id);
 function rand(seed) { let x = seed; return () => { x = (x * 16807) % 2147483647; return (x - 1) / 2147483646; }; }
-function save(cv, name) { fs.writeFileSync(path.join(outDir, name), cv.toBuffer('image/png')); console.log('  wrote', path.join('www/art', tableId, name)); }
 function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 
-function fieldPath(c) {
-  const lw = part('leftWall'), arc = part('topArc'), rw = part('rightWall');
-  c.beginPath();
-  c.moveTo(lw.points[0][0], 960); c.lineTo(lw.points[1][0], lw.points[1][1]);
-  c.arc(arc.cx, arc.cy, arc.radius, arc.a0 * PI / 180, arc.a1 * PI / 180);
-  c.lineTo(rw.points[1][0], 960); c.closePath();
+// ---- the sprite list ------------------------------------------------------------------
+const manifest = { scale: SC, backgrounds: {}, sprites: {}, decor: {} };
+const listRows = [];
+// A sprite: `frames` frames side by side, each w x h units (2w x 2h pixels). draw(c, frame) draws
+// one frame with (0,0) at the frame's anchor point (centre unless `anchor` says otherwise).
+function sprite(name, w, h, frames, what, draw, extra = {}) {
+  const fw = w * SC, fh = h * SC;
+  const cv = createCanvas(fw * frames, fh), c = cv.getContext('2d');
+  const anchor = extra.anchor || [0.5, 0.5];
+  for (let f = 0; f < frames; f++) {
+    c.save(); c.beginPath(); c.rect(f * fw, 0, fw, fh); c.clip();
+    c.translate(f * fw + fw * anchor[0], fh * anchor[1]); c.scale(SC, SC);
+    draw(c, f); c.restore();
+  }
+  const file = name.replace(/_/g, '-') + '.png';
+  fs.writeFileSync(path.join(outDir, file), cv.toBuffer('image/png'));
+  manifest.sprites[name] = Object.assign({ file, frames, size: [w, h] }, extra.anchor ? { anchor } : {}, extra.fps ? { fps: extra.fps } : {});
+  listRows.push(`| ${file} | ${fw * frames} x ${fh} | ${frames} | ${what} |`);
 }
-function tombstone(c, x, y, w, h, alpha, label = 'RIP') {
+function background(zoneId, draw) {
+  const cv = createCanvas(540 * SC, 960 * SC), c = cv.getContext('2d');
+  c.scale(SC, SC); draw(c);
+  const file = `bg-${zoneId}.png`;
+  fs.writeFileSync(path.join(outDir, file), cv.toBuffer('image/png'));
+  manifest.backgrounds[zoneId] = file;
+  listRows.push(`| ${file} | 1080 x 1920 | 1 | The ${zoneId} playfield floor: everything that never moves or lights up, rails included |`);
+}
+
+// ---- shared drawing helpers -----------------------------------------------------------
+function tombstone(c, x, y, w, h, alpha, label = 'RIP', fill = C.stone) {
   c.save(); c.globalAlpha = alpha;
-  c.fillStyle = C.stone;
-  c.beginPath();
-  c.moveTo(x - w / 2, y + h / 2); c.lineTo(x - w / 2, y - h / 2 + w / 2);
-  c.arc(x, y - h / 2 + w / 2, w / 2, PI, 0);
-  c.lineTo(x + w / 2, y + h / 2); c.closePath(); c.fill();
-  c.strokeStyle = '#5c4b7d'; c.lineWidth = 1.5; c.stroke();
-  c.fillStyle = '#1d1430';
-  c.font = `${w * 0.32}px Oswald`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = fill;
+  c.beginPath(); c.moveTo(x - w / 2, y + h / 2); c.lineTo(x - w / 2, y - h / 2 + w / 2);
+  c.arc(x, y - h / 2 + w / 2, w / 2, PI, 0); c.lineTo(x + w / 2, y + h / 2); c.closePath(); c.fill();
+  c.strokeStyle = '#6c5b8d'; c.lineWidth = 1.5; c.stroke();
+  c.fillStyle = '#1d1430'; c.font = `${w * 0.32}px Oswald`; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(label, x, y);
   c.restore();
 }
 function ironFence(c, x0, x1, y, h) {
-  c.save();
-  c.strokeStyle = '#06030c'; c.fillStyle = '#06030c'; c.lineWidth = 2.5;
+  c.save(); c.strokeStyle = '#06030c'; c.fillStyle = '#06030c'; c.lineWidth = 2.5;
   c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.moveTo(x0, y - h * 0.7); c.lineTo(x1, y - h * 0.7); c.stroke();
   for (let x = x0; x <= x1; x += 11) {
     c.beginPath(); c.moveTo(x, y + 4); c.lineTo(x, y - h); c.stroke();
@@ -62,466 +74,566 @@ function ironFence(c, x0, x1, y, h) {
   c.restore();
 }
 function deadTree(c, x, y, s, flip = 1) {
-  c.save(); c.translate(x, y); c.scale(s * flip, s);
-  c.strokeStyle = '#06030c'; c.lineCap = 'round';
+  c.save(); c.translate(x, y); c.scale(s * flip, s); c.strokeStyle = '#06030c'; c.lineCap = 'round';
   const br = (x0, y0, a, len, w, d) => {
     if (d === 0 || len < 4) return;
     const x1 = x0 + Math.cos(a) * len, y1 = y0 + Math.sin(a) * len;
     c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-    br(x1, y1, a - 0.45, len * 0.68, w * 0.65, d - 1);
-    br(x1, y1, a + 0.38, len * 0.62, w * 0.6, d - 1);
+    br(x1, y1, a - 0.45, len * 0.68, w * 0.65, d - 1); br(x1, y1, a + 0.38, len * 0.62, w * 0.6, d - 1);
   };
-  br(0, 0, -PI / 2 - 0.05, 40, 7, 6);
-  c.restore();
+  br(0, 0, -PI / 2 - 0.05, 40, 7, 6); c.restore();
 }
-function bat(c, x, y, s, open = 1) {
+function batShape(c, x, y, s, open = 1) {
   c.save(); c.translate(x, y); c.scale(s, s);
-  c.beginPath();
-  c.moveTo(0, -3);
+  c.beginPath(); c.moveTo(0, -3);
   c.quadraticCurveTo(-8, -10 * open, -20, -6 * open); c.lineTo(-16, -1); c.lineTo(-12, 2); c.lineTo(-7, 0); c.lineTo(-3, 4);
   c.lineTo(0, 2); c.lineTo(3, 4); c.lineTo(7, 0); c.lineTo(12, 2); c.lineTo(16, -1); c.lineTo(20, -6 * open);
-  c.quadraticCurveTo(8, -10 * open, 0, -3);
-  c.closePath(); c.fill();
-  c.beginPath(); c.arc(0, -2, 3.2, 0, PI * 2); c.fill();
-  c.restore();
+  c.quadraticCurveTo(8, -10 * open, 0, -3); c.closePath(); c.fill();
+  c.beginPath(); c.arc(0, -2, 3.2, 0, PI * 2); c.fill(); c.restore();
+}
+function eyeball(c, r, lookX, lookY, closed, veins = true) {
+  const g = c.createRadialGradient(-r * 0.3, -r * 0.35, 1, 0, 0, r);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#f0e6dc'); g.addColorStop(1, '#c9a9a0');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, PI * 2); c.fill();
+  if (veins) {
+    c.strokeStyle = 'rgba(200,30,40,0.55)'; c.lineWidth = Math.max(0.6, r * 0.05);
+    for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.3; c.beginPath(); c.moveTo(Math.cos(a) * r, Math.sin(a) * r); c.quadraticCurveTo(Math.cos(a + 0.3) * r * 0.7, Math.sin(a + 0.3) * r * 0.7, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5); c.stroke(); }
+  }
+  if (closed) {
+    c.fillStyle = '#5a3a5a'; c.beginPath(); c.arc(0, 0, r, 0, PI * 2); c.fill();
+    c.strokeStyle = '#2a1430'; c.lineWidth = Math.max(1, r * 0.12); c.beginPath(); c.arc(0, -r * 0.3, r * 0.95, 0.3, PI - 0.3); c.stroke();
+    c.lineWidth = 1;
+    for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * r * 0.3, r * 0.6); c.lineTo(i * r * 0.38, r * 0.85); c.stroke(); }
+    return;
+  }
+  const px = lookX * r * 0.35, py = lookY * r * 0.35;
+  c.fillStyle = '#3aa83a'; c.beginPath(); c.arc(px, py, r * 0.48, 0, PI * 2); c.fill();
+  c.fillStyle = '#0a0a0a'; c.beginPath(); c.arc(px, py, r * 0.24, 0, PI * 2); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(px - r * 0.16, py - r * 0.18, r * 0.1, 0, PI * 2); c.fill();
+}
+function glow(c, r, color, a) {
+  const g = c.createRadialGradient(0, 0, r * 0.3, 0, 0, r);
+  g.addColorStop(0, color.replace('A', a)); g.addColorStop(1, color.replace('A', 0));
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, PI * 2); c.fill();
 }
 
-// ------------------------------------------------------------------------------------
-// background.png: the floor and everything that never moves or lights up
-// ------------------------------------------------------------------------------------
-function makeBackground() {
-  const cv = createCanvas(1080, 1920), c = cv.getContext('2d');
-  c.scale(2, 2);
-  // the frame around the playfield: cemetery stone with a fence and dead trees in the corners
-  const fg = c.createLinearGradient(0, 0, 540, 960);
-  fg.addColorStop(0, '#1d1230'); fg.addColorStop(1, '#0a0612');
-  c.fillStyle = fg; c.fillRect(0, 0, 540, 960);
-  const r0 = rand(3);
-  for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(255,255,255,${0.02 + r0() * 0.03})`; c.fillRect(r0() * 540, r0() * 960, 2 + r0() * 6, 1 + r0() * 3); }
-  c.fillStyle = 'rgba(140,170,255,0.08)'; c.beginPath(); c.arc(40, 40, 60, 0, PI * 2); c.fill();
-  deadTree(c, 30, 150, 1.0); deadTree(c, 515, 140, 0.9, -1);
-  ironFence(c, 0, 120, 120, 26); ironFence(c, 420, 540, 120, 26);
-  c.fillStyle = '#06030c'; bat(c, 60, 50, 0.9); bat(c, 470, 60, 0.7); bat(c, 495, 35, 0.5);
-
-  c.save();
-  fieldPath(c); c.clip();
-  const g = c.createLinearGradient(0, 0, 0, 960);
-  g.addColorStop(0, '#2b1a5c'); g.addColorStop(0.35, C.night2); g.addColorStop(0.7, '#1a0f36'); g.addColorStop(1, '#0b0617');
-  c.fillStyle = g; c.fillRect(0, 0, 540, 960);
-  const r = rand(7);
-  for (let i = 0; i < 110; i++) {
-    c.globalAlpha = 0.25 + r() * 0.6; c.fillStyle = '#dfe6ff';
-    const sz = r() * 1.6 + 0.4; c.fillRect(r() * 540, r() * 380, sz, sz);
-  }
-  c.globalAlpha = 1;
-  // the moon, lit like everything else from the top left
-  const mg = c.createRadialGradient(150, 105, 10, 150, 105, 110);
-  mg.addColorStop(0, 'rgba(150,180,255,0.45)'); mg.addColorStop(1, 'rgba(150,180,255,0)');
-  c.fillStyle = mg; c.fillRect(30, 0, 240, 230);
-  c.fillStyle = C.moon; c.beginPath(); c.arc(150, 105, 36, 0, PI * 2); c.fill();
-  c.fillStyle = 'rgba(160,175,215,0.45)';
-  [[138, 95, 8], [160, 118, 6], [163, 92, 4], [140, 120, 4]].forEach(([x, y, rr]) => { c.beginPath(); c.arc(x, y, rr, 0, PI * 2); c.fill(); });
-  c.fillStyle = '#0d0820'; bat(c, 182, 88, 0.8); bat(c, 120, 140, 0.55);
-  // distant hill with a crooked chapel, behind the bumpers
-  c.fillStyle = '#1b1038';
-  c.beginPath(); c.moveTo(10, 215); c.quadraticCurveTo(140, 170, 270, 205); c.quadraticCurveTo(400, 240, 534, 190); c.lineTo(534, 260); c.lineTo(10, 260); c.closePath(); c.fill();
-  c.fillStyle = '#140a2c'; c.fillRect(372, 160, 34, 50); c.beginPath(); c.moveTo(366, 162); c.lineTo(389, 128); c.lineTo(412, 162); c.closePath(); c.fill();
-  c.fillRect(386, 112, 4, 18); c.fillRect(381, 118, 14, 3);
-  c.fillStyle = 'rgba(255,170,60,0.55)'; c.fillRect(383, 176, 9, 12);
-  // mist
-  for (let i = 0; i < 11; i++) {
-    const x = r() * 540, y = 420 + r() * 300, w = 120 + r() * 160;
-    const m = c.createRadialGradient(x, y, 0, x, y, w);
-    m.addColorStop(0, 'rgba(170,190,255,0.10)'); m.addColorStop(1, 'rgba(170,190,255,0)');
-    c.fillStyle = m; c.fillRect(x - w, y - w, w * 2, w * 2);
-  }
-  // painted tombstones on the floor
-  [[150, 478, 26, 34], [372, 520, 22, 30], [258, 548, 30, 38], [205, 628, 22, 28], [310, 632, 22, 28], [80, 590, 0, 0], [440, 300, 0, 0]]
-    .forEach(([x, y, w, h]) => { if (w) tombstone(c, x, y, w, h, 0.55); });
-  // RIP above the top lanes
-  c.font = '26px Creepster'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (const l of parts('lane')) { c.fillStyle = 'rgba(239,230,208,0.35)'; c.fillText(l.label || '', l.x, l.y + 30); }
-  // table name
-  c.save(); c.translate(255, 512); c.rotate(-0.05);
-  c.font = '46px Creepster';
-  c.shadowColor = C.ooze; c.shadowBlur = 16; c.fillStyle = 'rgba(125,255,58,0.55)';
-  c.fillText('GRAVEYARD', 0, 0); c.restore();
-  // ooze down the inlanes and outlanes
+// ---- table geometry used by the backgrounds -------------------------------------------
+function zoneParts(z) { return (table.common || []).concat(z.parts); }
+function fieldPath(c, z) {
+  const ps = zoneParts(z);
+  const lw = ps.find(p => p.id === 'leftWall'), arc = ps.find(p => p.type === 'arc'), rw = ps.find(p => p.id === 'rightWall');
+  c.beginPath();
+  c.moveTo(lw.points[0][0], 960); c.lineTo(lw.points[1][0], lw.points[1][1]);
+  c.arc(arc.cx, arc.cy, arc.radius, arc.a0 * PI / 180, arc.a1 * PI / 180);
+  c.lineTo(rw.points[1][0], 960); c.closePath();
+}
+function rails(c, z) {
   c.lineCap = 'round'; c.lineJoin = 'round';
-  [[[32, 560], [32, 860]], [[478, 560], [478, 860]], [[73, 600], [73, 700], [130, 742]], [[437, 600], [437, 700], [380, 742]]].forEach(pts => {
-    c.strokeStyle = 'rgba(125,255,58,0.16)'; c.lineWidth = 22;
-    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], p[1])); c.stroke();
-    c.strokeStyle = 'rgba(125,255,58,0.35)'; c.lineWidth = 3; c.setLineDash([6, 10]); c.stroke(); c.setLineDash([]);
-  });
-  // the zombie bank's mud patch and the saucer's crypt slab
-  for (const b of parts('dropBank')) {
-    const ys = b.targets.flat().map(p => p[1]);
-    const y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const mg2 = c.createLinearGradient(14, 0, 90, 0);
-    mg2.addColorStop(0, 'rgba(60,40,20,0.9)'); mg2.addColorStop(1, 'rgba(60,40,20,0)');
-    c.fillStyle = mg2; c.fillRect(13, y0 - 12, 80, y1 - y0 + 24);
-    c.save(); c.translate(80, (y0 + y1) / 2); c.rotate(-PI / 2);
-    c.font = '15px Oswald'; c.fillStyle = 'rgba(239,230,208,0.4)'; c.fillText('RAISE THE DEAD', 0, 0); c.restore();
-  }
-  for (const s of parts('saucer')) {
-    c.fillStyle = 'rgba(80,70,100,0.7)'; roundRect(c, s.x - 30, s.y - 30, 60, 60, 8); c.fill();
-    c.strokeStyle = 'rgba(239,230,208,0.25)'; c.lineWidth = 2; c.stroke();
-    c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.55)'; c.fillText('CRYPT', s.x, s.y + 38);
-  }
-  for (const sp of parts('spinner')) {
-    const [[ax, ay], [bx, by]] = sp.points;
-    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(ax, ay - 10, bx - ax, 20);
-  }
-  // the open grave's dirt (the toy draws the grave and the arm on top)
-  c.fillStyle = '#3a2614'; c.beginPath(); c.ellipse(255, 172, 56, 22, 0, 0, PI * 2); c.fill();
-  // shooter lane
-  const lane = table.shooterLane;
-  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(lane.x0, 150, lane.x1 - lane.x0, 810);
-  c.fillStyle = 'rgba(255,138,30,0.35)';
-  const mx = (lane.x0 + lane.x1) / 2 + 1;
-  for (let y = 300; y < 860; y += 46) { c.beginPath(); c.moveTo(mx - 9, y + 12); c.lineTo(mx, y); c.lineTo(mx + 9, y + 12); c.lineTo(mx + 9, y + 18); c.lineTo(mx, y + 6); c.lineTo(mx - 9, y + 18); c.closePath(); c.fill(); }
-  // apron below the flippers: thumb room
-  const ag = c.createLinearGradient(0, 820, 0, 960);
-  ag.addColorStop(0, 'rgba(5,2,10,0)'); ag.addColorStop(0.4, 'rgba(5,2,10,0.75)'); ag.addColorStop(1, 'rgba(5,2,10,0.95)');
-  c.fillStyle = ag; c.fillRect(0, 820, 540, 140);
-  c.font = '22px Creepster'; c.fillStyle = 'rgba(255,138,30,0.5)';
-  c.fillText('EXTREME PINBALL CARNAGE', 255, 935);
-  c.restore();
-
-  // rim of the playfield
-  c.lineWidth = 7; c.strokeStyle = '#0a0610'; fieldPath(c); c.stroke();
-  c.lineWidth = 3; c.strokeStyle = C.boneDark; fieldPath(c); c.stroke();
-  // rails, guides, lane dividers
-  c.lineCap = 'round'; c.lineJoin = 'round';
-  for (const p of table.parts) {
+  for (const p of zoneParts(z)) {
     if (p.type !== 'wall' || p.id === 'leftWall' || p.id === 'rightWall') continue;
     const line = () => { c.beginPath(); c.moveTo(p.points[0][0], p.points[0][1]); p.points.slice(1).forEach(q => c.lineTo(q[0], q[1])); };
     line(); c.strokeStyle = '#05030a'; c.lineWidth = p.r * 2 + 4; c.stroke();
     line(); c.strokeStyle = C.bone; c.lineWidth = p.r * 2; c.stroke();
     line(); c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1; c.stroke();
   }
-  // posts
-  for (const p of parts('post')) {
-    c.fillStyle = '#05030a'; c.beginPath(); c.arc(p.x + 1.5, p.y + 2, p.r + 1.5, 0, PI * 2); c.fill();
-    const pg = c.createRadialGradient(p.x - p.r * 0.4, p.y - p.r * 0.4, 1, p.x, p.y, p.r);
-    pg.addColorStop(0, '#fff8e6'); pg.addColorStop(1, C.boneDark);
-    c.fillStyle = pg; c.beginPath(); c.arc(p.x, p.y, p.r, 0, PI * 2); c.fill();
-    c.strokeStyle = C.oozeDim; c.lineWidth = 2; c.stroke();
-  }
-  // spinner brackets
-  for (const sp of parts('spinner')) {
-    for (const [x, y] of sp.points) { c.fillStyle = '#9aa0ad'; c.beginPath(); c.arc(x, y, 3.5, 0, PI * 2); c.fill(); }
-    c.strokeStyle = '#9aa0ad'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(sp.points[0][0], sp.points[0][1]); c.lineTo(sp.points[1][0], sp.points[1][1]); c.stroke();
-  }
-  save(cv, 'background.png');
-}
-
-// ------------------------------------------------------------------------------------
-// overlay.png: drawn above the ball
-// ------------------------------------------------------------------------------------
-function makeOverlay() {
-  const cv = createCanvas(1080, 1920), c = cv.getContext('2d');
-  c.scale(2, 2);
-  // the one-way gate's wire, and little lanterns on the lane dividers
-  for (const p of parts('gate')) {
-    c.strokeStyle = 'rgba(220,220,235,0.75)'; c.lineWidth = 2;
+  for (const p of zoneParts(z)) if (p.type === 'gate') {
+    c.strokeStyle = 'rgba(220,220,235,0.6)'; c.lineWidth = 2;
     c.beginPath(); c.moveTo(p.points[0][0], p.points[0][1]); c.lineTo(p.points[1][0], p.points[1][1]); c.stroke();
   }
-  for (const p of table.parts.filter(q => q.id && q.id.startsWith('laneDiv'))) {
-    const [x, y] = p.points[0];
-    const lg = c.createRadialGradient(x, y - 2, 0, x, y - 2, 12);
-    lg.addColorStop(0, 'rgba(255,170,60,0.8)'); lg.addColorStop(1, 'rgba(255,138,30,0)');
-    c.fillStyle = lg; c.beginPath(); c.arc(x, y - 2, 12, 0, PI * 2); c.fill();
-    c.fillStyle = '#2a1a10'; c.fillRect(x - 3, y - 6, 6, 8);
-    c.fillStyle = '#ffd08a'; c.fillRect(x - 1.5, y - 4.5, 3, 4);
-  }
-  save(cv, 'overlay.png');
+}
+function rim(c, z) {
+  c.lineWidth = 7; c.strokeStyle = '#0a0610'; fieldPath(c, z); c.stroke();
+  c.lineWidth = 3; c.strokeStyle = C.boneDark; fieldPath(c, z); c.stroke();
+}
+function rampPocket(c, z, label) {
+  if (!zoneParts(z).find(p => p.id === 'rampWalls')) return;
+  // the mausoleum doorway the gate sits in
+  c.fillStyle = '#05020a'; c.beginPath(); c.moveTo(228, 182); c.lineTo(228, 128); c.lineTo(255, 108); c.lineTo(282, 128); c.lineTo(282, 182); c.closePath(); c.fill();
+  const lg = c.createRadialGradient(255, 150, 2, 255, 150, 30);
+  lg.addColorStop(0, 'rgba(125,255,58,0.35)'); lg.addColorStop(1, 'rgba(125,255,58,0)');
+  c.fillStyle = lg; c.fillRect(225, 105, 60, 80);
+  c.fillStyle = '#4a3c66'; c.fillRect(214, 100, 82, 8);
+  c.beginPath(); c.moveTo(208, 104); c.lineTo(255, 76); c.lineTo(302, 104); c.closePath(); c.fill();
+  c.font = '10px Oswald'; c.fillStyle = 'rgba(239,230,208,0.85)'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(label, 255, 93);
+}
+function apron(c, name) {
+  const ag = c.createLinearGradient(0, 820, 0, 960);
+  ag.addColorStop(0, 'rgba(5,2,10,0)'); ag.addColorStop(0.4, 'rgba(5,2,10,0.75)'); ag.addColorStop(1, 'rgba(5,2,10,0.95)');
+  c.fillStyle = ag; c.fillRect(0, 820, 540, 140);
+  c.font = '20px Creepster'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,138,30,0.55)';
+  c.fillText(name, 255, 942);
+}
+function laneGlow(c) {
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  [[[32, 560], [32, 860]], [[478, 560], [478, 860]], [[73, 600], [73, 700], [130, 742]], [[437, 600], [437, 700], [380, 742]]].forEach(pts => {
+    c.strokeStyle = 'rgba(125,255,58,0.10)'; c.lineWidth = 24;
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => c.lineTo(p[0], p[1])); c.stroke();
+  });
+}
+function frameDeco(c, seed) {
+  const fg = c.createLinearGradient(0, 0, 540, 960);
+  fg.addColorStop(0, '#1d1230'); fg.addColorStop(1, '#0a0612');
+  c.fillStyle = fg; c.fillRect(0, 0, 540, 960);
+  const r = rand(seed);
+  for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(255,255,255,${0.02 + r() * 0.03})`; c.fillRect(r() * 540, r() * 960, 2 + r() * 6, 1 + r() * 3); }
 }
 
-// ------------------------------------------------------------------------------------
-// parts.png: 8 x 8 cells of 128 px
-// ------------------------------------------------------------------------------------
-function makeParts() {
-  const cell = SHEETS.parts.cell;
-  const cv = createCanvas(cell * 8, cell * 8), c = cv.getContext('2d');
-  const where = {};
-  SHEETS.parts.rows.forEach((row, ry) => row.forEach((name, cx) => { where[name] = [cx * cell, ry * cell]; }));
-  // draw into a cell, in playfield units, with (0,0) at the cell's centre and `size` units across
-  function inCell(name, size, fn) {
-    const [x, y] = where[name];
-    c.save(); c.beginPath(); c.rect(x, y, cell, cell); c.clip();
-    c.translate(x + cell / 2, y + cell / 2); c.scale(cell / size, cell / size);
-    fn(c); c.restore();
+// ---- backgrounds ------------------------------------------------------------------------
+const Z = Object.fromEntries(table.zones.map(z => [z.id, z]));
+
+background('crypt', c => {
+  const z = Z.crypt;
+  frameDeco(c, 3);
+  deadTree(c, 30, 150, 1.0); deadTree(c, 515, 140, 0.9, -1);
+  ironFence(c, 0, 120, 120, 26); ironFence(c, 420, 540, 120, 26);
+  c.fillStyle = '#06030c'; batShape(c, 60, 50, 0.9); batShape(c, 470, 60, 0.7);
+  c.save(); fieldPath(c, z); c.clip();
+  const g = c.createLinearGradient(0, 0, 0, 960);
+  g.addColorStop(0, '#2b1a5c'); g.addColorStop(0.35, C.night2); g.addColorStop(0.7, '#1a0f36'); g.addColorStop(1, '#0b0617');
+  c.fillStyle = g; c.fillRect(0, 0, 540, 960);
+  const r = rand(7);
+  for (let i = 0; i < 110; i++) { c.globalAlpha = 0.25 + r() * 0.6; c.fillStyle = '#dfe6ff'; const sz = r() * 1.6 + 0.4; c.fillRect(r() * 540, r() * 260, sz, sz); }
+  c.globalAlpha = 1;
+  const mg = c.createRadialGradient(150, 90, 10, 150, 90, 110);
+  mg.addColorStop(0, 'rgba(150,180,255,0.45)'); mg.addColorStop(1, 'rgba(150,180,255,0)');
+  c.fillStyle = mg; c.fillRect(30, 0, 240, 230);
+  c.fillStyle = C.moon; c.beginPath(); c.arc(150, 90, 34, 0, PI * 2); c.fill();
+  c.fillStyle = 'rgba(160,175,215,0.45)'; [[138, 80, 8], [160, 103, 6], [163, 77, 4]].forEach(([x, y, rr]) => { c.beginPath(); c.arc(x, y, rr, 0, PI * 2); c.fill(); });
+  c.fillStyle = '#1b1038';
+  c.beginPath(); c.moveTo(10, 215); c.quadraticCurveTo(140, 170, 270, 205); c.quadraticCurveTo(400, 240, 534, 190); c.lineTo(534, 960); c.lineTo(10, 960); c.closePath(); c.fill();
+  const mud = c.createLinearGradient(0, 200, 0, 960); mud.addColorStop(0, 'rgba(40,22,30,0)'); mud.addColorStop(1, 'rgba(40,22,30,0.85)');
+  c.fillStyle = mud; c.fillRect(0, 200, 540, 760);
+  const rg = rand(19);
+  for (let i = 0; i < 16; i++) { const x = 60 + rg() * 400, y = 420 + rg() * 360; if ((x > 80 && x < 150 && y > 580) || (x > 360 && x < 440 && y > 580)) continue; tombstone(c, x, y, 16 + rg() * 10, 22 + rg() * 12, 0.35); }
+  for (let i = 0; i < 11; i++) {
+    const x = r() * 540, y = 420 + r() * 300, w = 120 + r() * 160;
+    const m = c.createRadialGradient(x, y, 0, x, y, w); m.addColorStop(0, 'rgba(170,190,255,0.09)'); m.addColorStop(1, 'rgba(170,190,255,0)');
+    c.fillStyle = m; c.fillRect(x - w, y - w, w * 2, w * 2);
   }
-  const D = SHEETS.draw;
+  laneGlow(c);
+  const mg2 = c.createLinearGradient(498, 0, 420, 0); mg2.addColorStop(0, 'rgba(70,45,25,0.9)'); mg2.addColorStop(1, 'rgba(70,45,25,0)');
+  c.fillStyle = mg2; c.fillRect(420, 318, 80, 176);
+  c.save(); c.translate(445, 406); c.rotate(PI / 2); c.font = '14px Oswald'; c.fillStyle = 'rgba(239,230,208,0.45)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('RAISE THE DEAD', 0, 0); c.restore();
+  c.fillStyle = 'rgba(80,70,100,0.7)'; roundRect(c, 90, 300, 60, 60, 8); c.fill();
+  c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.6)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MISSIONS', 120, 372);
+  c.font = '44px Creepster'; c.fillStyle = 'rgba(125,255,58,0.45)'; c.fillText('THE CRYPT', 255, 610);
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(500, 150, 34, 810);
+  c.fillStyle = 'rgba(255,138,30,0.35)';
+  for (let y = 300; y < 860; y += 46) { c.beginPath(); c.moveTo(508, y + 12); c.lineTo(517, y); c.lineTo(526, y + 12); c.lineTo(526, y + 18); c.lineTo(517, y + 6); c.lineTo(508, y + 18); c.closePath(); c.fill(); }
+  rampPocket(c, z, 'TO THE CHAPEL');
+  apron(c, 'EXTREME PINBALL CARNAGE');
+  c.restore();
+  rim(c, z); rails(c, z);
+});
 
-  // flippers: drawn pointing right from the pivot (left ones) or left (right ones)
-  const fl = part('flipL'), fd = D.flipper;
-  const flipShape = (c2, dir, glow) => {
-    const px = (dir > 0 ? fd.ax - 0.5 : 0.5 - fd.ax) * fd.w;
-    const len = fd.len, r0 = fl.r0, r1 = fl.r1;
-    const tx = px + dir * len;
-    const phi = Math.acos((r0 - r1) / len);
-    const a = dir > 0 ? 0 : PI;
-    c2.beginPath();
-    c2.arc(px, 0, r0, a + phi, a - phi + PI * 2);
-    c2.arc(tx, 0, r1, a - phi, a + phi);
-    c2.closePath();
-    if (glow) { c2.save(); c2.shadowColor = C.lantern; c2.shadowBlur = 10; c2.fillStyle = 'rgba(255,138,30,0.4)'; c2.fill(); c2.restore(); }
-    const g = c2.createLinearGradient(0, -14, 0, 14);
-    g.addColorStop(0, '#fffaf0'); g.addColorStop(1, '#cfc3a6');
-    c2.fillStyle = g; c2.fill();
-    c2.strokeStyle = glow ? '#ffb15a' : C.lantern; c2.lineWidth = 3; c2.stroke();
-    // a bony knuckle pattern
-    c2.strokeStyle = 'rgba(120,100,70,0.35)'; c2.lineWidth = 1.2;
-    for (let i = 1; i < 5; i++) { const x = px + dir * len * i / 5; c2.beginPath(); c2.moveTo(x, -4); c2.lineTo(x, 4); c2.stroke(); }
-    c2.fillStyle = '#3a2a1a'; c2.beginPath(); c2.arc(px, 0, 4, 0, PI * 2); c2.fill();
-  };
-  inCell('flipper_L_rest', fd.w, c2 => flipShape(c2, 1, false));
-  inCell('flipper_L_up', fd.w, c2 => flipShape(c2, 1, true));
-  inCell('flipper_R_rest', fd.w, c2 => flipShape(c2, -1, false));
-  inCell('flipper_R_up', fd.w, c2 => flipShape(c2, -1, true));
-
-  // slingshots: drawn around the centre of their triangle's box
-  for (const sl of parts('sling')) {
-    const side = sl.points[0][0] < 255 ? 'L' : 'R';
-    const xs = sl.points.map(p => p[0]), ys = sl.points.map(p => p[1]);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    const pts = sl.points.map(([x, y]) => [x - cx, y - cy]);
-    for (const hit of [false, true]) inCell(`sling_${side}_${hit ? 'hit' : 'idle'}`, D.sling.w, c2 => {
-      c2.beginPath(); c2.moveTo(pts[0][0], pts[0][1]); c2.lineTo(pts[1][0], pts[1][1]); c2.lineTo(pts[2][0], pts[2][1]); c2.closePath();
-      c2.fillStyle = C.stone2; c2.fill();
-      c2.lineWidth = sl.r * 2; c2.lineJoin = 'round'; c2.strokeStyle = '#1a1226'; c2.stroke();
-      // a little skull on the slingshot body
-      const mx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, my = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
-      c2.fillStyle = 'rgba(239,230,208,0.55)'; c2.beginPath(); c2.arc(mx, my - 2, 6, 0, PI * 2); c2.fill(); c2.fillRect(mx - 3.5, my + 2, 7, 5);
-      c2.fillStyle = C.stone2; c2.beginPath(); c2.arc(mx - 2.3, my - 2, 1.6, 0, PI * 2); c2.arc(mx + 2.3, my - 2, 1.6, 0, PI * 2); c2.fill();
-      const f0 = pts[sl.face[0]], f1 = pts[sl.face[1]];
-      const other = pts[3 - sl.face[0] - sl.face[1]];
-      let nx = -(f1[1] - f0[1]), ny = f1[0] - f0[0]; const l = Math.hypot(nx, ny); nx /= l; ny /= l;
-      if ((other[0] - f0[0]) * nx + (other[1] - f0[1]) * ny > 0) { nx = -nx; ny = -ny; }
-      const bow = hit ? 8 : 0, mx2 = (f0[0] + f1[0]) / 2, my2 = (f0[1] + f1[1]) / 2;
-      c2.beginPath(); c2.moveTo(f0[0], f0[1]); c2.quadraticCurveTo(mx2 + nx * bow, my2 + ny * bow, f1[0], f1[1]);
-      if (hit) { c2.strokeStyle = 'rgba(125,255,58,0.5)'; c2.lineWidth = sl.r * 2 + 10; c2.lineCap = 'round'; c2.stroke(); }
-      c2.strokeStyle = hit ? '#eaffd8' : C.ooze; c2.lineWidth = sl.r * 2; c2.lineCap = 'round'; c2.stroke();
-    });
+background('chapel', c => {
+  const z = Z.chapel;
+  frameDeco(c, 5);
+  c.fillStyle = '#100a1c'; c.fillRect(506, 200, 34, 760);
+  c.save(); fieldPath(c, z); c.clip();
+  c.fillStyle = '#1e1430'; c.fillRect(0, 0, 540, 960);
+  c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1.2;
+  for (let y = 260, row = 0; y < 960; y += 44, row++) { c.beginPath(); c.moveTo(0, y); c.lineTo(540, y); c.stroke(); for (let x = (row % 2) * 32; x < 540; x += 64) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 44); c.stroke(); } }
+  // the rose window, with an eye in the middle
+  c.save(); c.translate(255, 190);
+  const wg = c.createRadialGradient(0, 0, 10, 0, 0, 170); wg.addColorStop(0, 'rgba(180,120,255,0.35)'); wg.addColorStop(1, 'rgba(180,120,255,0)');
+  c.fillStyle = wg; c.beginPath(); c.arc(0, 0, 170, 0, PI * 2); c.fill();
+  const cols = ['#5a2a8a', '#2f7a18', '#b8501a', '#8a1a2a', '#2a4a8a', '#7a6a1a'];
+  for (let ring = 0; ring < 3; ring++) for (let i = 0; i < 12; i++) {
+    const r0 = 30 + ring * 38, r1 = r0 + 36, a0 = i * PI / 6 + ring * 0.26, a1 = a0 + PI / 6;
+    c.fillStyle = cols[(i + ring * 2) % cols.length]; c.globalAlpha = 0.5;
+    c.beginPath(); c.arc(0, 0, r1, a0, a1); c.arc(0, 0, r0, a1, a0, true); c.closePath(); c.fill();
+    c.globalAlpha = 1; c.strokeStyle = '#0a0612'; c.lineWidth = 3; c.stroke();
   }
-
-  // cauldron pop bumpers
-  const cauldron = (c2, glow, flash, bubblePhase) => {
-    const r = 28;
-    if (glow > 0) {
-      const gg = c2.createRadialGradient(0, 0, r * 0.6, 0, 0, 33);
-      gg.addColorStop(0, `rgba(125,255,58,${0.6 * glow})`); gg.addColorStop(1, 'rgba(125,255,58,0)');
-      c2.fillStyle = gg; c2.beginPath(); c2.arc(0, 0, 33, 0, PI * 2); c2.fill();
-    }
-    c2.fillStyle = 'rgba(0,0,0,0.55)'; c2.beginPath(); c2.arc(2.5, 3, r, 0, PI * 2); c2.fill();
-    const pg = c2.createRadialGradient(-r * 0.4, -r * 0.5, 2, 0, 0, r);
-    pg.addColorStop(0, '#6a6a78'); pg.addColorStop(0.6, C.iron); pg.addColorStop(1, '#0c0c12');
-    c2.fillStyle = pg; c2.beginPath(); c2.arc(0, 0, r, 0, PI * 2); c2.fill();
-    c2.strokeStyle = flash ? '#eaffd8' : '#8a8a99'; c2.lineWidth = 3; c2.beginPath(); c2.arc(0, 0, r - 2, 0, PI * 2); c2.stroke();
-    const og = c2.createRadialGradient(0, 0, 1, 0, 0, r * 0.7);
-    og.addColorStop(0, flash ? '#f4ffe8' : (glow > 0 ? '#d4ffb0' : '#b6ff7a')); og.addColorStop(1, flash || glow > 0 ? C.ooze : C.oozeDim);
-    c2.fillStyle = og; c2.beginPath(); c2.arc(0, 0, r * 0.68, 0, PI * 2); c2.fill();
-    c2.fillStyle = 'rgba(230,255,210,0.85)';
-    const rb = rand(11 + bubblePhase);
-    for (let i = 0; i < 6; i++) { c2.beginPath(); c2.arc((rb() - 0.5) * 26, (rb() - 0.5) * 26, 1.5 + rb() * 3 + bubblePhase, 0, PI * 2); c2.fill(); }
-  };
-  inCell('bumper_idle', D.bumper.w, c2 => cauldron(c2, 0, false, 0));
-  inCell('bumper_lit', D.bumper.w, c2 => cauldron(c2, 0.7, false, 1));
-  inCell('bumper_hit_1', D.bumper.w, c2 => cauldron(c2, 1, true, 2));
-  inCell('bumper_hit_2', D.bumper.w, c2 => cauldron(c2, 0.8, true, 1));
-  inCell('bumper_hit_3', D.bumper.w, c2 => cauldron(c2, 0.5, false, 0));
-
-  // saucer: a hole into the crypt
-  const hole = (c2, lit) => {
-    if (lit) { const g = c2.createRadialGradient(0, 0, 10, 0, 0, 24); g.addColorStop(0, 'rgba(255,138,30,0.8)'); g.addColorStop(1, 'rgba(255,138,30,0)'); c2.fillStyle = g; c2.beginPath(); c2.arc(0, 0, 24, 0, PI * 2); c2.fill(); }
-    c2.fillStyle = '#9c927c'; c2.beginPath(); c2.arc(0, 0, 18, 0, PI * 2); c2.fill();
-    const g = c2.createRadialGradient(-3, -3, 1, 0, 0, 15); g.addColorStop(0, '#000'); g.addColorStop(1, '#2a1a3a');
-    c2.fillStyle = g; c2.beginPath(); c2.arc(0, 0, 14, 0, PI * 2); c2.fill();
-    c2.strokeStyle = lit ? '#ffd08a' : '#5c4b7d'; c2.lineWidth = 2; c2.beginPath(); c2.arc(0, 0, 18, 0, PI * 2); c2.stroke();
-  };
-  inCell('saucer', D.saucer.w, c2 => hole(c2, false));
-  inCell('saucer_lit', D.saucer.w, c2 => hole(c2, true));
-
-  // the bat spinner: 4 frames of a bat turning on its wire
-  for (let i = 0; i < 4; i++) inCell('spinner_' + i, D.spinner.w, c2 => {
-    const open = Math.cos(i * PI / 4);
-    c2.fillStyle = '#1a1030'; c2.strokeStyle = '#b9a9d9'; c2.lineWidth = 0.8;
-    c2.save(); c2.scale(1.5, 1.5 * Math.max(0.15, Math.abs(open))); bat(c2, 0, 2, 1, 1); c2.restore();
-    c2.save(); c2.scale(1.5, 1.5 * Math.max(0.15, Math.abs(open))); c2.strokeStyle = 'rgba(185,169,217,0.8)'; c2.lineWidth = 0.6; c2.beginPath(); c2.moveTo(-20, -6); c2.lineTo(20, -6); c2.stroke(); c2.restore();
-    c2.fillStyle = '#ff3a2a'; c2.beginPath(); c2.arc(-2, -1, 1.2, 0, PI * 2); c2.arc(2, -1, 1.2, 0, PI * 2); c2.fill();
-  });
-
-  // rollover lane lights: a skull insert
-  const skull = (c2, on) => {
-    if (on) { const g = c2.createRadialGradient(0, 0, 3, 0, 0, 15); g.addColorStop(0, 'rgba(125,255,58,0.9)'); g.addColorStop(1, 'rgba(125,255,58,0)'); c2.fillStyle = g; c2.beginPath(); c2.arc(0, 0, 15, 0, PI * 2); c2.fill(); }
-    c2.fillStyle = on ? '#eaffd8' : 'rgba(239,230,208,0.28)';
-    c2.beginPath(); c2.arc(0, -2, 7, 0, PI * 2); c2.fill(); c2.fillRect(-4, 3, 8, 5);
-    c2.fillStyle = on ? '#1d5a0c' : '#1d1430';
-    c2.beginPath(); c2.arc(-2.6, -2, 2, 0, PI * 2); c2.arc(2.6, -2, 2, 0, PI * 2); c2.fill();
-  };
-  inCell('lane_off', D.lane.w, c2 => skull(c2, false));
-  inCell('lane_on', D.lane.w, c2 => skull(c2, true));
-
-  // drop targets: five shambling zombies (and the mud they sink into)
-  const shirts = ['#5a7a3a', '#7a3a3a', '#3a5a7a', '#7a6a3a', '#5a3a7a'];
-  for (let i = 1; i <= 5; i++) {
-    inCell(`drop_${i}_up`, D.drop.w, c2 => {
-      c2.save(); c2.rotate(PI / 2 * 0); // standing, facing right toward the flippers' shots
-      c2.fillStyle = 'rgba(0,0,0,0.45)'; c2.beginPath(); c2.ellipse(2, 16, 10, 3, 0, 0, PI * 2); c2.fill();
-      c2.fillStyle = shirts[i - 1]; roundRect(c2, -7, -4, 14, 18, 4); c2.fill();                  // body
-      c2.fillStyle = '#8fbf6a'; c2.beginPath(); c2.arc(0, -10, 7, 0, PI * 2); c2.fill();            // head
-      c2.fillStyle = '#ff5a3a'; c2.beginPath(); c2.arc(2.5, -11, 1.4, 0, PI * 2); c2.arc(-2, -11, 1.1, 0, PI * 2); c2.fill();
-      c2.strokeStyle = '#8fbf6a'; c2.lineWidth = 3.5; c2.lineCap = 'round';                       // arms out
-      c2.beginPath(); c2.moveTo(4, -1); c2.lineTo(16, -3 + i % 2 * 2); c2.moveTo(4, 3); c2.lineTo(15, 2); c2.stroke();
-      c2.fillStyle = '#2a1a10'; c2.fillRect(-6, 14, 5, 4); c2.fillRect(1, 14, 5, 4);
-      c2.restore();
-    });
-    inCell(`drop_${i}_down`, D.drop.w, c2 => {
-      c2.fillStyle = '#3a2614'; c2.beginPath(); c2.ellipse(0, 10, 12, 5, 0, 0, PI * 2); c2.fill();
-      c2.strokeStyle = '#8fbf6a'; c2.lineWidth = 3; c2.lineCap = 'round';
-      c2.beginPath(); c2.moveTo(2, 8); c2.lineTo(6, 0); c2.lineTo(9, -1); c2.stroke();
-    });
+  eyeball(c, 28, 0, 0.2, false);
+  c.restore();
+  for (const [x, y] of [[90, 640], [420, 640], [80, 540], [430, 540]]) {
+    c.fillStyle = '#e8dcc0'; c.fillRect(x - 4, y - 24, 8, 24);
+    const fg = c.createRadialGradient(x, y - 30, 1, x, y - 30, 16); fg.addColorStop(0, 'rgba(255,200,90,0.9)'); fg.addColorStop(1, 'rgba(255,138,30,0)');
+    c.fillStyle = fg; c.beginPath(); c.arc(x, y - 30, 16, 0, PI * 2); c.fill();
   }
+  c.fillStyle = 'rgba(10,5,20,0.5)';
+  for (let y = 570; y < 760; y += 36) { c.fillRect(165, y, 70, 10); c.fillRect(275, y, 70, 10); }
+  laneGlow(c);
+  c.font = '44px Creepster'; c.fillStyle = 'rgba(125,255,58,0.45)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('THE CHAPEL', 255, 395);
+  rampPocket(c, z, 'TO THE TOWER');
+  apron(c, 'DRAIN HERE AND YOU FALL TO THE CRYPT');
+  c.restore();
+  rim(c, z); rails(c, z);
+});
 
-  // the ball and its glow
-  inCell('ball', D.ball.w, c2 => {
-    const g = c2.createRadialGradient(-4, -5, 1, 0, 0, 13);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#d5d9e3'); g.addColorStop(0.85, '#6b7080'); g.addColorStop(1, '#3a3d48');
-    c2.fillStyle = g; c2.beginPath(); c2.arc(0, 0, 13, 0, PI * 2); c2.fill();
-  });
-  inCell('ball_glow', D.ball_glow.w, c2 => {
-    const g = c2.createRadialGradient(0, 0, 10, 0, 0, 25); g.addColorStop(0, 'rgba(125,255,58,0.5)'); g.addColorStop(1, 'rgba(125,255,58,0)');
-    c2.fillStyle = g; c2.beginPath(); c2.arc(0, 0, 25, 0, PI * 2); c2.fill();
-  });
+background('tower', c => {
+  const z = Z.tower;
+  frameDeco(c, 9);
+  c.fillStyle = '#100a1c';
+  for (let y = 0; y < 960; y += 60) { c.fillRect(500, y, 40, 40); }
+  c.save(); fieldPath(c, z); c.clip();
+  const g = c.createLinearGradient(0, 0, 0, 960);
+  g.addColorStop(0, '#1a0a1a'); g.addColorStop(0.4, '#3a1030'); g.addColorStop(1, '#120818');
+  c.fillStyle = g; c.fillRect(0, 0, 540, 960);
+  const mg = c.createRadialGradient(400, 120, 10, 400, 120, 120); mg.addColorStop(0, 'rgba(255,80,60,0.5)'); mg.addColorStop(1, 'rgba(255,80,60,0)');
+  c.fillStyle = mg; c.fillRect(280, 0, 260, 260);
+  c.fillStyle = '#d8503a'; c.beginPath(); c.arc(400, 120, 30, 0, PI * 2); c.fill();
+  const r = rand(23);
+  for (let i = 0; i < 18; i++) { c.fillStyle = `rgba(20,10,30,${0.4 + r() * 0.4})`; c.beginPath(); c.ellipse(r() * 540, 60 + r() * 220, 60 + r() * 60, 14 + r() * 10, 0, 0, PI * 2); c.fill(); }
+  c.strokeStyle = 'rgba(220,200,255,0.75)'; c.lineWidth = 2;
+  for (const [x0, y0] of [[70, 40], [470, 300]]) { c.beginPath(); let x = x0, y = y0; c.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 40; y += 22 + r() * 14; c.lineTo(x, y); } c.stroke(); }
+  c.fillStyle = 'rgba(10,4,14,0.75)'; c.beginPath(); c.moveTo(195, 330); c.quadraticCurveTo(200, 250, 255, 245); c.quadraticCurveTo(310, 250, 315, 330); c.lineTo(330, 350); c.lineTo(180, 350); c.closePath(); c.fill();
+  const fl = c.createLinearGradient(0, 360, 0, 960); fl.addColorStop(0, 'rgba(40,30,50,0)'); fl.addColorStop(0.3, 'rgba(40,30,50,0.8)'); fl.addColorStop(1, 'rgba(20,14,26,0.95)');
+  c.fillStyle = fl; c.fillRect(0, 360, 540, 600);
+  c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1.2;
+  for (let y = 420; y < 960; y += 40) { c.beginPath(); c.moveTo(0, y); c.lineTo(540, y); c.stroke(); }
+  c.font = '24px Creepster'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const l of z.parts.filter(p => p.type === 'lane')) { c.fillStyle = 'rgba(239,230,208,0.4)'; c.fillText(l.label, l.x, l.y + 34); }
+  laneGlow(c);
+  c.font = '40px Creepster'; c.fillStyle = 'rgba(255,90,60,0.5)'; c.fillText('THE BELL TOWER', 255, 610);
+  apron(c, 'DRAIN HERE AND YOU FALL TO THE CHAPEL');
+  c.restore();
+  rim(c, z); rails(c, z);
+});
 
-  // plunger (its top is the cell's top edge)
-  const plunger = (c2, pulled) => {
-    const h = D.plunger.h, w = D.plunger.w;
-    c2.save(); c2.translate(0, -h / 2);
-    c2.strokeStyle = '#9aa0ad'; c2.lineWidth = 2; c2.beginPath();
-    const coils = pulled ? 9 : 7;
-    for (let i = 0; i <= coils * 2; i++) c2.lineTo(i % 2 ? 9 : -9, 10 + (h - 12) * i / (coils * 2));
-    c2.stroke();
-    c2.fillStyle = '#5c6170'; c2.fillRect(-3, 0, 6, h);
-    c2.fillStyle = pulled ? '#ffb15a' : C.lantern; c2.fillRect(-w / 2 + 3, 0, w - 6, 8);
-    c2.fillStyle = 'rgba(255,255,255,0.5)'; c2.fillRect(-w / 2 + 3, 0, w - 6, 2);
-    c2.restore();
-  };
-  inCell('plunger', D.plunger.h, c2 => plunger(c2, false));
-  inCell('plunger_pulled', D.plunger.h, c2 => plunger(c2, true));
+// ---- flippers, slingshots, bumpers -------------------------------------------------------
+const flipper = (c, dir, glowOn) => {
+  const len = 78, r0 = 12, r1 = 6.5;
+  const phi = Math.acos((r0 - r1) / len), a = dir > 0 ? 0 : PI, tx = dir * len;
+  c.beginPath(); c.arc(0, 0, r0, a + phi, a - phi + PI * 2); c.arc(tx, 0, r1, a - phi, a + phi); c.closePath();
+  if (glowOn) { c.save(); c.shadowColor = C.lantern; c.shadowBlur = 10; c.fillStyle = 'rgba(255,138,30,0.4)'; c.fill(); c.restore(); }
+  const g = c.createLinearGradient(0, -14, 0, 14); g.addColorStop(0, '#fffaf0'); g.addColorStop(1, '#cfc3a6');
+  c.fillStyle = g; c.fill(); c.strokeStyle = glowOn ? '#ffb15a' : C.lantern; c.lineWidth = 3; c.stroke();
+  c.strokeStyle = 'rgba(120,100,70,0.35)'; c.lineWidth = 1.2;
+  for (let i = 1; i < 5; i++) { const x = dir * len * i / 5; c.beginPath(); c.moveTo(x, -4); c.lineTo(x, 4); c.stroke(); }
+  c.fillStyle = '#3a2a1a'; c.beginPath(); c.arc(0, 0, 4, 0, PI * 2); c.fill();
+};
+sprite('flipper_left', 112, 44, 2, 'Left flipper, pointing right from its pivot. Frame 1: resting, 2: held up. The pivot sits 15% in from the left', (c, f) => flipper(c, 1, f === 1), { anchor: [0.15, 0.5] });
+sprite('flipper_right', 112, 44, 2, 'Right flipper, pointing left from its pivot. Frame 1: resting, 2: held up. The pivot sits 15% in from the right', (c, f) => flipper(c, -1, f === 1), { anchor: [0.85, 0.5] });
 
-  // parts the Graveyard doesn't use yet: labelled placeholders, ready for later stages
-  const label = (name, on, text) => inCell(name, 64, c2 => {
-    c2.fillStyle = on ? 'rgba(125,255,58,0.85)' : 'rgba(239,230,208,0.25)';
-    roundRect(c2, -24, -24, 48, 48, 8); c2.fill();
-    c2.fillStyle = on ? '#10240a' : '#efe6d0'; c2.font = '9px Oswald'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
-    String(text).split('\n').forEach((t, i, a) => c2.fillText(t, 0, (i - (a.length - 1) / 2) * 11));
+for (const sl of table.common.filter(p => p.type === 'sling')) {
+  const side = sl.points[0][0] < 255 ? 'left' : 'right';
+  const xs = sl.points.map(p => p[0]), ys = sl.points.map(p => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const pts = sl.points.map(([x, y]) => [x - cx, y - cy]);
+  sprite('sling_' + side, 80, 150, 2, `The ${side} slingshot (a gravestone slab with an ooze band). Frame 1: idle, 2: just hit`, (c, f) => {
+    const hit = f === 1;
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); c.lineTo(pts[1][0], pts[1][1]); c.lineTo(pts[2][0], pts[2][1]); c.closePath();
+    c.fillStyle = C.stone2; c.fill(); c.lineWidth = sl.r * 2; c.lineJoin = 'round'; c.strokeStyle = '#1a1226'; c.stroke();
+    const mx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, my = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+    c.save(); c.translate(mx, my); eyeball(c, 6, side === 'left' ? 0.6 : -0.6, -0.3, false, false); c.restore();
+    const f0 = pts[sl.face[0]], f1 = pts[sl.face[1]], other = pts[3 - sl.face[0] - sl.face[1]];
+    let nx = -(f1[1] - f0[1]), ny = f1[0] - f0[0]; const l = Math.hypot(nx, ny); nx /= l; ny /= l;
+    if ((other[0] - f0[0]) * nx + (other[1] - f0[1]) * ny > 0) { nx = -nx; ny = -ny; }
+    const bow = hit ? 8 : 0, mx2 = (f0[0] + f1[0]) / 2, my2 = (f0[1] + f1[1]) / 2;
+    c.beginPath(); c.moveTo(f0[0], f0[1]); c.quadraticCurveTo(mx2 + nx * bow, my2 + ny * bow, f1[0], f1[1]);
+    if (hit) { c.strokeStyle = 'rgba(125,255,58,0.5)'; c.lineWidth = sl.r * 2 + 10; c.lineCap = 'round'; c.stroke(); }
+    c.strokeStyle = hit ? '#eaffd8' : C.ooze; c.lineWidth = sl.r * 2; c.lineCap = 'round'; c.stroke();
   });
-  [['kickback_lit', true, 'KICK\nBACK'], ['standup_A_idle', false, 'STAND\nA'], ['standup_A_lit', true, 'STAND\nA'],
-   ['standup_B_idle', false, 'STAND\nB'], ['standup_B_lit', true, 'STAND\nB'], ['standup_C_idle', false, 'STAND\nC'], ['standup_C_lit', true, 'STAND\nC'],
-   ['lock_0', false, 'COFFIN\n0'], ['lock_1', true, 'COFFIN\n1'], ['lock_2', true, 'COFFIN\n2'], ['lock_3', true, 'COFFIN\n3'],
-   ['ballsave_off', false, 'BALL\nSAVE'], ['ballsave_on', true, 'BALL\nSAVE'], ['arrow_off', false, 'ARROW'], ['arrow_on', true, 'ARROW'],
-   ['star_off', false, 'STAR'], ['star_on', true, 'STAR'], ['x2_off', false, 'X2'], ['x2_on', true, 'X2'],
-   ['extraball_off', false, 'EXTRA\nBALL'], ['extraball_on', true, 'EXTRA\nBALL']].forEach(a => label(...a));
-  // extra_0..3: the witch on her broom (a moving target in a later mission); 4..7 spare
-  for (let i = 0; i < 4; i++) inCell('extra_' + i, 64, c2 => {
-    c2.save(); c2.translate(0, Math.sin(i * PI / 2) * 3);
-    c2.strokeStyle = '#7a5a2a'; c2.lineWidth = 2.5; c2.beginPath(); c2.moveTo(-22, 6); c2.lineTo(18, 2); c2.stroke();
-    c2.fillStyle = '#c89a4a'; c2.beginPath(); c2.moveTo(-22, 6); c2.lineTo(-30, 0 + i); c2.lineTo(-30, 12 - i); c2.closePath(); c2.fill();
-    c2.fillStyle = '#1a0f2a'; c2.beginPath(); c2.moveTo(-6, 4); c2.lineTo(6, 3); c2.lineTo(2, -10); c2.closePath(); c2.fill();
-    c2.fillStyle = '#8fbf6a'; c2.beginPath(); c2.arc(3, -12, 4, 0, PI * 2); c2.fill();
-    c2.fillStyle = '#1a0f2a'; c2.beginPath(); c2.moveTo(-4, -14); c2.lineTo(10, -14); c2.lineTo(2, -28); c2.closePath(); c2.fill();
-    c2.restore();
-  });
-  for (let i = 4; i < 8; i++) label('extra_' + i, false, 'SPARE\n' + i);
-  save(cv, 'parts.png');
 }
 
-// ------------------------------------------------------------------------------------
-// toy.png: the open grave, and a zombie arm bursting out of it (8 frames)
-// ------------------------------------------------------------------------------------
-function makeToy() {
-  const cell = SHEETS.toy.cell, size = SHEETS.draw.toy.w;
-  const cv = createCanvas(cell * 4, cell * 2), c = cv.getContext('2d');
-  const rise = [0, 0.25, 0.55, 0.85, 1, 1, 0.9, 0.5];
-  const wave = [0, 0, 0, 0.1, -0.25, 0.25, -0.15, 0];
-  for (let f = 0; f < 8; f++) {
-    const x = (f % 4) * cell, y = Math.floor(f / 4) * cell;
-    c.save(); c.beginPath(); c.rect(x, y, cell, cell); c.clip();
-    c.translate(x + cell / 2, y + cell / 2); c.scale(cell / size, cell / size);
-    // headstone behind the grave
-    tombstone(c, 0, -26, 34, 40, 1, f >= 3 ? 'BOO' : 'RIP');
-    // the pit
-    c.fillStyle = '#050208'; c.fillRect(-32, 0, 64, 24);
-    c.strokeStyle = '#6b4a2a'; c.lineWidth = 3; c.strokeRect(-32, 0, 64, 24);
-    c.fillStyle = 'rgba(125,255,58,0.3)'; c.fillRect(-28, 17, 56, 5);
-    // the arm
-    if (rise[f] > 0) {
-      c.save(); c.translate(0, 14); c.rotate(wave[f]);
-      const h = 44 * rise[f];
-      c.fillStyle = '#8fbf6a'; roundRect(c, -5, -h, 10, h, 4); c.fill();
-      c.fillStyle = '#5a3a2a'; c.fillRect(-6, -h * 0.35, 12, h * 0.35);            // torn sleeve
-      // hand with clawed fingers
-      c.translate(0, -h);
-      c.fillStyle = '#8fbf6a'; c.beginPath(); c.arc(0, -3, 7, 0, PI * 2); c.fill();
-      c.strokeStyle = '#8fbf6a'; c.lineWidth = 3; c.lineCap = 'round';
-      for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(k * 2.5, -6); c.lineTo(k * 4, -14 - (k === 0 ? 3 : 0)); c.stroke(); }
-      c.restore();
-      // dirt flying
-      c.fillStyle = '#6b4a2a';
-      for (let k = 0; k < 6; k++) { const a = -PI / 2 + (k - 2.5) * 0.45; const d = 18 + rise[f] * 18; c.beginPath(); c.arc(Math.cos(a) * d, 8 + Math.sin(a) * d * 0.6, 2.2, 0, PI * 2); c.fill(); }
-    }
+sprite('cauldron', 66, 66, 4, 'Crypt pop bumper: a bubbling cauldron. Frames 1-2: bubbling, 3-4: just hit', (c, f) => {
+  const hit = f >= 2, r = 28;
+  if (hit) glow(c, 33, 'rgba(125,255,58,A)', f === 2 ? 0.7 : 0.4);
+  c.fillStyle = 'rgba(0,0,0,0.55)'; c.beginPath(); c.arc(2.5, 3, r, 0, PI * 2); c.fill();
+  const pg = c.createRadialGradient(-r * 0.4, -r * 0.5, 2, 0, 0, r); pg.addColorStop(0, '#6a6a78'); pg.addColorStop(0.6, C.iron); pg.addColorStop(1, '#0c0c12');
+  c.fillStyle = pg; c.beginPath(); c.arc(0, 0, r, 0, PI * 2); c.fill();
+  c.strokeStyle = hit ? '#eaffd8' : '#8a8a99'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, r - 2, 0, PI * 2); c.stroke();
+  const og = c.createRadialGradient(0, 0, 1, 0, 0, r * 0.7); og.addColorStop(0, hit ? '#f4ffe8' : '#b6ff7a'); og.addColorStop(1, hit ? C.ooze : C.oozeDim);
+  c.fillStyle = og; c.beginPath(); c.arc(0, 0, r * 0.68, 0, PI * 2); c.fill();
+  c.fillStyle = 'rgba(230,255,210,0.85)'; const rb = rand(11 + f * 7);
+  for (let i = 0; i < 6; i++) { c.beginPath(); c.arc((rb() - 0.5) * 26, (rb() - 0.5) * 26, 1.5 + rb() * 3.5, 0, PI * 2); c.fill(); }
+  c.save(); c.translate(f % 2 ? 5 : -4, f % 2 ? -3 : 4); eyeball(c, 5, 0.4, 0.4, false, false); c.restore();
+}, { fps: 4 });
+
+sprite('candle', 60, 70, 4, 'Chapel pop bumper: a skull with a candle on top. Frames 1-2: flame flickers, 3-4: just hit', (c, f) => {
+  const hit = f >= 2;
+  if (hit) glow(c, 34, 'rgba(255,170,60,A)', f === 2 ? 0.7 : 0.4);
+  c.fillStyle = 'rgba(0,0,0,0.5)'; c.beginPath(); c.arc(2.5, 6, 25, 0, PI * 2); c.fill();
+  c.fillStyle = '#3a2a4a'; c.beginPath(); c.arc(0, 4, 26, 0, PI * 2); c.fill();
+  c.strokeStyle = hit ? '#ffd08a' : '#7a65a0'; c.lineWidth = 3; c.stroke();
+  c.fillStyle = hit ? '#fffaf0' : C.bone; c.beginPath(); c.arc(0, 2, 15, 0, PI * 2); c.fill(); c.fillRect(-8, 12, 16, 8);
+  c.fillStyle = '#1a0f2a'; c.beginPath(); c.arc(-6, 2, 4.5, 0, PI * 2); c.arc(6, 2, 4.5, 0, PI * 2); c.fill();
+  c.beginPath(); c.moveTo(0, 8); c.lineTo(-2.5, 12); c.lineTo(2.5, 12); c.closePath(); c.fill();
+  c.fillStyle = '#efe6d0'; c.fillRect(-4, -26, 8, 14);
+  c.fillStyle = 'rgba(239,230,208,0.8)'; c.beginPath(); c.arc(-4, -14, 2, 0, PI * 2); c.fill();
+  const fh = [12, 15, 20, 17][f];
+  c.fillStyle = '#ffd08a'; c.beginPath(); c.moveTo(0, -26 - fh); c.quadraticCurveTo(6, -30, 0, -25); c.quadraticCurveTo(-6, -30, 0, -26 - fh); c.fill();
+  c.fillStyle = '#fff4d0'; c.beginPath(); c.arc(0, -29, 2.5, 0, PI * 2); c.fill();
+}, { fps: 6 });
+
+sprite('bell', 60, 66, 4, 'Bell Tower pop bumper: a cracked iron bell. Frame 1: still, 2-3: swinging, 4: flash', (c, f) => {
+  const swing = [0, -0.25, 0.25, 0][f];
+  if (f === 3) glow(c, 34, 'rgba(255,90,60,A)', 0.7);
+  c.fillStyle = 'rgba(0,0,0,0.5)'; c.beginPath(); c.arc(2.5, 5, 25, 0, PI * 2); c.fill();
+  c.fillStyle = '#2a1a22'; c.beginPath(); c.arc(0, 2, 26, 0, PI * 2); c.fill(); c.strokeStyle = '#7a4a4a'; c.lineWidth = 3; c.stroke();
+  c.save(); c.translate(0, -18); c.rotate(swing);
+  const bg = c.createLinearGradient(-18, 0, 18, 0); bg.addColorStop(0, '#5a4a3a'); bg.addColorStop(0.4, f === 3 ? '#ffd08a' : '#b08a4a'); bg.addColorStop(1, '#3a2a1a');
+  c.fillStyle = bg; c.beginPath(); c.moveTo(-6, 0); c.quadraticCurveTo(-14, 4, -16, 26); c.lineTo(-20, 32); c.lineTo(20, 32); c.lineTo(16, 26); c.quadraticCurveTo(14, 4, 6, 0); c.closePath(); c.fill();
+  c.strokeStyle = '#1a0f0a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(4, 8); c.lineTo(8, 16); c.lineTo(5, 22); c.stroke();
+  c.fillStyle = '#1a0f0a'; c.beginPath(); c.arc(0, 34, 4, 0, PI * 2); c.fill();
+  c.restore();
+}, { fps: 6 });
+
+// ---- targets, holes, gates, lanes, posts ----------------------------------------------------
+sprite('zombie_target', 44, 44, 2, 'Crypt drop target: a zombie facing left, toward the playfield. Frame 1: standing, 2: knocked into the mud', (c, f) => {
+  if (f === 0) {
+    c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.ellipse(-2, 16, 10, 3, 0, 0, PI * 2); c.fill();
+    c.fillStyle = '#5a3a7a'; roundRect(c, -7, -4, 14, 18, 4); c.fill();
+    c.fillStyle = C.skin; c.beginPath(); c.arc(0, -10, 7, 0, PI * 2); c.fill();
+    c.fillStyle = '#ff5a3a'; c.beginPath(); c.arc(-2.5, -11, 1.4, 0, PI * 2); c.arc(2, -11, 1.1, 0, PI * 2); c.fill();
+    c.strokeStyle = C.skin; c.lineWidth = 3.5; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(-4, -1); c.lineTo(-16, -3); c.moveTo(-4, 3); c.lineTo(-15, 2); c.stroke();
+    c.fillStyle = '#2a1a10'; c.fillRect(-6, 14, 5, 4); c.fillRect(1, 14, 5, 4);
+  } else {
+    c.fillStyle = '#3a2614'; c.beginPath(); c.ellipse(0, 10, 12, 5, 0, 0, PI * 2); c.fill();
+    c.strokeStyle = C.skin; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(-2, 8); c.lineTo(-6, 0); c.lineTo(-9, -1); c.stroke();
+  }
+});
+sprite('eye_target', 44, 44, 4, 'Chapel standup target: a big open eye. Frames 1-3: open, looking ahead, left and right; 4: closed (hit)', (c, f) => {
+  c.fillStyle = 'rgba(0,0,0,0.5)'; c.beginPath(); c.arc(2, 3, 19, 0, PI * 2); c.fill();
+  c.fillStyle = '#4a1a2a'; c.beginPath(); c.arc(0, 0, 20, 0, PI * 2); c.fill();
+  eyeball(c, 17, [0, -0.8, 0.8, 0][f], 0.1, f === 3);
+});
+sprite('crypt_hole', 48, 48, 2, 'The Crypt\'s mission hole. Frame 1: dark, 2: lit (holding the ball)', (c, f) => {
+  if (f === 1) glow(c, 24, 'rgba(255,138,30,A)', 0.8);
+  c.fillStyle = C.boneDark; c.beginPath(); c.arc(0, 0, 18, 0, PI * 2); c.fill();
+  const g = c.createRadialGradient(-3, -3, 1, 0, 0, 15); g.addColorStop(0, '#000'); g.addColorStop(1, '#2a1a3a');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, 14, 0, PI * 2); c.fill();
+  c.strokeStyle = f ? '#ffd08a' : '#5c4b7d'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 18, 0, PI * 2); c.stroke();
+});
+sprite('gate', 64, 30, 2, 'Iron bars across a zone\'s exit. Frame 1: shut, 2: open and glowing', (c, f) => {
+  if (f === 0) {
+    c.fillStyle = '#1a1226'; c.fillRect(-26, -6, 52, 12);
+    c.strokeStyle = '#9aa0ad'; c.lineWidth = 3; for (let x = -22; x <= 22; x += 8) { c.beginPath(); c.moveTo(x, -12); c.lineTo(x, 10); c.stroke(); }
+    c.strokeStyle = '#6a6070'; c.lineWidth = 4; c.beginPath(); c.moveTo(-26, 0); c.lineTo(26, 0); c.stroke();
+    c.fillStyle = C.lantern; c.beginPath(); c.arc(0, 0, 4, 0, PI * 2); c.fill();
+  } else {
+    glow(c, 30, 'rgba(125,255,58,A)', 0.8);
+    c.strokeStyle = 'rgba(154,160,173,0.6)'; c.lineWidth = 3; for (const x of [-26, 26]) { c.beginPath(); c.moveTo(x, -12); c.lineTo(x, 10); c.stroke(); }
+    c.fillStyle = '#eaffd8'; c.font = '10px Oswald'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('OPEN', 0, 0);
+  }
+});
+sprite('lane_skull', 30, 30, 2, 'Bell Tower rollover lane light. Frame 1: off, 2: lit', (c, f) => {
+  const on = f === 1;
+  if (on) glow(c, 15, 'rgba(125,255,58,A)', 0.9);
+  c.fillStyle = on ? '#eaffd8' : 'rgba(239,230,208,0.28)';
+  c.beginPath(); c.arc(0, -2, 7, 0, PI * 2); c.fill(); c.fillRect(-4, 3, 8, 5);
+  c.fillStyle = on ? '#1d5a0c' : '#1d1430'; c.beginPath(); c.arc(-2.6, -2, 2, 0, PI * 2); c.arc(2.6, -2, 2, 0, PI * 2); c.fill();
+});
+sprite('tombstone', 34, 44, 3, 'Rubber posts, drawn as tombstones (three looks: RIP, a cross, cracked)', (c, f) => {
+  c.fillStyle = 'rgba(0,0,0,0.5)'; c.beginPath(); c.ellipse(2, 16, 14, 4, 0, 0, PI * 2); c.fill();
+  tombstone(c, 0, 0, 26, 36, 1, ['RIP', '', ''][f], '#6a5a86');
+  c.strokeStyle = C.oozeDim; c.lineWidth = 2; c.beginPath(); c.moveTo(-13, 18); c.lineTo(13, 18); c.stroke();
+  if (f === 1) { c.fillStyle = '#2a1d40'; c.fillRect(-2, -10, 4, 16); c.fillRect(-7, -5, 14, 4); }
+  if (f === 2) { c.strokeStyle = '#1d1430'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-4, -12); c.lineTo(2, -2); c.lineTo(-2, 6); c.lineTo(4, 14); c.stroke(); }
+  c.fillStyle = 'rgba(125,255,58,0.8)'; c.beginPath(); c.ellipse(-6 + f * 5, -14, 4, 2, 0, 0, PI * 2); c.fill();
+});
+sprite('kickback', 30, 30, 2, 'Left outlane kickback light (from the Kickback upgrade). Frame 1: off, 2: ready', (c, f) => {
+  if (f) glow(c, 15, 'rgba(255,138,30,A)', 0.9);
+  c.fillStyle = f ? C.lantern : 'rgba(255,138,30,0.25)';
+  c.beginPath(); c.moveTo(0, -10); c.lineTo(8, 2); c.lineTo(3, 2); c.lineTo(3, 10); c.lineTo(-3, 10); c.lineTo(-3, 2); c.lineTo(-8, 2); c.closePath(); c.fill();
+});
+sprite('ballsave', 70, 22, 2, 'BALL SAVE light on the apron. Frame 1: off, 2: on', (c, f) => {
+  c.fillStyle = f ? 'rgba(125,255,58,0.9)' : 'rgba(239,230,208,0.15)'; roundRect(c, -33, -9, 66, 18, 9); c.fill();
+  c.fillStyle = f ? '#10240a' : 'rgba(239,230,208,0.4)'; c.font = '12px Oswald'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BALL SAVE', 0, 1);
+});
+
+// ---- enemies ----------------------------------------------------------------------------
+sprite('bat', 56, 36, 4, 'Bat enemy, flapping (4 frames, looped)', (c, f) => {
+  const open = [1, 0.4, -0.5, 0.4][f];
+  c.fillStyle = '#1a1030'; batShape(c, 0, 4, 1.3, open);
+  c.fillStyle = '#ff3a2a'; c.beginPath(); c.arc(-2.4, 1, 1.5, 0, PI * 2); c.arc(2.4, 1, 1.5, 0, PI * 2); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.moveTo(-2, 5); c.lineTo(-1, 8); c.lineTo(0, 5); c.moveTo(0, 5); c.lineTo(1, 8); c.lineTo(2, 5); c.fill();
+}, { fps: 12 });
+sprite('zombie', 40, 52, 4, 'Walking zombie enemy, facing right (flipped to walk left). 4 walk frames, looped', (c, f) => {
+  const step = [0, 1, 0, -1][f];
+  c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.ellipse(0, 23, 13, 3.5, 0, 0, PI * 2); c.fill();
+  c.strokeStyle = '#3a2a4a'; c.lineWidth = 5; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-3, 8); c.lineTo(-3 + step * 4, 22); c.moveTo(3, 8); c.lineTo(3 - step * 4, 22); c.stroke();
+  c.fillStyle = '#4a6a3a'; roundRect(c, -8, -8, 16, 20, 4); c.fill();
+  c.fillStyle = '#2a1a10'; c.fillRect(-8, 4, 16, 3);
+  c.fillStyle = C.skin; c.beginPath(); c.arc(1, -15, 8, 0, PI * 2); c.fill();
+  c.fillStyle = '#ff5a3a'; c.beginPath(); c.arc(4, -16, 1.6, 0, PI * 2); c.arc(-1, -16, 1.2, 0, PI * 2); c.fill();
+  c.strokeStyle = '#3a1a10'; c.lineWidth = 1; c.beginPath(); c.moveTo(-1, -11); c.lineTo(6, -11); c.stroke();
+  c.strokeStyle = C.skin; c.lineWidth = 4;
+  c.beginPath(); c.moveTo(4, -4); c.lineTo(17, -6 + step); c.moveTo(4, 1); c.lineTo(16, 0 - step); c.stroke();
+}, { fps: 6 });
+sprite('witch', 70, 56, 4, 'Witch on a broomstick, flying right (flipped to fly left). 4 frames: cloak and broom flutter', (c, f) => {
+  const bob = [0, -1.5, 0, 1.5][f];
+  c.save(); c.translate(0, bob);
+  c.strokeStyle = '#7a5a2a'; c.lineWidth = 3; c.beginPath(); c.moveTo(-26, 10); c.lineTo(24, 4); c.stroke();
+  c.fillStyle = '#c89a4a'; c.beginPath(); c.moveTo(-26, 10); c.lineTo(-36, 3 + f); c.lineTo(-38, 10); c.lineTo(-36, 17 - f); c.closePath(); c.fill();
+  c.fillStyle = '#1a0f2a'; c.beginPath(); c.moveTo(-14, 8); c.quadraticCurveTo(-22 - f * 2, -2, -12, -8); c.lineTo(6, -4); c.lineTo(8, 7); c.closePath(); c.fill();
+  c.fillStyle = C.skin; c.beginPath(); c.arc(6, -10, 6, 0, PI * 2); c.fill();
+  c.beginPath(); c.moveTo(11, -10); c.lineTo(16, -7); c.lineTo(11, -7); c.fill();
+  c.fillStyle = '#ff3a2a'; c.beginPath(); c.arc(8, -11, 1.3, 0, PI * 2); c.fill();
+  c.fillStyle = '#1a0f2a'; c.beginPath(); c.moveTo(-6, -14); c.lineTo(16, -14); c.lineTo(4, -32); c.lineTo(2, -22); c.closePath(); c.fill();
+  c.fillStyle = '#5a2a8a'; c.fillRect(-2, -16, 14, 3);
+  c.restore();
+}, { fps: 8 });
+sprite('lich', 110, 110, 4, 'The Bell Lich, the Bell Tower boss: a horned skull in a hood with green eyes. Frames 1-2: idle, 3: hurt, 4: enraged', (c, f) => {
+  const hurt = f === 2, rage = f === 3;
+  glow(c, 54, rage ? 'rgba(255,60,40,A)' : 'rgba(125,255,58,A)', f === 1 ? 0.5 : 0.35);
+  c.fillStyle = '#140a1e'; c.beginPath(); c.moveTo(0, -48); c.quadraticCurveTo(42, -40, 44, 10); c.lineTo(36, 46); c.lineTo(-36, 46); c.lineTo(-44, 10); c.quadraticCurveTo(-42, -40, 0, -48); c.fill();
+  c.strokeStyle = '#4a2a6a'; c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#d8ccb0';
+  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 18, -26); c.quadraticCurveTo(s * 46, -40, s * 40, -54); c.quadraticCurveTo(s * 36, -40, s * 12, -18); c.closePath(); c.fill(); }
+  c.fillStyle = hurt ? '#ffffff' : C.bone; c.beginPath(); c.arc(0, -4, 24, 0, PI * 2); c.fill(); c.fillRect(-14, 14, 28, 14);
+  c.fillStyle = '#0a0612'; c.beginPath(); c.arc(-10, -4, 7.5, 0, PI * 2); c.arc(10, -4, 7.5, 0, PI * 2); c.fill();
+  c.fillStyle = rage ? '#ff3a2a' : C.ooze; c.beginPath(); c.arc(-10, -3, 3.2 + (f === 1 ? 0.8 : 0), 0, PI * 2); c.arc(10, -3, 3.2 + (f === 1 ? 0.8 : 0), 0, PI * 2); c.fill();
+  c.fillStyle = '#0a0612'; c.beginPath(); c.moveTo(0, 6); c.lineTo(-4, 12); c.lineTo(4, 12); c.closePath(); c.fill();
+  for (let i = -3; i <= 3; i++) c.fillRect(i * 4 - 1, 18, 2, 9);
+  if (hurt) { c.strokeStyle = '#3a1a2a'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(4, -26); c.lineTo(-2, -14); c.lineTo(5, -8); c.stroke(); }
+  c.strokeStyle = '#9aa0ad'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, 28); c.lineTo(0, 38); c.stroke();
+  c.fillStyle = '#b08a4a'; c.beginPath(); c.moveTo(-6, 38); c.lineTo(6, 38); c.lineTo(8, 48); c.lineTo(-8, 48); c.closePath(); c.fill();
+}, { fps: 3 });
+sprite('poof', 70, 70, 6, 'An enemy bursting: green smoke and bones (6 frames, played once)', (c, f) => {
+  const k = f / 5;
+  c.globalAlpha = 1 - k * 0.8;
+  const r = rand(5);
+  for (let i = 0; i < 9; i++) { const a = i * 0.7, d = 4 + k * 16; c.fillStyle = i % 2 ? 'rgba(125,255,58,0.7)' : 'rgba(180,200,160,0.6)'; c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d, 5 + r() * 4 + k * 4, 0, PI * 2); c.fill(); }
+  c.fillStyle = C.bone;
+  for (let i = 0; i < 4; i++) { const a = i * 1.6 + 0.4, d = 4 + k * 22; c.save(); c.translate(Math.cos(a) * d, Math.sin(a) * d); c.rotate(a + k * 4); c.fillRect(-5, -1.2, 10, 2.4); c.beginPath(); c.arc(-5, 0, 2, 0, PI * 2); c.arc(5, 0, 2, 0, PI * 2); c.fill(); c.restore(); }
+}, { fps: 14 });
+sprite('soul', 24, 24, 2, 'A soul (the currency for upgrades). 2 frames, flickering', (c, f) => {
+  glow(c, 12, 'rgba(160,230,255,A)', 0.7);
+  c.fillStyle = f ? '#e8fbff' : '#b8ecff';
+  c.beginPath(); c.moveTo(0, -9); c.quadraticCurveTo(7, -2, 5, 4); c.quadraticCurveTo(2, 9, 0, 6); c.quadraticCurveTo(-2, 9, -5, 4); c.quadraticCurveTo(-7, -2, 0, -9); c.fill();
+  c.fillStyle = '#1a3a5a'; c.beginPath(); c.arc(-2, 0, 1.3, 0, PI * 2); c.arc(2, 0, 1.3, 0, PI * 2); c.fill();
+}, { fps: 6 });
+
+// ---- ball, plunger, slime, decor ------------------------------------------------------------
+sprite('ball', 30, 30, 1, 'The steel ball', c => {
+  const g = c.createRadialGradient(-4, -5, 1, 0, 0, 13);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#d5d9e3'); g.addColorStop(0.85, '#6b7080'); g.addColorStop(1, '#3a3d48');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, 13, 0, PI * 2); c.fill();
+});
+sprite('ball_glow', 52, 52, 1, 'Green glow drawn under a fast ball', c => glow(c, 25, 'rgba(125,255,58,A)', 0.55));
+sprite('plunger', 34, 68, 2, 'The plunger; its top edge is the face the ball sits on. Frame 1: resting, 2: pulled', (c, f) => {
+  const h = 68, w = 34;
+  c.strokeStyle = '#9aa0ad'; c.lineWidth = 2; c.beginPath();
+  const coils = f ? 9 : 7; for (let i = 0; i <= coils * 2; i++) c.lineTo(i % 2 ? 9 : -9, 10 + (h - 12) * i / (coils * 2)); c.stroke();
+  c.fillStyle = '#5c6170'; c.fillRect(-3, 0, 6, h);
+  c.fillStyle = f ? '#ffb15a' : C.lantern; c.fillRect(-w / 2 + 3, 0, w - 6, 8);
+  c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(-w / 2 + 3, 0, w - 6, 2);
+}, { anchor: [0.5, 0] });
+sprite('slime', 36, 120, 1, 'Flowing green slime: a tile that repeats top to bottom with no seam; the game scrolls it down the outlanes', c => {
+  const r = rand(31), blobs = [];
+  for (let i = 0; i < 14; i++) blobs.push([(r() - 0.5) * 18, (r() - 0.5) * 120, 4 + r() * 6]);
+  c.fillStyle = 'rgba(80,200,40,0.3)'; c.fillRect(-9, -60, 18, 120);
+  for (const dy of [-120, 0, 120]) for (const [x, y, rr] of blobs) {
+    c.fillStyle = 'rgba(125,255,58,0.55)'; c.beginPath(); c.ellipse(x, y + dy, rr * 0.7, rr * 1.6, 0, 0, PI * 2); c.fill();
+    c.fillStyle = 'rgba(220,255,200,0.6)'; c.beginPath(); c.arc(x - rr * 0.2, y + dy - rr * 0.5, rr * 0.25, 0, PI * 2); c.fill();
+  }
+});
+sprite('eyeball', 24, 24, 4, 'Decor: an eyeball in the wall that looks around (ahead, left, right, blink)', (c, f) => {
+  c.fillStyle = '#2a1430'; c.beginPath(); c.arc(0, 0, 11.5, 0, PI * 2); c.fill();
+  eyeball(c, 10, [0, -0.9, 0.9, 0][f], 0.1, f === 3);
+}, { fps: 1.5 });
+sprite('grave_arm', 100, 100, 8, 'The Crypt\'s open grave, with a zombie arm bursting out: frame 1 at rest, 2-8 the arm rising and waving', (c, f) => {
+  const rise = [0, 0.25, 0.55, 0.85, 1, 1, 0.9, 0.5][f], wave = [0, 0, 0, 0.1, -0.25, 0.25, -0.15, 0][f];
+  c.scale(100 / 120, 100 / 120);
+  tombstone(c, 0, -26, 34, 40, 1, f >= 3 ? 'BOO' : 'RIP');
+  c.fillStyle = '#050208'; c.fillRect(-32, 0, 64, 24); c.strokeStyle = '#6b4a2a'; c.lineWidth = 3; c.strokeRect(-32, 0, 64, 24);
+  c.fillStyle = 'rgba(125,255,58,0.3)'; c.fillRect(-28, 17, 56, 5);
+  if (rise > 0) {
+    c.save(); c.translate(0, 14); c.rotate(wave);
+    const h = 44 * rise;
+    c.fillStyle = C.skin; roundRect(c, -5, -h, 10, h, 4); c.fill();
+    c.fillStyle = '#5a3a2a'; c.fillRect(-6, -h * 0.35, 12, h * 0.35);
+    c.translate(0, -h); c.fillStyle = C.skin; c.beginPath(); c.arc(0, -3, 7, 0, PI * 2); c.fill();
+    c.strokeStyle = C.skin; c.lineWidth = 3; c.lineCap = 'round';
+    for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(k * 2.5, -6); c.lineTo(k * 4, -14 - (k === 0 ? 3 : 0)); c.stroke(); }
     c.restore();
+    c.fillStyle = '#6b4a2a';
+    for (let k = 0; k < 6; k++) { const a = -PI / 2 + (k - 2.5) * 0.45, d = 18 + rise * 18; c.beginPath(); c.arc(Math.cos(a) * d, 8 + Math.sin(a) * d * 0.6, 2.2, 0, PI * 2); c.fill(); }
   }
-  save(cv, 'toy.png');
-}
+});
 
-// ------------------------------------------------------------------------------------
-// ui.png: named rectangles
-// ------------------------------------------------------------------------------------
-function makeUI() {
-  const cv = createCanvas(1024, 1024), c = cv.getContext('2d');
-  const R = SHEETS.ui;
-  const box = (name, fn) => { const [x, y, w, h] = R[name]; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); fn(w, h); c.restore(); };
-  box('logo', (w, h) => {
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = '72px Creepster'; c.fillStyle = C.lantern; c.shadowColor = '#000'; c.shadowBlur = 12; c.fillText('EXTREME', w / 2, 90);
-    c.font = '120px Creepster'; c.fillStyle = C.ooze; c.shadowColor = C.ooze; c.shadowBlur = 24; c.fillText('PINBALL', w / 2, 190);
-    c.font = '96px Creepster'; c.fillStyle = '#ff3a2a'; c.shadowColor = '#000'; c.shadowBlur = 12; c.fillText('CARNAGE', w / 2, 300);
-    // ooze drips
-    c.shadowBlur = 0; c.fillStyle = C.ooze;
-    [[330, 250, 30], [470, 250, 50], [690, 250, 24]].forEach(([x, y, l]) => { c.fillRect(x - 4, y, 8, l); c.beginPath(); c.arc(x, y + l, 7, 0, PI * 2); c.fill(); });
-  });
-  box('topbar_frame', (w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1d0f38'); g.addColorStop(1, '#0d0618');
-    c.fillStyle = g; c.fillRect(0, 0, w, h);
-    c.fillStyle = C.lantern; c.fillRect(0, h - 6, w, 6);
-    c.fillStyle = '#06030c';
-    for (let x = 8; x < w; x += 22) { c.fillRect(x, h - 30, 4, 24); c.beginPath(); c.moveTo(x - 4, h - 30); c.lineTo(x + 2, h - 42); c.lineTo(x + 8, h - 30); c.closePath(); c.fill(); }
-    c.fillRect(0, h - 22, w, 4);
-  });
-  box('mission_banner', (w, h) => {
-    c.fillStyle = 'rgba(10,5,20,0.88)'; roundRect(c, 6, 6, w - 12, h - 12, 24); c.fill();
-    c.strokeStyle = C.ooze; c.lineWidth = 6; c.stroke();
-    c.fillStyle = C.ooze; [[120, 30], [300, 44], [760, 36], [900, 26]].forEach(([x, l]) => { c.fillRect(x - 5, h - 12, 10, l * 0); });
-  });
-  box('menu_card', (w, h) => {
-    c.fillStyle = 'rgba(10,5,20,0.9)'; roundRect(c, 4, 4, w - 8, h - 8, 28); c.fill();
-    c.strokeStyle = C.lantern; c.lineWidth = 5; c.stroke();
-    c.strokeStyle = 'rgba(255,138,30,0.3)'; c.lineWidth = 2; roundRect(c, 18, 18, w - 36, h - 36, 18); c.stroke();
-  });
-  const btn = (pressed) => (w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, pressed ? '#5a2a0a' : '#2a1846'); g.addColorStop(1, pressed ? '#3b1d0a' : '#160c28');
-    c.fillStyle = g; roundRect(c, 6, 6, w - 12, h - 12, 26); c.fill();
-    c.strokeStyle = pressed ? C.lantern : '#7a65a0'; c.lineWidth = 5; c.stroke();
-  };
-  box('button', btn(false));
-  box('button_pressed', btn(true));
-  save(cv, 'ui.png');
-}
+// ---- ui -----------------------------------------------------------------------------------
+sprite('logo', 380, 143, 1, 'The game logo', c => {
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '27px Creepster'; c.fillStyle = C.lantern; c.shadowColor = '#000'; c.shadowBlur = 5; c.fillText('EXTREME', 0, -40);
+  c.font = '45px Creepster'; c.fillStyle = C.ooze; c.shadowColor = C.ooze; c.shadowBlur = 10; c.fillText('PINBALL', 0, -2);
+  c.font = '36px Creepster'; c.fillStyle = '#ff3a2a'; c.shadowColor = '#000'; c.shadowBlur = 5; c.fillText('CARNAGE', 0, 40);
+  c.shadowBlur = 0; c.fillStyle = C.ooze;
+  [[-70, 16, 12], [-18, 16, 19], [64, 16, 9]].forEach(([x, y, l]) => { c.fillRect(x - 1.5, y, 3, l); c.beginPath(); c.arc(x, y + l, 2.6, 0, PI * 2); c.fill(); });
+});
+sprite('card', 400, 260, 1, 'Panel behind menus and messages (stretched to fit)', c => {
+  c.fillStyle = 'rgba(10,5,20,0.92)'; roundRect(c, -198, -126, 396, 252, 14); c.fill();
+  c.strokeStyle = C.lantern; c.lineWidth = 2.5; c.stroke();
+  c.strokeStyle = 'rgba(255,138,30,0.3)'; c.lineWidth = 1; roundRect(c, -191, -119, 382, 238, 9); c.stroke();
+  c.fillStyle = 'rgba(125,255,58,0.7)';
+  for (const [x, l] of [[-150, 8], [-40, 13], [90, 6], [160, 10]]) { c.fillRect(x - 1.5, -126, 3, l); c.beginPath(); c.arc(x, -126 + l, 2.5, 0, PI * 2); c.fill(); }
+});
+sprite('button', 290, 60, 2, 'Menu button. Frame 1: normal, 2: pressed or highlighted', (c, f) => {
+  const g = c.createLinearGradient(0, -30, 0, 30);
+  g.addColorStop(0, f ? '#5a2a0a' : '#2a1846'); g.addColorStop(1, f ? '#3b1d0a' : '#160c28');
+  c.fillStyle = g; roundRect(c, -142, -27, 284, 54, 12); c.fill();
+  c.strokeStyle = f ? C.lantern : '#7a65a0'; c.lineWidth = 2.5; c.stroke();
+});
+sprite('banner', 400, 90, 1, 'Banner behind big messages (BALL LOST, MISSION COMPLETE...)', c => {
+  c.fillStyle = 'rgba(10,5,20,0.88)'; roundRect(c, -197, -42, 394, 84, 12); c.fill();
+  c.strokeStyle = C.ooze; c.lineWidth = 3; c.stroke();
+});
+sprite('topbar', 540, 150, 1, 'Top bar above the table on tall phones (stretched to the screen width)', c => {
+  c.translate(-270, -75);
+  const g = c.createLinearGradient(0, 0, 0, 150); g.addColorStop(0, '#1d0f38'); g.addColorStop(1, '#0d0618');
+  c.fillStyle = g; c.fillRect(0, 0, 540, 150);
+  c.fillStyle = C.lantern; c.fillRect(0, 147, 540, 3);
+  c.fillStyle = '#06030c';
+  for (let x = 4; x < 540; x += 11) { c.fillRect(x, 132, 2, 15); c.beginPath(); c.moveTo(x - 2, 132); c.lineTo(x + 1, 126); c.lineTo(x + 4, 132); c.closePath(); c.fill(); }
+  c.fillRect(0, 138, 540, 2);
+});
+sprite('upgrade_icons', 64, 64, 6, 'Upgrade icons, in order: Bone Flippers, Grave Ward, Kickback, Soul Surge, Heavy Hex, Bloody Bumpers', (c, f) => {
+  c.fillStyle = '#1d1430'; c.beginPath(); c.arc(0, 0, 30, 0, PI * 2); c.fill(); c.strokeStyle = C.lantern; c.lineWidth = 2; c.stroke();
+  c.save();
+  if (f === 0) { c.rotate(-0.4); c.scale(0.5, 0.5); c.translate(-36, 0); flipper(c, 1, true); }
+  if (f === 1) { c.fillStyle = C.ooze; c.beginPath(); c.moveTo(0, -20); c.lineTo(16, -12); c.lineTo(14, 8); c.lineTo(0, 20); c.lineTo(-14, 8); c.lineTo(-16, -12); c.closePath(); c.fill(); c.fillStyle = '#1d1430'; c.fillRect(-2, -12, 4, 22); c.fillRect(-9, -5, 18, 4); }
+  if (f === 2) { c.fillStyle = C.lantern; c.beginPath(); c.moveTo(0, -20); c.lineTo(14, 0); c.lineTo(5, 0); c.lineTo(5, 18); c.lineTo(-5, 18); c.lineTo(-5, 0); c.lineTo(-14, 0); c.closePath(); c.fill(); }
+  if (f === 3) { c.scale(1.6, 1.6); c.translate(-4, 0); for (const dx of [0, 7]) { c.save(); c.translate(dx, 0); c.fillStyle = '#b8ecff'; c.beginPath(); c.moveTo(0, -9); c.quadraticCurveTo(7, -2, 5, 4); c.quadraticCurveTo(2, 9, 0, 6); c.quadraticCurveTo(-2, 9, -5, 4); c.quadraticCurveTo(-7, -2, 0, -9); c.fill(); c.restore(); } }
+  if (f === 4) { c.strokeStyle = '#c070ff'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i <= 5; i++) { const a = -PI / 2 + i * 4 * PI / 5; c.lineTo(Math.cos(a) * 18, Math.sin(a) * 18); } c.stroke(); }
+  if (f === 5) { c.fillStyle = C.blood; c.beginPath(); c.moveTo(0, -20); c.quadraticCurveTo(14, 0, 10, 10); c.arc(0, 8, 10, 0.2, PI - 0.2); c.quadraticCurveTo(-14, 0, 0, -20); c.fill(); }
+  c.restore();
+});
 
-console.log('Placeholder art for', tableId);
-makeBackground(); makeOverlay(); makeParts(); makeToy(); makeUI();
+// ---- where the decor eyeballs and the slime streams sit --------------------------------------
+manifest.decor = {
+  crypt:  [['eyeball', 40, 300], ['eyeball', 470, 210], ['eyeball', 30, 840], ['eyeball', 480, 820]],
+  chapel: [['eyeball', 40, 330], ['eyeball', 470, 330], ['eyeball', 120, 140], ['eyeball', 390, 140], ['eyeball', 30, 840], ['eyeball', 480, 840]],
+  tower:  [['eyeball', 50, 380], ['eyeball', 460, 380], ['eyeball', 30, 840], ['eyeball', 480, 840]],
+};
+manifest.slime = [[32, 560, 900], [478, 560, 900]];
+
+// ---- write the lists ---------------------------------------------------------------------------
+fs.writeFileSync(path.join(outDir, 'sprites.js'),
+`/* The Graveyard's art list, written by tools/make-placeholder-art.js.
+ * Every picture is its own PNG in this folder. A sprite with several frames has them side by side,
+ * left to right, each the same size. 'size' is how big one frame is drawn on the table, in
+ * playfield units; the PNG is drawn at ${SC} pixels per unit (so a 30 x 30 sprite is a 60 x 60 PNG).
+ * 'anchor' (default: the middle) is the point of the frame that sits on the part's position.
+ * 'fps' is how fast a looping sprite animates. 'decor' and 'slime' say where the wall eyeballs
+ * and the slime streams sit in each zone.
+ * To swap in new art, replace a PNG with one of the same pixel size and frame count.
+ * Everything between the first { and the last } is plain JSON.
+ */
+var ART = typeof ART !== 'undefined' ? ART : {};
+ART.graveyard =
+${JSON.stringify(manifest, null, 2)}
+;
+if (typeof module !== 'undefined' && module.exports) module.exports = ART;
+`);
+fs.writeFileSync(path.join(outDir, 'ART-LIST.md'),
+`# Graveyard art list
+
+Every picture the Graveyard table uses is its own PNG in this folder, so each one can be swapped on its own.
+Frames sit side by side, left to right, each the same size. Keep the pixel size and frame count the same when
+you replace a file, and use a transparent background (the three backgrounds are the only solid pictures).
+Light comes from the top left, and parts are seen from a little above, like a real table.
+
+| File | Pixel size (all frames) | Frames | What it is |
+|---|---|---|---|
+${listRows.join('\n')}
+
+How big each sprite is drawn, its anchor point and its animation speed are in \`sprites.js\` in this folder,
+along with where the wall eyeballs and the slime streams sit.
+`);
+console.log('Wrote', Object.keys(manifest.sprites).length, 'sprites and', Object.keys(manifest.backgrounds).length, 'backgrounds to www/art/graveyard');

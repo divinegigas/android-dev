@@ -41,6 +41,7 @@ const Phys = (() => {
       this.plunger = null;  // {x0,x1,y,pull,maxPull}
       this.sensors = [];    // rollovers {kind:'lane',x,y,r} and spinners {kind:'spinner',ax,ay,bx,by}
       this.saucers = [];    // {x,y,r,hold,kick:{x,y},kickSpeed}
+      this.movers = [];     // moving round things the game drives (enemies): {x,y,r,vx,vy,alive,id,e}
       this.balls = [];      // {x,y,vx,vy,r,alive,lastFlip,still}
       this.events = [];     // collected by the game each frame: {type, id, speed, ...}
       this.time = 0;
@@ -111,6 +112,7 @@ const Phys = (() => {
           for (const s of this.segs) this.hitSeg(b, s);
           for (const c of this.circles) this.hitCircle(b, c);
           for (const f of this.flippers) this.hitFlipper(b, f);
+          for (const m of this.movers) if (m.alive) this.hitMover(b, m);
           if (this.plunger) this.hitPlunger(b, this.plunger);
         }
         for (const z of this.sensors) this.sense(b, z);
@@ -138,7 +140,7 @@ const Phys = (() => {
     }
 
     hitSeg(b, s) {
-      if (s.down) return;
+      if (s.down || s.off) return;
       const c = closest(b.x, b.y, s.ax, s.ay, s.bx, s.by);
       let dx = b.x - c.x, dy = b.y - c.y;
       const min = b.r + s.r;
@@ -184,7 +186,7 @@ const Phys = (() => {
     sense(b, z) {
       if (z.kind === 'lane') {
         const inside = (b.x - z.x) ** 2 + (b.y - z.y) ** 2 < z.r * z.r;
-        if (inside && !z.inside) this.events.push({ type: 'lane', id: z.id });
+        if (inside && !z.inside) this.events.push({ type: z.event || 'lane', id: z.id });
         z.inside = inside;
       } else if (z.kind === 'spinner') {
         const dx = z.bx - z.ax, dy = z.by - z.ay;
@@ -226,6 +228,11 @@ const Phys = (() => {
       b.x = c.x + nx * min;
       b.y = c.y + ny * min;
       const speed = this.bounce(b, nx, ny, c.e);
+      if (c.kind === 'eye') {
+        // a standup target: it doesn't move or fall, it just reports a solid hit
+        if (speed > this.cfg.eyeMinHit && this.time - c.lastHit > 0.2) { c.lastHit = this.time; this.events.push({ type: 'eye', id: c.id, speed }); }
+        return;
+      }
       if (c.kind === 'bumper') {
         // A pop bumper kicks the ball away hard, whatever speed it came in at.
         if (this.time - c.lastHit > this.cfg.bumperCooldown) {
@@ -238,6 +245,23 @@ const Phys = (() => {
         return;
       }
       if (speed > this.cfg.wallSoundSpeed) this.events.push({ type: 'post', id: c.id, speed });
+    }
+
+    // A moving enemy: like a post, but it moves, so the ball picks up its speed too.
+    hitMover(b, m) {
+      const dx = b.x - m.x, dy = b.y - m.y;
+      const min = b.r + m.r;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= min * min) return;
+      const d = Math.sqrt(d2) || 1e-6;
+      const nx = dx / d, ny = dy / d;
+      b.x = m.x + nx * min; b.y = m.y + ny * min;
+      const speed = this.bounce(b, nx, ny, m.e !== undefined ? m.e : this.cfg.postBounce, m.vx || 0, m.vy || 0);
+      if (m.kick) {
+        const vn = b.vx * nx + b.vy * ny;
+        if (vn < m.kick) { b.vx += nx * (m.kick - vn); b.vy += ny * (m.kick - vn); }
+      }
+      if (this.time - (m.lastHit || -9) > 0.08) { m.lastHit = this.time; this.events.push({ type: 'mover', id: m.id, speed }); }
     }
 
     hitFlipper(b, f) {
