@@ -307,8 +307,8 @@ console.log('One connected table');
 }
 {
   // a wall bumper kicks a ball back off the wall
-  const g = fresh(); const kc = g.world.circles.find(c => c.id === '0/kickUL'); at(g, CRYPT, kc.x + 60, kc.y - g.zones[CRYPT].y0, -300, 0);
-  let hit = false, vx = 0; run(g, 0.4, (gg, t, ev) => { if (ev.some(e => e.type === 'bumper' && e.id === 'kickUL')) { hit = true; vx = gg.ball.vx; } });
+  const g = fresh(); const kc = g.world.circles.find(c => c.id === '0/kickUL'); at(g, CRYPT, kc.x + 40, kc.y - g.zones[CRYPT].y0, -300, 0);
+  let hit = false, vx = 0; run(g, 0.4, (gg, t, ev) => { if (!hit && ev.some(e => e.type === 'bumper' && e.id === 'kickUL')) { hit = true; vx = gg.ball.vx; } });
   check('the Crypt\'s upper-left wall bumper kicks the ball back toward the middle', hit && vx > 300, 'kicked at ' + Math.round(vx));
 }
 {

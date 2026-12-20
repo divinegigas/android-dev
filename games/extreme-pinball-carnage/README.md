@@ -21,14 +21,14 @@ below; shoot up a side lane (or through the gap between a higher zone's flippers
 | Zone | Goal | Also there |
 |---|---|---|
 | **The Bell Tower** (top) | Slay the Bell Lich (the boss) | 4 bell bumpers, 2 wall bumpers, bats, an orbit round the top with a spinning gate and R.I.P. rollovers that multiply all points for the ball |
-| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 5 skull-candle bumpers, 3 wall bumpers, a curving left lane with a spinning gate, a curving right lane down past the rail, an upper-right flipper by the rail exit, the curved rail from the plunger |
+| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 5 skull-candle bumpers, 3 wall bumpers, a curving left lane with a spinning gate, a curving right lane down past the rail, an upper-right flipper above the rail exit (the launched ball drops past it), the curved rail from the plunger |
 | **The Crypt** (bottom) | Knock down all 5 zombie targets: the zombie jackpot | G-R-A-V-E rollovers across the top (all five: a bonus and 2 souls), 5 cauldron bumpers, 4 wall bumpers, walking zombies, bats, the mission hole, a winding left lane that drops the ball onto a mid-left flipper, a curved right lane (with a spinning gate and the Bone Cannon at its top) that climbs to the Chapel, the two chutes |
 
 - **Launch:** the shooter lane runs up the right side to the Chapel; a curved rail at its top turns the ball round
   and drops it on the Chapel's candles. Every pull, soft or full, makes it.
 - **Loops:** the Bell Tower's orbit carries a ball shot up either side round the top and back out the other side
-  (one-way gates at its ends turn it back into play), lighting R, I and P on the way. The Bone Cannon, a scoop at
-  the top of the Crypt's curved right lane, catches a ball rolling up the lane and fires it up into the Chapel's
+  (one-way gates at its ends turn it back into play), lighting R, I and P on the way. The Bone Cannon, a scoop near
+  the top of the Crypt's wide curved right lane, catches any ball rolling up the lane and fires it up into the Chapel's
   right lane, which curves it back into play near the Chapel's upper-right flipper.
 - **Curves:** the side walls of the Crypt and the Chapel wind in and out (from Arlo's sketches): curved lanes on
   both sides of both zones, curved inlanes and chutes, and orange wall bumpers set into the curves. The Bell

@@ -204,7 +204,7 @@ const Phys = (() => {
     trySaucer(b, z) {
       if (z.off || z.ball || this.time - z.lastOut < 0.6) return;
       const d2 = (b.x - z.x) ** 2 + (b.y - z.y) ** 2;
-      if (d2 > z.r * z.r || Math.hypot(b.vx, b.vy) > this.cfg.saucerMaxSpeed) return;
+      if (d2 > z.r * z.r || (!z.cannon && Math.hypot(b.vx, b.vy) > this.cfg.saucerMaxSpeed)) return;   // a cannon swallows a ball at any speed
       if (z.upOnly && b.vy > -20) return;        // a scoop that faces down the table: only a ball rolling up goes in
       z.ball = b; z.until = this.time + z.hold;
       b.heldBy = z; b.x = z.x; b.y = z.y; b.vx = 0; b.vy = 0;
