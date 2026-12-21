@@ -31,7 +31,7 @@ const CFG = {
   wallSoundSpeed: 260,     // hits faster than this make a sound
 
   // ---- flippers: the feel ------------------------------------------------------------
-  flipperUpSpeed: 15.2,    // radians/s going up: 52 degrees in ~60 ms (the doc's target)
+  flipperUpSpeed: 19.8,    // radians/s going up: 68 degrees in ~60 ms (the doc's target speed)
   flipperDownSpeed: 13,    // radians/s falling back
   flipperBounce: 0.42,     // how much the ball bounces off a flipper (the Bone Flippers upgrade raises it)
   flipperRestBounce: 0.12, // ...off a flipper that's standing still (held up or down): dead rubber, easy to catch
@@ -81,9 +81,10 @@ const CFG = {
 
   // ---- scoring and souls ----------------------------------------------------------------
   points: { bumper: 100, sling: 10, post: 5, drop: 500, bankCleared: 5000, eye: 750, eyesClosed: 5000,
-            lane: 50, lanesComplete: 2000, saucerIn: 750, zoneUp: 2500, rope: 2500, cannon: 1000, orbit: 1500, spin: 100, rollover: 250, setComplete: 7500, rankUp: 10000 },
+            lane: 50, lanesComplete: 2000, saucerIn: 750, zoneUp: 2500, rope: 2500, cannon: 1000, orbit: 1500, ramp: 2500, rampCombo: 5000, spin: 100, rollover: 250, setComplete: 7500, rankUp: 10000 },
   souls: { drop: 1, eye: 1, bankCleared: 3, eyesClosed: 3, mission: 5, rankUp: 3, saucerIn: 1, setComplete: 2 },
   maxMultiplier: 5,        // lighting the Bell Tower's R.I.P. lanes multiplies all points this ball, up to this
+  rampComboTime: 5,       // s: a second ramp inside this pays the combo
   zoneUpGap: 4,            // s before climbing into the same zone scores again
 
   // ---- missions (started at the Crypt hole) and ranks ---------------------------------------
@@ -91,7 +92,8 @@ const CFG = {
   missions: [
     { id: 'potion', name: 'BREW THE POTION',  goal: 'Hit the cauldrons 12 times',       count: 'bumper:0',   need: 12, time: 30 },
     { id: 'bats',   name: 'BAT SWARM',        goal: 'Kill 3 bats',                     count: 'kill:bat',   need: 3,  time: 45 },
-    { id: 'raise',  name: 'RAISE THE DEAD',   goal: 'Knock down all 5 zombie targets', count: 'bankCleared', need: 1, time: 40 },
+    { id: 'ramps',  name: 'RAMP RUSH',        goal: 'Ride the ramps 3 times',          count: 'ramp',       need: 3,  time: 45 },
+    { id: 'raise',  name: 'RAISE THE DEAD',   goal: 'Knock down all 3 zombie targets', count: 'bankCleared', need: 1, time: 40 },
     { id: 'ghouls', name: 'GHOUL GRINDER',    goal: 'Smash 2 walking zombies',         count: 'kill:zombie', need: 2, time: 45 },
     { id: 'climb',  name: 'STORM THE TOWER',  goal: 'Get the ball up to the Bell Tower', count: 'enter:2',   need: 1,  time: 60 },
     { id: 'witch',  name: 'WITCH HUNT',       goal: 'Hit the witch 3 times',           count: 'hit:witch',  need: 3,  time: 60 },
@@ -142,6 +144,7 @@ function buildWorld(table, cfg) {
           const [ax, ay] = p.points[i], [bx, by] = p.points[i + 1];
           const s = { ax, ay: ay + y0, bx, by: by + y0, r: p.r || 0, id: gid(p.id), zone: zi };
           if (p.type === 'gate') s.oneway = { x: p.blocks[0], y: p.blocks[1] };
+          if (p.layer) s.layer = p.layer;
           w.addSeg(s);
         }
       } else if (p.type === 'arc') {
@@ -187,7 +190,13 @@ function buildWorld(table, cfg) {
         w.addSensor({ kind: 'spinner', id: gid(p.id), zone: zi, ax, ay: ay + y0, bx, by: by + y0 });
       } else if (p.type === 'saucer') {
         w.addSaucer({ id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r, hold: p.hold, kick: { x: p.kick[0], y: p.kick[1] },
-                      kickSpeed: p.kickSpeed, lift: !!p.lift, off: !!p.lift, upOnly: !!p.upOnly, cannon: !!p.cannon });
+                      kickSpeed: p.kickSpeed, lift: !!p.lift, off: !!p.lift, upOnly: !!p.upOnly, cannon: !!p.cannon, layer: p.layer || 0 });
+      } else if (p.type === 'rampGate') {
+        // where a ball gets onto (or off) a ramp: see physics.js
+        const [[ax, ay], [bx, by]] = p.points;
+        const l = Math.hypot(p.dir[0], p.dir[1]);
+        w.addSensor({ kind: 'ramp', id: gid(p.id), zone: zi, ax, ay: ay + y0, bx, by: by + y0, dir: { x: p.dir[0] / l, y: p.dir[1] / l },
+                      from: p.from || 0, to: p.to || 0, event: p.made ? 'rampMade' : 'rampIn', noBack: !!p.made, name: p.name });
       } else if (p.type === 'dropBank') {
         p.targets.forEach(([[ax, ay], [bx, by]], i) => {
           w.addSeg({ ax, ay: ay + y0, bx, by: by + y0, r: p.r, id: gid(p.id + ':' + i), zone: zi, bank: p.id, kind: 'drop',
@@ -585,6 +594,22 @@ class Game {
           out.push({ type: 'lanesComplete', multiplier: this.multiplier, points: this.add(P.lanesComplete) });
           return;
         }
+        break;
+      }
+      case 'rampIn': case 'rampBack': return;      // on or off a ramp's mouth: nothing to score yet
+      case 'rampMade': {
+        // the ball rode a ramp all the way: two ramps inside a few seconds is a combo
+        const sensor = this.world.sensors.find(q => q.id === e.gid);
+        e.name = sensor && sensor.name || 'RAMP';
+        e.points = this.add(P.ramp);
+        this.count('ramp', out);
+        if (this.clock - (this.lastRamp || -9) < this.cfg.rampComboTime) {
+          out.push(e);
+          out.push({ type: 'rampCombo', zone: z.i, points: this.add(P.rampCombo) });
+          this.lastRamp = -9;
+          return;
+        }
+        this.lastRamp = this.clock;
         break;
       }
       case 'kickback':

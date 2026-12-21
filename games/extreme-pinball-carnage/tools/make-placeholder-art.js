@@ -138,6 +138,7 @@ function rails(c) {
   c.lineCap = 'round'; c.lineJoin = 'round';
   for (const [p, y0] of allParts()) {
     if (p.type !== 'wall' && p.type !== 'arc') continue;
+    if (p.layer) continue;                 // ramp rails are painted on the ramps picture, over the ball
     railLine(c, p, y0); c.strokeStyle = '#05030a'; c.lineWidth = p.r * 2 + 4; c.stroke();
     railLine(c, p, y0); c.strokeStyle = C.bone; c.lineWidth = p.r * 2; c.stroke();
     railLine(c, p, y0); c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1; c.stroke();
@@ -281,24 +282,32 @@ function cryptFloor(c) {
   c.restore();
   c.font = '9px Oswald'; c.fillStyle = 'rgba(255,138,30,0.75)'; c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const x of [32, 478]) { c.save(); c.translate(x, y0 + 625); c.rotate(-PI / 2); c.fillText('NUDGE!', 0, 0); c.restore(); }
-  // zombie bank sign and mission hole plate
-  const mg2 = c.createLinearGradient(498, 0, 420, 0); mg2.addColorStop(0, 'rgba(70,45,25,0.9)'); mg2.addColorStop(1, 'rgba(70,45,25,0)');
-  c.fillStyle = mg2; c.fillRect(420, y0 + 318, 80, 176);
-  c.save(); c.translate(445, y0 + 406); c.rotate(PI / 2); c.font = '14px Oswald'; c.fillStyle = 'rgba(239,230,208,0.45)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('RAISE THE DEAD', 0, 0); c.restore();
+  // the dark behind the arch: the corners over the orbits that no ball reaches
+  c.fillStyle = 'rgba(6,3,12,0.9)'; c.beginPath(); c.moveTo(10, y0); c.lineTo(10, y0 + 190);
+  for (let a = 180; a <= 360; a += 6) c.lineTo(255 + 245 * Math.cos(a * PI / 180), y0 + 190 + 170 * Math.sin(a * PI / 180));
+  c.lineTo(500, y0); c.closePath(); c.fill();
+  // the orbit lanes: dark channels up both sides
+  c.fillStyle = 'rgba(0,0,0,0.28)'; c.fillRect(10, y0 + 190, 42, 160); c.fillRect(458, y0 + 190, 42, 160);
+  c.fillStyle = 'rgba(255,138,30,0.4)';
+  for (const [x, dir] of [[31, 1], [479, 1]]) for (let y = 230; y < 330; y += 34) { c.beginPath(); c.moveTo(x - 9, y0 + y + 10); c.lineTo(x, y0 + y); c.lineTo(x + 9, y0 + y + 10); c.lineTo(x + 9, y0 + y + 15); c.lineTo(x, y0 + y + 5); c.lineTo(x - 9, y0 + y + 15); c.closePath(); c.fill(); }
+  // the ramp mouths: a glowing arrow under each one
+  for (const [id, col] of [['rampL', 'rgba(239,230,208,0.55)'], ['rampC', 'rgba(180,120,255,0.6)'], ['rampR', 'rgba(255,138,30,0.6)']]) {
+    const g = Z.crypt.parts.find(p => p.id === id + 'In'); if (!g) continue;
+    const [[ax, ay], [bx, by]] = g.points, mx = (ax + bx) / 2, my = (ay + by) / 2 + 30;
+    const ang = Math.atan2(g.dir[1], g.dir[0]);
+    c.save(); c.translate(mx, y0 + my); c.rotate(ang + PI / 2);
+    const gl = c.createRadialGradient(0, 0, 2, 0, 0, 28); gl.addColorStop(0, col); gl.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gl; c.beginPath(); c.arc(0, 0, 28, 0, PI * 2); c.fill();
+    c.fillStyle = col; c.beginPath(); c.moveTo(0, -12); c.lineTo(10, 4); c.lineTo(4, 4); c.lineTo(4, 12); c.lineTo(-4, 12); c.lineTo(-4, 4); c.lineTo(-10, 4); c.closePath(); c.fill();
+    c.restore();
+  }
+  // the zombie bank's sign, and the mission hole's plate
+  c.font = '13px Oswald'; c.fillStyle = 'rgba(239,230,208,0.5)'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('RAISE THE DEAD', 255, y0 + 470);
   { const h = Z.crypt.parts.find(p => p.id === 'cryptHole');
-    c.fillStyle = 'rgba(80,70,100,0.7)'; roundRect(c, h.x - 30, y0 + h.y - 30, 60, 60, 8); c.fill();
-    c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.6)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MISSIONS', h.x, y0 + h.y + 42); }
-  // the dead ground behind the winding left lane and under the mid-left flipper
-  { const outer = Z.crypt.parts.find(p => p.id === 'laneLOuter').points, lw = Z.crypt.parts.find(p => p.id === 'leftWall').points;
-    c.fillStyle = 'rgba(6,3,12,0.82)'; c.beginPath(); c.moveTo(10, y0 + outer[0][1]);
-    for (const [x, y] of outer) c.lineTo(x, y0 + y);
-    for (const [x, y] of lw.filter(q => q[1] <= 440)) c.lineTo(x, y0 + y);
-    c.closePath(); c.fill(); }
-  // the curved right lane: a dark channel
-  { const up = Z.crypt.parts.find(p => p.id === 'laneRUpper').points, low = Z.crypt.parts.find(p => p.id === 'laneRLower').points;
-    c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); up.forEach(([x, y], i) => i ? c.lineTo(x, y0 + y) : c.moveTo(x, y0 + y));
-    for (const [x, y] of low.slice().reverse()) c.lineTo(x, y0 + y); c.closePath(); c.fill(); }
-  c.font = '44px Creepster'; c.fillStyle = 'rgba(125,255,58,0.45)'; c.fillText('THE CRYPT', 255, y0 + 610);
+    c.fillStyle = 'rgba(80,70,100,0.7)'; roundRect(c, h.x - 26, y0 + h.y - 26, 52, 52, 8); c.fill();
+    c.save(); c.translate(h.x + 34, y0 + h.y); c.rotate(PI / 2); c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.6)'; c.fillText('MISSIONS', 0, 0); c.restore(); }
+  c.font = '40px Creepster'; c.fillStyle = 'rgba(125,255,58,0.45)'; c.textAlign = 'center'; c.fillText('THE CRYPT', 255, y0 + 620);
   apron(c, y0, 'EXTREME PINBALL CARNAGE');
 }
 
@@ -323,6 +332,41 @@ function cryptFloor(c) {
     fs.writeFileSync(path.join(outDir, file), cv.toBuffer('image/png'));
     manifest.backgrounds[z.id] = file;
     listRows.push(`| ${file} | 1080 x 1920 | 1 | The ${z.name.toLowerCase()} part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |`);
+  }
+}
+
+// ---- the ramps: one transparent PNG per zone, drawn over the ball on the playfield -------------
+// Each ramp is a see-through channel with wire rails along both sides and cross ties, coloured by ramp.
+{
+  const RC = { rampL: ['rgba(239,230,208,0.95)', 'rgba(239,230,208,0.13)'], rampR: ['rgba(255,138,30,0.95)', 'rgba(255,138,30,0.13)'], rampC: ['rgba(190,130,255,0.95)', 'rgba(150,90,230,0.16)'] };
+  const tall = createCanvas(540 * SC, TH * SC), c = tall.getContext('2d');
+  c.scale(SC, SC); c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const z of table.zones) for (const id of Object.keys(RC)) {
+    const A = z.parts.find(p => p.id === id + 'WallA'), B = z.parts.find(p => p.id === id + 'WallB');
+    if (!A || !B) continue;
+    const y0 = z.y0 || 0, [line, fill] = RC[id];
+    const pa = A.points, pb = B.points;
+    c.fillStyle = fill; c.beginPath(); pa.forEach(([x, y], i) => i ? c.lineTo(x, y0 + y) : c.moveTo(x, y0 + y));
+    pb.slice().reverse().forEach(([x, y]) => c.lineTo(x, y0 + y)); c.closePath(); c.fill();
+    // cross ties
+    const n = Math.min(pa.length, pb.length);
+    c.strokeStyle = 'rgba(20,14,30,0.55)'; c.lineWidth = 2;
+    for (let i = 0; i < n; i++) { const [x1, y1] = pa[i], [x2, y2] = pb[Math.round(i * (pb.length - 1) / Math.max(1, n - 1))]; c.beginPath(); c.moveTo(x1, y0 + y1); c.lineTo(x2, y0 + y2); c.stroke(); }
+    for (const pts of [pa, pb]) {
+      const path = () => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y0 + y) : c.moveTo(x, y0 + y)); };
+      path(); c.strokeStyle = 'rgba(5,3,10,0.8)'; c.lineWidth = 6; c.stroke();
+      path(); c.strokeStyle = line; c.lineWidth = 3; c.stroke();
+      path(); c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1; c.stroke();
+    }
+  }
+  manifest.ramps = {};
+  for (const z of table.zones) {
+    const cv = createCanvas(540 * SC, 960 * SC), cc = cv.getContext('2d');
+    cc.drawImage(tall, 0, z.y0 * SC, 540 * SC, 960 * SC, 0, 0, 540 * SC, 960 * SC);
+    const file = `ramps-${z.id}.png`;
+    fs.writeFileSync(path.join(outDir, file), cv.toBuffer('image/png'));
+    manifest.ramps[z.id] = file;
+    listRows.push(`| ${file} | 1080 x 1920 | 1 | The ramps over the ${z.name.toLowerCase()} (transparent except the ramps; drawn over a ball on the playfield and under a ball riding a ramp) |`);
   }
 }
 
@@ -779,10 +823,9 @@ frame('chapel', 'Art around the Chapel: stone pillars with candles down the wall
 });
 frame('crypt', 'Art around the Crypt: bone columns down the walls, skull piles beside the chutes, an iron arch across the top', c => {
   zoneBand(c, 'THE CRYPT', 'rgba(125,255,58,0.6)');
-  // an iron arch over the top of the Crypt
-  c.strokeStyle = 'rgba(30,26,40,0.95)'; c.lineWidth = 6; c.beginPath(); c.moveTo(12, 70); c.quadraticCurveTo(255, -40, 498, 70); c.stroke();
-  c.strokeStyle = 'rgba(120,110,140,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(12, 70); c.quadraticCurveTo(255, -40, 498, 70); c.stroke();
-  for (let i = 1; i < 12; i++) { const t = i / 12, x = (1 - t) * (1 - t) * 12 + 2 * (1 - t) * t * 255 + t * t * 498, y = (1 - t) * (1 - t) * 70 + 2 * (1 - t) * t * -40 + t * t * 70; c.fillStyle = 'rgba(30,26,40,0.95)'; c.beginPath(); c.moveTo(x - 3, y); c.lineTo(x, y - 9); c.lineTo(x + 3, y); c.closePath(); c.fill(); }
+  // skulls piled in the dark corners above the arch
+  for (const [x, y, k] of [[30, 40, 1.2], [60, 58, 1.0], [24, 92, 0.9], [480, 40, 1.2], [450, 58, 1.0], [486, 92, 0.9]]) skull(c, x, y, k, 0.85);
+  bone(c, 40, 120, 80, 80, 3); bone(c, 470, 120, 430, 80, 3);
   // bones stacked down the left wall
   for (let y = 90; y < 700; y += 46) { bone(c, 2, y, 12, y + 30, 3); skull(c, 7, y + 38, 0.55, 0.85); }
   // the dead corners under the chutes: piles of skulls and bones

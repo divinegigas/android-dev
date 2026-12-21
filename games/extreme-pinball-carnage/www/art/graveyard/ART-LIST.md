@@ -10,6 +10,9 @@ Light comes from the top left, and parts are seen from a little above, like a re
 | bg-crypt.png | 1080 x 1920 | 1 | The the crypt part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |
 | bg-chapel.png | 1080 x 1920 | 1 | The the chapel part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |
 | bg-tower.png | 1080 x 1920 | 1 | The the bell tower part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |
+| ramps-crypt.png | 1080 x 1920 | 1 | The ramps over the the crypt (transparent except the ramps; drawn over a ball on the playfield and under a ball riding a ramp) |
+| ramps-chapel.png | 1080 x 1920 | 1 | The ramps over the the chapel (transparent except the ramps; drawn over a ball on the playfield and under a ball riding a ramp) |
+| ramps-tower.png | 1080 x 1920 | 1 | The ramps over the the bell tower (transparent except the ramps; drawn over a ball on the playfield and under a ball riding a ramp) |
 | flipper-left.png | 448 x 88 | 2 | Left flipper, pointing right from its pivot. Frame 1: resting, 2: held up. The pivot sits 15% in from the left |
 | flipper-right.png | 448 x 88 | 2 | Right flipper, pointing left from its pivot. Frame 1: resting, 2: held up. The pivot sits 15% in from the right |
 | sling-left.png | 320 x 300 | 2 | The left slingshot (a gravestone slab with an ooze band). Frame 1: idle, 2: just hit |

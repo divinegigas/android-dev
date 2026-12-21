@@ -405,6 +405,11 @@ ART.graveyard =
       ]
     ]
   },
+  "ramps": {
+    "crypt": "ramps-crypt.png",
+    "chapel": "ramps-chapel.png",
+    "tower": "ramps-tower.png"
+  },
   "frames": {
     "tower": "frame-tower.png",
     "chapel": "frame-chapel.png",

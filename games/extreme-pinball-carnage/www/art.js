@@ -41,6 +41,7 @@
   const loaded = new Set();
   const files = Object.entries(ARTDEF.backgrounds).map(([k, f]) => ['bg:' + k, f])
     .concat(Object.entries(ARTDEF.frames || {}).map(([k, f]) => ['frame:' + k, f]))
+    .concat(Object.entries(ARTDEF.ramps || {}).map(([k, f]) => ['ramps:' + k, f]))
     .concat(Object.entries(ARTDEF.sprites).map(([k, d]) => [k, d.file]));
   const ready = () => loaded.size === files.length;
   function fileDone(k) { if (loaded.has(k)) return; loaded.add(k); if (ready()) prerender(); }
@@ -272,6 +273,8 @@
         case 'ropeIn': Sfx.play('bell'); buzz([30, 40, 30]); showBanner('RING THE BELL!', 'UP TO THE BELL TOWER', 1.4, C.lantern); { const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); } break;
         case 'reset': Sfx.play('reset'); break;
         case 'cannonIn': Sfx.play('saucerIn'); buzz([20, 30, 60]); showBanner('BONE CANNON', 'FIRE!', 0.9, C.lantern); { const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); } break;
+        case 'rampMade': Sfx.play('lane'); buzz([10, 20, 30]); showBanner(e.name, '+' + e.points.toLocaleString('en-US'), 1.0); break;
+        case 'rampCombo': Sfx.play('bigWin'); buzz([40, 60, 40]); showBanner('RAMP COMBO', '+' + e.points.toLocaleString('en-US'), 1.6, C.lantern); break;
         case 'orbit': Sfx.play('spinner'); buzz([10, 20, 10]); showBanner('ORBIT!', '+' + e.points.toLocaleString('en-US'), 0.9); break;
         case 'lane': { Sfx.play('lane'); buzz(6); const p = partOf(z, e.id); popup(p.x, p.y + 24, '+' + e.points, C.bone); break; }
         case 'lanesComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('R.I.P.', 'ALL POINTS x' + e.multiplier + ' THIS BALL', 1.6); break;
@@ -352,7 +355,9 @@
       if (p.type === 'kickback' && game.mods.kickback) spr('kickback', game.kickbackReady ? 1 : 0, p.x, p.y);
       if (p.type === 'post' && !p.plain) spr('tombstone', tombFrame(p.id), p.x, p.y - 6, { scale: p.r / 12 * 0.9 });
     }
-    for (const sg of Z.drops) spr('zombie_target', sg.down ? 1 : 0, (sg.ax + sg.bx) / 2 - 12, (sg.ay + sg.by) / 2 - y0);
+    // a zombie stands just in front of each drop target, facing the flippers
+    for (const sg of Z.drops) spr('zombie_target', sg.down ? 1 : 0, (sg.ax + sg.bx) / 2 + sg.face.x * 12, (sg.ay + sg.by) / 2 - y0 + sg.face.y * 12,
+      { rot: Math.atan2(sg.face.y, sg.face.x) - Math.PI, scale: 0.9 });
     for (const c of Z.eyes) spr('eye_target', c.closed ? 3 : loopFrame('eye_target', t * 0.25, c.x * 0.1) % 3, c.x, c.y - y0, { scale: lit(zi, c.id.slice(c.id.indexOf('/') + 1), 0.2) > 0 ? 1.12 : 1 });
     // slingshots
     for (const p of parts.filter(q => q.type === 'sling')) {
@@ -400,19 +405,24 @@
   }
 
   // the ball, bursts and popups, drawn over every zone in whole-table coordinates
-  function drawBall(t) {
+  function drawBall(t, onRamp) {
     const b = game.ball;
-    if (b && b.alive) {
+    if (b && b.alive && !!b.layer === onRamp) {
+      const up = onRamp ? 1.15 : 1;       // a ball up on a ramp is nearer the glass: bigger, with its shadow further off
+      ctx.save(); if (up !== 1) { ctx.translate(b.x, b.y); ctx.scale(up, up); ctx.translate(-b.x, -b.y); }
       trail.push({ x: b.x, y: b.y }); if (trail.length > 6) trail.shift();
       const sp = Math.hypot(b.vx, b.vy);
       if (sp > 900) for (let i = 0; i < trail.length - 1; i++) {
         ctx.fillStyle = `rgba(190,255,160,${0.05 + i * 0.04})`;
         ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, b.r * (0.5 + i * 0.08), 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(b.x + 3, b.y + 4, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(b.x + 3 * up * up, b.y + 4 * up * up, b.r, 0, Math.PI * 2); ctx.fill();
       spr('ball_glow', 0, b.x, b.y, { alpha: Math.min(1, 0.3 + sp / 2500) });
       spr('ball', 0, b.x, b.y, { alpha: b.heldBy ? 0.6 + 0.4 * Math.sin(t * 20) : 1 });
+      ctx.restore();
     }
+  }
+  function drawFx() {
     for (const bu of bursts) spr('poof', Math.floor(bu.t * 14), bu.x, bu.y, { scale: bu.big ? 2.2 : 1 });
     for (const p of popups) {
       ctx.globalAlpha = 1 - p.t / 0.8;
@@ -438,7 +448,7 @@
       ctx.font = font(12, 500); ctx.fillStyle = C.dim; ctx.textAlign = 'center';
       const z = game.zones[game.zone];
       const danger = game.tiltDanger();
-      let goal = z.def.id === 'crypt' ? 'HOLE = MISSION  \u00b7  5 ZOMBIES = JACKPOT' : z.ropeLit ? 'THE BELL ROPE IS LIT: SHOOT THE HOLE' : z.def.goal;
+      let goal = z.def.id === 'crypt' ? 'RAMPS, ORBITS \u00b7  3 ZOMBIES OPEN THE STAIRS' : z.ropeLit ? 'THE BELL ROPE IS LIT: SHOOT THE HOLE' : z.def.goal;
       if (game.tilted) { goal = 'TILT'; ctx.fillStyle = C.blood; }
       else if (danger >= game.cfg.tiltWarnAt) { goal = 'DANGER: NO MORE NUDGES FOR A FEW SECONDS'; ctx.fillStyle = C.blood; }
       ctx.fillText(goal, x + width / 2, y + 1);
@@ -640,7 +650,14 @@
     ctx.save();
     ctx.beginPath(); ctx.rect(ox, viewTop, FW * s, viewH); ctx.clip();
     ctx.setTransform(s, 0, 0, s, ox + jx, oy - camY * s + jy);
-    drawBall(t);
+    // the ball on the playfield, then the ramps over it, then a ball riding a ramp
+    drawBall(t, false);
+    for (const z of table.zones) {
+      const rim = img['ramps:' + z.id];
+      if (rim && !rim.failed && rim.width) ctx.drawImage(rim, 0, z.y0 || 0, FW, FH);
+    }
+    drawBall(t, true);
+    drawFx();
     ctx.restore();
     for (let i = popups.length - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 0.8) popups.splice(i, 1); }
     for (let i = bursts.length - 1; i >= 0; i--) { bursts[i].t += dt; if (bursts[i].t > 0.45) bursts.splice(i, 1); }

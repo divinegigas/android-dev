@@ -9,6 +9,13 @@
  * plus drop targets (segments that fall away when hit from the front), sensors the ball
  * rolls over (rollover lanes, spinners) and saucers that catch the ball and kick it out.
  *
+ * Ramps: anything can sit on a `layer` (0 is the playfield; 1, 2, 3... are raised ramps). The
+ * ball is on one layer at a time and only touches things on its own layer, so a ramp can pass
+ * over the playfield and over another ramp. A ramp gate (sensor kind 'ramp', a line) moves the
+ * ball from layer `from` to layer `to` when it crosses the line going along `dir`, and back
+ * again if it crosses the other way (a weak shot rolling back out of the ramp's mouth); a gate with
+ * `noBack` (the end of a ramp) only works one way.
+ *
  * Why no ball ever passes through anything ("tunnelling"):
  *   - physics runs on its own fixed clock (CFG.physicsHz = 480 steps a second, 8 per 60 Hz frame);
  *   - the ball's speed is capped (CFG.maxSpeed), so per step it moves at most ~5.5 units,
@@ -65,7 +72,7 @@ const Phys = (() => {
     }
 
     addBall(x, y, vx = 0, vy = 0) {
-      const b = { x, y, vx, vy, r: this.cfg.ballRadius, alive: true, lastFlip: -9, onPlunger: false };
+      const b = { x, y, vx, vy, r: this.cfg.ballRadius, alive: true, lastFlip: -9, onPlunger: false, layer: 0 };
       this.balls.push(b);
       return b;
     }
@@ -108,15 +115,18 @@ const Phys = (() => {
         b.y += b.vy * h;
         b.onPlunger = false;
         // Two passes so a ball wedged in a corner settles cleanly.
+        const L = b.layer || 0;
         for (let pass = 0; pass < 2; pass++) {
-          for (const s of this.segs) this.hitSeg(b, s);
-          for (const c of this.circles) this.hitCircle(b, c);
-          for (const f of this.flippers) this.hitFlipper(b, f);
-          for (const m of this.movers) if (m.alive) this.hitMover(b, m);
-          if (this.plunger) this.hitPlunger(b, this.plunger);
+          for (const s of this.segs) if ((s.layer || 0) === L) this.hitSeg(b, s);
+          if (L === 0) {
+            for (const c of this.circles) this.hitCircle(b, c);
+            for (const f of this.flippers) this.hitFlipper(b, f);
+            for (const m of this.movers) if (m.alive) this.hitMover(b, m);
+            if (this.plunger) this.hitPlunger(b, this.plunger);
+          }
         }
-        for (const z of this.sensors) this.sense(b, z);
-        for (const z of this.saucers) this.trySaucer(b, z);
+        for (const z of this.sensors) if (z.kind === 'ramp' || (z.layer || 0) === L) this.sense(b, z);
+        for (const z of this.saucers) if ((z.layer || 0) === L) this.trySaucer(b, z);
       }
     }
 
@@ -195,6 +205,17 @@ const Phys = (() => {
         if (z.side && side && side !== z.side && t > -0.05 && t < 1.05) {
           const speed = Math.hypot(b.vx, b.vy);
           this.events.push({ type: 'spinner', id: z.id, spins: Math.max(1, Math.round(speed / this.cfg.spinnerSpeedPerSpin)), speed });
+        }
+        if (side) z.side = side;
+      } else if (z.kind === 'ramp') {
+        // a ramp gate: crossing it along `dir` lifts the ball onto the ramp; back the other way drops it off
+        const dx = z.bx - z.ax, dy = z.by - z.ay;
+        const side = Math.sign((b.x - z.ax) * dy - (b.y - z.ay) * dx);
+        const t = ((b.x - z.ax) * dx + (b.y - z.ay) * dy) / (dx * dx + dy * dy);
+        if (z.side && side && side !== z.side && t > -0.1 && t < 1.1) {
+          const along = b.vx * z.dir.x + b.vy * z.dir.y;
+          if (along > 0 && (b.layer || 0) === z.from) { b.layer = z.to; this.events.push({ type: z.event || 'rampIn', id: z.id }); }
+          else if (along < 0 && !z.noBack && (b.layer || 0) === z.to) { b.layer = z.from; this.events.push({ type: 'rampBack', id: z.id }); }
         }
         if (side) z.side = side;
       }
