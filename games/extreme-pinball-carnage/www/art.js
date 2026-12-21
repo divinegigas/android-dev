@@ -70,6 +70,29 @@
     ctx.drawImage(im, f * fw, 0, fw, fh, -w * ax, -h * ay, w, h);
     ctx.restore();
   }
+  // A white copy of a sprite sheet (made once), for the white drop shadow behind the critters.
+  const whites = {};
+  function white(name) {
+    const im = img[name];
+    if (!im || im.failed || !im.width) return null;
+    if (!whites[name]) {
+      const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+      const c = cv.getContext('2d'); c.drawImage(im, 0, 0);
+      c.globalCompositeOperation = 'source-in'; c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+      whites[name] = cv;
+    }
+    return whites[name];
+  }
+  // a critter: its white drop shadow (down and to the right), then the critter itself
+  function critter(name, frame, x, y, o) {
+    const wim = white(name);
+    if (wim) {
+      const keep = img[name]; img[name] = wim;
+      spr(name, frame, x + 2.5, y + 3.5, Object.assign({}, o, { alpha: (o.alpha === undefined ? 1 : o.alpha) * 0.75 }));
+      img[name] = keep;
+    }
+    spr(name, frame, x, y, o);
+  }
   // a looping sprite's frame from the clock
   const loopFrame = (name, t, offset = 0) => Math.floor(t * (ARTDEF.sprites[name].fps || 6) + offset);
 
@@ -109,6 +132,20 @@
   const popups = [];        // { x, y, text, color, t }
   function popup(x, y, text, color = C.ooze) { popups.push({ x, y, text, color, t: 0 }); if (popups.length > 14) popups.shift(); }
   const bursts = [];        // { x, y, t, big }
+  const blood = [];         // flying drops: { x, y, vx, vy, r, t, life }
+  const splats = [];        // splats left on the floor, fading: { x, y, t, blobs: [[dx, dy, r], ...] }
+  // a critter bursts in blood: a spray of drops, and a splat on the floor that fades after a few seconds
+  function gore(x, y, big) {
+    const n = big ? 60 : 26, k = big ? 1.8 : 1;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (120 + Math.random() * 380) * k;
+      blood.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: (1.6 + Math.random() * 3.4) * (big ? 1.4 : 1), t: 0, life: 0.45 + Math.random() * 0.35 });
+    }
+    const blobs = [[0, 0, 11 * k]];
+    for (let i = 0; i < (big ? 16 : 9); i++) { const a = Math.random() * Math.PI * 2, d = (6 + Math.random() * 22) * k; blobs.push([Math.cos(a) * d, Math.sin(a) * d, (2 + Math.random() * 6) * k]); }
+    splats.push({ x, y, t: 0, blobs }); if (splats.length > 24) splats.shift();
+    if (blood.length > 400) blood.splice(0, blood.length - 400);
+  }
   let banner = null;
   const bannerQueue = [];
   function showBanner(text, sub = '', dur = 1.4, color = C.ooze) {
@@ -165,7 +202,7 @@
     syncFlippers();
   }
   function newGame() {
-    game.newGame(false); trail.length = 0; popups.length = 0; bursts.length = 0; banner = null; bannerQueue.length = 0; camY = zoneTop(game.zone);
+    game.newGame(false); trail.length = 0; popups.length = 0; bursts.length = 0; blood.length = 0; splats.length = 0; banner = null; bannerQueue.length = 0; camY = zoneTop(game.zone);
     Sfx.play('serve'); showBanner('BALL 1', 'GOOD LUCK, MORTAL');
   }
 
@@ -291,8 +328,8 @@
         case 'tiltWarning': Sfx.play('fail'); buzz([60, 60, 60]); showBanner('DANGER', 'ONE MORE NUDGE AND YOU TILT', 1.4, C.blood); break;
         case 'tilt': Sfx.play('drain'); buzz(300); shake = 1.2; showBanner('TILT', 'FLIPPERS ARE DEAD THIS BALL', 2.4, C.blood); break;
         case 'enemyHit': Sfx.play(e.kind === 'boss' ? 'bossHit' : 'enemyHit'); buzz(e.kind === 'boss' ? 40 : 18); popup(e.x, e.y - 30, '+' + e.points, C.bone); if (e.kind === 'boss') shake = 0.5; break;
-        case 'enemyKill': Sfx.play('kill'); buzz(30); bursts.push({ x: e.x, y: e.y, t: 0 }); popup(e.x, e.y - 12, '+' + e.souls + ' SOUL' + (e.souls > 1 ? 'S' : ''), C.soul); break;
-        case 'bossDefeated': Sfx.play('bossDown'); buzz([80, 60, 80, 60, 150]); shake = 1.5; bursts.push({ x: e.x, y: e.y, t: 0, big: true });
+        case 'enemyKill': Sfx.play('kill'); buzz(30); bursts.push({ x: e.x, y: e.y, t: 0 }); gore(e.x, e.y, false); shake = Math.max(shake, 0.25); popup(e.x, e.y - 12, '+' + e.souls + ' SOUL' + (e.souls > 1 ? 'S' : ''), C.soul); break;
+        case 'bossDefeated': Sfx.play('bossDown'); buzz([80, 60, 80, 60, 150]); shake = 1.5; bursts.push({ x: e.x, y: e.y, t: 0, big: true }); gore(e.x, e.y, true);
           showBanner('THE LICH FALLS', '+' + e.points.toLocaleString('en-US') + '  +' + e.souls + ' SOULS', 2.6, C.lantern); break;
         case 'ballSaved': Sfx.play('serve'); buzz(40); showBanner('BALL SAVED', 'BACK ON THE PLUNGER', 1.4); break;
         case 'drain': Sfx.play('drain'); buzz(150); shake = 1; showBanner(e.last ? 'LAST BALL LOST' : 'BALL LOST', e.last ? '' : 'THE DEAD CLAIM ANOTHER', 1.2, C.blood); break;
@@ -317,6 +354,13 @@
   function drawZone(zi, t) {
     const Z = game.zones[zi], def = Z.def, w = game.world, y0 = Z.y0;
     const parts = (table.common || []).filter(c => !def.parts.some(p => p.id === c.id)).concat(def.parts);
+    // blood splats on the floor (fading out after a few seconds)
+    for (const sp of splats) {
+      if (sp.y < y0 - 60 || sp.y > y0 + FH + 60) continue;
+      const a = sp.t < 3 ? 0.8 : Math.max(0, 0.8 * (1 - (sp.t - 3) / 2));
+      ctx.fillStyle = `rgba(110,0,0,${a.toFixed(2)})`;
+      for (const [dx, dy, r] of sp.blobs) { ctx.beginPath(); ctx.arc(sp.x + dx, sp.y - y0 + dy, r, 0, Math.PI * 2); ctx.fill(); }
+    }
     // flowing slime down the outlanes
     const tile = ARTDEF.sprites.slime;
     if (tile && img.slime && !img.slime.failed) {
@@ -379,14 +423,14 @@
       const born = Math.min(1, (game.clock - (en.bornAt || -9)) / 0.4);
       if (en.kind === 'boss') {
         const f = hurt ? 2 : en.hp <= en.maxHp / 3 ? 3 : loopFrame('lich', t) % 2;
-        spr('lich', f, ex, ey, { scale: born, alpha: born });
+        critter('lich', f, ex, ey, { scale: born, alpha: born });
         // health bar
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(ex - 40, ey - 66, 80, 8);
         ctx.fillStyle = en.hp <= en.maxHp / 3 ? C.blood : C.ooze; ctx.fillRect(ex - 39, ey - 65, 78 * Math.max(0, en.hp) / en.maxHp, 6);
       } else {
         const name = en.kind === 'zombie' ? 'zombie' : en.kind === 'witch' ? 'witch' : 'bat';
         const big = { bat: 1.25, witch: 1.3, zombie: 1.15 }[name];
-        spr(name, loopFrame(name, t, en.phase * 3), ex, ey, { flip: en.dir < 0 && name !== 'bat', scale: born * big, alpha: hurt ? 0.5 + 0.5 * Math.sin(t * 60) : born });
+        critter(name, loopFrame(name, t, en.phase * 3), ex, ey, { flip: en.dir < 0 && name !== 'bat', scale: born * big, alpha: hurt ? 0.5 + 0.5 * Math.sin(t * 60) : born });
         if (en.maxHp > 1 && en.hp < en.maxHp) { ctx.fillStyle = C.blood; ctx.fillRect(ex - 10, ey - en.r - 12, 20 * en.hp / en.maxHp, 3); }
       }
     }
@@ -423,7 +467,12 @@
     }
   }
   function drawFx() {
-    for (const bu of bursts) spr('poof', Math.floor(bu.t * 14), bu.x, bu.y, { scale: bu.big ? 2.2 : 1 });
+    for (const bu of bursts) spr('poof', Math.floor(bu.t * 14), bu.x, bu.y, { scale: bu.big ? 2.2 : 1, alpha: 0.6 });
+    for (const d of blood) {
+      const a = 1 - d.t / d.life;
+      ctx.fillStyle = `rgba(${150 + Math.floor(70 * a)},0,0,${Math.max(0, a).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r * (0.6 + 0.4 * a), 0, Math.PI * 2); ctx.fill();
+    }
     for (const p of popups) {
       ctx.globalAlpha = 1 - p.t / 0.8;
       ctx.font = font(19); ctx.fillStyle = p.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -661,6 +710,8 @@
     ctx.restore();
     for (let i = popups.length - 1; i >= 0; i--) { popups[i].t += dt; if (popups[i].t > 0.8) popups.splice(i, 1); }
     for (let i = bursts.length - 1; i >= 0; i--) { bursts[i].t += dt; if (bursts[i].t > 0.45) bursts.splice(i, 1); }
+    for (let i = blood.length - 1; i >= 0; i--) { const d = blood[i]; d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= 1 - 4 * dt; d.vy *= 1 - 4 * dt; if (d.t > d.life) blood.splice(i, 1); }
+    for (let i = splats.length - 1; i >= 0; i--) { splats[i].t += dt; if (splats[i].t > 5) splats.splice(i, 1); }
     drawHUD(t);
     drawOverlays(t, dt);
     if (paused) drawPause();

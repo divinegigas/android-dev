@@ -18,20 +18,20 @@ One tall table (540 x 2880 units), with three zones stacked on it. Each zone has
 and the view follows the ball from zone to zone. Get past a higher zone's flippers and the ball falls into the zone
 below. The Crypt is the main playfield, laid out like a real table (round 9, from two reference layouts the owner
 sent: a fan of crossing shots from each flipper, ramps that return the ball to the inlanes). Its Chapel Stairs (up the middle,
-round 12) and the launch take the ball up into the Chapel; the Chapel's bell rope takes it up into the Bell Tower.
+round 12) and the launch take the ball up into the Chapel; the Chapel's bell rope (in its left lane since round 13) takes it up into the Bell Tower.
 
 | Zone | Goal | Also there |
 |---|---|---|
 | **The Bell Tower** (top) | Slay the Bell Lich (the boss) | 4 bell bumpers, 2 wall bumpers, bats, an orbit round the top with a spinning gate and R.I.P. rollovers that multiply all points for the ball |
-| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 5 skull-candle bumpers, 3 wall bumpers, a curving left lane with a spinning gate whose roof turns the ball over the top and down past the bell rope (it no longer leads up to the Tower), its own flippers and slingshots set higher, at the ends of the painted inlanes, a curving right lane down past the rail, an upper-right flipper above the rail exit (the launched ball drops past it), the curved rail from the plunger |
-| **The Crypt** (bottom, the main playfield) | Knock down the 3 zombies in the Grave Lane: the zombie jackpot | Two crossing ramps (Bone Ramp, Coffin Ramp) that drop the ball into the far inlane, two guided lanes up the middle (the Ghoul Lane, with a spinning gate, carries on up the Chapel Stairs through the Bone Cannon into the middle of the Chapel; the Grave Lane has 3 zombies in a row), the right orbit round under the arch and back down the left lane (the left lane only lets balls out: a one-way gate turns back a shot up it), G-R-A-V-E top lanes over 3 cauldron pop bumpers, 2 wall bumpers, the mission hole on the right, walking zombies, bats, the two chutes |
+| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope in the left lane, which catches a ball coming up the lane and throws it on up into the Tower | The witch, bats, 5 skull-candle bumpers, 3 wall bumpers, a curving left lane with a spinning gate and the bell rope (dark, its roof turns the ball over the top and back down into the Chapel), a flipper on the right wall above the two red wall bumpers, a curving right lane down past the rail, an upper-right flipper above the rail exit (the launched ball drops past it), the curved rail from the plunger |
+| **The Crypt** (bottom, the main playfield) | Knock down the 3 zombies in the Grave Lane: the zombie jackpot | the Coffin Ramp, from right of the middle over the top into the left inlane (the Bone Ramp came out in round 13), two guided lanes up the middle (the Ghoul Lane, with a spinning gate, carries on up the Chapel Stairs through the Bone Cannon into the middle of the Chapel; the Grave Lane has 3 zombies in a row), the right orbit round under the arch and back down the left lane (the left lane only lets balls out: a one-way gate turns back a shot up it), G-R-A-V-E top lanes over 3 cauldron pop bumpers, 2 wall bumpers, the mission hole on the right, walking zombies, bats, the two chutes |
 
 - **Launch:** the shooter lane runs up the right side to the Chapel; a curved rail at its top turns the ball round
   and drops it on the Chapel's candles. Every pull, soft or full, makes it.
 - **The Crypt's shots, by where the ball is on the flipper:** from the left flipper, near the pivot to near the tip:
-  the Bone Ramp, the Chapel Stairs (Ghoul Lane), the Grave Lane, the Coffin Ramp, the right orbit, the mission hole.
-  From the right flipper: the Coffin Ramp, the Grave Lane, the Chapel Stairs (Ghoul Lane), the Bone Ramp, the mission hole. The two side
-  ramps cross over the middle.
+  the Chapel Stairs (Ghoul Lane), the Grave Lane, the Coffin Ramp, the right orbit, the mission hole.
+  From the right flipper: the Coffin Ramp, the Grave Lane, the Chapel Stairs (Ghoul Lane), the mission hole. The two side
+  
 - **Ramps:** raised channels the ball rides over the playfield (and over each other). A good shot pays 2,500; two
   inside 5 seconds pay a 5,000 combo. A weak shot rolls back out of the mouth. In the engine each ramp is a
   `layer`: the ball only touches things on its own layer, and ramp gates move it on and off (see `physics.js`).
@@ -107,7 +107,14 @@ middle (round 12), the Crypt picture's straight ladder was moved onto them and c
 `tools/art-sheets.js cut <sheet> --out art/custom/tower-props` (every drawing as its own PNG); its bells are the Tower's
 bell bumpers, and its gargoyles, crows and lanterns are new Tower decor (`gargoyle`, `crow`, `lantern`). The clocks,
 gears, pendulum, nooses, portcullis, lifts, arches, candles and flying crows and bats are cut but not placed yet.
-A decor entry can pin a frame with a 4th number (the lanterns' colours). The flippers painted on the three floors were
+A decor entry can pin a frame with a 4th number (the lanterns' colours). Round 13 (from the owner's marked-up screenshots):
+the Bone Ramp was taken out of the Crypt's ramps picture, the stairs ladder is drawn on top of the Coffin Ramp, the
+painted G-R-A-V-E gravestones were lifted out from under the ramp and the ladder (the rollovers sit on them), and the
+Chapel's stone slabs above the flippers were lengthened to reach the flippers.
+
+**Critters** (zombies, bats, the witch, the Lich) have a white drop shadow, and burst in blood when killed: a spray of
+drops and a splat on the floor that fades after a few seconds. Round 13 added a bat and a zombie to the Crypt and the
+Chapel and a bat to the Tower. The flippers painted on the three floors were
 cloned over with nearby floor, so only the live flipper sprites show (the Chapel's painted pair sat up and left of the real ones).
 
 `tools/make-placeholder-art.js` draws all the placeholder art

@@ -82,23 +82,17 @@ TABLES.graveyard =
         {"type": "gate", "id": "archGate5", "r": 3, "points": [[276.1, 20.6], [297.1, 22.5]], "blocks": [-0.09, 0.996]},
         {"type": "gate", "id": "archGate6", "r": 3, "points": [[297.1, 22.5], [317.8, 25.7]], "blocks": [-0.151, 0.989]},
         {"type": "gate", "id": "archGate7", "r": 3, "points": [[317.8, 25.7], [338.0, 30.1]], "blocks": [-0.212, 0.977]},
-        {"type": "rollover", "id": "graveG", "group": "grave", "x": 165, "y": 92, "r": 15, "label": "G"},
-        {"type": "rollover", "id": "graveR", "group": "grave", "x": 210, "y": 86, "r": 15, "label": "R"},
-        {"type": "rollover", "id": "graveA", "group": "grave", "x": 255, "y": 84, "r": 15, "label": "A"},
-        {"type": "rollover", "id": "graveV", "group": "grave", "x": 300, "y": 86, "r": 15, "label": "V"},
-        {"type": "rollover", "id": "graveE", "group": "grave", "x": 345, "y": 92, "r": 15, "label": "E"},
+        {"type": "rollover", "id": "graveG", "group": "grave", "x": 142, "y": 68, "r": 15, "label": "G"},
+        {"type": "rollover", "id": "graveR", "group": "grave", "x": 186, "y": 62, "r": 15, "label": "R"},
+        {"type": "rollover", "id": "graveA", "group": "grave", "x": 298, "y": 62, "r": 15, "label": "A"},
+        {"type": "rollover", "id": "graveV", "group": "grave", "x": 338, "y": 65, "r": 15, "label": "V"},
+        {"type": "rollover", "id": "graveE", "group": "grave", "x": 378, "y": 72, "r": 15, "label": "E"},
         {"type": "bumper", "id": "cauldronL", "look": "cauldron", "x": 172, "y": 178, "r": 25},
         {"type": "bumper", "id": "cauldronR", "look": "cauldron", "x": 338, "y": 178, "r": 25},
         {"type": "bumper", "id": "cauldronB", "look": "cauldron", "x": 255, "y": 222, "r": 25},
         {"type": "saucer", "id": "cryptHole", "x": 447, "y": 503, "r": 15, "hold": 1.2, "kick": [-0.55, 0.84], "kickSpeed": 560},
         {"type": "kicker", "id": "kickOL", "x": 58.0, "y": 252.0, "r": 10},
         {"type": "kicker", "id": "kickOR", "x": 452.0, "y": 252.0, "r": 10},
-        {"type": "wall", "id": "rampLMouthA", "r": 3, "points": [[129.2, 451.1], [136.2, 421.1], [129.1, 367.0]]},
-        {"type": "wall", "id": "rampLWallA", "r": 3, "points": [[129.1, 367.0], [129.1, 332.1], [136.1, 298.6], [149.0, 267.6], [166.8, 239.5], [188.3, 214.2], [212.7, 192.0], [239.3, 172.8], [267.3, 156.6], [296.0, 143.7], [324.7, 134.1], [352.9, 128.1], [379.6, 126.0], [396.0, 128.1], [411.0, 134.3], [423.8, 144.2], [433.7, 157.0], [439.9, 172.0], [442.0, 186.7], [443.9, 238.2], [451.9, 318.1], [458.0, 419.3], [459.0, 544.8], [459.0, 556.0]], "layer": 1},
-        {"type": "wall", "id": "rampLMouthB", "r": 3, "points": [[190.8, 444.9], [183.8, 414.9], [176.9, 363.0]]},
-        {"type": "wall", "id": "rampLWallB", "r": 3, "points": [[176.9, 363.0], [176.9, 336.9], [182.0, 312.8], [191.6, 289.7], [205.4, 267.9], [222.7, 247.7], [243.0, 229.3], [265.4, 213.0], [289.2, 199.3], [313.5, 188.4], [337.4, 180.4], [359.9, 175.6], [380.4, 174.0], [383.6, 174.5], [387.0, 175.9], [389.9, 178.1], [392.1, 181.0], [393.5, 184.4], [394.0, 189.3], [396.1, 241.8], [404.1, 321.9], [410.0, 420.7], [411.0, 545.2], [411.0, 556.0]], "layer": 1},
-        {"type": "rampGate", "id": "rampLIn", "points": [[129.1, 367.0], [176.9, 363.0]], "dir": [0.017, -30.489], "from": 0, "to": 1, "name": "BONE RAMP"},
-        {"type": "rampGate", "id": "rampLOut", "points": [[410, 540], [460, 540]], "dir": [0, 1], "from": 1, "to": 0, "made": true, "name": "BONE RAMP"},
         {"type": "wall", "id": "rampRMouthA", "r": 3, "points": [[319.2, 444.9], [326.2, 414.9], [333.1, 363.0]]},
         {"type": "wall", "id": "rampRWallA", "r": 3, "points": [[333.1, 363.0], [333.1, 336.9], [328.0, 312.8], [318.4, 289.7], [304.6, 267.9], [287.3, 247.7], [267.0, 229.3], [244.6, 213.0], [220.8, 199.3], [196.5, 188.4], [172.6, 180.4], [150.1, 175.6], [129.6, 174.0], [126.4, 174.5], [123.0, 175.9], [120.1, 178.1], [117.9, 181.0], [116.5, 184.4], [116.0, 189.3], [113.9, 241.8], [105.9, 321.9], [100.0, 420.7], [99.0, 545.2], [99.0, 556.0]], "layer": 2},
         {"type": "wall", "id": "rampRMouthB", "r": 3, "points": [[380.8, 451.1], [373.8, 421.1], [380.9, 367.0]]},
@@ -110,10 +104,6 @@ TABLES.graveyard =
         {"type": "wall", "id": "laneBR", "r": 3, "points": [[311, 452], [305, 438], [305, 300]]},
         {"type": "spinner", "id": "spinGhoul", "points": [[208, 372], [246, 372]]},
         {"type": "dropBank", "id": "zombies", "r": 4, "face": [0, 1], "targets": [[[264, 412], [302, 412]], [[264, 372], [302, 372]], [[264, 332], [302, 332]]]},
-        {"type": "wall", "id": "divLTop", "r": 3, "points": [[176.9, 363.0], [205, 300]]},
-        {"type": "wall", "id": "divLFoot", "r": 3, "points": [[190.8, 444.9], [199, 452]]},
-        {"type": "wall", "id": "divOTop", "r": 3, "points": [[52, 292], [129.1, 367.0]]},
-        {"type": "wall", "id": "divOFoot", "r": 3, "points": [[101.2, 447.5], [129.2, 451.1]]},
         {"type": "wall", "id": "divRTop", "r": 3, "points": [[333.1, 363.0], [305, 300]]},
         {"type": "wall", "id": "divRFoot", "r": 3, "points": [[319.2, 444.9], [311, 452]]},
         {"type": "wall", "id": "laneWall", "r": 2, "points": [[500, 1010], [500, -10]]},
@@ -139,7 +129,9 @@ TABLES.graveyard =
         {"kind": "zombie", "id": "ghoul1", "y": 500, "x0": 175, "x1": 335, "speed": 34, "phase": 0},
         {"kind": "zombie", "id": "ghoul2", "y": 548, "x0": 190, "x1": 320, "speed": 26, "phase": 0.6},
         {"kind": "bat", "id": "bat1", "cx": 255, "cy": 160, "ax": 110, "ay": 25, "speed": 0.8, "phase": 0},
-        {"kind": "bat", "id": "bat2", "cx": 255, "cy": 470, "ax": 120, "ay": 15, "speed": 0.5, "phase": 2}
+        {"kind": "bat", "id": "bat2", "cx": 255, "cy": 470, "ax": 120, "ay": 15, "speed": 0.5, "phase": 2},
+        {"kind": "bat", "id": "bat3", "cx": 255, "cy": 610, "ax": 130, "ay": 18, "speed": 0.7, "phase": 1.2},
+        {"kind": "zombie", "id": "ghoul3", "y": 640, "x0": 185, "x1": 325, "speed": 30, "phase": 0.3}
       ]
     },
     {
@@ -175,8 +167,8 @@ TABLES.graveyard =
         {"type": "kicker", "id": "kickRL", "x": 430.5, "y": 461.0, "r": 10},
         {"type": "wall", "id": "leftWall", "r": 3, "points": [[10, -10], [10, 970]]},
         {"type": "wall", "id": "outSealL", "r": 4, "points": [[72, 446], [55, 470], [55, 560]]},
-        {"type": "wall", "id": "leftGuide", "r": 4, "points": [[55, 560], [55, 660], [57, 676], [62, 690], [70, 702], [84, 713], [100, 721], [140, 741]]},
-        {"type": "wall", "id": "rightGuide", "r": 4, "points": [[455, 560], [455, 660], [453, 676], [448, 690], [440, 702], [426, 713], [410, 721], [370, 741]]},
+        {"type": "wall", "id": "leftGuide", "r": 4, "points": [[55, 560], [55, 680], [56.5, 697.3], [61.1, 712.4], [68.8, 725.5], [79.4, 736.4], [93.2, 745.3], [110.0, 752.0], [152, 768]]},
+        {"type": "wall", "id": "rightGuide", "r": 4, "points": [[455, 560], [455, 680], [453.5, 697.3], [448.9, 712.4], [441.2, 725.5], [430.6, 736.4], [416.8, 745.3], [400.0, 752.0], [358, 768]]},
         {"type": "wall", "id": "rightWall", "r": 3, "points": [[500, -10], [500.0, 30.0], [490.3, 36.3], [481.3, 44.6], [473.0, 54.8], [465.3, 66.9], [458.3, 81.0], [452.0, 97.0]]},
         {"type": "wall", "id": "laneWall", "r": 2, "points": [[500, 970], [500, 190]]},
         {"type": "wall", "id": "laneOuter", "r": 3, "points": [[534, 970], [534, 190]]},
@@ -193,18 +185,20 @@ TABLES.graveyard =
         {"type": "bumper", "id": "candleR", "look": "candle", "x": 375, "y": 470, "r": 26},
         {"type": "bumper", "id": "candleB", "look": "candle", "x": 255, "y": 525, "r": 26},
         {"type": "bumper", "id": "candleC", "look": "candle", "x": 300, "y": 420, "r": 22},
-        {"type": "saucer", "id": "bellRope", "x": 255, "y": 165, "r": 15, "hold": 0.8, "kick": [0, -1], "kickSpeed": 1500, "lift": true},
-        {"type": "wall", "id": "drainFunnelL", "r": 3, "points": [[149, 769], [186, 958]]},
-        {"type": "wall", "id": "drainFunnelR", "r": 3, "points": [[361, 769], [324, 958]]},
-        {"type": "flipper", "id": "flipL", "side": "L", "px": 150, "py": 758, "len": 90, "r0": 12.5, "r1": 6.5, "rest": 30, "up": -38},
-        {"type": "flipper", "id": "flipR", "side": "R", "px": 360, "py": 758, "len": 90, "r0": 12.5, "r1": 6.5, "rest": 150, "up": 218},
-        {"type": "sling", "id": "leftSling", "r": 5, "points": [[92, 562], [92, 662], [138, 688]], "face": [0, 2]},
-        {"type": "sling", "id": "rightSling", "r": 5, "points": [[418, 562], [418, 662], [372, 688]], "face": [0, 2]}
+        {"type": "wall", "id": "drainFunnelL", "r": 3, "points": [[149, 801], [186, 958]]},
+        {"type": "wall", "id": "drainFunnelR", "r": 3, "points": [[361, 801], [324, 958]]},
+        {"type": "saucer", "id": "bellRope", "x": 32, "y": 290, "r": 15, "hold": 0.8, "kick": [0, -1], "kickSpeed": 1500, "lift": true, "upOnly": true, "catchAny": true, "kickLayer": 4},
+        {"type": "wall", "id": "ropeWallA", "r": 3, "points": [[10, 310], [10, -390]], "layer": 4},
+        {"type": "wall", "id": "ropeWallB", "r": 3, "points": [[54, 310], [54, -390]], "layer": 4},
+        {"type": "rampGate", "id": "ropeOut", "points": [[10, -380], [54, -380]], "dir": [0, -1], "from": 4, "to": 0, "oneWay": true, "name": "BELL ROPE"},
+        {"type": "flipper", "id": "flipRW", "side": "R", "px": 446, "py": 360, "len": 56, "r0": 11, "r1": 6, "rest": 135, "up": 203}
       ],
       "enemies": [
         {"kind": "witch", "id": "witch", "cx": 215, "cy": 228, "ax": 135, "ay": 24, "speed": 0.55, "phase": 0},
         {"kind": "bat", "id": "bat1", "cx": 255, "cy": 395, "ax": 165, "ay": 45, "speed": 0.8, "phase": 1},
-        {"kind": "bat", "id": "bat2", "cx": 255, "cy": 585, "ax": 90, "ay": 22, "speed": 1.0, "phase": 3}
+        {"kind": "bat", "id": "bat2", "cx": 255, "cy": 585, "ax": 90, "ay": 22, "speed": 1.0, "phase": 3},
+        {"kind": "bat", "id": "bat3", "cx": 255, "cy": 250, "ax": 120, "ay": 30, "speed": 0.9, "phase": 4.0},
+        {"kind": "zombie", "id": "ghoul1", "y": 650, "x0": 180, "x1": 330, "speed": 28, "phase": 0.5}
       ]
     },
     {
@@ -239,7 +233,8 @@ TABLES.graveyard =
       "enemies": [
         {"kind": "boss", "id": "lich", "cx": 255, "cy": 205, "ax": 110, "ay": 12, "speed": 0.55, "phase": 0},
         {"kind": "bat", "id": "bat1", "cx": 255, "cy": 395, "ax": 160, "ay": 30, "speed": 1.0, "phase": 0},
-        {"kind": "bat", "id": "bat2", "cx": 255, "cy": 570, "ax": 150, "ay": 30, "speed": 0.8, "phase": 2.5}
+        {"kind": "bat", "id": "bat2", "cx": 255, "cy": 570, "ax": 150, "ay": 30, "speed": 0.8, "phase": 2.5},
+        {"kind": "bat", "id": "bat3", "cx": 255, "cy": 640, "ax": 120, "ay": 20, "speed": 0.75, "phase": 1.7}
       ]
     }
   ]

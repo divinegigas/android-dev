@@ -62,7 +62,7 @@ console.log('Flippers');
   check('the left half raises every left flipper (3: one in each zone)', left.length === 3 && left.every(q => q.held));
   g.setFlipper('R', true);
   const right = g.world.flippers.filter(q => q.side === 'R');
-  check('the right half raises every right flipper (4: one in the Crypt and the Tower, two in the Chapel)', right.length === 4 && right.every(q => q.held));
+  check('the right half raises every right flipper (5: one in the Crypt and the Tower, three in the Chapel)', right.length === 5 && right.every(q => q.held));
 }
 {
   // a ball down the left inlane can be flipped up a ramp (or the stairs, or round an orbit)
@@ -84,9 +84,9 @@ console.log('Flippers');
   check('a held flipper catches and cradles the ball', g.ball.alive && ly > 700 && ly < 790 && Math.hypot(g.ball.vx, g.ball.vy) < 30);
 }
 {
-  // the two crossing ramps: a good shot rides over the table and drops into the far inlane
+  // the Coffin Ramp (the Bone Ramp came out in round 13): a good shot rides over the table and drops into the far inlane
   const mouth = (id) => { const g0 = T.zones[CRYPT].parts.find(p => p.id === id + 'In'); const [[ax, ay], [bx, by]] = g0.points; return { x: (ax + bx) / 2, y: (ay + by) / 2, d: g0.dir }; };
-  for (const [id, out, name, sideX] of [['rampL', 'rampLOut', 'Bone Ramp', 435], ['rampR', 'rampROut', 'Coffin Ramp', 75]]) {
+  for (const [id, out, name, sideX] of [['rampR', 'rampROut', 'Coffin Ramp', 75]]) {
     const m = mouth(id), l = Math.hypot(m.d[0], m.d[1]);
     const g = fresh(); at(g, CRYPT, m.x, m.y + 30, m.d[0] / l * 1500, m.d[1] / l * 1500);
     let made = false, overTop = false, where = null;
@@ -272,15 +272,15 @@ console.log('One connected table');
   const g = fresh(); const z = g.zones[CHAPEL];
   for (const c of z.eyes) { at(g, CHAPEL, c.x, c.y - z.y0 + 60, 0, -800); run(g, 0.2); }
   check('hitting the three eyes closes them and lights the bell rope', z.eyes.every(c => c.closed) && z.ropeLit && !z.rope.off);
-  at(g, CHAPEL, z.rope.x, z.rope.y - z.y0 - 30, 0, 200);
+  at(g, CHAPEL, z.rope.x, z.rope.y - z.y0 + 90, 0, -1200);   // the rope is in the left lane now: shoot up the lane
   let rope = false, tower = false, top = 1e9, reopened = false;
   run(g, 3, (gg, t, ev) => { if (ev.some(e => e.type === 'ropeIn')) rope = true; if (ev.some(e => e.type === 'zoneUp' && e.to === TOWER)) tower = true; if (ev.some(e => e.type === 'reset' && e.zone === CHAPEL)) reopened = true; top = Math.min(top, gg.ball.y); });
   check('the lit bell rope catches the ball and throws it up into the Bell Tower', rope && tower, 'reached Tower y ' + top.toFixed(0));
   check('...then the rope goes dark and the eyes open again', !z.ropeLit && z.rope.off && reopened);
   const g2 = fresh(); const z2 = g2.zones[CHAPEL];
-  at(g2, CHAPEL, z2.rope.x, z2.rope.y - z2.y0 - 30, 0, 200);
+  at(g2, CHAPEL, z2.rope.x, z2.rope.y - z2.y0 + 90, 0, -1200);
   let caught = false; run(g2, 1, (gg, t, ev) => { if (ev.some(e => e.type === 'ropeIn')) caught = true; });
-  check('the unlit bell rope lets the ball roll over it', !caught);
+  check('the unlit bell rope lets a ball up the left lane go on past it', !caught);
 }
 {
   // the STORM THE TOWER mission counts a climb into the Tower
@@ -339,10 +339,10 @@ console.log('One connected table');
   const g1 = fresh(); at(g1, CHAPEL, 35, 20, 0, 300);
   run(g1, 1, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') spins[e.id] = (spins[e.id] || 0) + e.spins; });
   check('balls spin the gate in the Chapel\'s left lane', spins.spinLaneL > 0, JSON.stringify(spins));
-  // the Chapel's left lane no longer goes up to the Tower: its roof turns the ball over to the right, towards the bell rope
+  // unlit, the Chapel's left lane doesn't go up to the Tower: its roof turns the ball over the top and back into the Chapel
   { const g = fresh(); at(g, CHAPEL, 30, 350, 0, -1800);
     let up = false, top = false, over = false; run(g, 2, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp')) up = true; if (gg.zone === CHAPEL && local(gg) < 80) top = true; if (top && gg.ball.x > 200 && local(gg) > 150) over = true; });
-    check('a shot up the Chapel\'s left lane goes over the top and comes down past the bell rope, staying in the Chapel', top && over && !up && g.zone === CHAPEL); }
+    check('with the bell rope dark, a shot up the Chapel\'s left lane goes over the top and comes back down into the Chapel', top && over && !up && g.zone === CHAPEL); }
   const g2 = fresh(); at(g2, TOWER, 478, 520, 0, -1600);
   let spun = 0, pts = 0; run(g2, 2, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') { spun += e.spins; pts += e.points; } });
   check('an orbit shot spins the Bell Tower\'s gate and scores for every spin', spun > 2 && pts === spun * CFG.points.spin, spun + ' spins, ' + pts + ' points');
@@ -350,10 +350,10 @@ console.log('One connected table');
 {
   // G-R-A-V-E: roll over all five at the top of the Crypt
   const g = fresh(); const out = [];
-  for (const r of T.zones[CRYPT].parts.filter(p => p.type === 'rollover')) { at(g, CRYPT, r.x, r.y - 30, 0, 200); for (let i = 0; i < 15; i++) out.push(...g.update(FRAME)); }
+  for (const r of T.zones[CRYPT].parts.filter(p => p.type === 'rollover')) { at(g, CRYPT, r.x, r.y + 12, 0, -150); for (let i = 0; i < 15; i++) out.push(...g.update(FRAME)); }
   const done = out.find(e => e.type === 'setComplete');
   check('rolling over G, R, A, V and E pays the GRAVE bonus and souls', !!done && done.points > 0 && done.souls > 0 && g.souls >= CFG.souls.setComplete);
-  const g2 = fresh(); for (const r of T.zones[CRYPT].parts.filter(p => p.type === 'rollover').slice(0, 2)) { at(g2, CRYPT, r.x, r.y - 30, 0, 200); run(g2, 0.25); }
+  const g2 = fresh(); for (const r of T.zones[CRYPT].parts.filter(p => p.type === 'rollover').slice(0, 2)) { at(g2, CRYPT, r.x, r.y + 12, 0, -150); run(g2, 0.25); }
   at(g2, CRYPT, 255, 900, 0, 500); g2.ballSaveUntil = 0; run(g2, 2.5); if (g2.state === 'shop') g2.leaveShop();
   check('lit GRAVE letters carry over to the next ball', Object.keys(g2.rolls.grave || {}).length === 2);
 }

@@ -225,7 +225,7 @@ const Phys = (() => {
     trySaucer(b, z) {
       if (z.off || z.ball || this.time - z.lastOut < 0.6) return;
       const d2 = (b.x - z.x) ** 2 + (b.y - z.y) ** 2;
-      if (d2 > z.r * z.r || (!z.cannon && Math.hypot(b.vx, b.vy) > this.cfg.saucerMaxSpeed)) return;   // a cannon swallows a ball at any speed
+      if (d2 > z.r * z.r || (!z.cannon && !z.catchAny && Math.hypot(b.vx, b.vy) > this.cfg.saucerMaxSpeed)) return;   // a cannon (or a catchAny scoop) swallows a ball at any speed
       if (z.upOnly && b.vy > -20) return;        // a scoop that faces down the table: only a ball rolling up goes in
       z.ball = b; z.until = this.time + z.hold;
       b.heldBy = z; b.x = z.x; b.y = z.y; b.vx = 0; b.vy = 0;
@@ -237,6 +237,7 @@ const Phys = (() => {
       if (this.time < z.until) return;
       b.heldBy = null; z.ball = null; z.lastOut = this.time;
       b.vx = z.kick.x * z.kickSpeed; b.vy = z.kick.y * z.kickSpeed;
+      if (z.kickLayer) b.layer = z.kickLayer;   // a scoop can fire the ball onto a ramp layer (the Chapel's bell rope)
       this.events.push({ type: 'saucerOut', id: z.id });
     }
 

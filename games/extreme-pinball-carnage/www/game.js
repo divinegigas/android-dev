@@ -191,13 +191,13 @@ function buildWorld(table, cfg) {
         w.addSensor({ kind: 'spinner', id: gid(p.id), zone: zi, ax, ay: ay + y0, bx, by: by + y0 });
       } else if (p.type === 'saucer') {
         w.addSaucer({ id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r, hold: p.hold, kick: { x: p.kick[0], y: p.kick[1] },
-                      kickSpeed: p.kickSpeed, lift: !!p.lift, off: !!p.lift, upOnly: !!p.upOnly, cannon: !!p.cannon, layer: p.layer || 0 });
+                      kickSpeed: p.kickSpeed, lift: !!p.lift, off: !!p.lift, upOnly: !!p.upOnly, cannon: !!p.cannon, catchAny: !!p.catchAny, kickLayer: p.kickLayer || 0, layer: p.layer || 0 });
       } else if (p.type === 'rampGate') {
         // where a ball gets onto (or off) a ramp: see physics.js
         const [[ax, ay], [bx, by]] = p.points;
         const l = Math.hypot(p.dir[0], p.dir[1]);
         w.addSensor({ kind: 'ramp', id: gid(p.id), zone: zi, ax, ay: ay + y0, bx, by: by + y0, dir: { x: p.dir[0] / l, y: p.dir[1] / l },
-                      from: p.from || 0, to: p.to || 0, event: p.made ? 'rampMade' : 'rampIn', noBack: !!p.made, name: p.name });
+                      from: p.from || 0, to: p.to || 0, event: p.made ? 'rampMade' : 'rampIn', noBack: !!(p.made || p.oneWay), name: p.name });
       } else if (p.type === 'dropBank') {
         p.targets.forEach(([[ax, ay], [bx, by]], i) => {
           w.addSeg({ ax, ay: ay + y0, bx, by: by + y0, r: p.r, id: gid(p.id + ':' + i), zone: zi, bank: p.id, kind: 'drop',
