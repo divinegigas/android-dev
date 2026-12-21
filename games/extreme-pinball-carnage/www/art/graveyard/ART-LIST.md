@@ -43,6 +43,9 @@ Light comes from the top left, and parts are seen from a little above, like a re
 | plunger.png | 136 x 136 | 2 | The plunger; its top edge is the face the ball sits on. Frame 1: resting, 2: pulled |
 | slime.png | 72 x 240 | 1 | Flowing green slime: a tile that repeats top to bottom with no seam; the game scrolls it down the outlanes |
 | eyeball.png | 192 x 48 | 4 | Decor: an eyeball in the wall that looks around (ahead, left, right, blink) |
+| gargoyle.png | 512 x 128 | 4 | Decor: a stone gargoyle crouched on a ledge (anchored at its feet). Frame 1: wings folded, 2-4: wings spreading (looped slowly) |
+| crow.png | 192 x 88 | 2 | Decor: a crow perched on a ledge (anchored at its feet). Frame 1: sitting, 2: cawing |
+| lantern.png | 128 x 120 | 2 | Decor: a hanging lantern (anchored at the top of its chain). Frame 1: green flame, 2: orange flame |
 | grave-arm.png | 1600 x 200 | 8 | The Crypt's open grave, with a zombie arm bursting out: frame 1 at rest, 2-8 the arm rising and waving |
 | logo.png | 760 x 286 | 1 | The game logo |
 | card.png | 800 x 520 | 1 | Panel behind menus and messages (stretched to fit) |
@@ -56,3 +59,13 @@ Light comes from the top left, and parts are seen from a little above, like a re
 
 How big each sprite is drawn, its anchor point and its animation speed are in `sprites.js` in this folder,
 along with where the wall eyeballs and the slime streams sit.
+
+## Finished art in use
+
+These files are the owner's art, kept in `art/custom/graveyard/` and copied over the placeholders whenever the
+placeholder art is redrawn. Sprites came from the owner's sheets (cut and scaled by `tools/art-sheets.js fit`);
+zone floors, frames and ramps from the owner's zone pictures (`tools/art-sheets.js zone`); the Bell Tower's bell,
+gargoyle, crow and lantern from the owner's free-layout props sheet (`tools/art-sheets.js cut`, all of its drawings
+are in `art/custom/tower-props/`, most not placed yet):
+`ball-glow.png`, `ball.png`, `ballsave.png`, `banner.png`, `bat.png`, `bell-rope.png`, `bell.png`, `bg-chapel.png`, `bg-crypt.png`, `bg-tower.png`, `bone-cannon.png`, `button.png`, `candle.png`, `card.png`, `cauldron.png`, `crow.png`, `crypt-hole.png`, `eye-target.png`, `eyeball.png`, `flipper-left.png`, `flipper-right.png`, `frame-chapel.png`, `frame-crypt.png`, `frame-tower.png`, `gargoyle.png`, `grave-arm.png`, `kickback.png`, `lane-skull.png`, `lantern.png`, `lich.png`, `logo.png`, `plunger.png`, `poof.png`, `ramps-chapel.png`, `ramps-crypt.png`, `slime.png`, `sling-left.png`, `sling-right.png`, `soul.png`, `spinner.png`, `tilt-button.png`, `tombstone.png`, `upgrade-icons.png`, `wall-kicker.png`, `witch.png`, `zombie-target.png`, `zombie.png`.
+Every other file here is still placeholder art.

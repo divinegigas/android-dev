@@ -2,7 +2,8 @@
 //   NODE_PATH=/opt/node-tools/node_modules node tools/make-placeholder-art.js
 // Writes www/art/graveyard/*.png, the list www/art/graveyard/sprites.js (names, files, sizes,
 // frames) and the plain-language list www/art/graveyard/ART-LIST.md.
-// Careful: running this again overwrites every file in that folder, final art included.
+// Finished art kept in art/custom/graveyard/ (same file names) is copied over the placeholders at the
+// end, so running this again keeps it. Anything not in that folder is redrawn.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -641,6 +642,30 @@ sprite('eyeball', 24, 24, 4, 'Decor: an eyeball in the wall that looks around (a
   c.fillStyle = '#2a1430'; c.beginPath(); c.arc(0, 0, 11.5, 0, PI * 2); c.fill();
   eyeball(c, 10, [0, -0.9, 0.9, 0][f], 0.1, f === 3);
 }, { fps: 1.5 });
+sprite('gargoyle', 64, 64, 4, 'Decor: a stone gargoyle crouched on a ledge (anchored at its feet). Frame 1: wings folded, 2-4: wings spreading (looped slowly)', (c, f) => {
+  c.translate(0, -31);
+  const sp = [0, 0.6, 0.9, 0.75][f];
+  c.fillStyle = '#5a5a62';
+  for (const d of [-1, 1]) { c.beginPath(); c.moveTo(d * 8, 6); c.lineTo(d * (14 + 16 * sp), -14 - 10 * sp); c.lineTo(d * (10 + 6 * sp), 10); c.closePath(); c.fill(); }
+  c.fillStyle = '#6e6e78'; c.fillRect(-12, 0, 24, 20); c.beginPath(); c.arc(0, -4, 10, 0, PI * 2); c.fill();
+  c.fillStyle = '#ff5a2a'; c.fillRect(-6, -7, 4, 3); c.fillRect(2, -7, 4, 3);
+  c.fillStyle = '#44444c'; c.fillRect(-18, 20, 36, 10);
+}, { fps: 2, anchor: [0.5, 1] });
+sprite('crow', 48, 44, 2, 'Decor: a crow perched on a ledge (anchored at its feet). Frame 1: sitting, 2: cawing', (c, f) => {
+  c.translate(0, -22);
+  c.fillStyle = '#1a1622'; c.beginPath(); c.ellipse(0, 6, 14, 10, -0.3, 0, PI * 2); c.fill();
+  c.beginPath(); c.arc(10, -6, 7, 0, PI * 2); c.fill();
+  c.fillStyle = '#3a3a3a'; c.beginPath(); c.moveTo(16, -7); c.lineTo(24, f ? -10 : -6); c.lineTo(16, -3); c.closePath(); c.fill();
+  c.fillStyle = '#ff3a2a'; c.fillRect(11, -8, 2, 2);
+  c.strokeStyle = '#2a2420'; c.lineWidth = 2; c.beginPath(); c.moveTo(-2, 15); c.lineTo(-2, 22); c.moveTo(4, 15); c.lineTo(4, 22); c.stroke();
+}, { fps: 1, anchor: [0.5, 1] });
+sprite('lantern', 32, 60, 2, 'Decor: a hanging lantern (anchored at the top of its chain). Frame 1: green flame, 2: orange flame', (c, f) => {
+  c.translate(0, 30);
+  glow(c, 20, f ? 'rgba(255,138,30,A)' : 'rgba(125,255,58,A)', 0.4);
+  c.strokeStyle = '#2a2a30'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -30); c.lineTo(0, -12); c.stroke();
+  c.fillStyle = '#2a2a30'; c.fillRect(-10, -12, 20, 30);
+  c.fillStyle = f ? '#ff9a3a' : '#7dff3a'; c.fillRect(-7, -8, 14, 22);
+}, { anchor: [0.5, 0] });
 sprite('grave_arm', 100, 100, 8, 'The Crypt\'s open grave, with a zombie arm bursting out: frame 1 at rest, 2-8 the arm rising and waving', (c, f) => {
   const rise = [0, 0.25, 0.55, 0.85, 1, 1, 0.9, 0.5][f], wave = [0, 0, 0, 0.1, -0.25, 0.25, -0.15, 0][f];
   c.scale(100 / 120, 100 / 120);
@@ -846,7 +871,9 @@ frame('crypt', 'Art around the Crypt: bone columns down the walls, skull piles b
 manifest.decor = {
   crypt:  [['eyeball', 40, 300], ['eyeball', 470, 140], ['eyeball', 255, 900]],
   chapel: [['eyeball', 40, 330], ['eyeball', 470, 380], ['eyeball', 120, 120], ['eyeball', 30, 840], ['eyeball', 480, 840]],
-  tower:  [['eyeball', 50, 380], ['eyeball', 460, 380], ['eyeball', 30, 840], ['eyeball', 480, 840]],
+  // a 4th number pins the frame (a lantern's colour); without it the sprite loops
+  tower:  [['lantern', 46, 370, 0], ['lantern', 464, 370, 1], ['gargoyle', 34, 884], ['gargoyle', 476, 884],
+           ['crow', 165, 126], ['crow', 345, 126]],
 };
 manifest.slime = {
   crypt:  [[32, 560, 712], [478, 560, 712]],
@@ -872,6 +899,21 @@ ${JSON.stringify(manifest, null, 2)}
 ;
 if (typeof module !== 'undefined' && module.exports) module.exports = ART;
 `);
+// finished art: copy it over the placeholders and list it
+const customDir = path.join(root, 'art', 'custom', 'graveyard');
+const custom = fs.existsSync(customDir) ? fs.readdirSync(customDir).filter(f => f.endsWith('.png')).sort() : [];
+for (const f of custom) fs.copyFileSync(path.join(customDir, f), path.join(outDir, f));
+const customNote = custom.length ? `
+## Finished art in use
+
+These files are the owner's art, kept in \`art/custom/graveyard/\` and copied over the placeholders whenever the
+placeholder art is redrawn. Sprites came from the owner's sheets (cut and scaled by \`tools/art-sheets.js fit\`);
+zone floors, frames and ramps from the owner's zone pictures (\`tools/art-sheets.js zone\`); the Bell Tower's bell,
+gargoyle, crow and lantern from the owner's free-layout props sheet (\`tools/art-sheets.js cut\`, all of its drawings
+are in \`art/custom/tower-props/\`, most not placed yet):
+${custom.map(f => '\`' + f + '\`').join(', ')}.
+Every other file here is still placeholder art.
+` : '';
 fs.writeFileSync(path.join(outDir, 'ART-LIST.md'),
 `# Graveyard art list
 
@@ -886,5 +928,5 @@ ${listRows.join('\n')}
 
 How big each sprite is drawn, its anchor point and its animation speed are in \`sprites.js\` in this folder,
 along with where the wall eyeballs and the slime streams sit.
-`);
+${customNote}`);
 console.log('Wrote', Object.keys(manifest.sprites).length, 'sprites and', Object.keys(manifest.backgrounds).length, 'backgrounds to www/art/graveyard');

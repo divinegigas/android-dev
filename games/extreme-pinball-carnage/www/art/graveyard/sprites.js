@@ -280,6 +280,44 @@ ART.graveyard =
       ],
       "fps": 1.5
     },
+    "gargoyle": {
+      "file": "gargoyle.png",
+      "frames": 4,
+      "size": [
+        64,
+        64
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "fps": 2
+    },
+    "crow": {
+      "file": "crow.png",
+      "frames": 2,
+      "size": [
+        48,
+        44
+      ],
+      "anchor": [
+        0.5,
+        1
+      ],
+      "fps": 1
+    },
+    "lantern": {
+      "file": "lantern.png",
+      "frames": 2,
+      "size": [
+        32,
+        60
+      ],
+      "anchor": [
+        0.5,
+        0
+      ]
+    },
     "grave_arm": {
       "file": "grave-arm.png",
       "frames": 8,
@@ -384,24 +422,36 @@ ART.graveyard =
     ],
     "tower": [
       [
-        "eyeball",
-        50,
-        380
+        "lantern",
+        46,
+        370,
+        0
       ],
       [
-        "eyeball",
-        460,
-        380
+        "lantern",
+        464,
+        370,
+        1
       ],
       [
-        "eyeball",
-        30,
-        840
+        "gargoyle",
+        34,
+        884
       ],
       [
-        "eyeball",
-        480,
-        840
+        "gargoyle",
+        476,
+        884
+      ],
+      [
+        "crow",
+        165,
+        126
+      ],
+      [
+        "crow",
+        345,
+        126
       ]
     ]
   },

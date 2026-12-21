@@ -330,7 +330,7 @@
     // the zone's frame: the artwork around its edges (one PNG per zone, see ART-LIST.md)
     const fr = img['frame:' + def.id];
     if (fr && !fr.failed && fr.width) ctx.drawImage(fr, 0, 0, FW, FH);
-    for (const [name, x, y] of (ARTDEF.decor[def.id] || [])) spr(name, loopFrame(name, t, x * 0.13), x, y);
+    for (const [name, x, y, pin] of (ARTDEF.decor[def.id] || [])) spr(name, pin !== undefined ? pin : loopFrame(name, t, x * 0.13), x, y);
     if (def.id === 'crypt') {
       const dur = 1.6;
       const since = game.clock - game.toyTime;
@@ -523,7 +523,7 @@
       ctx.font = font(16);
       const lines = [['FLIPPERS', 'hold the left or right half of the screen'], ['LAUNCH', 'pull down on the right half, let go'],
         ['TILT', 'the button at the bottom bumps the table'], ['CHUTES', 'bump a ball in a side chute back in'],
-        ['CLIMB', 'shoot up the sides to the zone above'], ['SOULS', 'kill monsters, spend souls between balls']];
+        ['CLIMB', 'the left lane takes you up to the Chapel'], ['SOULS', 'kill monsters, spend souls between balls']];
       lines.forEach(([a, b], i) => {
         ctx.textAlign = 'right'; ctx.fillStyle = C.lantern; ctx.fillText(a, 140, 380 + i * 30);
         ctx.textAlign = 'left'; ctx.fillStyle = C.bone; ctx.fillText(b, 150, 380 + i * 30);

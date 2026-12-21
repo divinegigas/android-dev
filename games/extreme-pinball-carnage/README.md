@@ -96,9 +96,22 @@ into the game's PNGs (straight into `www/art/graveyard/` unless `--out` says oth
 comes back at another size, keeps real transparency if the picture has it, and otherwise turns the magenta see-through
 with a soft edge and tones down the pink fringe. Soft glows (ball glow, poof, slime) come back with harder edges.
 
+**Finished art:** the owner's first art sheets (Dec 21) replace 36 of the 37 sprites (all but the top score bar).
+The cut PNGs live in `art/custom/graveyard/`; `tools/art-sheets.js fit <sheet> --as <sheet name>` cut them, finding each
+drawing in its cell and scaling it to the box the old picture filled, so it lines up the same way. The owner's zone
+pictures (Dec 21) replace all three floors, all three frames and the Crypt and Chapel ramps:
+`tools/art-sheets.js zone <picture> --as bg-crypt.png` scales one to 1080 x 1920 and keys out the magenta (frames and
+ramps). They were painted over the game's own zone pictures, so they line up at the same scale; the Chapel's bone ladder
+was moved 20 units left and stretched up to meet the left lane's one-way gate. The Bell Tower props sheet was cut with
+`tools/art-sheets.js cut <sheet> --out art/custom/tower-props` (every drawing as its own PNG); its bells are the Tower's
+bell bumpers, and its gargoyles, crows and lanterns are new Tower decor (`gargoyle`, `crow`, `lantern`). The clocks,
+gears, pendulum, nooses, portcullis, lifts, arches, candles and flying crows and bats are cut but not placed yet.
+A decor entry can pin a frame with a 4th number (the lanterns' colours). The flippers painted on the three floors were
+cloned over with nearby floor, so only the live flipper sprites show (the Chapel's painted pair sat up and left of the real ones).
+
 `tools/make-placeholder-art.js` draws all the placeholder art
-(`NODE_PATH=/opt/node-tools/node_modules node tools/make-placeholder-art.js`). Careful: running it again overwrites
-every file in that folder, final art included.
+(`NODE_PATH=/opt/node-tools/node_modules node tools/make-placeholder-art.js`), then copies the finished art in
+`art/custom/graveyard/` back over its placeholders, so running it again keeps the finished art.
 
 ## Files
 
