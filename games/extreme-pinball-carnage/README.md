@@ -14,50 +14,52 @@ all-original design, names and art.
 
 ## How the Graveyard plays
 
-One tall table (540 x 2880 units), with three zones stacked on it. Each zone has its own flippers near its bottom,
-and the view follows the ball from zone to zone. Get past a higher zone's flippers and the ball falls into the zone
-below. The Crypt is the main playfield, laid out like a real table (round 9, from two reference layouts the owner
-sent: a fan of crossing shots from each flipper, ramps that return the ball to the inlanes). Its Chapel Stairs (up the middle,
-round 12) and the launch take the ball up into the Chapel; the Chapel's bell rope (in its left lane since round 13) takes it up into the Bell Tower.
+**Round 14 (Dec 21): a fresh table built on the owner's three painted panels.** Panel 1 is the Crypt (bottom),
+panel 2 the Chapel (middle), panel 3 the Bell Tower (top). Every wall, slope, lane and arch follows a rail painted on
+the panels, so the ball goes where the paint says it can. The earlier layouts (rounds 1 to 13) are on the branch
+`claude/pinball-physics-sandbox`. The table is still one tall playfield (540 x 2880 units) with three zones, each
+with its own flippers, and the view follows the ball. Get past a zone's flippers and the ball drains down the middle
+into the zone below; only the Crypt can lose the ball.
 
 | Zone | Goal | Also there |
 |---|---|---|
-| **The Bell Tower** (top) | Slay the Bell Lich (the boss) | 4 bell bumpers, 2 wall bumpers, bats, an orbit round the top with a spinning gate and R.I.P. rollovers that multiply all points for the ball |
-| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope in the left lane, which catches a ball coming up the lane and throws it on up into the Tower | The witch, bats, 5 skull-candle bumpers, 3 wall bumpers, a curving left lane with a spinning gate and the bell rope (dark, its roof turns the ball over the top and back down into the Chapel), a flipper on the right wall above the two red wall bumpers, a curving right lane down past the rail, an upper-right flipper above the rail exit (the launched ball drops past it), the curved rail from the plunger |
-| **The Crypt** (bottom, the main playfield) | Knock down the 3 zombies in the Grave Lane: the zombie jackpot | the Coffin Ramp, from right of the middle over the top into the left inlane (the Bone Ramp came out in round 13), two guided lanes up the middle (the Ghoul Lane, with a spinning gate, carries on up the Chapel Stairs through the Bone Cannon into the middle of the Chapel; the Grave Lane has 3 zombies in a row), the right orbit round under the arch and back down the left lane (the left lane only lets balls out: a one-way gate turns back a shot up it), G-R-A-V-E top lanes over 3 cauldron pop bumpers, 2 wall bumpers, the mission hole on the right, walking zombies, bats, the two chutes |
+| **The Bell Tower** (top, panel 3) | Slay the Bell Lich, who floats in front of the rose window | 3 bell bumpers, 2 tombstones, 2 wall bumpers, bats, and the orbit between the two arches: it runs up the left lane, round the top (R, I and P on the way: all three multiply the ball's points) and back down the right side through a spinning gate. It only runs one way: a one-way gate turns back a shot up the right side. A ball falling back down the left lane is turned out over the dirt and drains into the Chapel |
+| **The Chapel** (middle, panel 2) | Close all 3 eyes (on the left wall) to light the bell rope | The launch comes up the shooter lane, over the painted arch and into the H-E-X top lanes, then down onto 3 candle bumpers. The witch, bats, a walking zombie, 2 wall bumpers, the Tower Stairs up the middle, and the gap in the left lane wall: with the bell rope lit, a shot into the gap (or a ball fired up from the Crypt's Bone Cannon) rings it and is thrown up the lane, round the Tower's orbit. Dark, a ball through the gap drops down the lane, and the Bone Cannon fires it straight back up and out of the gap |
+| **The Crypt** (bottom, panel 1) | Knock down the 3 zombies on the right wall: the zombie jackpot | 3 cauldron pop bumpers (upper right), G-R-A-V-E rollovers along the spiked walls, the mission hole (left), 2 wall bumpers, walking zombies, bats, the Chapel Stairs up the middle, and the Bone Cannon at the top of the left lane, which fires a ball up into the Chapel |
 
-- **Launch:** the shooter lane runs up the right side to the Chapel; a curved rail at its top turns the ball round
-  and drops it on the Chapel's candles. Every pull, soft or full, makes it.
-- **The Crypt's shots, by where the ball is on the flipper:** from the left flipper, near the pivot to near the tip:
-  the Chapel Stairs (Ghoul Lane), the Grave Lane, the Coffin Ramp, the right orbit, the mission hole.
-  From the right flipper: the Coffin Ramp, the Grave Lane, the Chapel Stairs (Ghoul Lane), the mission hole. The two side
-  
-- **Ramps:** raised channels the ball rides over the playfield (and over each other). A good shot pays 2,500; two
-  inside 5 seconds pay a 5,000 combo. A weak shot rolls back out of the mouth. In the engine each ramp is a
-  `layer`: the ball only touches things on its own layer, and ramp gates move it on and off (see `physics.js`).
-- **Loops:** the Crypt's right orbit carries a hard shot up the right side, round under the arch and back down the
-  left lane into play; a slower one drops into the G-R-A-V-E lanes and the pops. The Bell Tower's orbit lights R, I and P.
-  A flipper that isn't swinging is dead rubber (`flipperRestBounce`), so a held flipper can catch a ball.
-- **The Chapel and the Tower** keep their round 7 and 8 layouts for now (curved lanes, wall bumpers, the upper
-  right flipper by the rail exit); balls dropping out of the Chapel fall through a one-way gap at the top of the
-  Crypt's arch.
-- **Spinning gates** (Chapel left lane, Tower orbit): each spin scores. Lit G-R-A-V-E letters stay lit from
-  ball to ball until the set is complete.
-- **Chutes and nudging:** the Crypt's outlanes curve into chutes under the flippers. While a ball is falling down
-  one, pressing TILT at the right moment (about a fifth of a second) bounces it out of the chute into the inlane;
-  hold that side's flipper up and it catches the ball. Only the Crypt can lose the ball. The first 8
-  seconds of each ball have a ball save.
+- **Launch:** the shooter lane runs up the right side of the Crypt and the Chapel; the painted arch at its top turns
+  the ball over into the Chapel's top lanes. Every pull, soft to full, makes it. A sloped one-way gate at the top of
+  the lane stops balls falling back down it.
+- **The stairs:** a shot up the middle of the Crypt or the Chapel climbs the stairs. A scoop part way up the middle
+  (and a cannon in the channel at the very top) catches the ball and fires it up through the drain of the zone above,
+  past that zone's flippers (the ball rides up on ramp layer 3, so it passes over them), and it comes out above the
+  flippers: the Chapel Stairs throw it into the Chapel's candles, the Tower Stairs at the Bell Lich. 2,500 points
+  (two inside 5 seconds pay the 5,000 combo).
+- **Where the panels meet:** each zone's drain sits about 27 units left of the channel at the top of the zone below,
+  so the last stretch of the Chapel's and the Tower's drain walls leans over to meet it, in the walls and in the
+  pictures (`tools/fit-panels.py` bends those few rows of paint).
+- **Flippers:** each sits at the end of its painted inlane guide. The Chapel's are shorter (its painted inlanes leave
+  less room) and swing faster, so every flipper hits the ball equally hard (`flipperRefLength` in `CFG`).
+- **Slingshots** sit against the inner inlane rails in every zone (not painted on the panels).
+- **Outlanes and nudging:** the Crypt's outlane rails let a ball through one way only, toward the inlane. While a ball
+  falls down an outlane, pressing TILT at the right moment (about a fifth of a second) bounces it over the rail into
+  the inlane and down onto its flipper. The first 8 seconds of each ball have a ball save.
 - **Tilt:** the TILT button bumps the table, pushing the ball toward the middle and up. 3 bumps inside 10 seconds gives a DANGER warning; a 4th tilts the table: flippers dead and no points
   until the ball drains, and no ball save. The next ball starts clean.
+- **Spinning gates:** the Bone Cannon lane, the gap in the Chapel's lane wall, the Tower's orbit. Each spin scores.
+  Lit G-R-A-V-E and H-E-X letters stay lit from ball to ball until the set is complete.
 - **Monsters:** bats (1 hit), walking zombies (2 hits), the witch (2 hits) and the Bell Lich (8 hits, then 4 more
   each time it comes back). A soft touch just bumps them. Killed monsters come back after a few seconds.
-- **Missions:** shoot the Crypt's mission hole to start the next timed mission (Brew the Potion, Bat Swarm, Ramp Rush, Raise
+- **Missions:** shoot the Crypt's mission hole to start the next timed mission (Brew the Potion, Bat Swarm, Stair Rush, Raise
   the Dead, Ghoul Grinder, Storm the Tower, Witch Hunt, Eyes of the Dead, Slay the Lich). Every 2 missions, and
   every Lich kill, raise your rank: Trespasser, Lantern Bearer, Gravedigger, Ghoul Hunter, Hex Breaker, Undertaker,
   Necromancer, Lich Lord, Lord of the Grave.
 - **Souls and upgrades:** monsters, targets and missions give souls. After each lost ball you can spend them on one
   of 3 upgrades: Bone Flippers, Grave Ward (20 s ball save), Kickback (saves the left outlane once a ball), Soul
   Surge, Heavy Hex (double damage), Bloody Bumpers. Upgrades last for the rest of the game.
+- **Changing the layout:** `python3 tools/build-table.py` writes `www/table-graveyard.js` (edit the numbers in the
+  script, not the table file). `python3 tools/fit-panels.py <bottom> <middle> <top>` turns the three panel pictures
+  into the zone backgrounds.
 
 ## Controls
 
@@ -76,11 +78,10 @@ The bump strength, cooldown and tilt counts are in `CFG` in `game.js`; the butto
 ## Art: one PNG per thing
 
 Every picture is its own PNG in `www/art/graveyard/`, so each can be exported and swapped on its own: the three zone
-backgrounds (cut from one tall picture, so their edges must keep matching), the three frames (the art around each
-zone's edges and corners, transparent elsewhere), the ramps over each zone (drawn over a ball on the playfield), the TILT button, the Bone Cannon, flippers, slingshots, cauldrons, candles,
+backgrounds (the owner's painted panels, Dec 21; their drains and channels must keep lining up where they meet), the TILT button, the Bone Cannon, flippers, slingshots, cauldrons, candles,
 bells, zombie targets, eyes, the mission hole, the bell rope hole,
 tombstones, bats, walking zombies, the witch, the Lich, the burst when a monster dies, souls, the ball, the plunger,
-flowing slime, wall eyeballs, the grave with the zombie arm, and the menus. Frames of an animation sit side by side.
+wall eyeballs, crows, gargoyles, lanterns, the grave with the zombie arm, and the menus. Frames of an animation sit side by side.
 `ART-LIST.md` in that folder lists every file with its pixel size, frame count and what each frame is;
 `sprites.js` has the same list for the game (sizes on the table, anchor points, animation speed).
 Replace a PNG with one of the same pixel size and frame count and the game uses it with no code change.
@@ -110,7 +111,7 @@ gears, pendulum, nooses, portcullis, lifts, arches, candles and flying crows and
 A decor entry can pin a frame with a 4th number (the lanterns' colours). Round 13 (from the owner's marked-up screenshots):
 the Bone Ramp was taken out of the Crypt's ramps picture, the stairs ladder is drawn on top of the Coffin Ramp, the
 painted G-R-A-V-E gravestones were lifted out from under the ramp and the ladder (the rollovers sit on them), and the
-Chapel's stone slabs above the flippers were lengthened to reach the flippers.
+Chapel's stone slabs above the flippers were lengthened to reach the flippers. Round 14 (Dec 21) replaced all of those zone pictures, frames and ramps with the owner's three painted panels; the frame and ramp files are gone.
 
 **Critters** (zombies, bats, the witch, the Lich) have a white drop shadow, and burst in blood when killed: a spray of
 drops and a splat on the floor that fades after a few seconds. Round 13 added a bat and a zombie to the Crypt and the
@@ -136,10 +137,15 @@ cloned over with nearby floor, so only the live flipper sprites show (the Chapel
 - `www/art.js`: draws the table from the art files, scrolls the view to the ball's zone, touch and keyboard input
   (flippers, plunger, the TILT button), browser
   vibration, the main loop, and the test hook `window.PINBALL`.
+- `tools/build-table.py`: writes the table file from the panel measurements (run it after changing a number there).
+- `tools/fit-panels.py`: scales the owner's three panels into the zone backgrounds and bends the drain walls where the
+  panels meet. (`tools/make-placeholder-art.js` predates the panels: it would bring back the old zone frames and
+  decor, so don't rerun it without updating it.)
 - `tools/test/rules-test.js`: physics and rules tests (run with Node), including full-speed shots in every zone,
-  the chute save timing, inlane balls never leaking into a chute, and 20 robot-played games.
+  the outlane save timing, inlane balls never leaking into an outlane, every route up and down the table, and 12
+  robot-played games.
 - `tools/test/render-smoke.js <folder>`: plays the game without a browser (needs `@napi-rs/canvas`) and saves
-  screenshots of the launch, every zone, a ball falling between zones, a chute save, the tilt warning, the shop,
+  screenshots of the launch, every zone, a ball falling between zones, an outlane save, the tilt warning, the shop,
   game over and pause.
 - `tools/test/flow-smoke.js <folder>`: the same in headless Chromium with real multi-touch, where Chromium exists.
 

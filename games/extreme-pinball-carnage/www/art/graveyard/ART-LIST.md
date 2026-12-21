@@ -7,12 +7,9 @@ Light comes from the top left, and parts are seen from a little above, like a re
 
 | File | Pixel size (all frames) | Frames | What it is |
 |---|---|---|---|
-| bg-crypt.png | 1080 x 1920 | 1 | The the crypt part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |
-| bg-chapel.png | 1080 x 1920 | 1 | The the chapel part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |
-| bg-tower.png | 1080 x 1920 | 1 | The the bell tower part of the table floor (rails included); the three backgrounds join into one tall table, so keep their edges matching |
-| ramps-crypt.png | 1080 x 1920 | 1 | The ramps over the the crypt (transparent except the ramps; drawn over a ball on the playfield and under a ball riding a ramp) |
-| ramps-chapel.png | 1080 x 1920 | 1 | The ramps over the the chapel (transparent except the ramps; drawn over a ball on the playfield and under a ball riding a ramp) |
-| ramps-tower.png | 1080 x 1920 | 1 | The ramps over the the bell tower (transparent except the ramps; drawn over a ball on the playfield and under a ball riding a ramp) |
+| bg-crypt.png | 1080 x 1920 | 1 | The owner's painted Crypt (panel 1, bottom), rails and walls included (the table's walls follow its rails); the three join into one tall table, so keep the drains and channels where they meet lined up |
+| bg-chapel.png | 1080 x 1920 | 1 | The owner's painted Chapel (panel 2, middle), rails and walls included (the table's walls follow its rails); the three join into one tall table, so keep the drains and channels where they meet lined up |
+| bg-tower.png | 1080 x 1920 | 1 | The owner's painted Bell Tower (panel 3, top), rails and walls included (the table's walls follow its rails); the three join into one tall table, so keep the drains and channels where they meet lined up |
 | flipper-left.png | 448 x 88 | 2 | Left flipper, pointing right from its pivot. Frame 1: resting, 2: held up. The pivot sits 15% in from the left |
 | flipper-right.png | 448 x 88 | 2 | Right flipper, pointing left from its pivot. Frame 1: resting, 2: held up. The pivot sits 15% in from the right |
 | sling-left.png | 320 x 300 | 2 | The left slingshot (a gravestone slab with an ooze band). Frame 1: idle, 2: just hit |
@@ -53,19 +50,16 @@ Light comes from the top left, and parts are seen from a little above, like a re
 | banner.png | 800 x 180 | 1 | Banner behind big messages (BALL LOST, MISSION COMPLETE...) |
 | topbar.png | 1080 x 300 | 1 | Top bar above the table on tall phones (stretched to the screen width) |
 | upgrade-icons.png | 768 x 128 | 6 | Upgrade icons, in order: Bone Flippers, Grave Ward, Kickback, Soul Surge, Heavy Hex, Bloody Bumpers |
-| frame-tower.png | 1080 x 1920 | 1 | Art around the Bell Tower: gargoyles and bells in the top corners, chains and ivy down the walls (transparent except the art; drawn over that zone's floor, under everything that moves) |
-| frame-chapel.png | 1080 x 1920 | 1 | Art around the Chapel: stone pillars with candles down the walls, a gargoyle inside the rail's curve, a stained-glass band at the top (transparent except the art; drawn over that zone's floor, under everything that moves) |
-| frame-crypt.png | 1080 x 1920 | 1 | Art around the Crypt: bone columns down the walls, skull piles beside the chutes, an iron arch across the top (transparent except the art; drawn over that zone's floor, under everything that moves) |
 
 How big each sprite is drawn, its anchor point and its animation speed are in `sprites.js` in this folder,
-along with where the wall eyeballs and the slime streams sit.
+along with where the decor (wall eyeballs, crows, gargoyles, lanterns) sits.
 
 ## Finished art in use
 
 These files are the owner's art, kept in `art/custom/graveyard/` and copied over the placeholders whenever the
 placeholder art is redrawn. Sprites came from the owner's sheets (cut and scaled by `tools/art-sheets.js fit`);
-zone floors, frames and ramps from the owner's zone pictures (`tools/art-sheets.js zone`); the Bell Tower's bell,
+the three zone floors are the owner's painted panels (Dec 21, fitted by `tools/fit-panels.py`); the Bell Tower's bell,
 gargoyle, crow and lantern from the owner's free-layout props sheet (`tools/art-sheets.js cut`, all of its drawings
 are in `art/custom/tower-props/`, most not placed yet):
-`ball-glow.png`, `ball.png`, `ballsave.png`, `banner.png`, `bat.png`, `bell-rope.png`, `bell.png`, `bg-chapel.png`, `bg-crypt.png`, `bg-tower.png`, `bone-cannon.png`, `button.png`, `candle.png`, `card.png`, `cauldron.png`, `crow.png`, `crypt-hole.png`, `eye-target.png`, `eyeball.png`, `flipper-left.png`, `flipper-right.png`, `frame-chapel.png`, `frame-crypt.png`, `frame-tower.png`, `gargoyle.png`, `grave-arm.png`, `kickback.png`, `lane-skull.png`, `lantern.png`, `lich.png`, `logo.png`, `plunger.png`, `poof.png`, `ramps-chapel.png`, `ramps-crypt.png`, `slime.png`, `sling-left.png`, `sling-right.png`, `soul.png`, `spinner.png`, `tilt-button.png`, `tombstone.png`, `upgrade-icons.png`, `wall-kicker.png`, `witch.png`, `zombie-target.png`, `zombie.png`.
+`ball-glow.png`, `ball.png`, `ballsave.png`, `banner.png`, `bat.png`, `bell-rope.png`, `bell.png`, `bg-chapel.png`, `bg-crypt.png`, `bg-tower.png`, `bone-cannon.png`, `button.png`, `candle.png`, `card.png`, `cauldron.png`, `crow.png`, `crypt-hole.png`, `eye-target.png`, `eyeball.png`, `flipper-left.png`, `flipper-right.png`, `gargoyle.png`, `grave-arm.png`, `kickback.png`, `lane-skull.png`, `lantern.png`, `lich.png`, `logo.png`, `plunger.png`, `poof.png`, `slime.png`, `sling-left.png`, `sling-right.png`, `soul.png`, `spinner.png`, `tilt-button.png`, `tombstone.png`, `upgrade-icons.png`, `wall-kicker.png`, `witch.png`, `zombie-target.png`, `zombie.png`.
 Every other file here is still placeholder art.

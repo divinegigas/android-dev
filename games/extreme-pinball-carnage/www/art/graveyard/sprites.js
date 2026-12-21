@@ -379,130 +379,120 @@ ART.graveyard =
     "crypt": [
       [
         "eyeball",
-        40,
-        300
+        150,
+        60
       ],
       [
         "eyeball",
-        470,
-        140
+        400,
+        70
       ],
       [
         "eyeball",
-        255,
-        900
-      ]
-    ],
-    "chapel": [
-      [
-        "eyeball",
-        40,
-        330
+        95,
+        915
       ],
       [
         "eyeball",
-        470,
-        380
-      ],
-      [
-        "eyeball",
-        120,
-        120
-      ],
-      [
-        "eyeball",
-        30,
-        840
-      ],
-      [
-        "eyeball",
-        480,
-        840
-      ]
-    ],
-    "tower": [
-      [
-        "lantern",
-        46,
-        370,
-        0
-      ],
-      [
-        "lantern",
-        464,
-        370,
-        1
-      ],
-      [
-        "gargoyle",
-        34,
-        884
-      ],
-      [
-        "gargoyle",
-        476,
-        884
+        405,
+        930
       ],
       [
         "crow",
         165,
-        126
+        40,
+        0
       ],
       [
-        "crow",
-        345,
-        126
-      ]
-    ]
-  },
-  "ramps": {
-    "crypt": "ramps-crypt.png",
-    "chapel": "ramps-chapel.png",
-    "tower": "ramps-tower.png"
-  },
-  "frames": {
-    "tower": "frame-tower.png",
-    "chapel": "frame-chapel.png",
-    "crypt": "frame-crypt.png"
-  },
-  "slime": {
-    "crypt": [
-      [
-        32,
-        560,
-        712
+        "lantern",
+        22,
+        250,
+        0
       ],
       [
-        478,
-        560,
-        712
+        "lantern",
+        22,
+        520,
+        1
       ]
     ],
     "chapel": [
       [
-        32,
-        560,
-        960
+        "eyeball",
+        140,
+        812,
+        0
       ],
       [
-        478,
-        560,
-        960
+        "eyeball",
+        185,
+        925
+      ],
+      [
+        "eyeball",
+        360,
+        900
+      ],
+      [
+        "eyeball",
+        430,
+        850
+      ],
+      [
+        "crow",
+        170,
+        60
+      ],
+      [
+        "gargoyle",
+        440,
+        105,
+        0
+      ],
+      [
+        "lantern",
+        22,
+        520,
+        1
       ]
     ],
     "tower": [
       [
-        32,
-        560,
-        960
+        "crow",
+        150,
+        45,
+        0
       ],
       [
-        478,
-        560,
-        960
+        "crow",
+        390,
+        45,
+        1
+      ],
+      [
+        "gargoyle",
+        505,
+        640
+      ],
+      [
+        "lantern",
+        22,
+        420,
+        1
+      ],
+      [
+        "eyeball",
+        130,
+        905
+      ],
+      [
+        "eyeball",
+        415,
+        890
       ]
     ]
-  }
+  },
+  "slime": {}
 }
 ;
 if (typeof module !== 'undefined' && module.exports) module.exports = ART;

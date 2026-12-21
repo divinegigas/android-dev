@@ -92,7 +92,7 @@ const Phys = (() => {
       // 1. Move the flippers first, so their speed this step is known.
       for (const f of this.flippers) {
         const target = f.held ? f.up : f.rest;
-        const speed = f.held ? cfg.flipperUpSpeed : cfg.flipperDownSpeed;
+        const speed = (f.held ? cfg.flipperUpSpeed : cfg.flipperDownSpeed) * (f.speedScale || 1);
         const delta = target - f.angle;
         const maxStep = speed * h;
         let move;

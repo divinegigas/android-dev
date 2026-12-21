@@ -1,243 +1,1940 @@
-/* Graveyard table layout: one tall connected table with three zones stacked on top of each other.
+/* Graveyard table layout: one tall connected table built on the owner's three painted panels.
  *
- *   zone 2  BELL TOWER   (top)     the Bell Lich boss, bell bumpers, R.I.P. lanes
- *   zone 1  CHAPEL       (middle)  the witch, three eyes to close, candle bumpers, the bell rope hole
- *   zone 0  CRYPT        (bottom)  cauldrons, zombie bank, walking zombies, mission hole, the drain
+ *   zone 2  BELL TOWER   (top, panel 3)     the Bell Lich in front of the rose window, bells, the orbit round the arch
+ *   zone 1  CHAPEL       (middle, panel 2)  the witch, three eyes, candle bumpers, H-E-X top lanes, the bell rope
+ *   zone 0  CRYPT        (bottom, panel 1)  cauldrons, the zombie bank, the mission hole, the Bone Cannon, the drain
  *
- * The three zones are one playfield, 540 wide and 2880 tall. Each zone has its own flippers near its
- * bottom. A ball that gets past a higher zone's flippers falls into the zone below; a ball shot up a
- * side lane, or through the gap between a higher zone's flippers, climbs into the zone above. The
- * view follows the ball from zone to zone. The plunger shoots the ball up the shooter lane, round
- * the curved rail at its top and down into the Chapel. Only the Crypt can lose the ball; its outlanes
- * end in chutes, and a well-timed nudge can bounce a ball in a chute back onto its flipper.
+ * WRITTEN BY tools/build-table.py: change the numbers there and run it, rather than editing this file.
  *
- * This is the layout file (the design doc's table.json). Everything between the first { and the
- * last } is plain JSON; it's wrapped in a script line so the game also opens from a file.
+ * The walls follow the rails painted on the panels. The three zones are one playfield, 540 wide and
+ * 2880 tall; each has its own flippers. A ball past a zone's flippers drains down the middle into the
+ * zone below (only the Crypt can lose the ball). Ways up: the plunger (up the shooter lane on the right,
+ * over the arch into the Chapel's top lanes), the stairs up the middle of the Crypt and of the Chapel
+ * (a cannon fires the ball up through the next zone's drain, past its flippers), the Bone Cannon up the
+ * Crypt's left lane into the Chapel, and the lit bell rope up the left lane round the Tower's orbit.
  *
- * Coordinates: each zone's parts and enemies are written in that zone's own 540 x 960 box (y grows
- * downward), and the zone's `y0` says where that box sits on the tall table. `common` parts appear
- * in every zone. Table-level numbers (serve, drainY, shooterLane) are in whole-table coordinates.
- *
- * Part types:
- *   wall     a rail through `points`; `r` is its half-thickness
- *   arc      a curved rail: centre (cx, cy), radius, from angle a0 to a1 in degrees
- *   gate     a one-way rail: it only stops balls on its `blocks` side that move toward it
- *            (the chute walls are gates: a nudged ball can pass out of the chute, never in;
- *            the orbit gates let a ball up into the Tower's orbit and turn it back into play)
- *   post     a round rubber post (drawn as a tombstone)
- *   bumper   a pop bumper; `look` names its sprite (cauldron, candle, bell)
- *   eye      a standup target: an open eye that closes when hit
- *   sling    a slingshot triangle; the edge from `face[0]` to `face[1]` kicks
- *   flipper  pivot, length, pivot and tip radius, rest and up angles in degrees
- *   plunger  the plunger face across the shooter lane
- *   lane     a rollover lane sensor
- *   kickback a sensor in an outlane that fires the kickback upgrade
- *   dropBank drop targets that fall away when hit from their `face` side
- *   rollover a rollover in a set (`group`); roll over every one in the set for its bonus
- *   kicker   a rubber bumper set into a wall: kicks the ball back off the wall
- *   spinner  a spinning gate across `points`: the ball passes through it and it spins, scoring per spin
- *   saucer   a kickout hole: catches a ball rolling over it, holds it, kicks it along `kick`
- *            (`upOnly`: only catches a ball moving up the table; `lift`: only works while lit)
- * Each zone also lists its enemies (paths the game moves them along).
+ * Coordinates: each zone's parts are in that zone's own 540 x 960 box (y grows downward); its `y0` says
+ * where the box sits on the tall table. Part types are listed in game.js (buildWorld). Plain JSON
+ * between the first { and the last }.
  */
 var TABLES = typeof TABLES !== 'undefined' ? TABLES : {};
 TABLES.graveyard =
 {
-  "name": "GRAVEYARD",
-  "size": [540, 960],
-  "height": 2880,
-  "drainY": 2920,
-  "serve": [516.5, 2800],
-  "shooterLane": {
-    "x0": 500,
-    "x1": 534,
-    "waitAbove": 2400
-  },
-  "zoneHysteresis": 30,
-  "common": [
-    {"type": "sling", "id": "leftSling", "r": 5, "points": [[92, 590], [92, 690], [138, 716]], "face": [0, 2]},
-    {"type": "sling", "id": "rightSling", "r": 5, "points": [[418, 590], [418, 690], [372, 716]], "face": [0, 2]},
-    {"type": "flipper", "id": "flipL", "side": "L", "px": 162, "py": 786, "len": 78, "r0": 12, "r1": 6.5, "rest": 30, "up": -38},
-    {"type": "flipper", "id": "flipR", "side": "R", "px": 348, "py": 786, "len": 78, "r0": 12, "r1": 6.5, "rest": 150, "up": 218}
-  ],
-  "zones": [
+ "name": "GRAVEYARD",
+ "size": [
+  540,
+  960
+ ],
+ "height": 2880,
+ "drainY": 2920,
+ "serve": [
+  495,
+  2800
+ ],
+ "shooterLane": {
+  "x0": 475,
+  "x1": 515,
+  "waitAbove": 2400
+ },
+ "zoneHysteresis": 30,
+ "common": [],
+ "zones": [
+  {
+   "id": "crypt",
+   "name": "THE CRYPT",
+   "y0": 1920,
+   "goal": "UP THE MIDDLE: CHAPEL STAIRS  \u00b7  UP THE LEFT: BONE CANNON",
+   "parts": [
     {
-      "id": "crypt",
-      "name": "THE CRYPT",
-      "y0": 1920,
-      "goal": "RAMPS, LANES AND AN ORBIT: THE MIDDLE STAIRS CLIMB TO THE CHAPEL",
-      "parts": [
-        {"type": "wall", "id": "leftWall", "r": 3, "points": [[10, 190], [10, 700], [11.4, 717.8], [15.8, 733.0], [23.0, 745.4], [33.0, 755.0], [46.0, 762.0], [69.9, 774.1], [88.9, 787.9], [102.9, 803.5], [111.9, 820.9], [116.0, 840.0], [116, 1010]]},
-        {"type": "wall", "id": "orbitLIn", "r": 3, "points": [[52.0, 190.0], [52.0, 329.9], [52.8, 347.7], [55.1, 364.4], [58.9, 380.1], [64.1, 394.9], [70.9, 408.9], [79.1, 422.2], [89.0, 434.8], [101.2, 447.5]]},
-        {"type": "wall", "id": "orbitLOut", "r": 3, "points": [[10.0, 330.1], [10.9, 351.4], [13.8, 372.1], [18.6, 392.0], [25.4, 411.1], [34.1, 429.2], [44.7, 446.3], [57.2, 462.3], [70.8, 476.5]]},
-        {"type": "wall", "id": "orbitRIn", "r": 3, "points": [[458, 190], [458, 300]]},
-        {"type": "wall", "id": "orbitRDef", "r": 3, "points": [[500.0, 345.0], [496.1, 363.0], [491.1, 380.2], [485.0, 396.8], [477.8, 412.6], [469.4, 427.6], [460.0, 442.0]]},
-        {"type": "wall", "id": "archL", "r": 3, "points": [[10.0, 190.0], [10.6, 178.4], [12.3, 166.9], [15.1, 155.5], [19.0, 144.3], [24.1, 133.3], [30.1, 122.5], [37.3, 112.0], [45.4, 101.9], [54.6, 92.3], [64.6, 83.0], [75.5, 74.3], [87.3, 66.1], [99.8, 58.5], [113.1, 51.4], [127.0, 45.1], [141.5, 39.3], [156.5, 34.3], [172.0, 30.1]]},
-        {"type": "wall", "id": "archR", "r": 3, "points": [[338.0, 30.1], [353.5, 34.3], [368.5, 39.3], [383.0, 45.1], [396.9, 51.4], [410.2, 58.5], [422.7, 66.1], [434.5, 74.3], [445.4, 83.0], [455.4, 92.3], [464.6, 101.9], [472.7, 112.0], [479.9, 122.5], [485.9, 133.3], [491.0, 144.3], [494.9, 155.5], [497.7, 166.9], [499.4, 178.4], [500.0, 190.0]]},
-        {"type": "gate", "id": "archGate0", "r": 3, "points": [[172.0, 30.1], [192.2, 25.7]], "blocks": [0.212, 0.977]},
-        {"type": "gate", "id": "archGate1", "r": 3, "points": [[192.2, 25.7], [212.9, 22.5]], "blocks": [0.151, 0.989]},
-        {"type": "gate", "id": "archGate2", "r": 3, "points": [[212.9, 22.5], [233.9, 20.6]], "blocks": [0.09, 0.996]},
-        {"type": "gate", "id": "archGate3", "r": 3, "points": [[233.9, 20.6], [255.0, 20.0]], "blocks": [0.03, 1.0]},
-        {"type": "gate", "id": "archGate4", "r": 3, "points": [[255.0, 20.0], [276.1, 20.6]], "blocks": [-0.03, 1.0]},
-        {"type": "gate", "id": "archGate5", "r": 3, "points": [[276.1, 20.6], [297.1, 22.5]], "blocks": [-0.09, 0.996]},
-        {"type": "gate", "id": "archGate6", "r": 3, "points": [[297.1, 22.5], [317.8, 25.7]], "blocks": [-0.151, 0.989]},
-        {"type": "gate", "id": "archGate7", "r": 3, "points": [[317.8, 25.7], [338.0, 30.1]], "blocks": [-0.212, 0.977]},
-        {"type": "rollover", "id": "graveG", "group": "grave", "x": 142, "y": 68, "r": 15, "label": "G"},
-        {"type": "rollover", "id": "graveR", "group": "grave", "x": 186, "y": 62, "r": 15, "label": "R"},
-        {"type": "rollover", "id": "graveA", "group": "grave", "x": 298, "y": 62, "r": 15, "label": "A"},
-        {"type": "rollover", "id": "graveV", "group": "grave", "x": 338, "y": 65, "r": 15, "label": "V"},
-        {"type": "rollover", "id": "graveE", "group": "grave", "x": 378, "y": 72, "r": 15, "label": "E"},
-        {"type": "bumper", "id": "cauldronL", "look": "cauldron", "x": 172, "y": 178, "r": 25},
-        {"type": "bumper", "id": "cauldronR", "look": "cauldron", "x": 338, "y": 178, "r": 25},
-        {"type": "bumper", "id": "cauldronB", "look": "cauldron", "x": 255, "y": 222, "r": 25},
-        {"type": "saucer", "id": "cryptHole", "x": 447, "y": 503, "r": 15, "hold": 1.2, "kick": [-0.55, 0.84], "kickSpeed": 560},
-        {"type": "kicker", "id": "kickOL", "x": 58.0, "y": 252.0, "r": 10},
-        {"type": "kicker", "id": "kickOR", "x": 452.0, "y": 252.0, "r": 10},
-        {"type": "wall", "id": "rampRMouthA", "r": 3, "points": [[319.2, 444.9], [326.2, 414.9], [333.1, 363.0]]},
-        {"type": "wall", "id": "rampRWallA", "r": 3, "points": [[333.1, 363.0], [333.1, 336.9], [328.0, 312.8], [318.4, 289.7], [304.6, 267.9], [287.3, 247.7], [267.0, 229.3], [244.6, 213.0], [220.8, 199.3], [196.5, 188.4], [172.6, 180.4], [150.1, 175.6], [129.6, 174.0], [126.4, 174.5], [123.0, 175.9], [120.1, 178.1], [117.9, 181.0], [116.5, 184.4], [116.0, 189.3], [113.9, 241.8], [105.9, 321.9], [100.0, 420.7], [99.0, 545.2], [99.0, 556.0]], "layer": 2},
-        {"type": "wall", "id": "rampRMouthB", "r": 3, "points": [[380.8, 451.1], [373.8, 421.1], [380.9, 367.0]]},
-        {"type": "wall", "id": "rampRWallB", "r": 3, "points": [[380.9, 367.0], [380.9, 332.1], [373.9, 298.6], [361.0, 267.6], [343.2, 239.5], [321.7, 214.2], [297.3, 192.0], [270.7, 172.8], [242.7, 156.6], [214.0, 143.7], [185.3, 134.1], [157.1, 128.1], [130.4, 126.0], [114.0, 128.1], [99.0, 134.3], [86.2, 144.2], [76.3, 157.0], [70.1, 172.0], [68.0, 186.7], [66.1, 238.2], [58.1, 318.1], [52.0, 419.3], [51.0, 544.8], [51.0, 556.0]], "layer": 2},
-        {"type": "rampGate", "id": "rampRIn", "points": [[333.1, 363.0], [380.9, 367.0]], "dir": [-0.017, -30.489], "from": 0, "to": 2, "name": "COFFIN RAMP"},
-        {"type": "rampGate", "id": "rampROut", "points": [[50, 540], [100, 540]], "dir": [0, 1], "from": 2, "to": 0, "made": true, "name": "COFFIN RAMP"},
-        {"type": "wall", "id": "laneAL", "r": 3, "points": [[199, 452], [205, 438], [205, 300]]},
-        {"type": "wall", "id": "laneDiv", "r": 3, "points": [[255, 288], [249, 300], [249, 430], [255, 442], [261, 430], [261, 300], [255, 288]]},
-        {"type": "wall", "id": "laneBR", "r": 3, "points": [[311, 452], [305, 438], [305, 300]]},
-        {"type": "spinner", "id": "spinGhoul", "points": [[208, 372], [246, 372]]},
-        {"type": "dropBank", "id": "zombies", "r": 4, "face": [0, 1], "targets": [[[264, 412], [302, 412]], [[264, 372], [302, 372]], [[264, 332], [302, 332]]]},
-        {"type": "wall", "id": "divRTop", "r": 3, "points": [[333.1, 363.0], [305, 300]]},
-        {"type": "wall", "id": "divRFoot", "r": 3, "points": [[319.2, 444.9], [311, 452]]},
-        {"type": "wall", "id": "laneWall", "r": 2, "points": [[500, 1010], [500, -10]]},
-        {"type": "wall", "id": "laneOuter", "r": 3, "points": [[534, 1010], [534, -10]]},
-        {"type": "wall", "id": "chuteR", "r": 3, "points": [[500, 700], [498.6, 717.8], [494.2, 733.0], [487.0, 745.4], [477.0, 755.0], [464.0, 762.0], [440.1, 774.1], [421.1, 787.9], [407.1, 803.5], [398.1, 820.9], [394.0, 840.0], [394, 1010]]},
-        {"type": "plunger", "id": "plunger", "x0": 502, "x1": 531, "y": 905, "maxPull": 45},
-        {"type": "post", "id": "outPostL", "x": 55, "y": 556, "r": 6, "bounce": 0.5, "plain": true},
-        {"type": "post", "id": "outPostR", "x": 455, "y": 556, "r": 6, "bounce": 0.5, "plain": true},
-        {"type": "gate", "id": "saveL1", "r": 4, "points": [[55, 562], [55, 680]], "blocks": [1, 0]},
-        {"type": "wall", "id": "saveL2", "r": 4, "points": [[55, 680], [55, 698], [55.9, 705.4], [58.5, 711.8], [62.9, 716.9], [69, 721], [152, 768]]},
-        {"type": "gate", "id": "saveR1", "r": 4, "points": [[455, 562], [455, 680]], "blocks": [-1, 0]},
-        {"type": "wall", "id": "saveR2", "r": 4, "points": [[455, 680], [455, 698], [454.1, 705.4], [451.5, 711.8], [447.1, 716.9], [441, 721], [358, 768]]},
-        {"type": "kickback", "id": "kickback", "x": 32, "y": 690, "r": 14},
-        {"type": "gate", "id": "orbitLGate", "r": 3, "points": [[10, 300], [52, 300]], "blocks": [0, 1]},
-        {"type": "wall", "id": "stairsWallA", "r": 3, "points": [[206, 300], [234, 0], [234, -500]], "layer": 3},
-        {"type": "wall", "id": "stairsWallB", "r": 3, "points": [[248, 300], [276, 0], [276, -500]], "layer": 3},
-        {"type": "rampGate", "id": "rampCIn", "points": [[208, 300], [246, 300]], "dir": [0, -1], "from": 0, "to": 3, "name": "CHAPEL STAIRS"},
-        {"type": "rampGate", "id": "rampCOut", "points": [[234, -480], [276, -480]], "dir": [0, -1], "from": 3, "to": 0, "made": true, "name": "CHAPEL STAIRS"},
-        {"type": "wall", "id": "stairsCap", "r": 3, "points": [[234, -500], [276, -500]], "layer": 3},
-        {"type": "saucer", "id": "boneCannon", "x": 230, "y": 268, "r": 16, "hold": 0.5, "kick": [0.093, -0.996], "kickSpeed": 1600, "upOnly": true, "cannon": true, "layer": 3}
+     "type": "wall",
+     "id": "leftWall",
+     "r": 3,
+     "points": [
+      [
+       22,
+       -10
       ],
-      "enemies": [
-        {"kind": "zombie", "id": "ghoul1", "y": 500, "x0": 175, "x1": 335, "speed": 34, "phase": 0},
-        {"kind": "zombie", "id": "ghoul2", "y": 548, "x0": 190, "x1": 320, "speed": 26, "phase": 0.6},
-        {"kind": "bat", "id": "bat1", "cx": 255, "cy": 160, "ax": 110, "ay": 25, "speed": 0.8, "phase": 0},
-        {"kind": "bat", "id": "bat2", "cx": 255, "cy": 470, "ax": 120, "ay": 15, "speed": 0.5, "phase": 2},
-        {"kind": "bat", "id": "bat3", "cx": 255, "cy": 610, "ax": 130, "ay": 18, "speed": 0.7, "phase": 1.2},
-        {"kind": "zombie", "id": "ghoul3", "y": 640, "x0": 185, "x1": 325, "speed": 30, "phase": 0.3}
+      [
+       22,
+       776
+      ],
+      [
+       214,
+       894
+      ],
+      [
+       218,
+       900
+      ],
+      [
+       218,
+       980
       ]
+     ]
     },
     {
-      "id": "chapel",
-      "name": "THE CHAPEL",
-      "y0": 960,
-      "goal": "CLOSE ALL 3 EYES TO LIGHT THE BELL ROPE",
-      "parts": [
-        {"type": "gate", "id": "laneLRoof14", "r": 3, "points": [[216.0, 52.0], [230, 84]], "blocks": [-0.916, 0.401]},
-        {"type": "gate", "id": "laneLRoof13", "r": 3, "points": [[207.0, 42.3], [216.0, 52.0]], "blocks": [-0.735, 0.678]},
-        {"type": "gate", "id": "laneLRoof12", "r": 3, "points": [[197.0, 34.7], [207.0, 42.3]], "blocks": [-0.6, 0.8]},
-        {"type": "gate", "id": "laneLRoof11", "r": 3, "points": [[185.8, 29.3], [197.0, 34.7]], "blocks": [-0.434, 0.901]},
-        {"type": "gate", "id": "laneLRoof10", "r": 3, "points": [[173.4, 26.1], [185.8, 29.3]], "blocks": [-0.254, 0.967]},
-        {"type": "gate", "id": "laneLRoof9", "r": 3, "points": [[160.0, 25.0], [173.4, 26.1]], "blocks": [-0.08, 0.997]},
-        {"type": "gate", "id": "laneLRoof8", "r": 3, "points": [[134.0, 27.7], [160.0, 25.0]], "blocks": [0.102, 0.995]},
-        {"type": "gate", "id": "laneLRoof7", "r": 3, "points": [[108.7, 35.6], [134.0, 27.7]], "blocks": [0.298, 0.954]},
-        {"type": "gate", "id": "laneLRoof6", "r": 3, "points": [[85.0, 48.4], [108.7, 35.6]], "blocks": [0.478, 0.878]},
-        {"type": "gate", "id": "laneLRoof5", "r": 3, "points": [[63.6, 65.9], [85.0, 48.4]], "blocks": [0.633, 0.774]},
-        {"type": "gate", "id": "laneLRoof4", "r": 3, "points": [[45.1, 87.5], [63.6, 65.9]], "blocks": [0.759, 0.651]},
-        {"type": "gate", "id": "laneLRoof3", "r": 3, "points": [[30.1, 112.5], [45.1, 87.5]], "blocks": [0.857, 0.515]},
-        {"type": "gate", "id": "laneLRoof2", "r": 3, "points": [[19.0, 140.1], [30.1, 112.5]], "blocks": [0.929, 0.371]},
-        {"type": "gate", "id": "laneLRoof1", "r": 3, "points": [[12.3, 169.6], [19.0, 140.1]], "blocks": [0.975, 0.224]},
-        {"type": "gate", "id": "laneLRoof0", "r": 3, "points": [[10.0, 200.0], [12.3, 169.6]], "blocks": [0.997, 0.075]},
-        {"type": "wall", "id": "laneLInner", "r": 3, "points": [[132.0, 92.0], [113.3, 105.8], [97.1, 123.0], [83.5, 143.8], [72.5, 168.0], [64.0, 195.8], [58.1, 227.0], [54.8, 261.8], [54.0, 300.0], [56, 372]]},
-        {"type": "gate", "id": "laneLGate", "r": 3, "points": [[10, 392], [72, 446]], "blocks": [0.657, -0.754]},
-        {"type": "spinner", "id": "spinLaneL", "points": [[13, 200], [59, 200]]},
-        {"type": "wall", "id": "laneRInner", "r": 3, "points": [[446.0, 360.0], [446.7, 380.1], [446.0, 400.4], [444.1, 420.9], [440.9, 441.6], [436.3, 462.5], [430.4, 483.6], [423.3, 504.8], [414.8, 526.3], [405.0, 548.0], [418, 588]]},
-        {"type": "gate", "id": "laneRGate", "r": 3, "points": [[455, 560], [497, 466]], "blocks": [-0.913, -0.408]},
-        {"type": "flipper", "id": "flipUR", "side": "R", "px": 334, "py": 168, "len": 56, "r0": 11, "r1": 6, "rest": 150, "up": 202},
-        {"type": "wall", "id": "flipURCap", "r": 3, "points": [[364, 134], [337, 155]]},
-        {"type": "kicker", "id": "kickML", "x": 64.1, "y": 227.8, "r": 10},
-        {"type": "kicker", "id": "kickRU", "x": 440.1, "y": 400.0, "r": 10},
-        {"type": "kicker", "id": "kickRL", "x": 430.5, "y": 461.0, "r": 10},
-        {"type": "wall", "id": "leftWall", "r": 3, "points": [[10, -10], [10, 970]]},
-        {"type": "wall", "id": "outSealL", "r": 4, "points": [[72, 446], [55, 470], [55, 560]]},
-        {"type": "wall", "id": "leftGuide", "r": 4, "points": [[55, 560], [55, 680], [56.5, 697.3], [61.1, 712.4], [68.8, 725.5], [79.4, 736.4], [93.2, 745.3], [110.0, 752.0], [152, 768]]},
-        {"type": "wall", "id": "rightGuide", "r": 4, "points": [[455, 560], [455, 680], [453.5, 697.3], [448.9, 712.4], [441.2, 725.5], [430.6, 736.4], [416.8, 745.3], [400.0, 752.0], [358, 768]]},
-        {"type": "wall", "id": "rightWall", "r": 3, "points": [[500, -10], [500.0, 30.0], [490.3, 36.3], [481.3, 44.6], [473.0, 54.8], [465.3, 66.9], [458.3, 81.0], [452.0, 97.0]]},
-        {"type": "wall", "id": "laneWall", "r": 2, "points": [[500, 970], [500, 190]]},
-        {"type": "wall", "id": "laneOuter", "r": 3, "points": [[534, 970], [534, 190]]},
-        {"type": "arc", "id": "railOuter", "r": 3, "cx": 440, "cy": 190, "radius": 94, "a0": 180, "a1": 360, "segments": 22},
-        {"type": "arc", "id": "railInner", "r": 2, "cx": 440, "cy": 190, "radius": 60, "a0": 180, "a1": 360, "segments": 16},
-        {"type": "wall", "id": "railBack", "r": 3, "points": [[380.0, 190.0], [387.1, 208.2], [396.5, 226.7], [408.1, 245.5], [422.0, 264.8], [438.1, 284.3], [456.5, 304.2], [477.1, 324.4], [500.0, 345.0]]},
-        {"type": "gate", "id": "railGate", "r": 2, "points": [[346, 190], [380, 190]], "blocks": [0, 1]},
-        {"type": "bumper", "id": "candleT", "look": "candle", "x": 125, "y": 250, "r": 24},
-        {"type": "post", "id": "tombR", "x": 300, "y": 120, "r": 12},
-        {"type": "eye", "id": "eye1", "x": 130, "y": 330, "r": 18},
-        {"type": "eye", "id": "eye2", "x": 225, "y": 300, "r": 18},
-        {"type": "eye", "id": "eye3", "x": 320, "y": 330, "r": 18},
-        {"type": "bumper", "id": "candleL", "look": "candle", "x": 150, "y": 455, "r": 26},
-        {"type": "bumper", "id": "candleR", "look": "candle", "x": 375, "y": 470, "r": 26},
-        {"type": "bumper", "id": "candleB", "look": "candle", "x": 255, "y": 525, "r": 26},
-        {"type": "bumper", "id": "candleC", "look": "candle", "x": 300, "y": 420, "r": 22},
-        {"type": "wall", "id": "drainFunnelL", "r": 3, "points": [[149, 801], [186, 958]]},
-        {"type": "wall", "id": "drainFunnelR", "r": 3, "points": [[361, 801], [324, 958]]},
-        {"type": "saucer", "id": "bellRope", "x": 32, "y": 290, "r": 15, "hold": 0.8, "kick": [0, -1], "kickSpeed": 1500, "lift": true, "upOnly": true, "catchAny": true, "kickLayer": 4},
-        {"type": "wall", "id": "ropeWallA", "r": 3, "points": [[10, 310], [10, -390]], "layer": 4},
-        {"type": "wall", "id": "ropeWallB", "r": 3, "points": [[54, 310], [54, -390]], "layer": 4},
-        {"type": "rampGate", "id": "ropeOut", "points": [[10, -380], [54, -380]], "dir": [0, -1], "from": 4, "to": 0, "oneWay": true, "name": "BELL ROPE"},
-        {"type": "flipper", "id": "flipRW", "side": "R", "px": 446, "py": 360, "len": 56, "r0": 11, "r1": 6, "rest": 135, "up": 203}
+     "type": "wall",
+     "id": "slopeR",
+     "r": 3,
+     "points": [
+      [
+       466,
+       776
       ],
-      "enemies": [
-        {"kind": "witch", "id": "witch", "cx": 215, "cy": 228, "ax": 135, "ay": 24, "speed": 0.55, "phase": 0},
-        {"kind": "bat", "id": "bat1", "cx": 255, "cy": 395, "ax": 165, "ay": 45, "speed": 0.8, "phase": 1},
-        {"kind": "bat", "id": "bat2", "cx": 255, "cy": 585, "ax": 90, "ay": 22, "speed": 1.0, "phase": 3},
-        {"kind": "bat", "id": "bat3", "cx": 255, "cy": 250, "ax": 120, "ay": 30, "speed": 0.9, "phase": 4.0},
-        {"kind": "zombie", "id": "ghoul1", "y": 650, "x0": 180, "x1": 330, "speed": 28, "phase": 0.5}
+      [
+       273,
+       894
+      ],
+      [
+       270,
+       900
+      ],
+      [
+       270,
+       980
       ]
+     ]
     },
     {
-      "id": "tower",
-      "name": "THE BELL TOWER",
-      "y0": 0,
-      "goal": "SLAY THE BELL LICH",
-      "parts": [
-        {"type": "arc", "id": "topArc", "r": 3, "cx": 255, "cy": 270, "radius": 245, "a0": 180, "a1": 360, "segments": 28},
-        {"type": "wall", "id": "leftWall", "r": 3, "points": [[10, 270], [10, 970]]},
-        {"type": "wall", "id": "rightWall", "r": 3, "points": [[500, 270], [500, 970]]},
-        {"type": "wall", "id": "leftGuide", "r": 4, "points": [[55, 560], [55, 680], [56.5, 697.3], [61.1, 712.4], [68.8, 725.5], [79.4, 736.4], [93.2, 745.3], [110.0, 752.0], [152, 768]]},
-        {"type": "wall", "id": "rightGuide", "r": 4, "points": [[455, 560], [455, 680], [453.5, 697.3], [448.9, 712.4], [441.2, 725.5], [430.6, 736.4], [416.8, 745.3], [400.0, 752.0], [358, 768]]},
-        {"type": "arc", "id": "orbitArc", "r": 3, "cx": 255, "cy": 270, "radius": 205, "a0": 196, "a1": 344, "segments": 24},
-        {"type": "wall", "id": "orbitL", "r": 3, "points": [[58, 213], [58, 262]]},
-        {"type": "wall", "id": "orbitR", "r": 3, "points": [[452, 213], [452, 262]]},
-        {"type": "gate", "id": "orbitGateL", "r": 3, "points": [[10, 296], [74, 352]], "blocks": [0.658, -0.753]},
-        {"type": "gate", "id": "orbitGateR", "r": 3, "points": [[500, 296], [436, 352]], "blocks": [-0.658, -0.753]},
-        {"type": "lane", "id": "laneR", "x": 112, "y": 92, "r": 16, "label": "R"},
-        {"type": "lane", "id": "laneI", "x": 255, "y": 45, "r": 16, "label": "I"},
-        {"type": "lane", "id": "laneP", "x": 398, "y": 92, "r": 16, "label": "P"},
-        {"type": "bumper", "id": "bellT", "look": "bell", "x": 255, "y": 335, "r": 22},
-        {"type": "kicker", "id": "wallKickL", "x": 60, "y": 262, "r": 10},
-        {"type": "kicker", "id": "wallKickR", "x": 450, "y": 262, "r": 10},
-        {"type": "spinner", "id": "spinOrbit", "points": [[455, 240], [497, 240]]},
-        {"type": "post", "id": "tombL", "x": 112, "y": 292, "r": 12},
-        {"type": "post", "id": "tombR", "x": 398, "y": 292, "r": 12},
-        {"type": "bumper", "id": "bellL", "look": "bell", "x": 160, "y": 400, "r": 26},
-        {"type": "bumper", "id": "bellR", "look": "bell", "x": 350, "y": 400, "r": 26},
-        {"type": "bumper", "id": "bellB", "look": "bell", "x": 255, "y": 475, "r": 26}
+     "type": "wall",
+     "id": "laneWall",
+     "r": 6,
+     "points": [
+      [
+       469,
+       -10
       ],
-      "enemies": [
-        {"kind": "boss", "id": "lich", "cx": 255, "cy": 205, "ax": 110, "ay": 12, "speed": 0.55, "phase": 0},
-        {"kind": "bat", "id": "bat1", "cx": 255, "cy": 395, "ax": 160, "ay": 30, "speed": 1.0, "phase": 0},
-        {"kind": "bat", "id": "bat2", "cx": 255, "cy": 570, "ax": 150, "ay": 30, "speed": 0.8, "phase": 2.5},
-        {"kind": "bat", "id": "bat3", "cx": 255, "cy": 640, "ax": 120, "ay": 20, "speed": 0.75, "phase": 1.7}
+      [
+       469,
+       980
       ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "laneOuter",
+     "r": 6,
+     "points": [
+      [
+       521,
+       -10
+      ],
+      [
+       521,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "plunger",
+     "id": "plunger",
+     "x0": 477,
+     "x1": 513,
+     "y": 905,
+     "maxPull": 45
+    },
+    {
+     "type": "wall",
+     "id": "laneRail",
+     "r": 5,
+     "points": [
+      [
+       75,
+       -10
+      ],
+      [
+       75,
+       208
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "spikeL",
+     "r": 3,
+     "points": [
+      [
+       80,
+       212
+      ],
+      [
+       240,
+       30
+      ],
+      [
+       240,
+       -10
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "spikeR",
+     "r": 3,
+     "points": [
+      [
+       303,
+       -10
+      ],
+      [
+       303,
+       30
+      ],
+      [
+       466,
+       200
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railLTop",
+     "r": 3,
+     "points": [
+      [
+       63,
+       581
+      ],
+      [
+       63,
+       600
+      ]
+     ]
+    },
+    {
+     "type": "gate",
+     "id": "saveL",
+     "r": 3,
+     "points": [
+      [
+       63,
+       600
+      ],
+      [
+       63,
+       728
+      ]
+     ],
+     "blocks": [
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "guideL",
+     "r": 3,
+     "points": [
+      [
+       63,
+       728
+      ],
+      [
+       148,
+       782
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railLIn",
+     "r": 3,
+     "points": [
+      [
+       104.5,
+       581
+      ],
+      [
+       104.5,
+       708
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railRIn",
+     "r": 3,
+     "points": [
+      [
+       385,
+       581
+      ],
+      [
+       385,
+       702
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railRTop",
+     "r": 3,
+     "points": [
+      [
+       425,
+       581
+      ],
+      [
+       425,
+       600
+      ]
+     ]
+    },
+    {
+     "type": "gate",
+     "id": "saveR",
+     "r": 3,
+     "points": [
+      [
+       425,
+       600
+      ],
+      [
+       425,
+       728
+      ]
+     ],
+     "blocks": [
+      -1.0,
+      0.0
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "guideR",
+     "r": 3,
+     "points": [
+      [
+       425,
+       728
+      ],
+      [
+       342,
+       782
+      ]
+     ]
+    },
+    {
+     "type": "kickback",
+     "id": "kickback",
+     "x": 44,
+     "y": 705,
+     "r": 14
+    },
+    {
+     "type": "flipper",
+     "id": "flipL",
+     "side": "L",
+     "px": 156,
+     "py": 797,
+     "len": 74,
+     "r0": 12,
+     "r1": 6.5,
+     "rest": 30,
+     "up": -38
+    },
+    {
+     "type": "flipper",
+     "id": "flipR",
+     "side": "R",
+     "px": 334,
+     "py": 797,
+     "len": 74,
+     "r0": 12,
+     "r1": 6.5,
+     "rest": 150,
+     "up": 218
+    },
+    {
+     "type": "sling",
+     "id": "leftSling",
+     "r": 5,
+     "points": [
+      [
+       110,
+       605
+      ],
+      [
+       110,
+       700
+      ],
+      [
+       147,
+       725
+      ]
+     ],
+     "face": [
+      0,
+      2
+     ]
+    },
+    {
+     "type": "sling",
+     "id": "rightSling",
+     "r": 5,
+     "points": [
+      [
+       380,
+       605
+      ],
+      [
+       380,
+       700
+      ],
+      [
+       343,
+       725
+      ]
+     ],
+     "face": [
+      0,
+      2
+     ]
+    },
+    {
+     "type": "spinner",
+     "id": "spinBone",
+     "points": [
+      [
+       28,
+       182
+      ],
+      [
+       70,
+       182
+      ]
+     ]
+    },
+    {
+     "type": "saucer",
+     "id": "boneCannon",
+     "x": 47,
+     "y": 122,
+     "r": 16,
+     "hold": 0.5,
+     "kick": [
+      0,
+      -1
+     ],
+     "kickSpeed": 1650,
+     "cannon": true
+    },
+    {
+     "type": "gate",
+     "id": "laneDrop",
+     "r": 3,
+     "points": [
+      [
+       25,
+       198
+      ],
+      [
+       70,
+       248
+      ]
+     ],
+     "blocks": [
+      0.743,
+      -0.669
+     ]
+    },
+    {
+     "type": "rampGate",
+     "id": "stairsIn",
+     "points": [
+      [
+       240,
+       28
+      ],
+      [
+       320,
+       28
+      ]
+     ],
+     "dir": [
+      0,
+      -1
+     ],
+     "from": 0,
+     "to": 3,
+     "name": "CHAPEL STAIRS"
+    },
+    {
+     "type": "wall",
+     "id": "stairsWall",
+     "r": 3,
+     "points": [
+      [
+       320,
+       36
+      ],
+      [
+       303,
+       24
+      ],
+      [
+       276,
+       -5
+      ],
+      [
+       271,
+       -67
+      ],
+      [
+       292,
+       -240
+      ]
+     ],
+     "layer": 3
+    },
+    {
+     "type": "saucer",
+     "id": "stairsScoop",
+     "x": 230,
+     "y": 130,
+     "r": 22,
+     "hold": 0.3,
+     "kick": [
+      0.152,
+      -0.988
+     ],
+     "kickSpeed": 820,
+     "upOnly": true,
+     "catchAny": true,
+     "cannon": true,
+     "kickLayer": 3
+    },
+    {
+     "type": "saucer",
+     "id": "stairsCannon",
+     "x": 250,
+     "y": 0,
+     "r": 20,
+     "hold": 0.45,
+     "kick": [
+      0.1,
+      -0.995
+     ],
+     "kickSpeed": 1300,
+     "upOnly": true,
+     "cannon": true,
+     "layer": 3
+    },
+    {
+     "type": "rampGate",
+     "id": "stairsOut",
+     "points": [
+      [
+       212,
+       -228
+      ],
+      [
+       298,
+       -228
+      ]
+     ],
+     "dir": [
+      0,
+      -1
+     ],
+     "from": 3,
+     "to": 0,
+     "made": true,
+     "name": "CHAPEL STAIRS"
+    },
+    {
+     "type": "rollover",
+     "id": "graveG",
+     "group": "grave",
+     "x": 135,
+     "y": 205,
+     "r": 15,
+     "label": "G"
+    },
+    {
+     "type": "rollover",
+     "id": "graveR",
+     "group": "grave",
+     "x": 185,
+     "y": 150,
+     "r": 15,
+     "label": "R"
+    },
+    {
+     "type": "rollover",
+     "id": "graveA",
+     "group": "grave",
+     "x": 218,
+     "y": 100,
+     "r": 15,
+     "label": "A"
+    },
+    {
+     "type": "rollover",
+     "id": "graveV",
+     "group": "grave",
+     "x": 358,
+     "y": 150,
+     "r": 15,
+     "label": "V"
+    },
+    {
+     "type": "rollover",
+     "id": "graveE",
+     "group": "grave",
+     "x": 408,
+     "y": 205,
+     "r": 15,
+     "label": "E"
+    },
+    {
+     "type": "bumper",
+     "id": "cauldronL",
+     "look": "cauldron",
+     "x": 338,
+     "y": 245,
+     "r": 25
+    },
+    {
+     "type": "bumper",
+     "id": "cauldronR",
+     "look": "cauldron",
+     "x": 398,
+     "y": 290,
+     "r": 25
+    },
+    {
+     "type": "bumper",
+     "id": "cauldronB",
+     "look": "cauldron",
+     "x": 345,
+     "y": 330,
+     "r": 25
+    },
+    {
+     "type": "dropBank",
+     "id": "zombies",
+     "r": 4,
+     "face": [
+      -1,
+      0
+     ],
+     "targets": [
+      [
+       [
+        455,
+        380
+       ],
+       [
+        455,
+        414
+       ]
+      ],
+      [
+       [
+        455,
+        424
+       ],
+       [
+        455,
+        458
+       ]
+      ],
+      [
+       [
+        455,
+        468
+       ],
+       [
+        455,
+        502
+       ]
+      ]
+     ]
+    },
+    {
+     "type": "saucer",
+     "id": "cryptHole",
+     "x": 92,
+     "y": 455,
+     "r": 15,
+     "hold": 1.2,
+     "kick": [
+      0.55,
+      0.84
+     ],
+     "kickSpeed": 560
+    },
+    {
+     "type": "kicker",
+     "id": "kickL",
+     "x": 31,
+     "y": 355,
+     "r": 10
+    },
+    {
+     "type": "kicker",
+     "id": "kickR",
+     "x": 457,
+     "y": 300,
+     "r": 10
     }
-  ]
+   ],
+   "enemies": [
+    {
+     "kind": "zombie",
+     "id": "ghoul1",
+     "y": 520,
+     "x0": 150,
+     "x1": 345,
+     "speed": 32,
+     "phase": 0
+    },
+    {
+     "kind": "zombie",
+     "id": "ghoul2",
+     "y": 600,
+     "x0": 175,
+     "x1": 320,
+     "speed": 26,
+     "phase": 0.6
+    },
+    {
+     "kind": "bat",
+     "id": "bat1",
+     "cx": 245,
+     "cy": 430,
+     "ax": 140,
+     "ay": 20,
+     "speed": 0.7,
+     "phase": 0
+    },
+    {
+     "kind": "bat",
+     "id": "bat2",
+     "cx": 245,
+     "cy": 215,
+     "ax": 90,
+     "ay": 15,
+     "speed": 0.9,
+     "phase": 2
+    }
+   ]
+  },
+  {
+   "id": "chapel",
+   "name": "THE CHAPEL",
+   "y0": 960,
+   "goal": "CLOSE ALL 3 EYES TO LIGHT THE BELL ROPE",
+   "parts": [
+    {
+     "type": "wall",
+     "id": "leftWall",
+     "r": 3,
+     "points": [
+      [
+       22,
+       -10
+      ],
+      [
+       22,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "laneRailA",
+     "r": 5,
+     "points": [
+      [
+       75,
+       -10
+      ],
+      [
+       75,
+       203
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "laneRailB",
+     "r": 5,
+     "points": [
+      [
+       75,
+       260
+      ],
+      [
+       75,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "slopeL",
+     "r": 3,
+     "points": [
+      [
+       80,
+       756
+      ],
+      [
+       214,
+       891
+      ],
+      [
+       217,
+       895
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "slopeR",
+     "r": 3,
+     "points": [
+      [
+       466,
+       776
+      ],
+      [
+       273,
+       893
+      ],
+      [
+       270,
+       897
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "drainL",
+     "r": 3,
+     "points": [
+      [
+       217,
+       895
+      ],
+      [
+       240,
+       960
+      ],
+      [
+       240,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "drainR",
+     "r": 3,
+     "points": [
+      [
+       270,
+       897
+      ],
+      [
+       303,
+       960
+      ],
+      [
+       303,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "slopeTL",
+     "r": 3,
+     "points": [
+      [
+       80,
+       200
+      ],
+      [
+       240,
+       28
+      ],
+      [
+       240,
+       -10
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "chanR",
+     "r": 3,
+     "points": [
+      [
+       303,
+       -10
+      ],
+      [
+       303,
+       12
+      ],
+      [
+       338,
+       48
+      ],
+      [
+       338,
+       186
+      ]
+     ]
+    },
+    {
+     "type": "arc",
+     "id": "laneArc",
+     "r": 3,
+     "cx": 425,
+     "cy": 215,
+     "radius": 93,
+     "a0": 200,
+     "a1": 360,
+     "segments": 24
+    },
+    {
+     "type": "wall",
+     "id": "laneWall",
+     "r": 6,
+     "points": [
+      [
+       469,
+       216
+      ],
+      [
+       469,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "laneOuter",
+     "r": 6,
+     "points": [
+      [
+       521,
+       215
+      ],
+      [
+       521,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "gate",
+     "id": "laneGate",
+     "r": 2,
+     "points": [
+      [
+       463,
+       212
+      ],
+      [
+       521,
+       192
+      ]
+     ],
+     "blocks": [
+      -0.326,
+      -0.945
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "topRailA",
+     "r": 3,
+     "points": [
+      [
+       379.5,
+       232
+      ],
+      [
+       379.5,
+       315
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "topRailB",
+     "r": 3,
+     "points": [
+      [
+       420.5,
+       232
+      ],
+      [
+       420.5,
+       315
+      ]
+     ]
+    },
+    {
+     "type": "rollover",
+     "id": "hexH",
+     "group": "hex",
+     "x": 355,
+     "y": 272,
+     "r": 15,
+     "label": "H"
+    },
+    {
+     "type": "rollover",
+     "id": "hexE",
+     "group": "hex",
+     "x": 400,
+     "y": 272,
+     "r": 15,
+     "label": "E"
+    },
+    {
+     "type": "rollover",
+     "id": "hexX",
+     "group": "hex",
+     "x": 442,
+     "y": 272,
+     "r": 15,
+     "label": "X"
+    },
+    {
+     "type": "wall",
+     "id": "railLOut",
+     "r": 3,
+     "points": [
+      [
+       115,
+       583
+      ],
+      [
+       115,
+       729
+      ],
+      [
+       198,
+       781
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railLIn",
+     "r": 3,
+     "points": [
+      [
+       155,
+       583
+      ],
+      [
+       155,
+       708
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railRIn",
+     "r": 3,
+     "points": [
+      [
+       385,
+       583
+      ],
+      [
+       385,
+       708
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railROut",
+     "r": 3,
+     "points": [
+      [
+       425,
+       583
+      ],
+      [
+       425,
+       720
+      ],
+      [
+       343,
+       781
+      ]
+     ]
+    },
+    {
+     "type": "flipper",
+     "id": "flipL",
+     "side": "L",
+     "px": 206,
+     "py": 796,
+     "len": 50,
+     "r0": 11,
+     "r1": 6,
+     "rest": 30,
+     "up": -38
+    },
+    {
+     "type": "flipper",
+     "id": "flipR",
+     "side": "R",
+     "px": 335,
+     "py": 796,
+     "len": 50,
+     "r0": 11,
+     "r1": 6,
+     "rest": 150,
+     "up": 218
+    },
+    {
+     "type": "sling",
+     "id": "leftSling",
+     "r": 5,
+     "points": [
+      [
+       160,
+       605
+      ],
+      [
+       160,
+       700
+      ],
+      [
+       195,
+       725
+      ]
+     ],
+     "face": [
+      0,
+      2
+     ]
+    },
+    {
+     "type": "sling",
+     "id": "rightSling",
+     "r": 5,
+     "points": [
+      [
+       380,
+       605
+      ],
+      [
+       380,
+       700
+      ],
+      [
+       345,
+       725
+      ]
+     ],
+     "face": [
+      0,
+      2
+     ]
+    },
+    {
+     "type": "gate",
+     "id": "laneTurn",
+     "r": 3,
+     "points": [
+      [
+       25,
+       236
+      ],
+      [
+       75,
+       203
+      ]
+     ],
+     "blocks": [
+      0.551,
+      0.835
+     ]
+    },
+    {
+     "type": "spinner",
+     "id": "spinLane",
+     "points": [
+      [
+       80,
+       209
+      ],
+      [
+       80,
+       254
+      ]
+     ]
+    },
+    {
+     "type": "saucer",
+     "id": "bellRope",
+     "x": 54,
+     "y": 232,
+     "r": 16,
+     "hold": 0.8,
+     "kick": [
+      0,
+      -1
+     ],
+     "kickSpeed": 2000,
+     "lift": true,
+     "catchAny": true,
+     "kickLayer": 4
+    },
+    {
+     "type": "wall",
+     "id": "ropeWallA",
+     "r": 0,
+     "points": [
+      [
+       25,
+       250
+      ],
+      [
+       25,
+       -390
+      ]
+     ],
+     "layer": 4
+    },
+    {
+     "type": "wall",
+     "id": "ropeWallB",
+     "r": 0,
+     "points": [
+      [
+       75,
+       250
+      ],
+      [
+       75,
+       -390
+      ]
+     ],
+     "layer": 4
+    },
+    {
+     "type": "rampGate",
+     "id": "ropeOut",
+     "points": [
+      [
+       25,
+       -380
+      ],
+      [
+       75,
+       -380
+      ]
+     ],
+     "dir": [
+      0,
+      -1
+     ],
+     "from": 4,
+     "to": 0,
+     "oneWay": true,
+     "name": "BELL ROPE"
+    },
+    {
+     "type": "rampGate",
+     "id": "stairsIn",
+     "points": [
+      [
+       240,
+       28
+      ],
+      [
+       320,
+       28
+      ]
+     ],
+     "dir": [
+      0,
+      -1
+     ],
+     "from": 0,
+     "to": 3,
+     "name": "TOWER STAIRS"
+    },
+    {
+     "type": "wall",
+     "id": "stairsWall",
+     "r": 3,
+     "points": [
+      [
+       320,
+       36
+      ],
+      [
+       303,
+       24
+      ],
+      [
+       276,
+       -5
+      ],
+      [
+       271,
+       -67
+      ],
+      [
+       292,
+       -240
+      ]
+     ],
+     "layer": 3
+    },
+    {
+     "type": "saucer",
+     "id": "stairsScoop",
+     "x": 235,
+     "y": 160,
+     "r": 22,
+     "hold": 0.3,
+     "kick": [
+      0.093,
+      -0.996
+     ],
+     "kickSpeed": 820,
+     "upOnly": true,
+     "catchAny": true,
+     "cannon": true,
+     "kickLayer": 3
+    },
+    {
+     "type": "saucer",
+     "id": "stairsCannon",
+     "x": 250,
+     "y": 0,
+     "r": 20,
+     "hold": 0.45,
+     "kick": [
+      0.03,
+      -1.0
+     ],
+     "kickSpeed": 1450,
+     "upOnly": true,
+     "cannon": true,
+     "layer": 3
+    },
+    {
+     "type": "rampGate",
+     "id": "stairsOut",
+     "points": [
+      [
+       212,
+       -228
+      ],
+      [
+       298,
+       -228
+      ]
+     ],
+     "dir": [
+      0,
+      -1
+     ],
+     "from": 3,
+     "to": 0,
+     "made": true,
+     "name": "TOWER STAIRS"
+    },
+    {
+     "type": "eye",
+     "id": "eye1",
+     "x": 99,
+     "y": 335,
+     "r": 18
+    },
+    {
+     "type": "eye",
+     "id": "eye2",
+     "x": 99,
+     "y": 395,
+     "r": 18
+    },
+    {
+     "type": "eye",
+     "id": "eye3",
+     "x": 99,
+     "y": 455,
+     "r": 18
+    },
+    {
+     "type": "bumper",
+     "id": "candleL",
+     "look": "candle",
+     "x": 330,
+     "y": 395,
+     "r": 24
+    },
+    {
+     "type": "bumper",
+     "id": "candleR",
+     "look": "candle",
+     "x": 400,
+     "y": 395,
+     "r": 24
+    },
+    {
+     "type": "bumper",
+     "id": "candleB",
+     "look": "candle",
+     "x": 365,
+     "y": 470,
+     "r": 24
+    },
+    {
+     "type": "kicker",
+     "id": "kickL",
+     "x": 86,
+     "y": 535,
+     "r": 10
+    },
+    {
+     "type": "kicker",
+     "id": "kickR",
+     "x": 458,
+     "y": 560,
+     "r": 10
+    }
+   ],
+   "enemies": [
+    {
+     "kind": "witch",
+     "id": "witch",
+     "cx": 250,
+     "cy": 300,
+     "ax": 80,
+     "ay": 20,
+     "speed": 0.55,
+     "phase": 0
+    },
+    {
+     "kind": "bat",
+     "id": "bat1",
+     "cx": 250,
+     "cy": 500,
+     "ax": 150,
+     "ay": 30,
+     "speed": 0.8,
+     "phase": 1
+    },
+    {
+     "kind": "bat",
+     "id": "bat2",
+     "cx": 250,
+     "cy": 640,
+     "ax": 90,
+     "ay": 18,
+     "speed": 1.0,
+     "phase": 3
+    },
+    {
+     "kind": "zombie",
+     "id": "ghoul1",
+     "y": 560,
+     "x0": 170,
+     "x1": 300,
+     "speed": 26,
+     "phase": 0.5
+    }
+   ]
+  },
+  {
+   "id": "tower",
+   "name": "THE BELL TOWER",
+   "y0": 0,
+   "goal": "SLAY THE BELL LICH",
+   "parts": [
+    {
+     "type": "wall",
+     "id": "leftWall",
+     "r": 3,
+     "points": [
+      [
+       22,
+       980
+      ],
+      [
+       22,
+       285
+      ]
+     ]
+    },
+    {
+     "type": "arc",
+     "id": "outerArch",
+     "r": 3,
+     "cx": 269.5,
+     "cy": 285,
+     "radius": 249,
+     "a0": 180,
+     "a1": 360,
+     "segments": 36
+    },
+    {
+     "type": "wall",
+     "id": "rightWall",
+     "r": 3,
+     "points": [
+      [
+       517,
+       285
+      ],
+      [
+       517,
+       465
+      ],
+      [
+       465,
+       522
+      ],
+      [
+       465,
+       770
+      ],
+      [
+       275,
+       895
+      ],
+      [
+       272,
+       897
+      ]
+     ]
+    },
+    {
+     "type": "arc",
+     "id": "innerArch",
+     "r": 5,
+     "cx": 269.5,
+     "cy": 285,
+     "radius": 197.5,
+     "a0": 180,
+     "a1": 360,
+     "segments": 30
+    },
+    {
+     "type": "wall",
+     "id": "innerL",
+     "r": 5,
+     "points": [
+      [
+       72,
+       285
+      ],
+      [
+       72,
+       729
+      ],
+      [
+       153,
+       782
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "innerR",
+     "r": 5,
+     "points": [
+      [
+       467,
+       285
+      ],
+      [
+       467,
+       430
+      ],
+      [
+       462,
+       436
+      ]
+     ]
+    },
+    {
+     "type": "gate",
+     "id": "orbitExit",
+     "r": 3,
+     "points": [
+      [
+       465,
+       437
+      ],
+      [
+       515,
+       449
+      ]
+     ],
+     "blocks": [
+      -0.233,
+      0.972
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "pocketRail",
+     "r": 5,
+     "points": [
+      [
+       73,
+       806
+      ],
+      [
+       73,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "slopeL",
+     "r": 3,
+     "points": [
+      [
+       78,
+       805
+      ],
+      [
+       216,
+       895
+      ],
+      [
+       219,
+       897
+      ]
+     ]
+    },
+    {
+     "type": "gate",
+     "id": "laneDrop",
+     "r": 3,
+     "points": [
+      [
+       25,
+       752
+      ],
+      [
+       70,
+       792
+      ]
+     ],
+     "blocks": [
+      0.664,
+      -0.747
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "drainL",
+     "r": 3,
+     "points": [
+      [
+       219,
+       897
+      ],
+      [
+       240,
+       960
+      ],
+      [
+       240,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "drainR",
+     "r": 3,
+     "points": [
+      [
+       272,
+       897
+      ],
+      [
+       303,
+       960
+      ],
+      [
+       303,
+       980
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railLA",
+     "r": 3,
+     "points": [
+      [
+       114.5,
+       579
+      ],
+      [
+       114.5,
+       711
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railLB",
+     "r": 3,
+     "points": [
+      [
+       153,
+       579
+      ],
+      [
+       153,
+       726
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railRA",
+     "r": 3,
+     "points": [
+      [
+       385,
+       579
+      ],
+      [
+       385,
+       711
+      ]
+     ]
+    },
+    {
+     "type": "wall",
+     "id": "railRB",
+     "r": 3,
+     "points": [
+      [
+       425,
+       579
+      ],
+      [
+       425,
+       726
+      ],
+      [
+       342,
+       782
+      ]
+     ]
+    },
+    {
+     "type": "flipper",
+     "id": "flipL",
+     "side": "L",
+     "px": 161,
+     "py": 797,
+     "len": 72,
+     "r0": 12,
+     "r1": 6.5,
+     "rest": 30,
+     "up": -38
+    },
+    {
+     "type": "flipper",
+     "id": "flipR",
+     "side": "R",
+     "px": 334,
+     "py": 797,
+     "len": 72,
+     "r0": 12,
+     "r1": 6.5,
+     "rest": 150,
+     "up": 218
+    },
+    {
+     "type": "sling",
+     "id": "leftSling",
+     "r": 5,
+     "points": [
+      [
+       161,
+       600
+      ],
+      [
+       161,
+       700
+      ],
+      [
+       197,
+       725
+      ]
+     ],
+     "face": [
+      0,
+      2
+     ]
+    },
+    {
+     "type": "sling",
+     "id": "rightSling",
+     "r": 5,
+     "points": [
+      [
+       380,
+       600
+      ],
+      [
+       380,
+       700
+      ],
+      [
+       344,
+       725
+      ]
+     ],
+     "face": [
+      0,
+      2
+     ]
+    },
+    {
+     "type": "lane",
+     "id": "laneR",
+     "x": 111,
+     "y": 127,
+     "r": 16,
+     "label": "R"
+    },
+    {
+     "type": "lane",
+     "id": "laneI",
+     "x": 269.5,
+     "y": 61,
+     "r": 16,
+     "label": "I"
+    },
+    {
+     "type": "lane",
+     "id": "laneP",
+     "x": 428,
+     "y": 127,
+     "r": 16,
+     "label": "P"
+    },
+    {
+     "type": "spinner",
+     "id": "spinOrbit",
+     "points": [
+      [
+       473,
+       340
+      ],
+      [
+       513,
+       340
+      ]
+     ]
+    },
+    {
+     "type": "bumper",
+     "id": "bellL",
+     "look": "bell",
+     "x": 150,
+     "y": 365,
+     "r": 25
+    },
+    {
+     "type": "bumper",
+     "id": "bellR",
+     "look": "bell",
+     "x": 392,
+     "y": 365,
+     "r": 25
+    },
+    {
+     "type": "bumper",
+     "id": "bellB",
+     "look": "bell",
+     "x": 330,
+     "y": 488,
+     "r": 23
+    },
+    {
+     "type": "post",
+     "id": "tombL",
+     "x": 128,
+     "y": 505,
+     "r": 12
+    },
+    {
+     "type": "post",
+     "id": "tombR",
+     "x": 420,
+     "y": 520,
+     "r": 12
+    },
+    {
+     "type": "kicker",
+     "id": "kickL",
+     "x": 83,
+     "y": 430,
+     "r": 10
+    },
+    {
+     "type": "kicker",
+     "id": "kickR",
+     "x": 457,
+     "y": 548,
+     "r": 10
+    }
+   ],
+   "enemies": [
+    {
+     "kind": "boss",
+     "id": "lich",
+     "cx": 270,
+     "cy": 238,
+     "ax": 55,
+     "ay": 10,
+     "speed": 0.55,
+     "phase": 0
+    },
+    {
+     "kind": "bat",
+     "id": "bat1",
+     "cx": 270,
+     "cy": 420,
+     "ax": 140,
+     "ay": 25,
+     "speed": 1.0,
+     "phase": 0
+    },
+    {
+     "kind": "bat",
+     "id": "bat2",
+     "cx": 270,
+     "cy": 600,
+     "ax": 120,
+     "ay": 25,
+     "speed": 0.8,
+     "phase": 2.5
+    }
+   ]
+  }
+ ]
 }
 ;
 if (typeof module !== 'undefined' && module.exports) module.exports = TABLES;

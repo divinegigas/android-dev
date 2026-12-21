@@ -82,7 +82,7 @@ const script = (P, shot, ev, W, H) => {
   robot(200, 120, '7-crypt-play');
   // a ball in the left chute, then a nudge (a thumb flick on the left half) saves it
   P.hold('L', false); P.hold('R', false);
-  put(32, Y(0) + 540, 0, 200); P.step(1 / 60, 10); shot('8-in-the-chute');
+  put(43, Y(0) + 560, 0, 150); P.step(1 / 60, 10); shot('8-in-the-outlane');
   // hold the left flipper and press the TILT button on the apron
   P.hold('L', true);
   const tb = P.tiltButton(), dpr = 2;      // the button rect is in canvas pixels (this harness draws at 2x)

@@ -33,6 +33,7 @@ const CFG = {
   // ---- flippers: the feel ------------------------------------------------------------
   flipperUpSpeed: 19.8,    // radians/s going up: 68 degrees in ~60 ms (the doc's target speed)
   flipperDownSpeed: 13,    // radians/s falling back
+  flipperRefLength: 74,    // a flipper this long turns at the speeds above; a shorter one turns faster, so every tip hits as hard
   flipperBounce: 0.42,     // how much the ball bounces off a flipper (the Bone Flippers upgrade raises it)
   flipperRestBounce: 0.12, // ...off a flipper that's standing still (held up or down): dead rubber, easy to catch
   flipperFriction: 0.003,  // grip of the flipper rubber
@@ -92,7 +93,7 @@ const CFG = {
   missions: [
     { id: 'potion', name: 'BREW THE POTION',  goal: 'Hit the cauldrons 12 times',       count: 'bumper:0',   need: 12, time: 30 },
     { id: 'bats',   name: 'BAT SWARM',        goal: 'Kill 3 bats',                     count: 'kill:bat',   need: 3,  time: 45 },
-    { id: 'ramps',  name: 'RAMP RUSH',        goal: 'Ride the ramps 3 times',          count: 'ramp',       need: 3,  time: 45 },
+    { id: 'ramps',  name: 'STAIR RUSH',       goal: 'Climb the stairs 2 times',        count: 'ramp',       need: 2,  time: 60 },
     { id: 'raise',  name: 'RAISE THE DEAD',   goal: 'Knock down all 3 zombie targets', count: 'bankCleared', need: 1, time: 40 },
     { id: 'ghouls', name: 'GHOUL GRINDER',    goal: 'Smash 2 walking zombies',         count: 'kill:zombie', need: 2, time: 45 },
     { id: 'climb',  name: 'STORM THE TOWER',  goal: 'Get the ball up to the Bell Tower', count: 'enter:2',   need: 1,  time: 60 },
@@ -179,7 +180,7 @@ function buildWorld(table, cfg) {
         w.addCircle({ x: p.x, y: p.y + y0, r: p.r, id: gid(p.id), zone: zi, kind: 'eye', e: 0.55 });
       } else if (p.type === 'flipper') {
         w.addFlipper({ id: gid(p.id), zone: zi, side: p.side, px: p.px, py: p.py + y0, len: p.len, r0: p.r0, r1: p.r1,
-                       rest: p.rest * DEG, up: p.up * DEG });
+                       rest: p.rest * DEG, up: p.up * DEG, speedScale: cfg.flipperRefLength / p.len });
       } else if (p.type === 'lane') {
         w.addSensor({ kind: 'lane', id: gid(p.id), zone: zi, x: p.x, y: p.y + y0, r: p.r });
       } else if (p.type === 'rollover') {

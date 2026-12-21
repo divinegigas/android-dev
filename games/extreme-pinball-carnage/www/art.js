@@ -182,7 +182,7 @@
     if (p > 0) { Sfx.play('launch', p); buzz(20); }
   }
   // the TILT button sits on the apron, between and below the flippers
-  const TILT_BTN = { x: 195, y: 900, w: 120, h: 46 };
+  const TILT_BTN = { x: 184, y: 900, w: 120, h: 46 };
   let tiltPressed = 0;
   function tiltBtnRect() { return { x: ox + TILT_BTN.x * s, y: oy + TILT_BTN.y * s, w: TILT_BTN.w * s, h: TILT_BTN.h * s }; }
   function nudgeBump() {
@@ -298,7 +298,7 @@
         case 'bumper': { const p = partOf(z, e.id); Sfx.play(p.look === 'bell' ? 'bell' : 'bumper'); buzz(25); popup(p.x, p.y - p.r - 6, '+' + e.points); break; }
         case 'spinner': { const k = z + '/' + e.id; const q = spinners[k] = spinners[k] || { phase: 0, vel: 0 }; q.vel = Math.min(60, q.vel + e.spins * 6); Sfx.play('spinner', e.spins); buzz(8); if (b) popup(b.x, b.y - 22, '+' + e.points, C.bone); break; }
         case 'rollover': { Sfx.play('lane'); buzz(6); const p = partOf(z, e.id); popup(p.x, p.y + 26, '+' + e.points, C.bone); break; }
-        case 'setComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('G-R-A-V-E', '+' + e.points.toLocaleString('en-US') + '  +' + e.souls + ' SOULS', 1.8); break;
+        case 'setComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner(e.group.toUpperCase().split('').join('-'), '+' + e.points.toLocaleString('en-US') + '  +' + e.souls + ' SOULS', 1.8); break;
         case 'sling': Sfx.play('sling'); buzz(20); if (b) popup(b.x, b.y - 20, '+' + e.points, C.bone); break;
         case 'flipperHit': Sfx.play('flipperHit', e.speed); if (e.speed > 400) buzz(18); break;
         case 'post': Sfx.play('post', e.speed); break;
@@ -306,10 +306,10 @@
         case 'drop': { Sfx.play('drop'); buzz(10); const sg = game.world.segs.find(q => q.id === e.gid); if (sg) popup(sg.ax - 34, (sg.ay + sg.by) / 2, '+' + e.points); break; }
         case 'eye': { Sfx.play('drop'); buzz(10); const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); break; }
         case 'bankCleared': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('ZOMBIE JACKPOT', '+' + e.points.toLocaleString('en-US') + '  +' + e.souls + ' SOULS', 2.0); break;
-        case 'eyesClosed': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('THE BELL ROPE IS LIT', 'SHOOT THE HOLE UNDER THE TOWER', 2.2); break;
+        case 'eyesClosed': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('THE BELL ROPE IS LIT', 'SHOOT THE GAP IN THE LEFT LANE', 2.2); break;
         case 'ropeIn': Sfx.play('bell'); buzz([30, 40, 30]); showBanner('RING THE BELL!', 'UP TO THE BELL TOWER', 1.4, C.lantern); { const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); } break;
         case 'reset': Sfx.play('reset'); break;
-        case 'cannonIn': Sfx.play('saucerIn'); buzz([20, 30, 60]); showBanner('BONE CANNON', 'FIRE!', 0.9, C.lantern); { const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); } break;
+        case 'cannonIn': Sfx.play('saucerIn'); buzz([20, 30, 60]); if (e.id !== 'stairsScoop') showBanner(e.id === 'stairsCannon' ? 'UP THE STAIRS' : 'BONE CANNON', 'FIRE!', 0.9, C.lantern); { const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); } break;
         case 'rampMade': Sfx.play('lane'); buzz([10, 20, 30]); showBanner(e.name, '+' + e.points.toLocaleString('en-US'), 1.0); break;
         case 'rampCombo': Sfx.play('bigWin'); buzz([40, 60, 40]); showBanner('RAMP COMBO', '+' + e.points.toLocaleString('en-US'), 1.6, C.lantern); break;
         case 'orbit': Sfx.play('spinner'); buzz([10, 20, 10]); showBanner('ORBIT!', '+' + e.points.toLocaleString('en-US'), 0.9); break;
@@ -317,7 +317,7 @@
         case 'lanesComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('R.I.P.', 'ALL POINTS x' + e.multiplier + ' THIS BALL', 1.6); break;
         case 'kickbackFired': Sfx.play('saucerOut'); buzz(40); showBanner('KICKBACK!', '', 0.9, C.lantern); break;
         case 'saucerIn': { Sfx.play('saucerIn'); buzz(60); const p = partOf(z, e.id); popup(p.x, p.y - 30, '+' + e.points); break; }
-        case 'saucerOut': Sfx.play(e.id === 'bellRope' || e.id === 'boneCannon' ? 'launch' : 'saucerOut', 0.8); buzz(e.id === 'boneCannon' ? 60 : 20); if (e.id === 'boneCannon') shake = Math.max(shake, 0.5); break;
+        case 'saucerOut': Sfx.play(e.id === 'bellRope' || /Cannon$/.test(e.id) ? 'launch' : 'saucerOut', 0.8); buzz(/Cannon$/.test(e.id) ? 60 : 20); if (/Cannon$/.test(e.id)) shake = Math.max(shake, 0.5); break;
         case 'missionStart': Sfx.play('missionStart'); buzz([20, 40, 20]); showBanner(e.name, e.goal.toUpperCase() + ' IN ' + e.time + ' S', 2.2, C.lantern); break;
         case 'missionComplete': Sfx.play('bigWin'); buzz([40, 80, 40]); showBanner('MISSION COMPLETE', e.name + '  +' + e.points.toLocaleString('en-US'), 2.0); break;
         case 'missionFailed': Sfx.play('fail'); showBanner('MISSION FAILED', e.name, 1.4, C.blood); break;
@@ -379,7 +379,7 @@
       const dur = 1.6;
       const since = game.clock - game.toyTime;
       const f = since >= 0 && since < dur ? 1 + Math.min(6, Math.floor(since / dur * 7)) : 0;
-      spr('grave_arm', f, 255, 668, { scale: 0.85 });
+      spr('grave_arm', f, 245, 668, { scale: 0.85 });
     }
     // lanes, holes, targets
     for (const p of parts) {
@@ -392,7 +392,7 @@
       if (p.type === 'kicker') spr('wall_kicker', lit(zi, p.id, 0.15) > 0 ? 1 : 0, p.x, p.y, { flip: p.x > FW / 2 });
       if (p.type === 'saucer') {
         const sc = w.saucers.find(q => q.id === zi + '/' + p.id);
-        if (p.cannon) spr('bone_cannon', sc && sc.ball ? 1 : 0, p.x, p.y);
+        if (p.cannon) spr('bone_cannon', sc && sc.ball ? 1 : 0, p.x, Math.max(p.y, 24));
         else if (p.lift) spr('bell_rope', sc && !sc.off ? 1 : 0, p.x, p.y, { scale: sc && !sc.off ? 1 + 0.08 * Math.sin(t * 8) : 1 });
         else spr('crypt_hole', (sc && sc.ball) || game.mission ? 1 : 0, p.x, p.y);
       }
@@ -438,7 +438,7 @@
     if (def.parts.some(p => p.type === 'plunger')) {
       const pl = w.plunger;
       spr('plunger', pl.pull > 0.05 ? 1 : 0, (pl.x0 + pl.x1) / 2, pl.y - y0 + pl.pull * pl.maxPull);
-      spr('ballsave', game.ballSaveOn() ? 1 : 0, 255, 905, { alpha: game.ballSaveOn() ? 0.75 + 0.25 * Math.sin(t * 10) : 1 });
+      spr('ballsave', game.ballSaveOn() ? 1 : 0, 244, 878, { alpha: game.ballSaveOn() ? 0.75 + 0.25 * Math.sin(t * 10) : 1 });
     }
     // flippers (dark when the table has tilted)
     for (const f of w.flippers) {
@@ -497,7 +497,7 @@
       ctx.font = font(12, 500); ctx.fillStyle = C.dim; ctx.textAlign = 'center';
       const z = game.zones[game.zone];
       const danger = game.tiltDanger();
-      let goal = z.def.id === 'crypt' ? 'MIDDLE STAIRS = CHAPEL  \u00b7  3 ZOMBIES = JACKPOT' : z.ropeLit ? 'THE BELL ROPE IS LIT: SHOOT THE HOLE' : z.def.goal;
+      let goal = z.ropeLit ? 'THE BELL ROPE IS LIT: SHOOT THE GAP IN THE LEFT LANE' : z.def.goal;
       if (game.tilted) { goal = 'TILT'; ctx.fillStyle = C.blood; }
       else if (danger >= game.cfg.tiltWarnAt) { goal = 'DANGER: NO MORE NUDGES FOR A FEW SECONDS'; ctx.fillStyle = C.blood; }
       ctx.fillText(goal, x + width / 2, y + 1);
@@ -571,8 +571,8 @@
       spr('logo', 0, 255, 320, { scale: 0.62 });
       ctx.font = font(16);
       const lines = [['FLIPPERS', 'hold the left or right half of the screen'], ['LAUNCH', 'pull down on the right half, let go'],
-        ['TILT', 'the button at the bottom bumps the table'], ['CHUTES', 'bump a ball in a side chute back in'],
-        ['CLIMB', 'the stairs up the middle take you to the Chapel'], ['SOULS', 'kill monsters, spend souls between balls']];
+        ['TILT', 'the button at the bottom bumps the table'], ['OUTLANES', 'bump a ball in an outlane back in'],
+        ['CLIMB', 'the stairs up the middle take you up a level'], ['SOULS', 'kill monsters, spend souls between balls']];
       lines.forEach(([a, b], i) => {
         ctx.textAlign = 'right'; ctx.fillStyle = C.lantern; ctx.fillText(a, 140, 380 + i * 30);
         ctx.textAlign = 'left'; ctx.fillStyle = C.bone; ctx.fillText(b, 150, 380 + i * 30);
