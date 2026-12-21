@@ -225,11 +225,15 @@ console.log('One connected table');
     let across = false, back = false;
     run(g, 2.5, (gg) => { const ly = local(gg); if (gg.zone === CRYPT && ly < 60) across = true; if (across && ly > 450 && gg.ball.x > 60 && gg.ball.x < 450) back = true; });
     check('a hard shot up the right orbit goes round under the arch and back down the left lane into play', across && back); }
-  // the left lane is the Chapel Stairs: up through the Bone Cannon and over into the Chapel
+  // the left lane only lets balls out now: a shot up it bounces off its one-way gate and stays in the Crypt
   { const g = fresh(); at(g, CRYPT, 230, 640, -1196, -1476);
-    let fired = false, chapel = false, ly2 = 0;
-    run(g, 3, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) fired = true; if (gg.zone === CHAPEL && !gg.ball.layer) { chapel = true; ly2 = local(gg); return false; } });
-    check('a shot up the left lane climbs the Chapel Stairs through the Bone Cannon into the Chapel', fired && chapel, 'off the stairs at Chapel y ' + ly2.toFixed(0)); }
+    let up = false, top = 999; run(g, 2, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp')) up = true; if (gg.zone === CRYPT && gg.ball.x < 60) top = Math.min(top, local(gg)); });
+    check('a shot up the Crypt\'s left lane bounces off its one-way gate (the lane only lets the orbit back out)', !up && top > 280, 'highest y in the lane ' + top.toFixed(0)); }
+  // the Chapel Stairs go up the middle: up the Ghoul Lane, through the Bone Cannon and over into the Chapel
+  { const g = fresh(); at(g, CRYPT, 227, 520, 0, -1700);
+    let fired = false, chapel = false, ly2 = 0, top = 999;
+    run(g, 3, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) fired = true; if (gg.zone === CHAPEL && !gg.ball.layer) { chapel = true; ly2 = ly2 || local(gg); top = Math.min(top, local(gg)); } });
+    check('a shot up the Ghoul Lane climbs the Chapel Stairs through the Bone Cannon into the middle of the Chapel', fired && chapel && g.zone === CHAPEL && top > 100, 'off the stairs at Chapel y ' + ly2.toFixed(0) + ', up to y ' + top.toFixed(0)); }
   // the middle: the Ghoul Lane spins its gate; the Grave Lane is blocked by its zombies until they're down
   { const g = fresh(); at(g, CRYPT, 227, 520, 0, -1700);
     let spins = 0; run(g, 1, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner' && e.id === 'spinGhoul') spins += e.spins; });
@@ -304,16 +308,16 @@ console.log('One connected table');
   check('one orbit lights R, I and P: the multiplier goes up', g.multiplier === 2);
 }
 {
-  // the Bone Cannon: a scoop on the Chapel Stairs (the left lane) fires a slow ball on up into the Chapel
+  // the Bone Cannon: a scoop on the Chapel Stairs (up the middle) fires a slow ball on up into the Chapel
   let ok = 0;
   for (const vy of [-450, -600, -750]) {
-    const g = fresh(); const b = at(g, CRYPT, 31, 290, 0, vy); b.layer = 3;
+    const g = fresh(); const b = at(g, CRYPT, 229, 292, 0, vy); b.layer = 3;
     let fired = false, inChapel = false;
     run(g, 2.5, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) fired = true; if (gg.zone === CHAPEL) inChapel = true; });
     if (fired && inChapel) ok++;
   }
   check('a slow ball on the stairs drops into the Bone Cannon and is fired up into the Chapel', ok === 3, ok + ' of 3');
-  const g3 = fresh(); const b3 = at(g3, CRYPT, 31, 150, 0, 300); b3.layer = 3;
+  const g3 = fresh(); const b3 = at(g3, CRYPT, 241, 150, 0, 300); b3.layer = 3;
   let caught = false; run(g3, 1, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) caught = true; if (local(gg) > 330) return false; });
   check('a ball rolling back down the stairs over the Bone Cannon rolls on past it', !caught);
 }
@@ -335,6 +339,10 @@ console.log('One connected table');
   const g1 = fresh(); at(g1, CHAPEL, 35, 20, 0, 300);
   run(g1, 1, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') spins[e.id] = (spins[e.id] || 0) + e.spins; });
   check('balls spin the gate in the Chapel\'s left lane', spins.spinLaneL > 0, JSON.stringify(spins));
+  // the Chapel's left lane no longer goes up to the Tower: its roof turns the ball over to the right, towards the bell rope
+  { const g = fresh(); at(g, CHAPEL, 30, 350, 0, -1800);
+    let up = false, top = false, over = false; run(g, 2, (gg, t, ev) => { if (ev.some(e => e.type === 'zoneUp')) up = true; if (gg.zone === CHAPEL && local(gg) < 80) top = true; if (top && gg.ball.x > 200 && local(gg) > 150) over = true; });
+    check('a shot up the Chapel\'s left lane goes over the top and comes down past the bell rope, staying in the Chapel', top && over && !up && g.zone === CHAPEL); }
   const g2 = fresh(); at(g2, TOWER, 478, 520, 0, -1600);
   let spun = 0, pts = 0; run(g2, 2, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner') { spun += e.spins; pts += e.points; } });
   check('an orbit shot spins the Bell Tower\'s gate and scores for every spin', spun > 2 && pts === spun * CFG.points.spin, spun + ' spins, ' + pts + ' points');

@@ -250,7 +250,7 @@
   // a part of zone `zone`, with its position moved onto the whole table
   function partOf(zone, id) {
     const z = table.zones[zone]; if (!z) return null;
-    const p = (table.common || []).concat(z.parts).find(q => q.id === id);
+    const p = (table.common || []).filter(c => !z.parts.some(p => p.id === c.id)).concat(z.parts).find(q => q.id === id);
     return p && Object.assign({}, p, { y: (p.y || 0) + (z.y0 || 0) });
   }
   function handle(events) {
@@ -316,7 +316,7 @@
 
   function drawZone(zi, t) {
     const Z = game.zones[zi], def = Z.def, w = game.world, y0 = Z.y0;
-    const parts = (table.common || []).concat(def.parts);
+    const parts = (table.common || []).filter(c => !def.parts.some(p => p.id === c.id)).concat(def.parts);
     // flowing slime down the outlanes
     const tile = ARTDEF.sprites.slime;
     if (tile && img.slime && !img.slime.failed) {
@@ -448,7 +448,7 @@
       ctx.font = font(12, 500); ctx.fillStyle = C.dim; ctx.textAlign = 'center';
       const z = game.zones[game.zone];
       const danger = game.tiltDanger();
-      let goal = z.def.id === 'crypt' ? 'LEFT LANE = CHAPEL  \u00b7  3 ZOMBIES = JACKPOT' : z.ropeLit ? 'THE BELL ROPE IS LIT: SHOOT THE HOLE' : z.def.goal;
+      let goal = z.def.id === 'crypt' ? 'MIDDLE STAIRS = CHAPEL  \u00b7  3 ZOMBIES = JACKPOT' : z.ropeLit ? 'THE BELL ROPE IS LIT: SHOOT THE HOLE' : z.def.goal;
       if (game.tilted) { goal = 'TILT'; ctx.fillStyle = C.blood; }
       else if (danger >= game.cfg.tiltWarnAt) { goal = 'DANGER: NO MORE NUDGES FOR A FEW SECONDS'; ctx.fillStyle = C.blood; }
       ctx.fillText(goal, x + width / 2, y + 1);
@@ -523,7 +523,7 @@
       ctx.font = font(16);
       const lines = [['FLIPPERS', 'hold the left or right half of the screen'], ['LAUNCH', 'pull down on the right half, let go'],
         ['TILT', 'the button at the bottom bumps the table'], ['CHUTES', 'bump a ball in a side chute back in'],
-        ['CLIMB', 'the left lane takes you up to the Chapel'], ['SOULS', 'kill monsters, spend souls between balls']];
+        ['CLIMB', 'the stairs up the middle take you to the Chapel'], ['SOULS', 'kill monsters, spend souls between balls']];
       lines.forEach(([a, b], i) => {
         ctx.textAlign = 'right'; ctx.fillStyle = C.lantern; ctx.fillText(a, 140, 380 + i * 30);
         ctx.textAlign = 'left'; ctx.fillStyle = C.bone; ctx.fillText(b, 150, 380 + i * 30);

@@ -118,7 +118,7 @@ const Z = Object.fromEntries(table.zones.map(z => [z.id, z]));
 // every part on the tall table, with its zone's y0 added
 function allParts() {
   const out = [];
-  for (const z of table.zones) for (const p of (table.common || []).concat(z.parts)) out.push([p, z.y0 || 0]);
+  for (const z of table.zones) for (const p of (table.common || []).filter(c => !z.parts.some(p => p.id === c.id)).concat(z.parts)) out.push([p, z.y0 || 0]);
   return out;
 }
 function fieldPath(c) {
@@ -305,7 +305,7 @@ function cryptFloor(c) {
   // the zombie bank's sign, and the mission hole's plate
   c.font = '13px Oswald'; c.fillStyle = 'rgba(239,230,208,0.5)'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.font = '11px Oswald'; c.fillText('SPIN', 227, y0 + 468); c.fillText('ZOMBIES', 283, y0 + 468);
-  c.save(); c.translate(31, y0 + 420); c.rotate(-PI / 2); c.fillStyle = 'rgba(190,130,255,0.7)'; c.fillText('TO THE CHAPEL', 0, 0); c.restore();
+  c.save(); c.translate(227, y0 + 400); c.rotate(-PI / 2); c.fillStyle = 'rgba(190,130,255,0.7)'; c.fillText('TO THE CHAPEL', 0, 0); c.restore();
   { const h = Z.crypt.parts.find(p => p.id === 'cryptHole');
     c.fillStyle = 'rgba(80,70,100,0.7)'; roundRect(c, h.x - 26, y0 + h.y - 26, 52, 52, 8); c.fill();
     c.save(); c.translate(h.x + 34, y0 + h.y); c.rotate(PI / 2); c.font = '11px Oswald'; c.fillStyle = 'rgba(239,230,208,0.6)'; c.fillText('MISSIONS', 0, 0); c.restore(); }

@@ -17,20 +17,20 @@ all-original design, names and art.
 One tall table (540 x 2880 units), with three zones stacked on it. Each zone has its own flippers near its bottom,
 and the view follows the ball from zone to zone. Get past a higher zone's flippers and the ball falls into the zone
 below. The Crypt is the main playfield, laid out like a real table (round 9, from two reference layouts the owner
-sent: a fan of crossing shots from each flipper, ramps that return the ball to the inlanes). Its Chapel Stairs (up the left
-lane) and the launch take the ball up into the Chapel; the Chapel's bell rope takes it up into the Bell Tower.
+sent: a fan of crossing shots from each flipper, ramps that return the ball to the inlanes). Its Chapel Stairs (up the middle,
+round 12) and the launch take the ball up into the Chapel; the Chapel's bell rope takes it up into the Bell Tower.
 
 | Zone | Goal | Also there |
 |---|---|---|
 | **The Bell Tower** (top) | Slay the Bell Lich (the boss) | 4 bell bumpers, 2 wall bumpers, bats, an orbit round the top with a spinning gate and R.I.P. rollovers that multiply all points for the ball |
-| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 5 skull-candle bumpers, 3 wall bumpers, a curving left lane with a spinning gate, a curving right lane down past the rail, an upper-right flipper above the rail exit (the launched ball drops past it), the curved rail from the plunger |
-| **The Crypt** (bottom, the main playfield) | Knock down the 3 zombies in the Grave Lane: the zombie jackpot | Two crossing ramps (Bone Ramp, Coffin Ramp) that drop the ball into the far inlane, the Chapel Stairs up the left lane (through the Bone Cannon into the Chapel), two guided lanes up the middle (the Ghoul Lane with a spinning gate, the Grave Lane with 3 zombies in a row), the right orbit round under the arch and back down the left lane, G-R-A-V-E top lanes over 3 cauldron pop bumpers, 2 wall bumpers, the mission hole on the right, walking zombies, bats, the two chutes |
+| **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 5 skull-candle bumpers, 3 wall bumpers, a curving left lane with a spinning gate whose roof turns the ball over the top and down past the bell rope (it no longer leads up to the Tower), its own flippers and slingshots set higher, at the ends of the painted inlanes, a curving right lane down past the rail, an upper-right flipper above the rail exit (the launched ball drops past it), the curved rail from the plunger |
+| **The Crypt** (bottom, the main playfield) | Knock down the 3 zombies in the Grave Lane: the zombie jackpot | Two crossing ramps (Bone Ramp, Coffin Ramp) that drop the ball into the far inlane, two guided lanes up the middle (the Ghoul Lane, with a spinning gate, carries on up the Chapel Stairs through the Bone Cannon into the middle of the Chapel; the Grave Lane has 3 zombies in a row), the right orbit round under the arch and back down the left lane (the left lane only lets balls out: a one-way gate turns back a shot up it), G-R-A-V-E top lanes over 3 cauldron pop bumpers, 2 wall bumpers, the mission hole on the right, walking zombies, bats, the two chutes |
 
 - **Launch:** the shooter lane runs up the right side to the Chapel; a curved rail at its top turns the ball round
   and drops it on the Chapel's candles. Every pull, soft or full, makes it.
 - **The Crypt's shots, by where the ball is on the flipper:** from the left flipper, near the pivot to near the tip:
-  the Bone Ramp, the Ghoul Lane, the Grave Lane, the Coffin Ramp, the right orbit, the mission hole. From the right
-  flipper: the Coffin Ramp, the Grave Lane, the Ghoul Lane, the Bone Ramp, the Chapel Stairs (left lane). The two side
+  the Bone Ramp, the Chapel Stairs (Ghoul Lane), the Grave Lane, the Coffin Ramp, the right orbit, the mission hole.
+  From the right flipper: the Coffin Ramp, the Grave Lane, the Chapel Stairs (Ghoul Lane), the Bone Ramp, the mission hole. The two side
   ramps cross over the middle.
 - **Ramps:** raised channels the ball rides over the playfield (and over each other). A good shot pays 2,500; two
   inside 5 seconds pay a 5,000 combo. A weak shot rolls back out of the mouth. In the engine each ramp is a
@@ -101,8 +101,9 @@ The cut PNGs live in `art/custom/graveyard/`; `tools/art-sheets.js fit <sheet> -
 drawing in its cell and scaling it to the box the old picture filled, so it lines up the same way. The owner's zone
 pictures (Dec 21) replace all three floors, all three frames and the Crypt and Chapel ramps:
 `tools/art-sheets.js zone <picture> --as bg-crypt.png` scales one to 1080 x 1920 and keys out the magenta (frames and
-ramps). They were painted over the game's own zone pictures, so they line up at the same scale; the Chapel's bone ladder
-was moved 20 units left and stretched up to meet the left lane's one-way gate. The Bell Tower props sheet was cut with
+ramps). They were painted over the game's own zone pictures, so they line up at the same scale; when the Chapel Stairs moved to the
+middle (round 12), the Crypt picture's straight ladder was moved onto them and carries on up the Chapel's middle
+(the Chapel picture's own leaning bone ladder is left out). The Bell Tower props sheet was cut with
 `tools/art-sheets.js cut <sheet> --out art/custom/tower-props` (every drawing as its own PNG); its bells are the Tower's
 bell bumpers, and its gargoyles, crows and lanterns are new Tower decor (`gargoyle`, `crow`, `lantern`). The clocks,
 gears, pendulum, nooses, portcullis, lifts, arches, candles and flying crows and bats are cut but not placed yet.

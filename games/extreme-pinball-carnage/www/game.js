@@ -138,7 +138,8 @@ function buildWorld(table, cfg) {
   table.zones.forEach((zone, zi) => {
     const y0 = zone.y0 || 0;
     const gid = (id) => zi + '/' + id;
-    for (const p of (table.common || []).concat(zone.parts)) {
+    // the table's common parts (flippers, slingshots) go in every zone, unless the zone has its own part with the same id
+    for (const p of (table.common || []).filter(c => !zone.parts.some(p => p.id === c.id)).concat(zone.parts)) {
       if (p.type === 'wall' || p.type === 'gate') {
         for (let i = 0; i + 1 < p.points.length; i++) {
           const [ax, ay] = p.points[i], [bx, by] = p.points[i + 1];
