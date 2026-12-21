@@ -612,6 +612,22 @@ TABLES.graveyard =
      "r": 25
     },
     {
+     "type": "bumper",
+     "id": "cauldronD",
+     "look": "cauldron",
+     "x": 55,
+     "y": 425,
+     "r": 22
+    },
+    {
+     "type": "bumper",
+     "id": "cauldronE",
+     "look": "cauldron",
+     "x": 150,
+     "y": 410,
+     "r": 23
+    },
+    {
      "type": "dropBank",
      "id": "zombies",
      "r": 4,
@@ -678,6 +694,18 @@ TABLES.graveyard =
      "x": 457,
      "y": 300,
      "r": 10
+    },
+    {
+     "type": "flipper",
+     "id": "flipUR",
+     "side": "R",
+     "px": 455,
+     "py": 520,
+     "len": 56,
+     "r0": 11,
+     "r1": 6,
+     "rest": 130,
+     "up": 185
     }
    ],
    "enemies": [
@@ -718,6 +746,35 @@ TABLES.graveyard =
      "ay": 15,
      "speed": 0.9,
      "phase": 2
+    },
+    {
+     "kind": "bat",
+     "id": "bat3",
+     "cx": 245,
+     "cy": 680,
+     "ax": 110,
+     "ay": 15,
+     "speed": 0.75,
+     "phase": 1.2
+    },
+    {
+     "kind": "zombie",
+     "id": "ghoul3",
+     "y": 440,
+     "x0": 180,
+     "x1": 330,
+     "speed": 30,
+     "phase": 0.3
+    },
+    {
+     "kind": "bat",
+     "id": "bat4",
+     "cx": 300,
+     "cy": 140,
+     "ax": 60,
+     "ay": 20,
+     "speed": 1.1,
+     "phase": 3.5
     }
    ]
   },
@@ -1398,11 +1455,39 @@ TABLES.graveyard =
      "r": 24
     },
     {
+     "type": "bumper",
+     "id": "candleD",
+     "look": "candle",
+     "x": 170,
+     "y": 600,
+     "r": 22
+    },
+    {
+     "type": "bumper",
+     "id": "candleE",
+     "look": "candle",
+     "x": 438,
+     "y": 478,
+     "r": 20
+    },
+    {
      "type": "kicker",
      "id": "kickL",
-     "x": 86,
-     "y": 535,
+     "x": 84,
+     "y": 292,
      "r": 10
+    },
+    {
+     "type": "flipper",
+     "id": "flipUL",
+     "side": "L",
+     "px": 88,
+     "py": 525,
+     "len": 58,
+     "r0": 11,
+     "r1": 6,
+     "rest": 25,
+     "up": -35
     },
     {
      "type": "kicker",
@@ -1451,6 +1536,35 @@ TABLES.graveyard =
      "x1": 300,
      "speed": 26,
      "phase": 0.5
+    },
+    {
+     "kind": "zombie",
+     "id": "ghoul2",
+     "y": 665,
+     "x0": 200,
+     "x1": 330,
+     "speed": 22,
+     "phase": 0.2
+    },
+    {
+     "kind": "bat",
+     "id": "bat3",
+     "cx": 200,
+     "cy": 400,
+     "ax": 70,
+     "ay": 25,
+     "speed": 0.9,
+     "phase": 4
+    },
+    {
+     "kind": "bat",
+     "id": "bat4",
+     "cx": 300,
+     "cy": 200,
+     "ax": 80,
+     "ay": 15,
+     "speed": 1.2,
+     "phase": 1.6
     }
    ]
   },
@@ -1873,11 +1987,39 @@ TABLES.graveyard =
      "r": 23
     },
     {
+     "type": "bumper",
+     "id": "bellD",
+     "look": "bell",
+     "x": 130,
+     "y": 462,
+     "r": 22
+    },
+    {
+     "type": "bumper",
+     "id": "bellE",
+     "look": "bell",
+     "x": 405,
+     "y": 528,
+     "r": 22
+    },
+    {
      "type": "post",
      "id": "tombL",
-     "x": 128,
-     "y": 505,
+     "x": 200,
+     "y": 520,
      "r": 12
+    },
+    {
+     "type": "flipper",
+     "id": "flipUL",
+     "side": "L",
+     "px": 86,
+     "py": 560,
+     "len": 60,
+     "r0": 11,
+     "r1": 6,
+     "rest": 25,
+     "up": -35
     },
     {
      "type": "post",
@@ -1931,6 +2073,35 @@ TABLES.graveyard =
      "ay": 25,
      "speed": 0.8,
      "phase": 2.5
+    },
+    {
+     "kind": "bat",
+     "id": "bat3",
+     "cx": 270,
+     "cy": 700,
+     "ax": 90,
+     "ay": 15,
+     "speed": 0.95,
+     "phase": 1.2
+    },
+    {
+     "kind": "witch",
+     "id": "witch",
+     "cx": 270,
+     "cy": 330,
+     "ax": 90,
+     "ay": 15,
+     "speed": 0.5,
+     "phase": 2
+    },
+    {
+     "kind": "zombie",
+     "id": "ghoul1",
+     "y": 660,
+     "x0": 200,
+     "x1": 320,
+     "speed": 24,
+     "phase": 0.4
     }
    ]
   }

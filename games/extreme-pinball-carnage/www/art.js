@@ -328,8 +328,8 @@
         case 'tiltWarning': Sfx.play('fail'); buzz([60, 60, 60]); showBanner('DANGER', 'ONE MORE NUDGE AND YOU TILT', 1.4, C.blood); break;
         case 'tilt': Sfx.play('drain'); buzz(300); shake = 1.2; showBanner('TILT', 'FLIPPERS ARE DEAD THIS BALL', 2.4, C.blood); break;
         case 'enemyHit': Sfx.play(e.kind === 'boss' ? 'bossHit' : 'enemyHit'); buzz(e.kind === 'boss' ? 40 : 18); popup(e.x, e.y - 30, '+' + e.points, C.bone); if (e.kind === 'boss') shake = 0.5; break;
-        case 'enemyKill': Sfx.play('kill'); buzz(30); bursts.push({ x: e.x, y: e.y, t: 0 }); gore(e.x, e.y, false); shake = Math.max(shake, 0.25); popup(e.x, e.y - 12, '+' + e.souls + ' SOUL' + (e.souls > 1 ? 'S' : ''), C.soul); break;
-        case 'bossDefeated': Sfx.play('bossDown'); buzz([80, 60, 80, 60, 150]); shake = 1.5; bursts.push({ x: e.x, y: e.y, t: 0, big: true }); gore(e.x, e.y, true);
+        case 'enemyKill': Sfx.play('kill'); Sfx.play('splat'); buzz(30); bursts.push({ x: e.x, y: e.y, t: 0 }); gore(e.x, e.y, false); shake = Math.max(shake, 0.25); popup(e.x, e.y - 12, '+' + e.souls + ' SOUL' + (e.souls > 1 ? 'S' : ''), C.soul); break;
+        case 'bossDefeated': Sfx.play('bossDown'); Sfx.play('splat', 1); buzz([80, 60, 80, 60, 150]); shake = 1.5; bursts.push({ x: e.x, y: e.y, t: 0, big: true }); gore(e.x, e.y, true);
           showBanner('THE LICH FALLS', '+' + e.points.toLocaleString('en-US') + '  +' + e.souls + ' SOULS', 2.6, C.lantern); break;
         case 'ballSaved': Sfx.play('serve'); buzz(40); showBanner('BALL SAVED', 'BACK ON THE PLUNGER', 1.4); break;
         case 'drain': Sfx.play('drain'); buzz(150); shake = 1; showBanner(e.last ? 'LAST BALL LOST' : 'BALL LOST', e.last ? '' : 'THE DEAD CLAIM ANOTHER', 1.2, C.blood); break;

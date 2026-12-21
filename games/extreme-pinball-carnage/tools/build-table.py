@@ -102,16 +102,23 @@ crypt = [
     dict(type='bumper', id='cauldronL', look='cauldron', x=338, y=245, r=25),
     dict(type='bumper', id='cauldronR', look='cauldron', x=398, y=290, r=25),
     dict(type='bumper', id='cauldronB', look='cauldron', x=345, y=330, r=25),
+    dict(type='bumper', id='cauldronD', look='cauldron', x=55, y=425, r=22),
+    dict(type='bumper', id='cauldronE', look='cauldron', x=150, y=410, r=23),
     dict(type='dropBank', id='zombies', r=4, face=[-1, 0], targets=[[[455, 380], [455, 414]], [[455, 424], [455, 458]], [[455, 468], [455, 502]]]),
     dict(type='saucer', id='cryptHole', x=92, y=455, r=15, hold=1.2, kick=[0.55, 0.84], kickSpeed=560),
     dict(type='kicker', id='kickL', x=31, y=355, r=10),
     dict(type='kicker', id='kickR', x=457, y=300, r=10),
+    # the extra flipper on the right wall, under the zombies: shoots up the left side at the Bone Cannon lane
+    dict(type='flipper', id='flipUR', side='R', px=455, py=520, len=56, r0=11, r1=6, rest=130, up=185),
 ]
 crypt_enemies = [
     dict(kind='zombie', id='ghoul1', y=520, x0=150, x1=345, speed=32, phase=0),
     dict(kind='zombie', id='ghoul2', y=600, x0=175, x1=320, speed=26, phase=0.6),
     dict(kind='bat', id='bat1', cx=245, cy=430, ax=140, ay=20, speed=0.7, phase=0),
     dict(kind='bat', id='bat2', cx=245, cy=215, ax=90, ay=15, speed=0.9, phase=2),
+    dict(kind='bat', id='bat3', cx=245, cy=680, ax=110, ay=15, speed=0.75, phase=1.2),
+    dict(kind='zombie', id='ghoul3', y=440, x0=180, x1=330, speed=30, phase=0.3),
+    dict(kind='bat', id='bat4', cx=300, cy=140, ax=60, ay=20, speed=1.1, phase=3.5),
 ]
 
 # ---------------------------------------------------------------------------------------------
@@ -160,7 +167,11 @@ chapel = [
     dict(type='bumper', id='candleL', look='candle', x=330, y=395, r=24),
     dict(type='bumper', id='candleR', look='candle', x=400, y=395, r=24),
     dict(type='bumper', id='candleB', look='candle', x=365, y=470, r=24),
-    dict(type='kicker', id='kickL', x=86, y=535, r=10),
+    dict(type='bumper', id='candleD', look='candle', x=170, y=600, r=22),
+    dict(type='bumper', id='candleE', look='candle', x=438, y=478, r=20),
+    dict(type='kicker', id='kickL', x=84, y=292, r=10),
+    # the extra flipper on the left wall, under the eyes: shoots up the middle at the Tower Stairs and the top lanes
+    dict(type='flipper', id='flipUL', side='L', px=88, py=525, len=58, r0=11, r1=6, rest=25, up=-35),
     dict(type='kicker', id='kickR', x=458, y=560, r=10),
 ]
 chapel_enemies = [
@@ -168,6 +179,9 @@ chapel_enemies = [
     dict(kind='bat', id='bat1', cx=250, cy=500, ax=150, ay=30, speed=0.8, phase=1),
     dict(kind='bat', id='bat2', cx=250, cy=640, ax=90, ay=18, speed=1.0, phase=3),
     dict(kind='zombie', id='ghoul1', y=560, x0=170, x1=300, speed=26, phase=0.5),
+    dict(kind='zombie', id='ghoul2', y=665, x0=200, x1=330, speed=22, phase=0.2),
+    dict(kind='bat', id='bat3', cx=200, cy=400, ax=70, ay=25, speed=0.9, phase=4),
+    dict(kind='bat', id='bat4', cx=300, cy=200, ax=80, ay=15, speed=1.2, phase=1.6),
 ]
 
 # ---------------------------------------------------------------------------------------------
@@ -203,7 +217,11 @@ tower = [
     dict(type='bumper', id='bellL', look='bell', x=150, y=365, r=25),
     dict(type='bumper', id='bellR', look='bell', x=392, y=365, r=25),
     dict(type='bumper', id='bellB', look='bell', x=330, y=488, r=23),
-    dict(type='post', id='tombL', x=128, y=505, r=12),
+    dict(type='bumper', id='bellD', look='bell', x=130, y=462, r=22),
+    dict(type='bumper', id='bellE', look='bell', x=405, y=528, r=22),
+    dict(type='post', id='tombL', x=200, y=520, r=12),
+    # the extra flipper on the left wall: shoots up at the Bell Lich
+    dict(type='flipper', id='flipUL', side='L', px=86, py=560, len=60, r0=11, r1=6, rest=25, up=-35),
     dict(type='post', id='tombR', x=420, y=520, r=12),
     dict(type='kicker', id='kickL', x=83, y=430, r=10),
     dict(type='kicker', id='kickR', x=457, y=548, r=10),
@@ -212,6 +230,9 @@ tower_enemies = [
     dict(kind='boss', id='lich', cx=270, cy=238, ax=55, ay=10, speed=0.55, phase=0),
     dict(kind='bat', id='bat1', cx=270, cy=420, ax=140, ay=25, speed=1.0, phase=0),
     dict(kind='bat', id='bat2', cx=270, cy=600, ax=120, ay=25, speed=0.8, phase=2.5),
+    dict(kind='bat', id='bat3', cx=270, cy=700, ax=90, ay=15, speed=0.95, phase=1.2),
+    dict(kind='witch', id='witch', cx=270, cy=330, ax=90, ay=15, speed=0.5, phase=2),
+    dict(kind='zombie', id='ghoul1', y=660, x0=200, x1=320, speed=24, phase=0.4),
 ]
 
 table = {

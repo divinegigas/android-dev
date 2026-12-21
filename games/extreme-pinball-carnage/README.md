@@ -41,6 +41,11 @@ into the zone below; only the Crypt can lose the ball.
 - **Flippers:** each sits at the end of its painted inlane guide. The Chapel's are shorter (its painted inlanes leave
   less room) and swing faster, so every flipper hits the ball equally hard (`flipperRefLength` in `CFG`).
 - **Slingshots** sit against the inner inlane rails in every zone (not painted on the panels).
+- **Extra flippers (round 15):** each level has a third flipper on a side wall, worked by the same side of the screen:
+  the Crypt's on the right wall under the zombies (it shoots up the left side at the Bone Cannon), the Chapel's on the
+  left wall under the eyes (it shoots the eyes and up the middle), the Tower's on the left wall (it shoots at the
+  Bell Lich). Round 15 also added 2 bumpers and 3 monsters to every zone, and 5 different wet splats (picked at
+  random, with drips as the gore lands) every time a monster dies.
 - **Outlanes and nudging:** the Crypt's outlane rails let a ball through one way only, toward the inlane. While a ball
   falls down an outlane, pressing TILT at the right moment (about a fifth of a second) bounces it over the rail into
   the inlane and down onto its flipper. The first 8 seconds of each ball have a ball save.

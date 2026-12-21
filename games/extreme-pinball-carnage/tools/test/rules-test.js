@@ -80,10 +80,10 @@ console.log('Flippers');
   while (Math.abs(f.angle - f.up) > 1e-6 && t < 0.5) { g.world.run(1 / 480); t += 1 / 480; }
   check('a flipper turns 68 degrees in about 60 ms', t > 0.045 && t < 0.075, (t * 1000).toFixed(0) + ' ms');
   const left = g.world.flippers.filter(q => q.side === 'L');
-  check('the left half raises every left flipper (3: one in each zone)', left.length === 3 && left.every(q => q.held));
+  check('the left half raises every left flipper (5: one in each zone, plus the extra ones on the Chapel\'s and the Tower\'s left walls)', left.length === 5 && left.every(q => q.held));
   g.setFlipper('R', true);
   const right = g.world.flippers.filter(q => q.side === 'R');
-  check('the right half raises every right flipper (3: one in each zone)', right.length === 3 && right.every(q => q.held));
+  check('the right half raises every right flipper (4: one in each zone, plus the extra one on the Crypt\'s right wall)', right.length === 4 && right.every(q => q.held));
 }
 {
   const g = fresh(); g.setFlipper('L', true); run(g, 0.1);
@@ -102,6 +102,24 @@ console.log('Flippers');
     if (g.state === 'play' && g.stillTime > 1) still++;
   }
   check('balls down every inlane and outlane roll on past the flippers (no resting spots)', still === 0, n + ' lanes, ' + still + ' stuck');
+}
+
+{
+  // the extra flipper on each level: a ball rolling onto it can be flipped at that zone's target
+  const want = [[CRYPT, 'flipUR', 'cannonIn', 'the Bone Cannon'], [CHAPEL, 'flipUL', 'eye', 'the eyes'], [TOWER, 'flipUL', 'enemyHit', 'the Bell Lich']];
+  for (const [zi, id, type, name] of want) {
+    let hits = 0, n = 0;
+    for (let i = 0; i < 30; i++) {
+      const g = fresh(); if (zi === TOWER) { const l = g.zones[TOWER].enemies.find(e => e.kind === 'boss'); l.alive = true; l.respawnAt = 0; }
+      const f = flip(g, zi, id); const t = 0.1 + 0.85 * i / 29;
+      const a = f.angle + (f.side === 'L' ? -Math.PI / 2 : Math.PI / 2), rr = f.r0 + (f.r1 - f.r0) * t + 13.5;
+      at(g, zi, 0, 0); g.ball.x = f.px + (f.tipX - f.px) * t + Math.cos(a) * rr; g.ball.y = f.py + (f.tipY - f.py) * t + Math.sin(a) * rr;
+      g.setFlipper(f.side, true); n++;
+      let got = false; run(g, 2.5, (gg, tt, ev) => { if (ev.some(e => e.type === type && (type !== 'enemyHit' || e.kind === 'boss'))) got = true; if (tt > 0.3) gg.setFlipper(f.side, false); });
+      if (got) hits++;
+    }
+    check(`${T.zones[zi].name}'s extra flipper can shoot ${name}`, hits >= 3, hits + ' of ' + n + ' shots');
+  }
 }
 
 console.log('Plunger, the arch and drains');
@@ -328,7 +346,7 @@ console.log('Targets, jackpots, the bell rope and the orbit');
 }
 {
   const g = fresh(); const n = g.zones.map(z => g.world.circles.filter(c => c.kind === 'bumper' && c.zone === z.i).length);
-  check('bumpers, wall bumpers included: 5 in the Crypt, 5 in the Chapel, 5 in the Bell Tower', n.join(',') === '5,5,5', n.join(', '));
+  check('bumpers, wall bumpers included: 7 in each zone', n.join(',') === '7,7,7', n.join(', '));
   const kick = g.world.circles.filter(c => c.kicker);
   check('every zone has rubber bumpers set into its walls', [0, 1, 2].every(zi => kick.some(c => c.zone === zi)), kick.length + ' wall bumpers');
   const kc = g.world.circles.find(c => c.id === '0/kickL'); at(g, CRYPT, kc.x + 40, kc.y - g.zones[CRYPT].y0, -300, 0);
@@ -463,7 +481,7 @@ for (let zi = 0; zi < 3; zi++) {
 }
 {
   let through = 0, shots = 0;
-  for (const zi of [CRYPT, CHAPEL, TOWER]) for (const id of ['flipL', 'flipR']) for (let i = 0; i < 20; i++) {
+  for (const [zi, id] of [[CRYPT, 'flipL'], [CRYPT, 'flipR'], [CRYPT, 'flipUR'], [CHAPEL, 'flipL'], [CHAPEL, 'flipR'], [CHAPEL, 'flipUL'], [TOWER, 'flipL'], [TOWER, 'flipR'], [TOWER, 'flipUL']]) for (let i = 0; i < 20; i++) {
     const g = fresh(); const f = flip(g, zi, id);
     const tt0 = 0.15 + 0.8 * (i / 20);
     g.ball.x = f.px + (f.tipX - f.px) * tt0; g.ball.y = f.py - 150; g.ball.vx = 0; g.ball.vy = CFG.maxSpeed; g.zone = zi;
@@ -490,7 +508,7 @@ for (let zi = 0; zi < 3; zi++) {
       const b = g.ball;
       if (b && b.alive && g.state === 'play') {
         const zi = zoneOf(b.y);
-        const near = (side) => { const f = g.world.flippers.find(q => q.zone === zi && q.side === side); return f && Math.hypot(b.x - f.px, b.y - f.py) < f.len + 30 && b.vy > 30 && b.y < f.py + 30; };
+        const near = (side) => g.world.flippers.some(f => f.zone === zi && f.side === side && Math.hypot(b.x - f.px, b.y - f.py) < f.len + 30 && b.vy > 30 && b.y < f.py + 30);
         g.setFlipper('L', near('L')); g.setFlipper('R', near('R'));
       }
       const ev = g.update(FRAME);
