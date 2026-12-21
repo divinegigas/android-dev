@@ -357,7 +357,7 @@
     }
     // a zombie stands just in front of each drop target, facing the flippers
     for (const sg of Z.drops) spr('zombie_target', sg.down ? 1 : 0, (sg.ax + sg.bx) / 2 + sg.face.x * 12, (sg.ay + sg.by) / 2 - y0 + sg.face.y * 12,
-      { rot: Math.atan2(sg.face.y, sg.face.x) - Math.PI, scale: 0.9 });
+      { rot: sg.face.x ? Math.atan2(sg.face.y, sg.face.x) - Math.PI : 0, scale: 0.9 });
     for (const c of Z.eyes) spr('eye_target', c.closed ? 3 : loopFrame('eye_target', t * 0.25, c.x * 0.1) % 3, c.x, c.y - y0, { scale: lit(zi, c.id.slice(c.id.indexOf('/') + 1), 0.2) > 0 ? 1.12 : 1 });
     // slingshots
     for (const p of parts.filter(q => q.type === 'sling')) {
@@ -448,7 +448,7 @@
       ctx.font = font(12, 500); ctx.fillStyle = C.dim; ctx.textAlign = 'center';
       const z = game.zones[game.zone];
       const danger = game.tiltDanger();
-      let goal = z.def.id === 'crypt' ? 'RAMPS, ORBITS \u00b7  3 ZOMBIES OPEN THE STAIRS' : z.ropeLit ? 'THE BELL ROPE IS LIT: SHOOT THE HOLE' : z.def.goal;
+      let goal = z.def.id === 'crypt' ? 'LEFT LANE = CHAPEL  \u00b7  3 ZOMBIES = JACKPOT' : z.ropeLit ? 'THE BELL ROPE IS LIT: SHOOT THE HOLE' : z.def.goal;
       if (game.tilted) { goal = 'TILT'; ctx.fillStyle = C.blood; }
       else if (danger >= game.cfg.tiltWarnAt) { goal = 'DANGER: NO MORE NUDGES FOR A FEW SECONDS'; ctx.fillStyle = C.blood; }
       ctx.fillText(goal, x + width / 2, y + 1);

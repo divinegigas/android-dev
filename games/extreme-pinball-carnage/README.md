@@ -17,25 +17,26 @@ all-original design, names and art.
 One tall table (540 x 2880 units), with three zones stacked on it. Each zone has its own flippers near its bottom,
 and the view follows the ball from zone to zone. Get past a higher zone's flippers and the ball falls into the zone
 below. The Crypt is the main playfield, laid out like a real table (round 9, from two reference layouts the owner
-sent: a fan of crossing shots from each flipper, ramps that return the ball to the inlanes). Its Chapel Stairs ramp,
-and the launch, take the ball up into the Chapel; the Chapel's bell rope takes it up into the Bell Tower.
+sent: a fan of crossing shots from each flipper, ramps that return the ball to the inlanes). Its Chapel Stairs (up the left
+lane) and the launch take the ball up into the Chapel; the Chapel's bell rope takes it up into the Bell Tower.
 
 | Zone | Goal | Also there |
 |---|---|---|
 | **The Bell Tower** (top) | Slay the Bell Lich (the boss) | 4 bell bumpers, 2 wall bumpers, bats, an orbit round the top with a spinning gate and R.I.P. rollovers that multiply all points for the ball |
 | **The Chapel** (middle) | Close all 3 big eyes: lights the bell rope hole, which throws the ball up into the Tower | The witch, bats, 5 skull-candle bumpers, 3 wall bumpers, a curving left lane with a spinning gate, a curving right lane down past the rail, an upper-right flipper above the rail exit (the launched ball drops past it), the curved rail from the plunger |
-| **The Crypt** (bottom, the main playfield) | Knock down the 3 zombie targets: the zombie jackpot, and they stop blocking the Chapel Stairs | Two crossing ramps (Bone Ramp, Coffin Ramp) that drop the ball into the far inlane, the Chapel Stairs ramp up the middle (through the Bone Cannon into the Chapel), an orbit up each side round under the arch, G-R-A-V-E top lanes over 3 cauldron pop bumpers, 2 wall bumpers, the mission hole on the right, walking zombies, bats, the two chutes |
+| **The Crypt** (bottom, the main playfield) | Knock down the 3 zombies in the Grave Lane: the zombie jackpot | Two crossing ramps (Bone Ramp, Coffin Ramp) that drop the ball into the far inlane, the Chapel Stairs up the left lane (through the Bone Cannon into the Chapel), two guided lanes up the middle (the Ghoul Lane with a spinning gate, the Grave Lane with 3 zombies in a row), the right orbit round under the arch and back down the left lane, G-R-A-V-E top lanes over 3 cauldron pop bumpers, 2 wall bumpers, the mission hole on the right, walking zombies, bats, the two chutes |
 
 - **Launch:** the shooter lane runs up the right side to the Chapel; a curved rail at its top turns the ball round
   and drops it on the Chapel's candles. Every pull, soft or full, makes it.
 - **The Crypt's shots, by where the ball is on the flipper:** from the left flipper, near the pivot to near the tip:
-  the Bone Ramp, the Chapel Stairs, the Coffin Ramp, the right orbit, the mission hole. The right flipper mirrors
-  it: the Coffin Ramp, the Stairs, the Bone Ramp, the left orbit. The two side ramps cross over the middle.
+  the Bone Ramp, the Ghoul Lane, the Grave Lane, the Coffin Ramp, the right orbit, the mission hole. From the right
+  flipper: the Coffin Ramp, the Grave Lane, the Ghoul Lane, the Bone Ramp, the Chapel Stairs (left lane). The two side
+  ramps cross over the middle.
 - **Ramps:** raised channels the ball rides over the playfield (and over each other). A good shot pays 2,500; two
   inside 5 seconds pay a 5,000 combo. A weak shot rolls back out of the mouth. In the engine each ramp is a
   `layer`: the ball only touches things on its own layer, and ramp gates move it on and off (see `physics.js`).
-- **Loops:** the Crypt's orbits carry a hard shot up one side, round under the arch and back down the other side
-  into play; a slower one drops into the G-R-A-V-E lanes and the pops. The Bell Tower's orbit lights R, I and P.
+- **Loops:** the Crypt's right orbit carries a hard shot up the right side, round under the arch and back down the
+  left lane into play; a slower one drops into the G-R-A-V-E lanes and the pops. The Bell Tower's orbit lights R, I and P.
   A flipper that isn't swinging is dead rubber (`flipperRestBounce`), so a held flipper can catch a ball.
 - **The Chapel and the Tower** keep their round 7 and 8 layouts for now (curved lanes, wall bumpers, the upper
   right flipper by the rail exit); balls dropping out of the Chapel fall through a one-way gap at the top of the
@@ -86,6 +87,14 @@ Replace a PNG with one of the same pixel size and frame count and the game uses 
 
 This replaces the design doc's five fixed sprite sheets, because the owner asked for art that's easy to export and
 import one piece at a time.
+
+**Art sheets for an image model:** `NODE_PATH=/opt/node-tools/node_modules node tools/art-sheets.js make [dir]` packs every
+PNG into 5 sheets (a fixed grid of equal cells on flat magenta, one frame per cell at its game size, under 2048 px a side)
+plus one picture per zone layer, with `SHEETS.md` (which cell is which file) and `sheets.json` (the grid). Redraw a sheet,
+keep its layout and file name, then `node tools/art-sheets.js slice <sheet.png> --sheets <dir>/sheets.json` cuts it back
+into the game's PNGs (straight into `www/art/graveyard/` unless `--out` says otherwise). The slicer scales a sheet that
+comes back at another size, keeps real transparency if the picture has it, and otherwise turns the magenta see-through
+with a soft edge and tones down the pink fringe. Soft glows (ball glow, poof, slime) come back with harder edges.
 
 `tools/make-placeholder-art.js` draws all the placeholder art
 (`NODE_PATH=/opt/node-tools/node_modules node tools/make-placeholder-art.js`). Careful: running it again overwrites

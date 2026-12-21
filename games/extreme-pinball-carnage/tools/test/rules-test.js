@@ -72,9 +72,9 @@ console.log('Flippers');
     at(g, CRYPT, 75, 600);
     let fired = false;
     run(g, 3, (gg, t, ev) => { if (!fired && t > delay) { gg.setFlipper('L', true); fired = true; } if (t > delay + 0.3) gg.setFlipper('L', false);
-      for (const e of ev) { if (e.type === 'rampMade') got.add(e.id); if (e.type === 'zoneUp') got.add('stairs'); } });
+      for (const e of ev) { if (e.type === 'rampMade') got.add(e.id); if (e.type === 'zoneUp') got.add('stairs'); if (e.type === 'spinner' && e.id === 'spinGhoul') got.add('Ghoul Lane'); if (e.type === 'drop') got.add('Grave Lane'); } });
   }
-  check('a ball down the inlane can be flipped up the ramps and the stairs', got.size >= 2, [...got].join(', '));
+  check('a ball down the inlane can be flipped up a ramp and a centre lane', got.size >= 2, [...got].join(', '));
 }
 {
   const g = fresh(); g.setFlipper('L', true); run(g, 0.1);
@@ -220,22 +220,23 @@ console.log('One connected table');
   check('a ball past the Tower\'s flippers falls into the Chapel', down && g.zone === CHAPEL);
 }
 {
-  // the orbits: a hard shot up one side goes round under the arch and comes back down the other into play
-  for (const [x0, vx, name] of [[340, 862, 'right'], [170, -862, 'left']]) {
-    const g = fresh(); at(g, CRYPT, x0, 560, vx, -1693);
+  // the right orbit: a hard shot goes round under the arch and comes back down the left lane into play
+  { const g = fresh(); at(g, CRYPT, 340, 560, 862, -1693);
     let across = false, back = false;
     run(g, 2.5, (gg) => { const ly = local(gg); if (gg.zone === CRYPT && ly < 60) across = true; if (across && ly > 450 && gg.ball.x > 60 && gg.ball.x < 450) back = true; });
-    check(`a hard shot up the ${name} orbit goes round under the arch and back down the other side into play`, across && back);
-  }
-  // the Chapel stairs: blocked while the zombies stand, open once they're down
-  const g = fresh(); at(g, CRYPT, 255, 500, 0, -1700);
-  let up = false; run(g, 2, (gg) => { if (gg.ball.layer === 3) up = true; });
-  check('the standing zombies block the Chapel stairs', !up);
-  const g2 = fresh(); for (const d of g2.zones[CRYPT].drops) d.down = true; g2.zones[CRYPT].resetAt = 1e9;
-  at(g2, CRYPT, 255, 500, 0, -1700);
-  let fired = false, chapel = false, ly2 = 0;
-  run(g2, 3, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) fired = true; if (gg.zone === CHAPEL && !gg.ball.layer) { chapel = true; ly2 = local(gg); return false; } });
-  check('...knocked down, a shot up the stairs reaches the Bone Cannon, which fires it up into the Chapel', fired && chapel, 'off the stairs at Chapel y ' + ly2.toFixed(0));
+    check('a hard shot up the right orbit goes round under the arch and back down the left lane into play', across && back); }
+  // the left lane is the Chapel Stairs: up through the Bone Cannon and over into the Chapel
+  { const g = fresh(); at(g, CRYPT, 230, 640, -1196, -1476);
+    let fired = false, chapel = false, ly2 = 0;
+    run(g, 3, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) fired = true; if (gg.zone === CHAPEL && !gg.ball.layer) { chapel = true; ly2 = local(gg); return false; } });
+    check('a shot up the left lane climbs the Chapel Stairs through the Bone Cannon into the Chapel', fired && chapel, 'off the stairs at Chapel y ' + ly2.toFixed(0)); }
+  // the middle: the Ghoul Lane spins its gate; the Grave Lane is blocked by its zombies until they're down
+  { const g = fresh(); at(g, CRYPT, 227, 520, 0, -1700);
+    let spins = 0; run(g, 1, (gg, t, ev) => { for (const e of ev) if (e.type === 'spinner' && e.id === 'spinGhoul') spins += e.spins; });
+    check('a shot up the Ghoul Lane spins its gate', spins > 1, spins + ' spins');
+    const g2 = fresh(); at(g2, CRYPT, 283, 520, 0, -1700);
+    let top = 999; run(g2, 0.6, (gg) => { top = Math.min(top, local(gg)); });
+    check('the first zombie stops a shot up the Grave Lane', top > 400 && g2.zones[CRYPT].drops.filter(d => d.down).length === 1, 'highest y ' + top.toFixed(0)); }
   const g3 = fresh(); at(g3, CHAPEL, 255, 860, 0, 300);
   let fell = false; run(g3, 2, (gg) => { if (gg.zone === CRYPT && local(gg) > 60) { fell = true; return false; } });
   check('a ball dropping out of the Chapel falls through the gap in the Crypt\'s arch', fell);
@@ -303,16 +304,16 @@ console.log('One connected table');
   check('one orbit lights R, I and P: the multiplier goes up', g.multiplier === 2);
 }
 {
-  // the Bone Cannon: a scoop on the Chapel stairs fires a slow ball on up into the Chapel
+  // the Bone Cannon: a scoop on the Chapel Stairs (the left lane) fires a slow ball on up into the Chapel
   let ok = 0;
   for (const vy of [-450, -600, -750]) {
-    const g = fresh(); const b = at(g, CRYPT, 255, 300, 0, vy); b.layer = 3;
+    const g = fresh(); const b = at(g, CRYPT, 31, 290, 0, vy); b.layer = 3;
     let fired = false, inChapel = false;
     run(g, 2.5, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) fired = true; if (gg.zone === CHAPEL) inChapel = true; });
     if (fired && inChapel) ok++;
   }
   check('a slow ball on the stairs drops into the Bone Cannon and is fired up into the Chapel', ok === 3, ok + ' of 3');
-  const g3 = fresh(); const b3 = at(g3, CRYPT, 255, 120, 0, 300); b3.layer = 3;
+  const g3 = fresh(); const b3 = at(g3, CRYPT, 31, 150, 0, 300); b3.layer = 3;
   let caught = false; run(g3, 1, (gg, t, ev) => { if (ev.some(e => e.type === 'cannonIn')) caught = true; if (local(gg) > 330) return false; });
   check('a ball rolling back down the stairs over the Bone Cannon rolls on past it', !caught);
 }
