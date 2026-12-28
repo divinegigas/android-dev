@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Soulbreaker</title>
+<meta name="claude:search" content="Soulbreaker stage 1 playtest: a metal brick breaker. An angel's golden shield bounces a blazing ball into a gothic gate of red, purple and gold bricks above a roaring fire, with a big slamming scoreboard and a combo multiplier.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=New+Rocker&family=Oswald:wght@500;600&display=block">
+<style>
+/* the viewer pads :root for the phone's safe areas, so the game itself needs no extra inset */
+:root { color-scheme: dark; background: #0b0509; box-sizing: border-box; --sat: 0px; --sab: 0px; }
+html, body { margin: 0; height: 100%; background: #0b0509; color: #ffe7a0;
+  overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+canvas { display: block; touch-action: none; }
+#fontwarm { position: absolute; left: -999px; top: 0; visibility: hidden; }
+</style>
+</head>
+<body>
+<div id="fontwarm"><span style="font-family:'New Rocker'">Aa</span><span style="font-family:Cinzel;font-weight:700">Aa</span><span style="font-family:Oswald;font-weight:600">Aa</span></div>
+<canvas id="game"></canvas>
+<script src="game.js"></script>
+<script src="audio.js"></script>
+<script src="art.js"></script>
+</body>
+</html>
