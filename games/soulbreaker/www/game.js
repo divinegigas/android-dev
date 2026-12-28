@@ -17,6 +17,10 @@ const CFG = {
   holdSpeed: 430,             // hold: top speed in units per second
   holdAccel: 3200,            // hold: how fast it gets to top speed
   holdBrake: 9000,            // hold: how fast it stops when you let go
+  tiltSpeed: 560,             // tilt: top speed when the phone is leaned all the way
+  tiltDeadDeg: 2,             // tilt: leaning less than this does nothing (so it sits still when held level)
+  tiltMaxDeg: 22,             // tilt: leaning this far (at sensitivity 1) gives top speed; higher sensitivity needs less
+  tiltAccel: 4200, tiltBrake: 7000,
 
   ballR: 6,
   ballSpeed: 350,             // starting speed, units per second
@@ -88,6 +92,14 @@ function buildBricks(map) {
   return bricks;
 }
 
+// tilt: how far the phone leans left (-) or right (+), in degrees, turned into -1 .. 1 (sens 0.5 .. 2)
+function tiltAmount(deg, sens = 1) {
+  const range = CFG.tiltMaxDeg / sens;
+  const a = Math.abs(deg) - CFG.tiltDeadDeg;
+  if (a <= 0) return 0;
+  return Math.sign(deg) * Math.min(1, a / (range - CFG.tiltDeadDeg));
+}
+
 // ------------------------------------------------------------------ the game
 class Game {
   constructor(opts = {}) {
@@ -107,7 +119,7 @@ class Game {
     this.time = 0;             // seconds of play
     this.events = [];          // things that happened, for sound and effects (art.js empties it)
     this.paddle = { x: CFG.W / 2, vx: 0, w: CFG.paddleW };
-    this.input = { mode: 'touch', targetX: null, dir: 0, fingers: 0 };
+    this.input = { mode: 'touch', targetX: null, dir: 0, tilt: 0, fingers: 0 };
     this.ball = { x: 0, y: 0, vx: 0, vy: 0, r: CFG.ballR };
     this.stuck = 0;
     this.bonus = 0;
@@ -150,12 +162,14 @@ class Game {
     const half = p.w / 2;
     const lo = CFG.wallL + half, hi = CFG.wallR - half;
     const old = p.x;
-    if (inp.mode === 'hold') {
-      const want = inp.dir * CFG.holdSpeed;
-      const braking = inp.dir === 0 || (p.vx !== 0 && Math.sign(want) !== Math.sign(p.vx));
-      const dv = want - p.vx, mx = (braking ? CFG.holdBrake : CFG.holdAccel) * dt;
+    if (inp.mode === 'hold' || inp.mode === 'tilt') {
+      const tilt = inp.mode === 'tilt';
+      const want = tilt ? clamp(inp.tilt || 0, -1, 1) * CFG.tiltSpeed : inp.dir * CFG.holdSpeed;
+      const braking = Math.abs(want) < 1 || (p.vx !== 0 && (Math.sign(want) !== Math.sign(p.vx) || Math.abs(want) < Math.abs(p.vx)));
+      const dv = want - p.vx;
+      const mx = (braking ? (tilt ? CFG.tiltBrake : CFG.holdBrake) : (tilt ? CFG.tiltAccel : CFG.holdAccel)) * dt;
       p.vx += clamp(dv, -mx, mx);
-      if (inp.dir === 0 && Math.abs(p.vx) < 30) p.vx = 0;
+      if (Math.abs(want) < 1 && Math.abs(p.vx) < 30) p.vx = 0;
       p.x += p.vx * dt;
     } else if (inp.targetX != null) {
       const k = 1 - Math.exp(-CFG.touchFollow * dt);
@@ -165,7 +179,7 @@ class Game {
     }
     p.x = clamp(p.x, lo, hi);
     if ((p.x === lo && p.vx < 0) || (p.x === hi && p.vx > 0)) p.vx = 0;
-    if (inp.mode !== 'hold') p.vx = dt > 0 ? (p.x - old) / dt : 0;
+    if (inp.mode === 'touch') p.vx = dt > 0 ? (p.x - old) / dt : 0;
   }
 
   // ---- one frame
@@ -332,13 +346,18 @@ class Game {
 
 // ------------------------------------------------------------------ saves
 const SAVE_KEY = 'soulbreaker.v1';
-const SAVE = { best: 0, plays: 0, clears: 0, controls: 'touch', sound: true, vibe: true, shake: true };
+const SAVE = { best: 0, plays: 0, clears: 0, controls: 'touch', sound: true, volume: 0.8, vibe: true, shake: true, tiltSens: 1, tiltZero: 0, playsBy: {} };
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (s && typeof s === 'object') Object.assign(SAVE, s);
   } catch (e) { /* no storage */ }
-  if (SAVE.controls !== 'touch' && SAVE.controls !== 'hold') SAVE.controls = 'touch';
+  if (!['touch', 'hold', 'tilt'].includes(SAVE.controls)) SAVE.controls = 'touch';
+  SAVE.volume = clamp(Number(SAVE.volume), 0, 1); if (!isFinite(SAVE.volume)) SAVE.volume = 0.8;
+  SAVE.tiltSens = clamp(Number(SAVE.tiltSens) || 1, 0.5, 2);
+  SAVE.tiltZero = clamp(Number(SAVE.tiltZero) || 0, -45, 45);
+  if (!SAVE.playsBy || typeof SAVE.playsBy !== 'object') SAVE.playsBy = {};
+  SAVE.sound = SAVE.volume > 0;
 }
 function storeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { /* no storage */ }
@@ -346,6 +365,7 @@ function storeSave() {
 // record a finished run; true when it's a new best
 function recordRun(game) {
   SAVE.plays++;
+  SAVE.playsBy[SAVE.controls] = (SAVE.playsBy[SAVE.controls] || 0) + 1;
   if (game.state === 'clear') SAVE.clears++;
   const isBest = game.score > SAVE.best;
   if (isBest) SAVE.best = game.score;
@@ -354,5 +374,5 @@ function recordRun(game) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CFG, LEVEL_1, Game, SAVE, loadSave, storeSave, recordRun, buildBricks, mulberry32 };
+  module.exports = { CFG, LEVEL_1, Game, SAVE, loadSave, storeSave, recordRun, buildBricks, mulberry32, tiltAmount };
 }

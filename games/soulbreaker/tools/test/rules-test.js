@@ -112,6 +112,36 @@ function stepUntil(g, cond, maxT = 5) { let t = 0; while (!cond() && t < maxT) {
   check('hold: letting go stops it quickly', Math.abs(h.paddle.x - x1) < 12 && x1 < x0, (h.paddle.x - x1).toFixed(1));
 }
 
+// ---------------------------------------------------------------- tilt
+{
+  const { tiltAmount } = G;
+  check('tilt: inside the dead zone does nothing', tiltAmount(1.5) === 0 && tiltAmount(-1.9) === 0);
+  check('tilt: leaning right is positive, left negative', tiltAmount(10) > 0 && tiltAmount(-10) < 0);
+  check('tilt: full lean reaches 1 and stops there', tiltAmount(CFG.tiltMaxDeg) === 1 && tiltAmount(80) === 1 && tiltAmount(-80) === -1);
+  check('tilt: higher sensitivity needs less lean', tiltAmount(8, 2) > tiltAmount(8, 1) && tiltAmount(8, 1) > tiltAmount(8, 0.5));
+  const g = new Game({ seed: 15 });
+  g.input.mode = 'tilt'; g.input.tilt = 1;
+  for (let i = 0; i < 30; i++) g.step(1 / 60);
+  check('tilt: a full lean moves the shield fast', g.paddle.x > CFG.W / 2 + 120, g.paddle.x.toFixed(0));
+  g.input.tilt = 0; const x = g.paddle.x; for (let i = 0; i < 30; i++) g.step(1 / 60);
+  check('tilt: level again, it stops quickly', Math.abs(g.paddle.x - x) < 25 && g.paddle.vx === 0, (g.paddle.x - x).toFixed(1));
+  g.paddle.x = 100; g.input.tilt = 0.3; const x2 = g.paddle.x; for (let i = 0; i < 30; i++) g.step(1 / 60);
+  check('tilt: a small lean moves slowly', g.paddle.x > x2 && g.paddle.x - x2 < 0.5 * CFG.tiltSpeed * 0.5, (g.paddle.x - x2).toFixed(0));
+}
+
+// ---------------------------------------------------------------- saves load safely
+{
+  const store = { 'soulbreaker.v1': JSON.stringify({ controls: 'banana', volume: 7, tiltSens: 9, tiltZero: 'x', playsBy: null }) };
+  global.localStorage = { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } };
+  G.loadSave();
+  check('saves: bad values are put back in range', SAVE.controls === 'touch' && SAVE.volume === 1 && SAVE.tiltSens === 2 && SAVE.tiltZero === 0 && typeof SAVE.playsBy === 'object');
+  store['soulbreaker.v1'] = JSON.stringify({ controls: 'tilt', volume: 0 });
+  G.loadSave();
+  check('saves: tilt and sound off are kept', SAVE.controls === 'tilt' && SAVE.sound === false);
+  delete global.localStorage;
+  SAVE.controls = 'touch';
+}
+
 // ---------------------------------------------------------------- serving
 {
   const g = new Game({ seed: 9 });

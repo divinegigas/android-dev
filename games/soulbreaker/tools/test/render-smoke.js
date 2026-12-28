@@ -97,12 +97,46 @@ for (const [label, W, H] of [['tall', 393, 852], ['wide', 360, 640]]) {
   T.shot(label, '1-title');
   check(label + ': starts on the title', P.screen === 'title');
 
-  // controls toggle on the title
+  // controls on the title: touch -> hold -> tilt -> touch
   tap(T, 'ctl');
   check(label + ': CONTROLS switches to hold', P.game.input.mode === 'hold' && JSON.parse(store['soulbreaker.v1']).controls === 'hold');
   T.shot(label, '2-title-hold');
   tap(T, 'ctl');
+  check(label + ': then to tilt', P.game.input.mode === 'tilt');
+  tap(T, 'ctl');
   check(label + ': and back to touch', P.game.input.mode === 'touch');
+
+  // the options menu
+  tap(T, 'opt');
+  check(label + ': OPTIONS opens from the title', P.screen === 'options');
+  T.shot(label, '2b-options-no-sensor');
+  tap(T, 'sch-hold');
+  check(label + ': options: picking HOLD sets hold', P.game.input.mode === 'hold');
+  tap(T, 'sch-touch');
+  const drag = (id, f) => {
+    const sl = P.sliders.find(b => b.id === id);
+    const [x0, y0] = P.toScreen(sl.x + sl.w * 0.5, sl.y + 24), [x1] = P.toScreen(sl.x + sl.w * f, 0);
+    T.ev('pointerdown', x0, y0, 3); for (let k = 1; k <= 5; k++) T.ev('pointermove', x0 + (x1 - x0) * k / 5, y0, 3); T.ev('pointerup', x1, y0, 3);
+    P.step(1 / 60, 1);
+  };
+  drag('volume', 0);
+  check(label + ': dragging SOUND to the left turns sound off', P.game && JSON.parse(store['soulbreaker.v1']).volume === 0 && JSON.parse(store['soulbreaker.v1']).sound === false);
+  drag('volume', 0.6);
+  check(label + ': and back up turns it on', JSON.parse(store['soulbreaker.v1']).volume === 0.6 && JSON.parse(store['soulbreaker.v1']).sound === true, JSON.parse(store['soulbreaker.v1']).volume);
+  drag('tiltSens', 1);
+  check(label + ': TILT SENSITIVITY slides to 2', JSON.parse(store['soulbreaker.v1']).tiltSens === 2);
+  drag('tiltSens', 1 / 3);
+  check(label + ': and down to 1', Math.abs(JSON.parse(store['soulbreaker.v1']).tiltSens - 1) < 0.051, JSON.parse(store['soulbreaker.v1']).tiltSens);
+  tap(T, 'vib');
+  check(label + ': VIBRATION switches off', JSON.parse(store['soulbreaker.v1']).vibe === false);
+  tap(T, 'vib');
+  P.lean(9); P.step(1 / 60, 2);
+  T.shot(label, '2c-options-leaning');
+  P.lean(4); tap(T, 'tiltZero');
+  check(label + ': CENTRE makes the current lean the new level', JSON.parse(store['soulbreaker.v1']).tiltZero === 4 && P.tilt.gamma === 0);
+  P.lean(0); tap(T, 'tiltZero');
+  tap(T, 'back');
+  check(label + ': BACK returns to the title', P.screen === 'title');
 
   // play
   tap(T, 'play');
@@ -133,6 +167,11 @@ for (const [label, W, H] of [['tall', 393, 852], ['wide', 360, 640]]) {
     T.shot(label, '5-pause');
     tap(T, 'ctl');
     check(label + ': CONTROLS in the pause menu switches to hold', P.game.input.mode === 'hold');
+    tap(T, 'opt');
+    check(label + ': OPTIONS opens from the pause menu', P.screen === 'options');
+    T.shot(label, '5b-options-from-pause');
+    tap(T, 'back');
+    check(label + ': and BACK returns to it', P.screen === 'pause');
     tap(T, 'resume');
     check(label + ': RESUME goes back to play', P.screen === 'play');
   }
@@ -151,6 +190,20 @@ for (const [label, W, H] of [['tall', 393, 852], ['wide', 360, 640]]) {
     T.ev('pointerup', lx, ly, 7); const m2 = g.paddle.x; P.step(1 / 60, 12);
     check(label + ': hold: only the right side moves right', g.paddle.x > m2 + 20, m2.toFixed(0) + ' -> ' + g.paddle.x.toFixed(0));
     T.ev('pointerup', rx, ry, 8);
+    // tilt: leaning moves the shield; the dead zone keeps it still when level; sensitivity scales it
+    P.pause(true); tap(T, 'ctl'); tap(T, 'resume');
+    check(label + ': tilt picked from the pause menu', g.input.mode === 'tilt');
+    P.lean(15); let t0 = g.paddle.x; P.step(1 / 60, 15);
+    check(label + ': tilt: leaning right moves right', g.paddle.x > t0 + 40, t0.toFixed(0) + ' -> ' + g.paddle.x.toFixed(0));
+    P.lean(-15); t0 = g.paddle.x; P.step(1 / 60, 20);
+    check(label + ': tilt: leaning left moves left', g.paddle.x < t0 - 40, t0.toFixed(0) + ' -> ' + g.paddle.x.toFixed(0));
+    P.lean(1.5); P.step(1 / 60, 10); t0 = g.paddle.x; P.step(1 / 60, 20);
+    check(label + ': tilt: held nearly level, the shield stays put', Math.abs(g.paddle.x - t0) < 0.5);
+    // compare sensitivities at the same small lean
+    const run = (sens) => { P.lean(0); P.step(1 / 60, 20); g.paddle.x = 120; g.paddle.vx = 0; P.setSens(sens); P.lean(7); P.step(1 / 60, 10); return g.paddle.x - 120; };
+    const lo = run(0.5), hi = run(2);
+    check(label + ': tilt: higher sensitivity moves more for the same lean', hi > lo * 2, 'sens 0.5: ' + lo.toFixed(0) + ', sens 2: ' + hi.toFixed(0));
+    P.setSens(1); P.lean(0);
     // back to touch for the robot
     P.pause(true); tap(T, 'ctl'); tap(T, 'resume');
     check(label + ': back on touch', g.input.mode === 'touch');

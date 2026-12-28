@@ -13,12 +13,20 @@ function audioUnlock() {
   try { ctx = new AC(); } catch (e) { return; }
   AUDIO.ctx = ctx;
   AUDIO.master = ctx.createGain();
-  AUDIO.master.gain.value = 0.75;
+  AUDIO.master.gain.value = 0.75 * SAVE.volume;
   const comp = ctx.createDynamicsCompressor();   // keeps stacked pops from clipping
   comp.threshold.value = -12; comp.knee.value = 8; comp.ratio.value = 6;
   AUDIO.master.connect(comp); comp.connect(ctx.destination);
   buildSounds();
   AUDIO.ready = true;
+  fireAmbience(SAVE.sound);
+}
+
+// the SOUND slider (0 .. 1); 0 turns sound off
+function setVolume(v) {
+  SAVE.volume = Math.max(0, Math.min(1, v));
+  SAVE.sound = SAVE.volume > 0.001;
+  if (AUDIO.master) AUDIO.master.gain.setTargetAtTime(0.75 * SAVE.volume, AUDIO.ctx.currentTime, 0.03);
   fireAmbience(SAVE.sound);
 }
 

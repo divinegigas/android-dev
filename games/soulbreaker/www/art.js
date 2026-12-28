@@ -539,7 +539,7 @@
     ctx.strokeStyle = opt.dim ? 'rgba(200,160,90,0.45)' : eg; ctx.lineWidth = big ? 2.4 : 1.6; ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = big ? `${opt.size || 26}px ${FONT_METAL}` : `700 ${opt.size || 13}px ${FONT_CLASSIC}`;
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(15,0,0,0.9)'; ctx.strokeText(label, 0, 1);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(15,0,0,0.9)'; ctx.strokeText(label, 0, 1);
     ctx.fillStyle = opt.dim ? 'rgba(255,230,190,0.6)' : '#ffe7a0'; ctx.fillText(label, 0, 1);
     if (opt.arrows) {
       for (const sx of [-1, 1]) {
@@ -567,18 +567,112 @@
     if (opt.stroke !== false) { ctx.lineJoin = 'round'; ctx.lineWidth = opt.lw || Math.max(2, size * 0.12); ctx.strokeStyle = opt.strokeColor || 'rgba(15,0,0,0.92)'; ctx.strokeText(str, x, y); }
     ctx.fillStyle = color; ctx.fillText(str, x, y); ctx.restore();
   }
-  function controlsLine() {
-    return SAVE.controls === 'touch' ? 'THE SHIELD JUMPS TO YOUR FINGER' : 'HOLD THE LEFT OR RIGHT SIDE TO MOVE';
+  const SCHEMES = ['touch', 'hold', 'tilt'];
+  const SCHEME_NAME = { touch: 'TOUCH', hold: 'HOLD', tilt: 'TILT' };
+  function controlsLine(m = SAVE.controls) {
+    if (m === 'touch') return 'THE SHIELD JUMPS TO YOUR FINGER';
+    if (m === 'hold') return 'HOLD THE LEFT OR RIGHT SIDE TO MOVE';
+    return tilt.seen ? 'LEAN THE PHONE TO MOVE • TAP TO LAUNCH' : 'LEAN THE PHONE TO MOVE (PHONE APP ONLY)';
   }
-  function toggleControls() {
-    SAVE.controls = SAVE.controls === 'touch' ? 'hold' : 'touch';
-    game.input.mode = SAVE.controls; storeSave(); SOUND.click();
+  function setControls(m) {
+    SAVE.controls = m; game.input.mode = m; storeSave(); SOUND.click();
+    if (m === 'tilt') { askTiltPermission(); tilt.zeroOnNext = false; }
   }
+  function cycleControls(d = 1) { setControls(SCHEMES[(SCHEMES.indexOf(SAVE.controls) + d + SCHEMES.length) % SCHEMES.length]); }
   function toggle(key) {
     SAVE[key] = !SAVE[key]; storeSave();
-    if (key === 'sound') fireAmbience(SAVE.sound);
-    SOUND.click(); if (key === 'vibe') buzz(30);
+    SOUND.click(); if (key === 'vibe') buzz(40);
   }
+
+  // sliders: rebuilt every frame like buttons; dragging one sets its value from the finger's x
+  let sliders = [];
+  let dragging = null;     // { id, pointerId }
+  function slider(id, x, y, w, label, value, min, max, set, fmtV) {
+    const h = 34;
+    sliders.push({ id, x, y, w, h, min, max, set });
+    const f = clamp01((value - min) / (max - min));
+    ctx.save();
+    text(label, x, y + 6, 11, '700 ' + FONT_CLASSIC, 'rgba(255,225,170,0.9)', { align: 'left', lw: 3 });
+    text(fmtV(value), x + w, y + 6, 13, FONT_METAL, '#ffe7a0', { align: 'right', lw: 3 });
+    const ty = y + 24;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; rr(ctx, x, ty - 3, w, 6, 3); ctx.fill();
+    const tg = ctx.createLinearGradient(x, 0, x + w, 0); tg.addColorStop(0, '#8e1410'); tg.addColorStop(1, '#ffb02e');
+    ctx.fillStyle = tg; rr(ctx, x, ty - 3, Math.max(6, w * f), 6, 3); ctx.fill();
+    ctx.strokeStyle = 'rgba(214,166,64,0.7)'; ctx.lineWidth = 1; rr(ctx, x, ty - 3, w, 6, 3); ctx.stroke();
+    const kx = x + w * f, act = dragging && dragging.id === id;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = act ? 0.8 : 0.4;
+    ctx.drawImage(SPR.glow, kx - 18, ty - 18, 36, 36); ctx.restore();
+    const kg = ctx.createRadialGradient(kx - 2, ty - 2, 1, kx, ty, 9);
+    kg.addColorStop(0, '#fffbe6'); kg.addColorStop(0.6, '#e8b448'); kg.addColorStop(1, '#7a4a08');
+    ctx.fillStyle = kg; ctx.beginPath(); ctx.arc(kx, ty, act ? 10 : 9, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#2a1400'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.restore();
+  }
+  function sliderAt(sl, x) {
+    const f = clamp01((x - sl.x) / sl.w);
+    sl.set(sl.min + f * (sl.max - sl.min));
+  }
+
+  // ------------------------------------------------------------ tilt (the phone's lean, from its motion sensor)
+  const tilt = { seen: false, gamma: 0, raw: 0, zeroOnNext: false, asked: false };
+  function askTiltPermission() {
+    // iPhones ask first; Android just sends the readings
+    try {
+      const D = window.DeviceOrientationEvent;
+      if (!tilt.asked && D && typeof D.requestPermission === 'function') { tilt.asked = true; D.requestPermission().catch(() => {}); }
+    } catch (e) { /* not available */ }
+  }
+  window.addEventListener('deviceorientation', (e) => {
+    if (e.gamma == null) return;
+    tilt.seen = true;
+    tilt.raw = e.gamma;
+    if (tilt.zeroOnNext) { tilt.zeroOnNext = false; SAVE.tiltZero = e.gamma; storeSave(); }
+    tilt.gamma = e.gamma - SAVE.tiltZero;
+  });
+  function tiltNow() { return tiltAmount(tilt.gamma, SAVE.tiltSens); }
+  // the little bar in OPTIONS that shows the lean live
+  function drawTiltMeter(x, y, w) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; rr(ctx, x, y, w, 12, 6); ctx.fill();
+    ctx.strokeStyle = 'rgba(214,166,64,0.6)'; ctx.lineWidth = 1; rr(ctx, x, y, w, 12, 6); ctx.stroke();
+    if (tilt.seen) {
+      ctx.fillStyle = 'rgba(255,230,160,0.35)'; ctx.fillRect(x + w / 2 - 0.5, y + 2, 1, 8);
+      const v = tiltNow();
+      const kx = x + w / 2 + v * (w / 2 - 6);
+      ctx.fillStyle = Math.abs(v) >= 1 ? '#ffb02e' : '#fffbe6';
+      ctx.beginPath(); ctx.arc(kx, y + 6, 5, 0, TAU); ctx.fill();
+    } else {
+      text('NO TILT SENSOR HERE', x + w / 2, y + 6, 8, '600 ' + FONT_PLAIN, 'rgba(255,220,180,0.8)', { stroke: false });
+    }
+    ctx.restore();
+  }
+
+  let optionsFrom = 'title';
+  function openOptions(from) { optionsFrom = from; setScreen('options'); SOUND.click(); }
+  function drawOptions() {
+    dim(0.7);
+    panel(28, 112, 304, 512);
+    text('OPTIONS', W / 2, 136, 32, FONT_METAL, '#ffd864', { lw: 6 });
+    text('CONTROLS', W / 2, 172, 11, '700 ' + FONT_CLASSIC, 'rgba(255,225,170,0.85)', { lw: 3 });
+    SCHEMES.forEach((m, k) => {
+      const on = SAVE.controls === m;
+      button('sch-' + m, 44 + k * 92, 184, 88, 38, SCHEME_NAME[m], () => setControls(m), { size: 13, dim: !on });
+    });
+    text(controlsLine(), W / 2, 236, 9, '600 ' + FONT_PLAIN, 'rgba(255,235,200,0.85)', { lw: 3 });
+    slider('tiltSens', 52, 256, 256, 'TILT SENSITIVITY', SAVE.tiltSens, 0.5, 2, (v) => { SAVE.tiltSens = Math.round(v * 20) / 20; }, (v) => v.toFixed(2) + '×');
+    drawTiltMeter(52, 300, 180);
+    button('tiltZero', 240, 292, 68, 28, 'CENTRE', () => { if (tilt.seen) { SAVE.tiltZero = tilt.raw; tilt.gamma = 0; storeSave(); buzz(30); } SOUND.click(); }, { size: 10, dim: !tilt.seen });
+    text(tilt.seen ? 'HOLD THE PHONE HOW YOU PLAY, THEN TAP CENTRE' : 'TILT WORKS IN THE PHONE APP', W / 2, 332, 8, '600 ' + FONT_PLAIN, 'rgba(255,225,190,0.6)', { stroke: false });
+    slider('volume', 52, 350, 256, 'SOUND', SAVE.volume, 0, 1, (v) => { setVolume(Math.round(v * 20) / 20); previewSound(); }, (v) => v <= 0 ? 'OFF' : Math.round(v * 100) + '%');
+    text('MUSIC COMES IN A LATER STAGE', W / 2, 398, 8, '600 ' + FONT_PLAIN, 'rgba(255,225,190,0.5)', { stroke: false });
+    button('vib', 52, 414, 256, 36, SAVE.vibe ? 'VIBRATION: ON' : 'VIBRATION: OFF', () => toggle('vibe'), { size: 12, dim: !SAVE.vibe });
+    button('shk', 52, 460, 256, 36, SAVE.shake ? 'SCREEN SHAKE: ON' : 'SCREEN SHAKE: OFF', () => toggle('shake'), { size: 12, dim: !SAVE.shake });
+    const pb = SAVE.playsBy || {};
+    text(`RUNS PLAYED  •  TOUCH ${pb.touch || 0}   HOLD ${pb.hold || 0}   TILT ${pb.tilt || 0}`, W / 2, 516, 9, '600 ' + FONT_PLAIN, 'rgba(255,225,190,0.7)', { stroke: false });
+    button('back', W / 2 - 90, 548, 180, 50, 'BACK', () => { storeSave(); SOUND.click(); setScreen(optionsFrom); }, { big: true, size: 22 });
+  }
+  let lastPreview = 0;
+  function previewSound() { if (clock - lastPreview > 0.12) { lastPreview = clock; sfx('pop', 0.9, 1 + Math.random() * 0.3); } }
 
   function drawLogo(y) {
     const s = 50 + Math.sin(clock * 2) * 1.2;
@@ -603,25 +697,22 @@
     text('SMASH  •  BURN  •  ASCEND', W / 2, 276, 12, '700 ' + FONT_CLASSIC, '#ffe2a0', { lw: 3 });
     button('play', W / 2 - 100, 330, 200, 64, 'PLAY', () => startRun(), { big: true, size: 32 });
     text('CONTROLS', W / 2, 428, 11, FONT_CLASSIC, 'rgba(255,225,170,0.8)', { lw: 3 });
-    button('ctl', W / 2 - 100, 440, 200, 38, SAVE.controls === 'touch' ? 'TOUCH' : 'HOLD', toggleControls, { size: 15, arrows: true });
+    button('ctl', W / 2 - 100, 440, 200, 38, SCHEME_NAME[SAVE.controls], () => cycleControls(1), { size: 15, arrows: true });
     text(controlsLine(), W / 2, 492, 10, '600 ' + FONT_PLAIN, 'rgba(255,235,200,0.85)', { lw: 3 });
-    button('snd', W / 2 - 100, 520, 96, 32, SAVE.sound ? 'SOUND ON' : 'SOUND OFF', () => toggle('sound'), { size: 11, dim: !SAVE.sound });
-    button('vib', W / 2 + 4, 520, 96, 32, SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', () => toggle('vibe'), { size: 11, dim: !SAVE.vibe });
-    if (SAVE.best > 0) text('BEST  ' + fmt(SAVE.best), W / 2, 580, 16, FONT_METAL, '#ffd864', { lw: 4 });
-    text('STAGE 1 PLAYTEST', W / 2, 612, 9, `600 ` + FONT_PLAIN, 'rgba(255,220,170,0.5)', { stroke: false });
+    button('opt', W / 2 - 70, 514, 140, 36, 'OPTIONS', () => openOptions('title'), { size: 13 });
+    if (SAVE.best > 0) text('BEST  ' + fmt(SAVE.best), W / 2, 582, 16, FONT_METAL, '#ffd864', { lw: 4 });
+    text('STAGE 2 PLAYTEST', W / 2, 612, 9, '600 ' + FONT_PLAIN, 'rgba(255,220,170,0.5)', { stroke: false });
   }
 
   function drawPause() {
     dim(0.62);
-    panel(50, 200, 260, 330);
-    text('PAUSED', W / 2, 226, 34, FONT_METAL, '#ffd864', { lw: 6 });
-    button('resume', 75, 262, 210, 50, 'RESUME', () => setScreen('play'), { big: true, size: 24 });
-    button('ctl', 75, 326, 210, 36, 'CONTROLS: ' + (SAVE.controls === 'touch' ? 'TOUCH' : 'HOLD'), toggleControls, { size: 12 });
-    text(controlsLine(), W / 2, 372, 9, `600 ` + FONT_PLAIN, 'rgba(255,235,200,0.8)', { lw: 3 });
-    button('snd', 75, 386, 102, 32, SAVE.sound ? 'SOUND ON' : 'SOUND OFF', () => toggle('sound'), { size: 10, dim: !SAVE.sound });
-    button('vib', 183, 386, 102, 32, SAVE.vibe ? 'BUZZ ON' : 'BUZZ OFF', () => toggle('vibe'), { size: 10, dim: !SAVE.vibe });
-    button('shk', 75, 426, 210, 32, SAVE.shake ? 'SCREEN SHAKE ON' : 'SCREEN SHAKE OFF', () => toggle('shake'), { size: 10, dim: !SAVE.shake });
-    button('quit', 75, 474, 210, 38, 'QUIT TO TITLE', () => { game = newGame(); setScreen('title'); }, { size: 12, dim: true });
+    panel(50, 220, 260, 260);
+    text('PAUSED', W / 2, 246, 34, FONT_METAL, '#ffd864', { lw: 6 });
+    button('resume', 75, 282, 210, 54, 'RESUME', () => setScreen('play'), { big: true, size: 24 });
+    button('ctl', 75, 350, 210, 36, 'CONTROLS: ' + SCHEME_NAME[SAVE.controls], () => cycleControls(1), { size: 12 });
+    text(controlsLine(), W / 2, 396, 9, '600 ' + FONT_PLAIN, 'rgba(255,235,200,0.8)', { lw: 3 });
+    button('opt', 75, 410, 102, 36, 'OPTIONS', () => openOptions('pause'), { size: 11 });
+    button('quit', 183, 410, 102, 36, 'QUIT', () => { game = newGame(); setScreen('title'); }, { size: 11, dim: true });
   }
 
   function drawResults() {
@@ -685,7 +776,7 @@
     const a = fx.firstServe ? 0.95 : 0.6;
     const y = CFG.paddleY - 70;
     if (fx.firstServe) text(controlsLine(), W / 2, y - 18, 10, `600 ` + FONT_PLAIN, `rgba(255,235,200,${a})`, { lw: 3 });
-    text(SAVE.controls === 'touch' ? 'LIFT YOUR FINGER TO LAUNCH' : 'LET GO TO LAUNCH', W / 2, y, 12, `700 ` + FONT_CLASSIC,
+    text(SAVE.controls === 'touch' ? 'LIFT YOUR FINGER TO LAUNCH' : SAVE.controls === 'hold' ? 'LET GO TO LAUNCH' : 'TAP TO LAUNCH', W / 2, y, 12, `700 ` + FONT_CLASSIC,
       `rgba(255,230,160,${a * (0.75 + 0.25 * Math.sin(clock * 5))})`, { lw: 3 });
   }
 
@@ -727,7 +818,7 @@
         const gold = e.brick.type === 'G';
         burst(e.x, e.y, e.brick.type, gold ? 16 : 10, gold ? 1.3 : 1);
         SOUND.brick(e.combo, gold);
-        buzz(gold ? 28 : 12);
+        buzz(gold ? 35 : 18);
         fx.scorePulse = 1; fx.scoreShake = Math.min(1, 0.25 + e.mult * 0.08 + (gold ? 0.3 : 0));
         if (e.mult >= 2) fx.comboPop = 1;
         shake(gold ? 4 : 1.5 + Math.min(e.mult, 8) * 0.25);
@@ -745,7 +836,7 @@
       } else if (e.type === 'crack') {
         fx.brickFlash.set(e.brick.id, 1);
         burst(e.x, e.y, e.brick.type, 4, 0.6);
-        SOUND.crack(); buzz(6);
+        SOUND.crack(); buzz(12);
         fx.scorePulse = Math.max(fx.scorePulse, 0.4);
       } else if (e.type === 'paddle') {
         SOUND.paddle(e.off);
@@ -813,7 +904,7 @@
   // ------------------------------------------------------------ screens
   function newGame() { const g = new Game(); g.input.mode = SAVE.controls; return g; }
   function setScreen(s) {
-    screen = s; buttons = []; pressed = null;
+    screen = s; buttons = []; sliders = []; pressed = null; dragging = null;
     pointers.clear(); game.input.fingers = 0; game.input.dir = 0; game.input.targetX = null;
   }
   function startRun() {
@@ -843,20 +934,24 @@
     const kd = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0);
     if (keys.size && kd !== 0) { inp.mode = 'hold'; inp.dir = kd; return; }
     inp.mode = SAVE.controls;
+    inp.dir = 0;
     if (SAVE.controls === 'hold') {
       let l = false, r = false;
       for (const x of pointers.values()) { if (x < W / 2) l = true; else r = true; }
       inp.dir = (r ? 1 : 0) - (l ? 1 : 0);
-    } else {
-      inp.dir = 0;
+    } else if (SAVE.controls === 'touch') {
       let lastX = null; for (const x of pointers.values()) lastX = x;
       if (lastX != null) inp.targetX = lastX;
     }
+    // tilt: fingers don't steer; the lean is read every frame in tick()
   }
   function onDown(e) {
     audioUnlock();
+    if (SAVE.controls === 'tilt') askTiltPermission();
     const [x, y] = toUnits(e);
     if (screen !== 'play') {
+      const sl = sliders.find(b => x >= b.x - 10 && x <= b.x + b.w + 10 && y >= b.y && y <= b.y + b.h);
+      if (sl) { dragging = { id: sl.id, pointerId: e.pointerId }; sliderAt(sl, x); return; }
       const b = buttons.find(b => hit(b, x, y));
       pressed = b ? b.id : null;
       return;
@@ -867,14 +962,18 @@
     syncInput();
   }
   function onMove(e) {
-    if (screen !== 'play') return;
     const [x] = toUnits(e);
+    if (screen !== 'play') {
+      if (dragging && dragging.pointerId === e.pointerId) { const sl = sliders.find(b => b.id === dragging.id); if (sl) sliderAt(sl, x); }
+      return;
+    }
     if (pointers.has(e.pointerId)) { pointers.set(e.pointerId, x); syncInput(); }
     else if (e.pointerType === 'mouse' && SAVE.controls === 'touch' && !keys.size) { game.input.targetX = x; }
   }
   function onUp(e) {
     const [x, y] = toUnits(e);
     if (screen !== 'play') {
+      if (dragging) { dragging = null; storeSave(); return; }
       const b = buttons.find(b => hit(b, x, y));
       if (b && b.id === pressed) b.fn();
       pressed = null; return;
@@ -891,7 +990,7 @@
   window.addEventListener('keydown', (e) => {
     audioUnlock();
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (k === 'Escape' || k === 'p') { if (screen === 'play') setScreen('pause'); else if (screen === 'pause') setScreen('play'); return; }
+    if (k === 'Escape' || k === 'p') { if (screen === 'play') setScreen('pause'); else if (screen === 'pause') setScreen('play'); else if (screen === 'options') setScreen(optionsFrom); return; }
     if (k === ' ' || k === 'Enter') {
       if (screen === 'play') game.launch();
       else if (screen === 'title' || screen === 'over' || screen === 'clear') { if (screen === 'title' || (fx.results && clock - fx.results.t0 > 2.2)) startRun(); }
@@ -917,7 +1016,7 @@
     ctx.setTransform(S, 0, 0, S, (ox + sx * u) * dpr, (oy + sy * u) * dpr);
   }
   function draw() {
-    buttons = [];
+    buttons = []; sliders = [];
     setWorld();
     drawSky();
     drawBricks();
@@ -936,6 +1035,7 @@
     }
     if (screen === 'title') drawTitle();
     else if (screen === 'pause') drawPause();
+    else if (screen === 'options') drawOptions();
     else if (screen === 'over' || screen === 'clear') drawResults();
   }
   function tick(dt) {
@@ -943,6 +1043,7 @@
     let gdt = dt;
     if (fx.slow > 0) { fx.slow -= dt; gdt = dt * 0.25; }
     if (screen === 'play') {
+      if (game.input.mode === 'tilt') game.input.tilt = tiltNow();
       game.step(gdt);
       handleEvents();
     }
@@ -973,6 +1074,11 @@
     run(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) tick(dt); },
     press(id) { const b = buttons.find(b => b.id === id); if (b) { b.fn(); draw(); return true; } return false; },
     pause(on) { setScreen(on ? 'pause' : 'play'); draw(); },
+    get sliders() { return sliders.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })); },
+    tilt,
+    // pretend the phone leans this many degrees (what the motion sensor would send)
+    setSens(v) { SAVE.tiltSens = v; },
+    lean(deg) { tilt.seen = true; tilt.raw = deg; tilt.gamma = deg - SAVE.tiltZero; },
     toUnits: (cx, cy) => [(cx - ox) / u, (cy - oy) / u],
     toScreen: (x, y) => [ox + x * u, oy + y * u],
     draw,

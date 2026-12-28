@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Soulbreaker</string>
+    <string name="title_activity_main">Soulbreaker</string>
+    <string name="package_name">com.divinegigas.soulbreaker</string>
+    <string name="custom_url_scheme">com.divinegigas.soulbreaker</string>
+</resources>

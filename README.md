@@ -8,7 +8,7 @@ How this repo works (for people and for Claude): see [CLAUDE.md](CLAUDE.md).
 | Game | What it is | Folder |
 |---|---|---|
 | **Hellfire Klondike** | Klondike solitaire with a gothic rock style, style ranks and an over-the-top victory | [games/hellfire-klondike](games/hellfire-klondike) |
-| **Soulbreaker** | Metal roguelike brick breaker: an angel's shield, soul bricks and a fire below (stage 1: one level, web playtest only) | [games/soulbreaker](games/soulbreaker) |
+| **Soulbreaker** | Metal roguelike brick breaker: an angel's shield, soul bricks and a fire below (stage 2: one level, touch / hold / tilt) | [games/soulbreaker](games/soulbreaker) |
 
 ## Install a game on your Android phone
 
